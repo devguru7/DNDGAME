@@ -34,7 +34,7 @@ const SCHEMA := {
 	"shove": {"target": TYPE_INT, "knock": TYPE_BOOL},
 	"dodge": {"dir": TYPE_VECTOR2}, "cut": {}, "break": {}, "stand": {},
 	"propose": {"about": TYPE_STRING, "text": TYPE_STRING},
-	"ready": {"value": TYPE_BOOL},
+	"ready": {"value": TYPE_BOOL}, "look": {"id": TYPE_STRING},
 	"start": {"scene": TYPE_STRING}, "pause": {}, "take": {"id": TYPE_INT}, "release": {}, "release_cargo": {}, "replay": {}, "lobby": {},
 	"order": {"order": TYPE_STRING, "id": TYPE_INT},
 	"say": {"who": TYPE_STRING, "text": TYPE_STRING}, "stance": {"value": TYPE_STRING},
@@ -120,6 +120,8 @@ func load_game(slot: String) -> String:
 	old.sort()
 	for seat: int in old:
 		if seat != GM_SEAT and _seats[seat]["peer"] != null:
+			_seats[seat]["was"] = seat
+			_seats[seat]["look"] = sim.actors[seat].look
 			present.append(_seats[seat])
 		if seat != GM_SEAT:
 			sim.remove_hero(seat)
@@ -135,7 +137,7 @@ func load_game(slot: String) -> String:
 			_seats[actor_id] = record
 	for by_name: bool in [true, false]:
 		for record: Dictionary in present.duplicate():
-			var seat := _saved_seat(record["cls"], record["name"] if by_name else "")
+			var seat := _saved_seat(record["cls"], record["name"] if by_name else "", record["look"], record["was"])
 			if seat != -1:
 				_move_to(record, seat)
 				present.erase(record)
@@ -145,7 +147,7 @@ func load_game(slot: String) -> String:
 			_refuse(record["peer"], "В сохранённой партии нет свободного места")
 			_peers.erase(record["peer"])
 			continue
-		sim.add_hero(seat, record["cls"], record["name"])
+		sim.add_hero(seat, record["cls"], record["name"], record["look"])
 		_seats[seat] = _record(record["cls"], record["name"])
 		_move_to(record, seat)
 	return ""
@@ -159,13 +161,21 @@ func _free_seat() -> int:
 
 
 ## A body from a loaded game that nobody has claimed yet. An empty name matches any.
-func _saved_seat(hero_class: String, hero_name: String) -> int:
+## Of two namesakes the one in the same seat, then in the same clothes, is meant.
+func _saved_seat(hero_class: String, hero_name: String, look := "", was := -1) -> int:
+	var best := -1
+	var closest := -1
 	for seat: int in _seats:
 		var record: Dictionary = _seats[seat]
-		if seat != GM_SEAT and record.get("loaded", false) and record["peer"] == null and record["cls"] == hero_class \
-				and (hero_name == "" or sim.actors[seat].stats["name"] == hero_name):
-			return seat
-	return -1
+		if seat == GM_SEAT or not record.get("loaded", false) or record["peer"] != null or record["cls"] != hero_class:
+			continue
+		if hero_name != "" and sim.actors[seat].stats["name"] != hero_name:
+			continue
+		var likeness := (2 if seat == was else 0) + (1 if look != "" and sim.actors[seat].look == look else 0)
+		if likeness > closest:
+			best = seat
+			closest = likeness
+	return best
 
 
 ## The same connection, now in another seat: it gets a new welcome.
@@ -368,10 +378,14 @@ func _assign(peer: ENetPacketPeer, message: Dictionary) -> int:
 	if not C.HEROES.has(hero_class):
 		_refuse(peer, "Неизвестный класс")
 		return -1
+	var look := str(message.get("look", ""))
+	if look != "" and not C.has_look(hero_class, look):
+		_refuse(peer, "Неизвестный облик")
+		return -1
 	var hero_name := clean_name(str(message.get("name", "")))
 	# A latecomer gets their own loaded body by name. Someone else's body of the class goes
 	# to a newcomer only when no seat is free, or later through the expiry below.
-	var mine := _saved_seat(hero_class, hero_name) if hero_name != "" else -1
+	var mine := _saved_seat(hero_class, hero_name, look) if hero_name != "" else -1
 	if mine == -1 and _free_seat() == -1:
 		mine = _saved_seat(hero_class, "")
 	if mine != -1:
@@ -388,7 +402,7 @@ func _assign(peer: ENetPacketPeer, message: Dictionary) -> int:
 	for candidate in range(1, MAX_HEROES + 1):
 		if not _seats.has(candidate):
 			_seats[candidate] = _record(hero_class, hero_name)
-			sim.add_hero(candidate, hero_class, hero_name)
+			sim.add_hero(candidate, hero_class, hero_name, look)
 			return candidate
 	_refuse(peer, "Все пять мест героев заняты (или держатся для вернувшихся)")
 	return -1
@@ -534,6 +548,8 @@ func _perform(seat: int, kind: String, data: Variant, ctl: int) -> String:
 			return "Готовность отмечают герои перед началом"
 		_seats[seat]["ready"] = bool(data.get("value", false))
 		return ""
+	if kind == "look":
+		return "Облик выбирают герои" if seat == GM_SEAT else sim.set_look(seat, str(data.get("id", "")))
 	if kind == "propose":
 		return "Предложения присылают герои" if seat == GM_SEAT else sim.command(seat, kind, data)
 	if ctl != sim.ctl_for(seat == GM_SEAT):

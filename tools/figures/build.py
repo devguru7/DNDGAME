@@ -1,0 +1,856 @@
+"""Every figurine of the game, generated without downloads. Python 3.10+, standard library only.
+
+    python3 tools/figures/build.py            writes game/assets/figures/*.glb
+
+Units are metres. The modeller works in x-right / y-back / z-up, the export is Godot's
+X-right / Y-up / -Z-forward. The three warriors come from the owner's review kit
+(warrior/build.py); here their limbs are split at the elbows, knees and ankles, and the
+rest of the cast is carved with the same tools. view/look.gd finds the joints by name.
+"""
+from pathlib import Path
+from math import sin, cos, sqrt, pi
+from functools import lru_cache
+import json, struct, sys
+
+TAU=2*pi
+ROOT=Path(__file__).resolve().parents[2]/"game/assets/figures"
+# joint: (parent, pivot)
+JOINTS={"Hips":(None,(0,0,.8)),"Torso":("Hips",(0,0,.95)),"Head":("Torso",(0,0,1.45)),"Cape":("Torso",(0,.2,1.36)),
+    "SkirtFront":("Hips",(0,0,.84)),"SkirtBack":("Hips",(0,0,.84)),"Stowed":("Hips",(0,0,.88)),"BackItem":("Torso",(0,.22,1.2)),"Lens":("Head",(0,-.2,1.66))}
+for _name,_s in (("Left",-1),("Right",1)):
+    JOINTS[_name+"Arm"]=("Torso",(.36*_s,0,1.38))
+    JOINTS[_name+"Forearm"]=(_name+"Arm",(.388*_s,-.02,1.13))
+    JOINTS[_name+"Item"]=(_name+"Forearm",(.41*_s,-.126,.887))
+    JOINTS[_name+"Leg"]=("Hips",(.14*_s,0,.76))
+    JOINTS[_name+"Shin"]=(_name+"Leg",(.14*_s,0,.43))
+    JOINTS[_name+"Foot"]=(_name+"Shin",(.14*_s,0,.11))
+PIVOTS={name:item[1] for name,item in JOINTS.items()}
+STEEL='9bb1bc'; DARK='3b4959'; BLUE='547184'; LIGHT='d2e3df'; INK='152133'; BLACK='0b1421'
+BRASS='d69c42'; EDGE='ffd680'; OXIDE='865125'; WOOD='653727'; TAN='ad6137'; HIDE='3b2525'; SHOE='35252b'
+BONE='f0d8a9'; EYE='82ffff'; PINE='14585c'; IRON='2c3238'; RUST='6d4a38'
+SKIN='d9a27c'; ROSY='c98a6b'; WHITE='f3efe4'; GREY='9a9894'
+EMBER='ff9a3c'; LAMP='ffd27a'; FROST='a8ecff'; AMBER='ffc04a'
+METALS={STEEL,BLUE,LIGHT,DARK,EDGE,BRASS,OXIDE,IRON,RUST}
+GLOWS={EYE,EMBER,LAMP,FROST,AMBER}
+PALETTES=[('163e71','206398','76bdd3','e2bc74'),('6e1c24','b63f2c','e57037','efd199'),('126064','e7d6a8','fff2cf','54c3b5')]
+def use(name):
+    global part
+    part=name
+def side(s,name):use(("Left" if s<0 else "Right")+name)
+def add(a,b):return tuple(x+y for x,y in zip(a,b))
+def sub(a,b):return tuple(x-y for x,y in zip(a,b))
+def mul(a,k):return tuple(x*k for x in a)
+def cross(a,b):return (a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0])
+def dot(a,b):return sum(x*y for x,y in zip(a,b))
+def unit(a):return mul(a,1/max(sqrt(dot(a,a)),1e-9))
+def god(a):return (a[0],a[2],a[1])
+@lru_cache(None)
+def color(s):
+    # glTF asks for linear values, but the game's Compatibility renderer shows vertex colours
+    # as they are written: linear ones came out dark and oversaturated.
+    return tuple(int(s[n:n+2],16)/255 for n in (0,2,4))
+def face(points,c,reverse=False):
+    if reverse: points=list(reversed(points))
+    n=unit(cross(sub(points[1],points[0]),sub(points[2],points[0])))
+    if dot(n,n)<.5:return
+    bucket=objects[part].setdefault(2 if c in GLOWS else int(c in METALS),[{},[]])
+    seq=[]
+    for p in points:
+        v=god(sub(p,PIVOTS[part]))+god(n)+color(c)
+        seq.append(bucket[0].setdefault(v,len(bucket[0])))
+    # reflect for Y-up and reverse winding
+    for j in range(1,len(seq)-1):
+        bucket[1].extend((seq[0],seq[j+1],seq[j]))
+def surface(rows,shade):
+    n=len(rows[0])
+    for j in range(len(rows)-1):
+        a,b=rows[j:j+2]
+        col=shade if isinstance(shade,str) else shade[min(j,len(shade)-1)]
+        for i in range(n):
+            k=(i+1)%n
+            face([a[i],a[k],b[k],b[i]],col)
+    face(rows[0],shade if isinstance(shade,str) else shade[0],True)
+    face(rows[-1],shade if isinstance(shade,str) else shade[-1])
+def stack(x,y,profile,shade,n=12):
+    rows=[]
+    for item in profile:
+        z,w,d,*off=item
+        ox,oy=off if off else (0,0)
+        rows.append([(x+ox+w*sin(TAU*(i+.5)/n),y+oy-d*cos(TAU*(i+.5)/n),z) for i in range(n)])
+    surface(rows,shade)
+def rod(a,b,r,c,n=8,end=None):
+    axis=unit(sub(b,a))
+    ref=(1,0,0) if abs(axis[0])<.92 else (0,1,0)
+    v=unit(cross(axis,ref))
+    u=cross(v,axis)
+    rows=[]
+    for p,radius in [(a,r),(b,r if end is None else end)]:
+        rows.append([add(p,add(mul(u,radius*cos(TAU*i/n)),mul(v,radius*sin(TAU*i/n)))) for i in range(n)])
+    surface(rows,c)
+def box(x,y,z,w,d,h,c):
+    a,b=w*.5,d*.5
+    surface([[(x-a,y-b,t),(x+a,y-b,t),(x+a,y+b,t),(x-a,y+b,t)] for t in [z-h*.5,z+h*.5]],c)
+def strip(points,r,c,n=6):
+    for a,b in zip(points,points[1:]):rod(a,b,r,c,n)
+def front(points,c,y,thickness=.013):
+    # Polygon viewed from -Y, with counterclockwise (x,z) outline.
+    q=points
+    if sum(a[0]*b[1]-a[1]*b[0] for a,b in zip(q,q[1:]+q[:1]))<0:
+        q=list(reversed(q))
+    surface([[(x,t,z) for x,z in q] for t in [y+thickness,y]],c)
+def gem(x,y,z,w,h,c):
+    front([(x-w,z),(x,z-h),(x+w,z),(x,z+h)],c,y,.012)
+
+def leg(s):
+    x=s*.14
+    side(s,"Leg")
+    stack(x,0,[(.4,.098,.1),(.49,.111,.115),(.64,.122,.124),(.765,.104,.108),(.8,.07,.07)],INK if style!=1 else HIDE,10)
+    side(s,"Shin")
+    stack(x,0,[(.29,.085,.086),(.43,.1,.102),(.47,.085,.085)],INK if style!=1 else HIDE,10)
+    stack(x,-.006,[(.12,.1,.104),(.16,.102,.106),(.32,.104,.106)],[HIDE,WOOD if style==1 else HIDE],10)
+    stack(x,0,[(.117,.116,.125),(.156,.113,.12),(.21,.1,.113),(.33,.113,.12),(.37,.107,.113)],[OXIDE,DARK if style!=1 else WOOD,BLUE if style!=1 else TAN,BRASS if style==0 else HIDE],10)
+    stack(x,-.015,[(.365,.085,.113),(.416,.115,.13),(.456,.111,.122),(.487,.085,.101)],[DARK,STEEL if style!=1 else BLUE,BLUE],8)
+    if style!=1:gem(x,-.142,.419,.018,.028,BRASS)
+    else:box(x,-.117,.29,.081,.015,.027,BRASS)
+    foot(s,SHOE,WOOD if style==1 else HIDE)
+def foot(s,sole,upper):
+    x=s*.14
+    side(s,"Foot")
+    stack(x,-.044,[(.002,.112,.17),(.032,.118,.18),(.086,.114,.175),(.127,.108,.15,0,.006),(.17,.09,.1,0,.04)],[sole,upper,sole,upper],10)
+def arm(s):
+    x=.358*s
+    side(s,"Arm")
+    stack(x,0,[(1.08,.088,.093,s*.034,-.02),(1.167,.097,.103,s*.027,0),(1.33,.111,.125),(1.392,.112,.122)],[HIDE,cloth,base],10)
+    for j in [0,1]:
+        z=1.222+j*.076
+        stack(x,0,[(z,.137,.146),(z+.029,.143,.153),(z+.114,.115,.14)],[BRASS if style!=1 else OXIDE,BLUE if style!=1 else DARK],10)
+    cap=STEEL if style==0 else (base if s<0 else BLUE) if style==1 else cloth
+    stack(x,0,[(1.348,.158,.167),(1.379,.17,.174),(1.465,.131,.142),(1.501,.066,.08)],[BRASS,cap,cap],10)
+    for p in [-1,1]:
+        rod((x+p*.073,-.129,1.396),(x+p*.073,-.162,1.396),.011,BRASS,6)
+    side(s,"Forearm")
+    stack(x,0,[(.859,.072,.083,s*.05,-.096),(1.016,.083,.091,s*.044,-.061),(1.13,.09,.096,s*.03,-.02),(1.17,.06,.065,s*.028,-.01)],[WOOD,HIDE,cloth],10)
+    stack(x,0,[(.946,.083,.096,s*.049,-.074),(.964,.09,.102,s*.049,-.07),(1.076,.102,.111,s*.039,-.026),(1.094,.105,.118,s*.038,-.02),(1.115,.09,.1,s*.032,-.016)],[BRASS,DARK if style!=1 else WOOD,BRASS,BLUE],10)
+    hand(s,SHOE,HIDE,WOOD)
+    for i in range(3):
+        box(x+s*.081,-.135-i*.022,.882,.109,.017,.066,WOOD if style==1 else DARK)
+    if s<0:shield()
+    else:sword()
+def hand(s,a,b,c):
+    stack(.41*s,-.111,[(.803,.06,.077),(.834,.077,.093),(.905,.084,.095),(.963,.066,.08)],[a,b,c],9)
+def head():
+    use('Head')
+    # Neck, face opening, carved cheek plates and three separate helmet profiles.
+    stack(0,0,[(1.365,.136,.115),(1.562,.133,.126)],HIDE)
+    stack(0,-.01,[(1.453,.117,.107),(1.528,.189,.184),(1.694,.20,.201),(1.788,.165,.158)],[DARK,BLACK,INK],12)
+    for s in [-1,1]:
+        box(s*.078,-.201,1.623,.054,.014,.013,EYE)
+        front([(s*.025,1.592),(s*.19,1.61),(s*.181,1.514),(s*.08,1.469),(s*.034,1.498)],BLUE if style==0 else (DARK if style==1 else STEEL),-.211)
+        for j in range(3):
+            x=s*(.071+j*.036)
+            rod((x,-.215,1.517+j*.009),(x,-.216,1.561+j*.007),.006,INK,5)
+        rod((s*.179,-.212,1.58),(s*.183,-.227,1.58),.012,BRASS,8)
+        stack(s*.198,.0,[(1.492,.033,.087),(1.57,.045,.126),(1.71,.034,.113)],DARK,8)
+    front([(-.037,1.708),(.037,1.708),(.018,1.549),(0,1.52),(-.018,1.549)],BRASS,-.229,.031)
+    if style==0:
+        stack(0,0,[(1.648,.226,.232),(1.685,.23,.239),(1.713,.221,.233),(1.796,.19,.193),(1.863,.11,.117),(1.875,.046,.061)],[BRASS,OXIDE,BLUE,STEEL,BLUE],16)
+        strip([(0,-.245,1.68),(0,-.209,1.786),(0,-.111,1.868),(0,.015,1.889),(0,.142,1.839),(0,.219,1.715)],.016,BRASS)
+        stack(0,.034,[(1.865,.032,.05),(1.96,.052,.135,0,.055),(1.988,.046,.127,0,.111),(2.002,.009,.023,0,.141)],[base,cloth,accent],8)
+        strip([(0,.16,1.962),(0,.288,1.909),(0,.361,1.784)],.037,cloth)
+    elif style==1:
+        stack(0,.018,[(1.633,.275,.268),(1.655,.281,.278),(1.695,.212,.221),(1.764,.199,.204),(1.835,.135,.137),(1.864,.05,.082)],[OXIDE,BRASS,DARK,BLUE,DARK],12)
+        strip([(0,-.203,1.706),(0,-.122,1.831),(0,.035,1.877),(0,.166,1.821),(0,.237,1.68)],.023,OXIDE,6)
+        for i in [-2,-1,0,1,2]:
+            a=.41*i
+            rod((.203*sin(a),-.206*cos(a),1.712),(.22*sin(a),-.222*cos(a),1.712),.012,EDGE)
+        stack(0,.013,[(1.452,.195,.184),(1.479,.216,.192),(1.499,.21,.168)],[base,cloth])
+    else:
+        stack(0,0,[(1.644,.235,.244),(1.67,.244,.248),(1.815,.22,.222),(1.842,.221,.224),(1.9,.112,.116),(1.914,.025,.044)],[BRASS,cloth,BRASS,STEEL,BLUE],10)
+        for i in [-1,0,1]:
+            a=.626*i
+            rod((.217*sin(a),-.223*cos(a),1.671),(.207*sin(a),-.209*cos(a),1.826),.014,BRASS)
+        gem(0,-.238,1.749,.036,.059,BRASS)
+        gem(0,-.248,1.749,.018,.032,PINE)
+        stack(0,0,[(1.9,.044,.047),(1.951,.036,.041),(1.994,.012,.013)],BRASS,8)
+def body():
+    use('Hips')
+    stack(0,0,[(.655,.285,.218),(.697,.292,.223),(.838,.242,.167),(.97,.23,.165)],[accent if style!=1 else TAN,base,cloth])
+    stack(0,0,[(.736,.268,.21),(.772,.277,.214),(.927,.232,.181)],[OXIDE,BLUE if style==0 else base],12)
+    # Split tabard with a lined hem.
+    for s in [-1,1]:
+        f=.146 if style!=1 else .097
+        front([(s*.012,.9),(s*f,.921),(s*(f+.025),.648),(s*.078,.558),(s*.019,.601)],cloth,-.223)
+        strip([(s*.021,-.232,.62),(s*.079,-.232,.579),(s*(f+.022),-.232,.659)],.009,trim)
+        if style==0:strip([(s*.06,-.231,.803),(s*.06,-.231,.654)],.007,accent)
+    use('Torso')
+    stack(0,0,[(.92,.236,.17),(1.08,.247,.182),(1.3,.322,.20),(1.382,.291,.17),(1.447,.162,.14)],[cloth,cloth,base,DARK])
+    stack(0,0,[(.913,.238,.177),(.972,.254,.188),(1.003,.257,.192),(1.23,.305,.206),(1.324,.316,.203),(1.38,.265,.182)],[base,DARK,BLUE if style==0 else (WOOD if style==1 else cloth),STEEL if style==0 else cloth,base],12)
+    if style==0:
+        for i in range(4):
+            z=1.017+i*.042
+            for j in range(-3,4):
+                x=(j+.36*(i%2))*.057
+                y=-.20+.05*(abs(x)/.21)**2
+                strip([(x-.024,y,z),(x,y-.005,z-.017),(x+.024,y,z)],.007,DARK if i%2 else STEEL,5)
+        stack(0,0,[(1.211,.314,.222),(1.247,.323,.22),(1.339,.32,.213),(1.402,.204,.183)],[BRASS,base,cloth])
+        gem(0,-.219,1.305,.074,.082,BRASS)
+        gem(0,-.234,1.307,.042,.056,PINE)
+    elif style==1:
+        for s in [-1,1]:
+            strip([(s*.219,-.108,1.384),(s*.117,-.198,1.27),(-s*.02,-.217,1.155),(-s*.136,-.168,1.024),(-s*.195,-.125,.932)],.039,HIDE,6)
+        rod((0,-.215,1.178),(0,-.264,1.178),.058,BRASS,8)
+        rod((0,-.261,1.178),(0,-.273,1.178),.038,base,8)
+        # The short mantle stays on the shield side.
+        stack(-.142,.055,[(1.21,.23,.196),(1.258,.251,.219),(1.371,.238,.227),(1.465,.13,.157,.061,0)],[TAN,base,cloth],10)
+        use('Cape')
+        front([(-.365,1.317),(-.299,.84),(-.083,.945),(.015,1.321)],base,.233,.022)
+        use('Torso')
+        strip([(-.204,-.155,1.315),(-.064,-.19,1.34),(.108,-.185,1.409)],.032,cloth)
+    else:
+        stack(0,.04,[(1.267,.328,.215),(1.309,.359,.226),(1.386,.35,.22),(1.461,.213,.19),(1.507,.219,.192)],[BRASS,base,PINE,BRASS])
+        front([(-.111,1.384),(.111,1.384),(.077,1.11),(0,1.052),(-.077,1.11)],base,-.218)
+        for i in [-1,0,1]:
+            box(i*.032,-.236,1.215,.016,.016,.106 if i==0 else .066,EDGE)
+        rod((.186,-.157,1.352),(.186,-.192,1.352),.038,BRASS)
+        use('Cape')
+        front([(-.275,1.36),(-.253,.672),(.253,.672),(.275,1.36)],base,.22,.03)
+    use('Hips')
+    stack(0,-.01,[(.819,.265,.192),(.844,.282,.211),(.93 if style==2 else .909,.28,.206),(.946 if style==2 else .924,.268,.199)],[OXIDE if style!=1 else WOOD,HIDE,WOOD],12)
+    box(0,-.231,.879,.158,.034,.098,BRASS)
+    box(0,-.251,.879,.111,.013,.056,HIDE)
+    box(.023,-.26,.88,.064,.012,.013,EDGE)
+    for s in [-1,1]:
+        box(.175*s,-.168,.884,.047,.023,.089,WOOD)
+        rod((s*.181,-.178,.879),(s*.181,-.191,.879),.011,BRASS)
+    if style==1:
+        rod((-.236,.115,.853),(-.315,.497,.365),.047,WOOD,8,.025)
+        rod((-.31,.458,.413),(-.323,.514,.358),.035,BRASS)
+    head()
+
+def shield():
+    use('LeftItem')
+    # A canted planked shield, boss, two waves, studs and a real handle.
+    a=-.48
+    center=(-.499,-.26,.991)
+    across=(cos(a),sin(a),0)
+    forward=(sin(a),-cos(a),0)
+    def at(x,z,d=0):
+        return add(add(add(center,mul(across,x)),mul(forward,d)),(0,0,z))
+    def disk(d1,d2,r,c,n=32,end=None):
+        rod(at(0,0,d1),at(0,0,d2),r,c,n,end)
+    disk(-.042,.027,.344,WOOD)
+    disk(-.004,.022,.367,OXIDE)
+    disk(.022,.034,.367,BRASS if style!=1 else STEEL,32,.356)
+    disk(.034,.038,.326,OXIDE if style!=1 else DARK)
+    disk(.038,.043,.315,base)
+    disk(.043,.045,.289,cloth if style!=2 else '1e7c7e')
+    for j in range(-2,3):
+        x=.098*j+.028
+        z=sqrt(.286**2-x*x)
+        rod(at(x,z,.045),at(x,-z,.045),.0027,base,4)
+    for i in range(12):
+        ang=TAU*(i+.5)/12
+        x,z=.341*cos(ang),.341*sin(ang)
+        rod(at(x,z,.032),at(x,z,.043),.011,EDGE if style!=1 else LIGHT,7,.007)
+    if style==2:
+        for x in (-.034,0,.034):
+            rod(at(x,.323,.035),at(x,.352,.035),.006,DARK,6)
+    for j in [0,1]:
+        def wave(i,top):
+            t=i/15
+            x=(t-.5)*(.492 if j==0 else .406)
+            z=.049*sin(TAU*(t-.08))-.09-j*.076 + (.05 if top else 0)*sin(pi*t)**.5
+            return at(x,z,.052)
+        for i in range(15):
+            q=[wave(i,0),wave(i+1,0),wave(i+1,1),wave(i,1)]
+            if i==0:q=q[:3]
+            if i==14:q=[q[0],q[1],q[3]]
+            face(q,BONE if j==0 else trim)
+    for i in range(7):
+        t=pi*(i+.5)/7
+        def ray(r):return at(r*cos(t),.065+r*sin(t),.051)
+        rod(ray(.079),ray(.176 if i%2 else .145),.009,EDGE,5,.005)
+    rod(at(0,.065,.045),at(0,.065,.069),.066,BRASS,12,.054)
+    rod(at(0,.065,.069),at(0,.065,.082),.046,EDGE,12,.028)
+    strip([at(0,-.199,-.04),at(0,-.152,-.177),at(0,-.016,-.177),at(0,.036,-.041)],.022,HIDE)
+    strip([at(-.112,.073,-.036),at(-.064,.076,-.207),at(.059,.076,-.208),at(.099,.077,-.042)],.024,WOOD)
+def sword():
+    use('RightItem')
+    grip=(.41,-.126,.887)
+    axis=unit((.26,-1,.055 if style!=1 else -.16))
+    u=unit(cross((0,0,1),axis))
+    v=cross(axis,u)
+    def at(d,x=0,z=0):
+        return add(add(add(grip,mul(axis,d)),mul(u,x)),mul(v,z))
+    rod(at(-.156),at(.142),.025,HIDE)
+    rod(at(-.203),at(-.157),.041,BRASS,8,.03)
+    rod(at(.077),at(.14),.032,OXIDE,8)
+    w=[.135,.172,.126][style]
+    strip([at(.15,-w),at(.118,-.057),at(.121,.048),at(.155,w)],.021,BRASS,8)
+    rod(at(.105),at(.176),.048,BRASS,8,.041)
+    if style==1:
+        strip([at(.15,w),at(-.025,w*.85),at(-.152,.058),at(-.17)],.014,BRASS)
+    # Diamond cross-section. Wrap in the same order as a ring orthogonal to axis.
+    rows=[]
+    for t,width in [(.172,.049),(.219,.052),(.781,.032),(.938,.001)]:
+        k=.057*max(0,(t-.25)*1.45)**2 if style==1 else 0
+        rows.append([at(t,k+width),at(t,k,width*.32),at(t,k-width),at(t,k,-width*.32)])
+    for j in range(3):
+        for i in range(4):
+            a,b=rows[j],rows[j+1]
+            k=(i+1)%4
+            face([a[i],a[k],b[k],b[i]],[LIGHT,STEEL,BLUE,STEEL][i])
+    rod(at(.189,0,.017),at(.628,0,.013),.0045,BLUE,5)
+
+# --- the rest of the cast ------------------------------------------------------
+
+def ring(x,y,z,w,d,a0,a1,n):
+    return [(x+w*sin(a0+(a1-a0)*i/n),y-d*cos(a0+(a1-a0)*i/n),z) for i in range(n+1)]
+def shell(x,y,profile,opens,shade,n=14,thick=.018,lining=None):
+    """Cloth open at the front: opens[j] is half of the opening of row j, in degrees."""
+    outer,inner=[],[]
+    for (z,w,d,*off),gap in zip(profile,opens):
+        ox,oy=off if off else (0,0)
+        g=gap*pi/180
+        outer.append(ring(x+ox,y+oy,z,w,d,g,TAU-g,n))
+        inner.append(ring(x+ox,y+oy,z,max(w-thick,.004),max(d-thick,.004),g,TAU-g,n))
+    lining=lining or shade
+    for j in range(len(outer)-1):
+        col=shade if isinstance(shade,str) else shade[min(j,len(shade)-1)]
+        ins=lining if isinstance(lining,str) else lining[min(j,len(lining)-1)]
+        a,b,c,d=outer[j],outer[j+1],inner[j],inner[j+1]
+        for i in range(n):
+            face([a[i],a[i+1],b[i+1],b[i]],col)
+            face([c[i],c[i+1],d[i+1],d[i]],ins,True)
+        face([c[0],a[0],b[0],d[0]],ins)
+        face([a[n],c[n],d[n],b[n]],ins)
+    for i in range(n):
+        face([inner[0][i],inner[0][i+1],outer[0][i+1],outer[0][i]],col,False)
+        face([outer[-1][i],outer[-1][i+1],inner[-1][i+1],inner[-1][i]],col)
+def half(profile,front_side,shade,n=9):
+    """A closed half of a skirt; the two halves overlap at the hips and swing apart."""
+    a0,a1=(-1.8,1.8) if front_side else (pi-1.8,pi+1.8)
+    surface([ring(0,oy[0] if oy else 0,z,w,d,a0,a1,n) for z,w,d,*oy in profile],shade)
+def skirt(profile,shade):
+    use('SkirtFront'); half(profile,True,shade)
+    use('SkirtBack'); half(profile,False,shade)
+def lerp(a,b,t):return add(a,mul(sub(b,a),t))
+def frame(grip,axis,up=(0,0,1)):
+    axis=unit(axis)
+    u=unit(cross(up,axis)); v=cross(axis,u)
+    return lambda d,x=0,z=0:add(add(add(grip,mul(axis,d)),mul(u,x)),mul(v,z))
+HAND=(.41,-.126,.887)
+HAND_L=(-.41,-.126,.887)
+
+def human(skin,hair,beard=None,brows=None):
+    use('Head')
+    stack(0,0,[(1.36,.105,.1),(1.5,.09,.095)],skin,10)
+    stack(0,-.01,[(1.475,.07,.08,0,-.03),(1.515,.12,.13,0,-.018),(1.6,.15,.163),(1.7,.155,.17),(1.77,.13,.145),(1.815,.06,.07)],skin,14)
+    rod((0,-.16,1.655),(0,-.205,1.588),.013,ROSY,6,.027)
+    for s in (-1,1):
+        box(s*.06,-.168,1.643,.046,.02,.024,WHITE)
+        box(s*.057,-.176,1.643,.02,.018,.026,INK)
+        strip([(s*.022,-.182,1.672),(s*.062,-.18,1.688),(s*.108,-.158,1.676)],.011,brows or hair,5)
+        rod((s*.145,0,1.632),(s*.17,.012,1.636),.033,ROSY,8,.024)
+    strip([(-.036,-.162,1.545),(0,-.168,1.539),(.036,-.162,1.545)],.007,'7d4136',5)
+    if hair:
+        stack(0,.0,[(1.48,.13,.12,0,.055),(1.56,.166,.15,0,.045),(1.7,.176,.168,0,.026),(1.79,.155,.16,0,.008),(1.85,.07,.08)],hair,14)
+    if beard=="long":
+        stack(0,-.02,[(1.24,.012,.012,0,-.17),(1.34,.06,.04,0,-.165),(1.46,.1,.07,0,-.12),(1.54,.128,.1,0,-.07),(1.585,.13,.09,0,-.05)],brows or hair,10)
+        strip([(-.085,-.175,1.558),(0,-.196,1.568),(.085,-.175,1.558)],.021,brows or hair,6)
+    elif beard=="short":
+        stack(0,-.01,[(1.455,.05,.05,0,-.09),(1.5,.112,.1,0,-.05),(1.56,.14,.12,0,-.035)],brows or hair,10)
+    elif beard=="moustache":
+        for s in (-1,1):strip([(0,-.19,1.57),(s*.05,-.186,1.56),(s*.105,-.165,1.585)],.018,brows or hair,6)
+def hood(outer,inner,peak=.06):
+    use('Head')
+    shell(0,0,[(1.40,.215,.2,0,.0),(1.5,.205,.215,0,.012),(1.62,.21,.226,0,.012),(1.74,.2,.222,0,.012),(1.84,.15,.18,0,.02),(1.92,.05,.09,0,.05+peak)],[36,42,48,44,26,2],outer,16,.03,inner)
+def mantle(c1,c2,edge):
+    use('Torso')
+    stack(0,.01,[(1.235,.335,.225),(1.27,.35,.24),(1.37,.315,.215),(1.45,.19,.165),(1.475,.14,.13)],[edge,c1,c2,c1],14)
+def sleeves(s,sleeve,cuff,wide,glove,pad=None):
+    x=.358*s
+    side(s,'Arm')
+    stack(x,0,[(1.07,.085,.09,s*.034,-.02),(1.2,.098,.105,s*.02,0),(1.34,.112,.12),(1.42,.1,.11),(1.455,.045,.055)],sleeve,10)
+    if pad:
+        stack(x,0,[(1.31,.142,.15),(1.345,.15,.158),(1.43,.118,.13),(1.475,.05,.065)],[pad[0],pad[1],pad[1]],10)
+    side(s,'Forearm')
+    if wide:
+        stack(x,0,[(.915,.125,.15,s*.05,-.075),(.94,.128,.152,s*.049,-.07),(1.05,.1,.115,s*.04,-.035),(1.15,.086,.092,s*.03,-.01)],[cuff,sleeve],10)
+    else:
+        stack(x,0,[(.9,.07,.078,s*.05,-.09),(1.02,.08,.088,s*.044,-.06),(1.15,.085,.09,s*.03,-.01)],sleeve,10)
+        stack(x,0,[(.935,.084,.094,s*.049,-.078),(.955,.09,.1,s*.049,-.072),(1.06,.1,.107,s*.041,-.032),(1.08,.092,.1,s*.039,-.028)],[BRASS if cuff in METALS else cuff,cuff],10)
+    hand(s,glove,glove,cuff)
+def legs(s,cloth_,boot,sole,cuff=None,knee=None):
+    x=s*.14
+    side(s,'Leg')
+    stack(x,0,[(.4,.095,.098),(.52,.112,.116),(.68,.125,.13),(.77,.11,.11),(.8,.07,.07)],cloth_,10)
+    side(s,'Shin')
+    stack(x,0,[(.3,.09,.092),(.42,.1,.102),(.475,.085,.085)],cloth_,10)
+    stack(x,-.004,[(.11,.098,.102),(.2,.096,.1),(.33,.108,.112),(.36,.114,.118),(.375,.1,.104)],[boot,boot,cuff or boot],10)
+    if knee:stack(x,-.02,[(.38,.08,.1),(.43,.106,.118),(.485,.08,.09)],[knee,knee],8)
+    foot(s,sole,boot)
+def trunk(c1,c2,under=None):
+    use('Hips')
+    stack(0,0,[(.7,.235,.17),(.85,.24,.172),(.97,.232,.166)],under or c2,12)
+    use('Torso')
+    stack(0,0,[(.92,.236,.17),(1.06,.25,.18),(1.24,.31,.2),(1.36,.3,.18),(1.45,.15,.13)],[c1,c1,c2,c1],12)
+def belt(c,buckle=BRASS,z=.88):
+    use('Hips')
+    stack(0,-.004,[(z-.042,.262,.196),(z-.03,.27,.205),(z+.03,.268,.203),(z+.042,.255,.19)],[c],12)
+    box(0,-.215,z,.09,.03,.085,buckle)
+    box(0,-.232,z,.05,.012,.045,HIDE)
+def robe(c1,c2,edge):
+    skirt([(.2,.34,.3),(.235,.345,.305),(.45,.31,.265),(.7,.272,.215),(.87,.246,.178)],[edge,c1,c1,c1])
+    use('SkirtFront')
+    front([(-.075,.83),(.075,.83),(.095,.27),(0,.2),(-.095,.27)],c2,-.322,.09)
+    use('Hips')
+def cape(c1,lining,low=.36):
+    use('Cape')
+    shell(0,-.01,[(low,.36,.33),(low+.03,.362,.332),(.8,.335,.285),(1.15,.345,.25),(1.37,.25,.2),(1.43,.17,.155)],[122,122,116,104,90,80],c1,12,.02,lining)
+def bow(center,u,v,wood,grip=HIDE):
+    """u runs along the limbs, v points from the target to the archer."""
+    pts=[]
+    for i in range(-6,7):
+        t=i/6
+        pts.append(add(add(center,mul(u,t*.56)),mul(v,.19*t*t-.05*abs(t)**6)))
+    for i,(a,b) in enumerate(zip(pts,pts[1:])):
+        k=abs(i-5.5)/6
+        rod(a,b,.021-.011*k,wood,6)
+    rod(lerp(pts[6],pts[5],.6),lerp(pts[6],pts[7],.6),.029,grip,8)
+    rod(pts[0],pts[-1],.0045,BONE,4)
+def quiver(a,b,c,feather):
+    axis=unit(sub(b,a))
+    rod(a,b,.055,c,9,.068)
+    rod(add(b,mul(axis,-.05)),b,.074,BRASS,9)
+    at=frame(b,axis,(0,1,0))
+    for i,(x,z) in enumerate(((-.028,.02),(.025,.025),(0,-.026),(.035,-.012),(-.034,-.016))):
+        k=.1+.02*(i%3)
+        rod(at(-.02,x,z),at(k,x,z),.005,BONE,4)
+        for w in (0,1):
+            q=[at(k-.075,x,z),at(k-.075,x+(.019 if w else 0),z+(0 if w else .019)),at(k,x+(.012 if w else 0),z+(0 if w else .012)),at(k,x,z)]
+            face(q,feather);face(q,feather,True)
+def blade(grip,axis,length,width,hilt=BRASS,wrap=HIDE):
+    at=frame(grip,axis)
+    rod(at(-.09),at(.085),.021,wrap)
+    rod(at(-.125),at(-.09),.03,hilt,8,.024)
+    strip([at(.09,-.1),at(.1,0),at(.09,.1)],.016,hilt,6)
+    rows=[]
+    for t,w in ((.1,width),(length*.72,width*.85),(length,.002)):
+        rows.append([at(t,w),at(t,0,w*.34),at(t,-w),at(t,0,-w*.34)])
+    for j in range(2):
+        for i in range(4):
+            k=(i+1)%4
+            face([rows[j][i],rows[j][k],rows[j+1][k],rows[j+1][i]],[LIGHT,STEEL,BLUE,STEEL][i])
+def mace(grip,axis,wrap=HIDE,gold=BRASS):
+    at=frame(grip,axis)
+    rod(at(-.12),at(.42),.019,WOOD)
+    rod(at(-.06),at(.07),.024,wrap)
+    rod(at(-.14),at(-.11),.03,gold,8)
+    rod(at(.36),at(.4),.034,gold,8)
+    rod(at(.4),at(.58),.05,STEEL,8,.044)
+    rod(at(.58),at(.63),.034,gold,8,.006)
+    for i in range(6):
+        a=TAU*i/6
+        def p(d,r):return at(d,r*cos(a),r*sin(a))
+        def q(d,r):return at(d,r*cos(a)-.009*sin(a),r*sin(a)+.009*cos(a))
+        ring_=[(.41,.04),(.45,.092),(.53,.092),(.575,.04)]
+        for e in range(4):
+            f=(e+1)%4
+            face([p(*ring_[e]),q(*ring_[e]),q(*ring_[f]),p(*ring_[f])],BLUE)
+        face([p(*r) for r in ring_],LIGHT,True); face([q(*r) for r in ring_],LIGHT)
+def chain(points,r,c):
+    for a,b in zip(points,points[1:]):
+        length=sqrt(dot(sub(b,a),sub(b,a)))
+        steps=max(1,int(length/(r*3.4)))
+        for i in range(steps):
+            p,q=lerp(a,b,i/steps),lerp(a,b,(i+1.25)/steps)
+            at=frame(p,sub(q,p),(0,1,0) if abs(unit(sub(q,p))[2])>.9 else (0,0,1))
+            l=sqrt(dot(sub(q,p),sub(q,p)))
+            wide=(r,.34*r) if i%2 else (.34*r,r)
+            surface([[at(d,wide[0]*x,wide[1]*z) for x,z in ((-1,-1),(1,-1),(1,1),(-1,1))] for d in (0,l)],c)
+def lantern(x,y,z,k=1.0,c=LAMP):
+    stack(x,y,[(z-.1*k,.05*k,.05*k),(z-.08*k,.062*k,.062*k),(z-.07*k,.05*k,.05*k)],BRASS,8)
+    stack(x,y,[(z-.07*k,.042*k,.042*k),(z,.05*k,.05*k),(z+.07*k,.036*k,.036*k)],c,8)
+    stack(x,y,[(z+.07*k,.056*k,.056*k),(z+.09*k,.05*k,.05*k),(z+.13*k,.012*k,.012*k)],BRASS,8)
+    for i in range(4):
+        a=TAU*(i+.5)/4
+        rod((x+.053*k*sin(a),y-.053*k*cos(a),z-.07*k),(x+.05*k*sin(a),y-.05*k*cos(a),z+.075*k),.007*k,BRASS,5)
+def star(x,z,y,r,c,points=5):
+    for i in range(points):
+        a=TAU*i/points
+        front([(x+r*sin(a),z+r*cos(a)),(x+r*.36*sin(a-pi/points),z+r*.36*cos(a-pi/points)),(x,z),(x+r*.36*sin(a+pi/points),z+r*.36*cos(a+pi/points))],c,y,.008)
+
+def wizard(style):
+    c1,c2,edge,deep=[('27428f','4a6fc4','e6c36b','16264f'),('3d2f63','6a55a0','8fd8e8','221a3d'),('6b4a2c','a8794a','e8d2a0','3b2818')][style]
+    trunk(c1,c2,deep)
+    for s in (-1,1):
+        legs(s,deep,HIDE,SHOE,TAN)
+        sleeves(s,c1,edge,True,TAN if style==2 else deep)
+    robe(c1,c2,edge)
+    belt(WOOD,BRASS)
+    use('Hips')
+    # A book on a chain and two phials make the belt worth looking at.
+    box(-.285,.02,.79,.07,.19,.235,'7a2f2a' if style!=2 else PINE)
+    box(-.285,.02,.79,.05,.2,.215,BONE)
+    box(-.322,.02,.79,.006,.06,.06,EDGE)
+    for i,c in ((0,FROST),(1,EMBER)):
+        stack(.2+.07*i,-.16+.06*i,[(.74,.024,.024),(.8,.026,.026),(.815,.012,.012),(.84,.013,.013)],[c,c,WOOD],7)
+    mantle(c1 if style!=1 else deep,c2,edge)
+    use('Torso')
+    front([(-.06,1.37),(.06,1.37),(.05,1.0),(0,.95),(-.05,1.0)],c2,-.228,.05)
+    star(0,1.3,-.245,.05,EDGE)
+    for i in range(-3,4):
+        a=.36*i
+        if i:gem(.33*sin(a),-.244*cos(a)-.004,1.29,.014,.02,EDGE)
+    human(SKIN,GREY if style==0 else ('2a2430' if style==1 else '8a4a26'),"long" if style==0 else (None if style==1 else "short"),WHITE if style==0 else None)
+    use('Head')
+    if style==0: # wide hat, crooked point
+        stack(0,0,[(1.735,.36,.36),(1.752,.365,.365),(1.778,.19,.2)],[deep,c1],18)
+        stack(0,0,[(1.77,.19,.2),(1.8,.186,.196),(1.83,.18,.19)],edge,14)
+        stack(0,0,[(1.825,.176,.186),(1.95,.122,.132,.0,.015),(2.06,.07,.078,.02,.055),(2.14,.032,.034,.06,.11),(2.165,.008,.008,.11,.15)],[c1,c1,c2,c2],12)
+        star(0,1.9,-.156,.045,EDGE)
+    elif style==1: # tall collar and a circlet with a storm stone
+        shell(0,.02,[(1.40,.18,.16),(1.56,.245,.235),(1.68,.285,.275)],[70,62,66],c1,12,.02,c2)
+        stack(0,-.004,[(1.72,.174,.184),(1.752,.176,.186)],EDGE,14)
+        gem(0,-.198,1.737,.024,.036,FROST)
+        for s in (-1,1):strip([(s*.05,-.186,1.75),(s*.075,-.17,1.83),(s*.09,-.15,1.86)],.009,EDGE,5)
+    else: # hood of the map keeper and round glasses
+        hood(c1,deep)
+        for s in (-1,1):
+            strip([(s*.06+.036*cos(TAU*i/10),-.188,1.643+.036*sin(TAU*i/10)) for i in range(11)],.0055,BRASS,4)
+        strip([(-.024,-.19,1.648),(.024,-.19,1.648)],.005,BRASS,4)
+        use('BackItem') # rolled charts
+        for i,z in enumerate((1.12,1.2,1.27)):
+            rod((-.34+.03*i,.27,z),(.34-.02*i,.27,z+.08),.036,BONE,8)
+            rod((-.03,.27,z+.036),(.03,.27,z+.043),.04,'7a2f2a',8)
+    use('RightItem')
+    x,y,_=HAND
+    if style==0:
+        strip([(x,y,.03),(x+.006,y,.5),(x-.008,y,.95),(x+.006,y,1.4),(x,y,1.72)],.021,WOOD,7)
+    else:
+        rod((x,y,.03),(x,y,1.72),.02,WOOD if style==2 else DARK,8)
+    rod((x,y,.0),(x,y,.07),.027,BRASS,8)
+    rod((x,y,.8),(x,y,.97),.026,HIDE,8)
+    for i in range(4):
+        a=TAU*(i+.5)/4
+        strip([(x,y,1.66),(x+.075*sin(a),y+.075*cos(a),1.76),(x+.078*sin(a),y+.078*cos(a),1.86),(x+.035*sin(a),y+.035*cos(a),1.95)],.012,BRASS if style!=2 else WOOD,5)
+    stack(x,y,[(1.735,.008,.008),(1.83,.052,.052),(1.95,.006,.006)],[FROST],6)
+
+def rogue(style):
+    c1,c2,edge,deep=[('3a2c4e','5b4675','b98f4a','1c1628'),('4c3a26','8a3530','d9b26a','241a12'),('2f4038','6d7a4a','c9b27c','18211d')][style]
+    trunk(deep,c1,deep)
+    for s in (-1,1):
+        legs(s,deep,HIDE,SHOE,WOOD if style!=2 else TAN,WOOD)
+        sleeves(s,c1,HIDE,False,HIDE,(edge,WOOD) if s<0 or style==1 else None)
+    skirt([(.5,.29,.245),(.53,.292,.247),(.72,.268,.21),(.88,.245,.178)],[edge,c1,c1])
+    use('Torso')
+    # laced leather over the shirt
+    stack(0,0,[(.95,.243,.178),(1.1,.262,.192),(1.27,.318,.208),(1.35,.3,.19)],[WOOD,WOOD,HIDE],12)
+    for i in range(4):
+        z=1.02+i*.07
+        strip([(-.035,-.196-.008*i,z),(.035,-.2-.008*i,z+.035)],.007,BONE,4)
+        strip([(.035,-.196-.008*i,z),(-.035,-.2-.008*i,z+.035)],.007,BONE,4)
+    strip([(.27,-.1,1.36),(.13,-.2,1.24),(-.06,-.215,1.09),(-.2,-.15,.97)],.028,HIDE,6)
+    for i in range(3):
+        k=.25+.2*i
+        p=lerp((.13,-.225,1.24),(-.2,-.17,.97),k)
+        rod(p,add(p,(.0,-.004,.085)),.011,STEEL,5,.002)
+    belt(HIDE,edge)
+    use('Hips')
+    for x,y,w in ((-.21,-.13,.09),(.235,-.1,.075),(.13,.17,.1)):
+        box(x,y,.82,w,.07,.1,WOOD); box(x,y-.002,.855,w+.008,.076,.035,TAN)
+    human(SKIN,'20181c' if style==0 else ('5a3320' if style==1 else 'a8753c'),"short" if style==1 else None)
+    use('Head')
+    if style==0: # hood and half mask
+        hood(c1,deep)
+        stack(0,-.012,[(1.46,.09,.1,0,-.03),(1.52,.13,.142,0,-.014),(1.59,.158,.174),(1.606,.158,.172)],[c2],14)
+    elif style==1: # headscarf with a tail, a gold ring in the ear
+        stack(0,.0,[(1.7,.182,.19,0,.004),(1.735,.184,.192,0,.004),(1.81,.155,.165,0,.01),(1.86,.06,.07,0,.015)],[edge,c2,c2],14)
+        strip([(.05,.18,1.72),(.09,.24,1.6),(.07,.25,1.47)],.03,c2,6)
+        strip([(.03,.19,1.72),(-.01,.25,1.62),(.0,.27,1.53)],.026,c2,6)
+        strip([(-.172+.0*i,.01+.022*cos(TAU*i/8),1.595+.022*sin(TAU*i/8)) for i in range(9)],.006,EDGE,4)
+    else: # peaked cap with a feather and a scarf
+        stack(0,.0,[(1.715,.185,.195),(1.745,.19,.2),(1.82,.165,.175,0,.01),(1.86,.07,.09,0,.02)],[edge,c1,c1],14)
+        front([(-.12,1.735),(.12,1.735),(.09,1.7),(-.09,1.7)],c1,-.3,.14)
+        strip([(.17,-.02,1.76),(.21,.06,1.86),(.2,.17,1.95)],.018,BONE,5)
+        stack(0,.005,[(1.40,.17,.15),(1.44,.19,.175),(1.51,.17,.16)],[c2,c2],12)
+    cape(c1 if style!=1 else c2,deep,.62)
+    use('Torso')
+    quiver((-.12,.27,1.0),(.17,.24,1.44),WOOD,c2 if style!=0 else BONE)
+    use('LeftItem')
+    bow(HAND_L,(0,1,0),(0,0,1),TAN if style!=0 else WOOD)
+    use('BackItem')
+    bow((.02,.33,1.2),unit((.62,0,.78)),(0,-.6,0),TAN if style!=0 else WOOD)
+    use('RightItem')
+    blade(HAND,(.12,-1,.1),.62,.034,edge)
+    use('Stowed')
+    rod((-.25,-.06,.88),(-.31,.42,.6),.034,HIDE,8,.018)
+    rod((-.302,.36,.635),(-.312,.44,.588),.024,BRASS,8)
+    rod((-.246,-.09,.898),(-.236,-.2,.95),.02,WOOD,8)
+    rod((-.236,-.2,.95),(-.232,-.23,.964),.03,edge,8)
+
+def priest(style):
+    c1,c2,edge,deep=[('ece0c0','c9a24e','d69c42','6e5836'),('2c6f7c','d9e6df','d69c42','173f49'),('8a6a48','d8c49a','9a6b3a','4a3826')][style]
+    trunk(c1,c1,deep)
+    for s in (-1,1):
+        legs(s,deep,HIDE,SHOE,TAN,STEEL)
+        sleeves(s,c1,STEEL,False,TAN,(BRASS,STEEL if style!=2 else WOOD))
+    robe(c1,c2,edge)
+    use('SkirtFront')
+    lantern(0,-.335,.52,.55)
+    use('Torso')
+    stack(0,0,[(.95,.248,.184),(1.1,.268,.2),(1.27,.325,.215),(1.36,.315,.2),(1.42,.2,.17)],[STEEL if style!=2 else WOOD,STEEL if style!=2 else WOOD,LIGHT if style!=2 else TAN,BRASS],14)
+    # the seven rays of the lighthouse
+    rod((0,-.2,1.2),(0,-.228,1.2),.05,BRASS,12)
+    rod((0,-.226,1.2),(0,-.236,1.2),.034,LAMP,10)
+    for i in range(7):
+        a=pi*(i/6-.5)
+        rod((.062*sin(a),-.216,1.2+.062*cos(a)),((.12 if i%2 else .15)*sin(a),-.212,1.2+(.12 if i%2 else .15)*cos(a)),.009,EDGE,5,.004)
+    mantle(c2,c1,edge) if style==0 else None
+    if style!=0:
+        shell(0,.01,[(1.22,.345,.24),(1.26,.352,.248),(1.38,.31,.21),(1.47,.17,.15)],[28,28,30,34],[edge,c2,c2],14,.02,deep)
+    belt(WOOD,BRASS)
+    use('Hips')
+    lantern(.31,-.03,.76,1.0)
+    strip([(.29,-.02,.89),(.31,-.03,.87)],.012,BRASS,5)
+    human(ROSY if style==1 else SKIN,'4a3524' if style==0 else ('d8d2c2' if style==1 else '2b2320'),"short" if style==2 else None)
+    use('Head')
+    if style==0: # steel cap with a halo of rays
+        stack(0,0,[(1.70,.18,.19),(1.735,.186,.196),(1.82,.15,.16),(1.87,.05,.06)],[BRASS,STEEL,LIGHT],14)
+        for i in range(-3,4):
+            a=.38*i
+            rod((.18*sin(a),.03,1.72+.16*cos(a)),(.29*sin(a),.045,1.72+.27*cos(a)),.012,EDGE,5,.005)
+        strip([(.2*sin(.13*i),.035,1.72+.2*cos(.13*i)) for i in range(-10,11)],.011,BRASS,6)
+    elif style==1:
+        hood(c1,c2,.03)
+        stack(0,-.004,[(1.71,.165,.178),(1.732,.166,.18)],EDGE,14)
+    else:
+        stack(0,0,[(1.725,.33,.33),(1.742,.335,.335),(1.77,.19,.2),(1.84,.165,.175),(1.865,.07,.08)],[deep,c1,edge,c1],16)
+    if style!=2:cape(c2 if style==0 else deep,c1,.34)
+    use('LeftItem')
+    a=-.48; center=(-.5,-.26,.97)
+    across=(cos(a),sin(a),0); fwd=(sin(a),-cos(a),0)
+    def at(x,z,d):return add(add(add(center,mul(across,x)),mul(fwd,d)),(0,0,z))
+    def board(k,d1,d2,c):
+        q=[(-.0,-.42),(.16,-.24),(.26,.02),(.27,.27),(.14,.33),(0,.35),(-.14,.33),(-.27,.27),(-.26,.02),(-.16,-.24)]
+        surface([[at(x*k,z*k,d) for x,z in q] for d in (d1,d2)],c)
+    board(1,-.02,.02,WOOD); board(1.03,.0,.026,BRASS); board(.92,.02,.034,STEEL); board(.83,.03,.04,c1 if style!=0 else c2)
+    rod(at(0,.06,.036),at(0,.06,.052),.075,BRASS,14); rod(at(0,.06,.05),at(0,.06,.064),.05,LAMP,12)
+    for i in range(8):
+        b=TAU*i/8
+        rod(at(.09*sin(b),.06+.09*cos(b),.044),at((.19 if i%2 else .15)*sin(b),.06+(.19 if i%2 else .15)*cos(b),.044),.01,EDGE,5,.004)
+    strip([at(-.1,.05,-.02),at(-.05,.05,-.17),at(.05,.05,-.17),at(.1,.05,-.02)],.022,HIDE)
+    use('RightItem'); mace(HAND,(.08,-1,.12))
+    use('Stowed'); mace((-.27,.06,.86),(-.12,.3,-1))
+
+def guard(style):
+    c1,c2,edge=('3f4844','59645d',RUST)
+    trunk(INK,c1,INK)
+    for s in (-1,1):
+        legs(s,INK,IRON,SHOE,RUST,IRON)
+        sleeves(s,INK,IRON,False,SHOE,(RUST,IRON))
+        side(s,'Arm')
+        x=.37*s
+        stack(x,0,[(1.335,.19,.2),(1.37,.2,.21),(1.47,.15,.17),(1.52,.06,.08)],[RUST,DARK,IRON],10)
+        rod((x+s*.08,0,1.48),(x+s*.15,0,1.6),.03,RUST,6,.004)
+    skirt([(.48,.3,.25),(.52,.302,.252),(.7,.28,.22),(.88,.255,.185)],[RUST,c1,c1])
+    use('Torso')
+    stack(0,0,[(.94,.262,.195),(1.05,.285,.22),(1.24,.345,.245),(1.35,.34,.225),(1.44,.2,.17)],[DARK,IRON,DARK,IRON],14)
+    front([(-.18,1.33),(.18,1.33),(.12,1.06),(0,1.0),(-.12,1.06)],DARK,-.262,.05)
+    chain([(-.3,-.12,1.4),(-.16,-.25,1.3),(.06,-.282,1.16),(.24,-.2,1.0)],.018,BLUE)
+    chain([(.3,-.12,1.4),(.16,-.26,1.3),(-.06,-.29,1.16),(-.24,-.2,1.0)],.018,BLUE)
+    chain([(-.3,.12,1.4),(0,.26,1.2),(.26,.16,1.0)],.018,BLUE)
+    rod((0,-.27,1.215),(0,-.31,1.215),.062,RUST,8)
+    belt(HIDE,RUST)
+    use('Hips')
+    chain([(.2,-.18,.88),(.25,-.17,.72),(.26,-.13,.56)],.022,BLUE)
+    use('Head')
+    stack(0,0,[(1.36,.13,.12),(1.5,.13,.12)],INK,10)
+    stack(0,-.006,[(1.45,.17,.175),(1.5,.195,.205),(1.62,.2,.215),(1.74,.19,.2),(1.82,.13,.14),(1.85,.04,.05)],[RUST,DARK,DARK,IRON,IRON],12)
+    for s in (-1,1):
+        box(s*.07,-.212,1.645,.075,.02,.02,EMBER)
+        front([(s*.012,1.62),(s*.15,1.615),(s*.13,1.49),(s*.03,1.455)],IRON,-.226,.03)
+        for j in range(3):box(s*(.045+j*.03),-.23,1.54,.01,.012,.055,INK)
+    strip([(0,-.226,1.7),(0,-.2,1.79),(0,-.06,1.87),(0,.12,1.84)],.024,RUST,6)
+    front([(-.18,1.70),(.18,1.70),(.17,1.665),(-.17,1.665)],RUST,-.232,.05)
+    use('RightItem') # the chain maul
+    at=frame(HAND,(.05,-1,.03))
+    rod(at(-.22),at(.86),.026,WOOD,8); rod(at(-.07),at(.09),.032,HIDE,8); rod(at(-.26),at(-.2),.04,RUST,8)
+    surface([[at(d,x*w,z*w) for x,z in ((-1,-.72),(-.72,-1),(.72,-1),(1,-.72),(1,.72),(.72,1),(-.72,1),(-1,.72))] for d,w in ((.68,.1),(.71,.135),(.97,.135),(1.0,.1))],[RUST,IRON,RUST])
+    for i in range(4):
+        b=TAU*i/4
+        rod(at(.84,.13*cos(b),.13*sin(b)),at(.84,.19*cos(b),.19*sin(b)),.032,DARK,6,.006)
+
+def lookout(style):
+    c1,c2,edge,deep=('35502f','6a7a3c','9a6b3a','1b2a1a')
+    trunk(deep,c1,deep)
+    for s in (-1,1):
+        legs(s,'3a3226',HIDE,SHOE,WOOD,WOOD)
+        sleeves(s,c1,HIDE,False,HIDE,(edge,WOOD) if s>0 else None)
+    skirt([(.52,.285,.24),(.55,.288,.242),(.74,.264,.205),(.88,.244,.178)],[edge,c1,c1])
+    use('Torso')
+    stack(0,0,[(.95,.243,.178),(1.1,.262,.192),(1.27,.315,.206),(1.35,.295,.19)],[HIDE,HIDE,WOOD],12)
+    strip([(-.27,-.1,1.36),(-.13,-.2,1.24),(.06,-.215,1.09),(.2,-.15,.97)],.028,WOOD,6)
+    belt(WOOD,RUST)
+    use('Hips') # spyglass
+    rod((.24,-.15,.84),(.29,.1,.78),.03,BRASS,8,.04); rod((.29,.1,.78),(.295,.12,.776),.046,OXIDE,8)
+    human(ROSY,None,None,'2a2018')
+    use('Head')
+    stack(0,-.012,[(1.44,.12,.125,0,-.02),(1.52,.15,.16,0,-.01),(1.59,.163,.18),(1.61,.158,.172)],['8a3a2a'],14)
+    stack(0,.0,[(1.68,.166,.178),(1.76,.15,.16),(1.82,.06,.07)],deep,12)
+    for s in (-1,1):box(s*.06,-.182,1.643,.042,.012,.02,AMBER)
+    hood(c1,deep,.1)
+    cape(c1,deep,.7)
+    use('Torso')
+    quiver((.12,.27,1.0),(-.17,.24,1.44),HIDE,'8a3a2a')
+    use('LeftItem'); bow(HAND_L,(0,1,0),(0,0,1),'4a3a24')
+
+def keeper(style):
+    c1,c2,edge,deep=('1d4a50','2e6a70',BRASS,'0f2a2f')
+    trunk(deep,c1,deep)
+    for s in (-1,1):
+        legs(s,deep,HIDE,SHOE,BRASS,OXIDE)
+        sleeves(s,c1,OXIDE,False,HIDE,(BRASS,OXIDE))
+        side(s,'Arm')
+        stack(.375*s,0,[(1.33,.18,.19),(1.365,.19,.2),(1.46,.145,.16),(1.5,.06,.08)],[BRASS,OXIDE,BRASS],12)
+    skirt([(.26,.35,.31),(.3,.355,.315),(.5,.32,.275),(.72,.28,.22),(.88,.25,.182)],[BRASS,c1,c1,c1])
+    use('Torso')
+    stack(0,0,[(.95,.25,.185),(1.08,.275,.21),(1.25,.34,.24),(1.36,.33,.215),(1.43,.21,.18)],[c1,c2,c1,OXIDE],14)
+    # a ribbed cage with the stolen light behind it
+    stack(0,-.2,[(1.03,.05,.03),(1.1,.09,.055),(1.22,.09,.055),(1.29,.05,.03)],LAMP,10)
+    for i in range(-2,3):strip([(i*.036,-.235,1.0),(i*.055,-.282,1.16),(i*.036,-.235,1.32)],.011,BRASS,6)
+    for z,w in ((1.0,.12),(1.32,.12)):strip([(-w,-.215,z),(0,-.25,z),(w,-.215,z)],.017,BRASS,6)
+    chain([(-.33,-.1,1.42),(-.2,-.23,1.3),(-.16,-.25,1.1),(-.24,-.18,.95)],.018,BLUE)
+    belt(OXIDE,BRASS)
+    use('Hips')
+    chain([(-.24,-.2,.88),(-.29,-.24,.7),(-.31,-.24,.5)],.018,BLUE)
+    use('Head')
+    stack(0,0,[(1.36,.17,.16),(1.42,.2,.19),(1.47,.18,.175)],[BRASS,OXIDE],14)
+    stack(0,0,[(1.44,.16,.16),(1.53,.205,.21),(1.66,.225,.23),(1.79,.18,.19),(1.86,.08,.09)],[OXIDE,DARK,DARK,OXIDE],14)
+    rod((0,-.17,1.66),(0,-.245,1.66),.15,BRASS,16,.14)
+    for s in (-1,1):
+        rod((s*.2,0,1.66),(s*.25,0,1.66),.075,BRASS,12); rod((s*.245,0,1.66),(s*.262,0,1.66),.05,EMBER,10)
+    for i in range(5):
+        a=TAU*i/5
+        rod((.1*sin(a),.1*cos(a),1.82),(.11*sin(a),.11*cos(a),1.95),.012,BRASS,5)
+    stack(0,0,[(1.84,.07,.07),(1.94,.075,.075)],LAMP,10)
+    stack(0,0,[(1.94,.13,.13),(1.965,.13,.13),(2.03,.03,.03),(2.08,.008,.008)],[OXIDE,BRASS],12)
+    use('Lens')
+    rod((0,-.235,1.66),(0,-.262,1.66),.115,FROST,14,.09)
+    cape(deep,c1,.3)
+    use('RightItem') # the anchor
+    at=frame(HAND,(.03,-1,.02))
+    rod(at(-.25),at(.92),.03,DARK,8); rod(at(-.06),at(.09),.036,HIDE,8)
+    strip([at(-.25+.055*(1-cos(TAU*i/8)) -.11,.055*sin(TAU*i/8)) for i in range(9)],.016,OXIDE,6)
+    rod(at(.02,-.16),at(.02,.16),.022,OXIDE,8)
+    arc=[at(.98-.32*(i/5)**2,.3*i/5) for i in range(-5,6)]
+    strip(arc,.042,DARK,8)
+    for s in (-1,1):
+        tip=at(.66,s*.3)
+        surface([[add(tip,p) for p in ((-.055,.06,-.02),(.055,.06,-.02),(.055,.06,.02),(-.055,.06,.02))],[add(tip,(s*.03+p[0],.17,p[1])) for p in ((-.004,-.004),(.004,-.004),(.004,.004),(-.004,.004))]],OXIDE)
+    chain([at(-.3),at(-.42,.06,-.12),at(-.5,.08,-.3)],.024,BLUE)
+
+def mechanic(style):
+    c1,c2,edge,deep=('7a6448','a88a5c',BRASS,'3c3124')
+    trunk(c2,c2,deep)
+    for s in (-1,1):
+        legs(s,deep,HIDE,SHOE,WOOD)
+        sleeves(s,c2,HIDE,False,TAN)
+    use('Torso')
+    front([(-.17,1.33),(.17,1.33),(.2,.97),(-.2,.97)],WOOD,-.226,.05)
+    for s in (-1,1):
+        strip([(s*.15,-.2,1.32),(s*.17,-.1,1.43),(s*.14,.12,1.4)],.02,HIDE,5)
+        rod((s*.15,-.215,1.31),(s*.15,-.24,1.31),.018,BRASS,8)
+    box(0,-.236,1.12,.16,.02,.12,TAN)
+    rod((.03,-.25,1.12),(.03,-.25,1.24),.009,STEEL,6); rod((-.03,-.25,1.12),(-.03,-.25,1.21),.011,WOOD,6)
+    use('SkirtFront')
+    front([(-.2,.92),(.2,.92),(.23,.45),(-.23,.45)],WOOD,-.232,.03)
+    belt(HIDE,BRASS)
+    human(ROSY,'c9c2b4',"moustache")
+    use('Head')
+    stack(0,.0,[(1.72,.182,.192),(1.75,.188,.198),(1.82,.17,.18,0,.01),(1.855,.08,.1,0,.02)],[deep,c1,c1],14)
+    front([(-.12,1.745),(.12,1.745),(.1,1.715),(-.1,1.715)],deep,-.28,.12)
+    for s in (-1,1):
+        rod((s*.062,-.18,1.775),(s*.062,-.225,1.775),.043,BRASS,10); rod((s*.062,-.222,1.775),(s*.062,-.23,1.775),.031,FROST,10)
+    use('RightItem')
+    at=frame(HAND,(.05,-1,.05))
+    rod(at(-.16),at(.3),.018,STEEL,8)
+    for s in (-1,1):strip([at(.29),at(.34,s*.05),at(.42,s*.045)],.016,STEEL,6)
+
+def warrior(n):
+    global style,base,cloth,accent,trim
+    style=n
+    base,cloth,accent,trim=PALETTES[n]
+    body()
+    for s in (-1,1):
+        leg(s)
+        arm(s)
+
+# file name: (maker, style). view/look.gd and core/config.gd use the same names.
+CAST={"fighter_channel":(warrior,0),"fighter_veteran":(warrior,1),"fighter_beacon":(warrior,2),
+    "wizard_stars":(wizard,0),"wizard_storm":(wizard,1),"wizard_charts":(wizard,2),
+    "rogue_shadow":(rogue,0),"rogue_smuggler":(rogue,1),"rogue_scout":(rogue,2),
+    "priest_lantern":(priest,0),"priest_tide":(priest,1),"priest_pilgrim":(priest,2),
+    "guard":(guard,0),"lookout":(lookout,0),"keeper":(keeper,0),"mechanic":(mechanic,0)}
+
+def export(name):
+    order=[key for key in JOINTS if objects[key]]
+    index={}
+    nodes=[]
+    for key in order: # a joint and, apart from it, its shape: hiding one keeps the other
+        index[key]=len(nodes)
+        parent,pivot=JOINTS[key]
+        origin=PIVOTS[parent] if parent else (0,0,0)
+        nodes.append({"name":key,"translation":god(sub(pivot,origin)),"children":[]})
+    for key in order:
+        if JOINTS[key][0]:nodes[index[JOINTS[key][0]]]["children"].append(index[key])
+    gltf={"asset":{"generator":"Third Bell figurines","version":"2.0"},"scene":0,"scenes":[{"nodes":[index["Hips"]]}],
+          "extensionsUsed":["KHR_materials_unlit"],
+          "nodes":nodes,"meshes":[],"bufferViews":[],"accessors":[],"materials":[]}
+    for title,m,r in [('Paint',0,.79),('Metal',.48,.36),('Glow',0,1)]:
+        item={"name":title,"pbrMetallicRoughness":{"metallicFactor":m,"roughnessFactor":r}}
+        if title=='Glow':item["extensions"]={"KHR_materials_unlit":{}}
+        gltf["materials"].append(item)
+    binary=bytearray()
+    def accessor(values,k=3,idx=False,extent=False):
+        while len(binary)%4:binary.append(0)
+        start=len(binary)
+        if idx: binary.extend(struct.pack('<%dH'%len(values),*values))
+        else:
+            for v in values:binary.extend(struct.pack('<%df'%k,*v))
+        i=len(gltf["accessors"])
+        gltf["bufferViews"].append({"buffer":0,"byteOffset":start,"byteLength":len(binary)-start,"target":34963 if idx else 34962})
+        acc={"bufferView":i,"count":len(values),"type":"SCALAR" if idx else "VEC3","componentType":5123 if idx else 5126}
+        if extent:
+            acc["min"]=[min(struct.unpack('<f',struct.pack('<f',u))[0] for u in col) for col in zip(*values)]
+            acc["max"]=[max(struct.unpack('<f',struct.pack('<f',u))[0] for u in col) for col in zip(*values)]
+        gltf["accessors"].append(acc)
+        return i
+    total=0
+    for key in order:
+        mesh={"name":key,"primitives":[]}
+        for kind,(verts,indices) in sorted(objects[key].items()):
+            total+=len(indices)//3
+            attrs={"POSITION":accessor([v[:3] for v in verts],extent=True),"NORMAL":accessor([v[3:6] for v in verts]),"COLOR_0":accessor([v[6:9] for v in verts])}
+            mesh["primitives"].append({"material":kind,"attributes":attrs,"indices":accessor(indices,1,True)})
+        nodes[index[key]]["children"].append(len(nodes))
+        nodes.append({"name":key+"Shape","mesh":len(gltf["meshes"])})
+        gltf["meshes"].append(mesh)
+    for node in nodes:
+        if not node.get("children",[1]):del node["children"]
+    while len(binary)%4:binary.append(0)
+    gltf["buffers"]=[{"byteLength":len(binary)}]
+    blob=json.dumps(gltf,separators=(',',':')).encode()
+    while len(blob)%4:blob+=b' '
+    stream=struct.pack('<4sII',b'glTF',2,28+len(blob)+len(binary))+struct.pack('<I4s',len(blob),b'JSON')+blob+struct.pack('<I4s',len(binary),b'BIN\0')+binary
+    (ROOT/(name+'.glb')).write_bytes(stream)
+    print("%-18s %5d triangles %7d bytes" % (name,total,len(stream)))
+
+if __name__=="__main__":
+    ROOT.mkdir(parents=True,exist_ok=True)
+    for name,(maker,n) in CAST.items():
+        if len(sys.argv)>1 and not any(name.startswith(a) for a in sys.argv[1:]):continue
+        objects={key:{} for key in JOINTS}
+        maker(n)
+        export(name)

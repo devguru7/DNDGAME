@@ -1,0 +1,136 @@
+extends SceneTree
+## Frames of the real client connected to a real server, for people to look at.
+##   SHOTS=dir xvfb-run -a -s "-screen 0 1366x768x24" godot --audio-driver Dummy --resolution 1366x768 \
+##     --path game --script res://tests/photo.gd -- cls=fighter look=channel frames=menu,yard,eyes
+
+const C := preload("res://core/config.gd")
+const Map := preload("res://core/map.gd")
+const Server := preload("res://net/server.gd")
+
+var options := {"cls": "fighter", "look": "", "frames": "menu,wardrobe,room,yard,left,eyes,fight,pier,gallery", "name": "photo", "seat": "hero"}
+var main: Node
+var server: Server
+
+
+func _initialize() -> void:
+	for argument in OS.get_cmdline_user_args():
+		options[argument.get_slice("=", 0)] = argument.get_slice("=", 1)
+	_run()
+
+
+func _wait(seconds: float) -> void:
+	await create_timer(seconds).timeout
+
+
+func _snap(shot: String) -> void:
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(OS.get_environment("SHOTS").path_join("%s-%s.png" % [options["name"], shot]))
+
+
+func _put(id: int, at: Vector3, towards: Vector3) -> void:
+	var actor: Node = server.sim.actors[id]
+	actor.position = Vector3(at.x, Map.height_at(at.x, at.z), at.z)
+	actor.face_towards(towards)
+
+
+func _look_at(point: Vector3) -> void:
+	var view: Node = main._screen
+	for i in 6:
+		var to := point - (view._camera as Camera3D).global_position
+		view._yaw = atan2(-to.x, -to.z)
+		view._pitch = asin(clampf(to.y / maxf(to.length(), 0.1), -1.0, 1.0))
+		await process_frame
+		await process_frame
+
+
+func _run() -> void:
+	await process_frame
+	main = (load("res://main.gd") as Script).new()
+	root.add_child(main)
+	await _wait(0.4)
+	var shots: PackedStringArray = (options["frames"] as String).split(",")
+	if "menu" in shots:
+		await _wait(0.6)
+		await _snap("menu")
+	server = Server.new()
+	root.add_child(server)
+	var port := 20000 + randi() % 20000
+	server.start(port, {"gm": "gm", "hero": "hero"})
+	server.sim.guard_attacks = false
+	var master: bool = options["seat"] == "gm"
+	main.join({"address": "127.0.0.1", "port": port, "code": "gm" if master else "hero", "cls": options["cls"], "look": options["look"], "name": "Мирон", "certificate": ""})
+	await _wait(1.0)
+	var others := ["fighter", "wizard", "rogue", "priest"].filter(func(kind: String) -> bool: return kind != options["cls"] or master)
+	for i in others.size():
+		server.sim.add_hero(5 - i, others[i], ["Ася", "Лев", "Нина", "Пётр"][i], str(C.LOOKS[others[i]][i % 3][0]))
+	await _wait(0.8)
+	var view: Node = main._screen
+	if "room" in shots:
+		await _snap("room")
+	if "wardrobe" in shots:
+		view._dress()
+		await _wait(0.5)
+		await _snap("wardrobe")
+		view._dress()
+	server.sim.game_master("start", {"scene": "yard"})
+	server.sim.brains.clear()
+	await _wait(0.6)
+	if not master:
+		view._capture(true)
+		_put(1, Vector3(-3, 0, 4.5), Vector3(4, 0, 3))
+	_put(100, Vector3(1.6, 0, 3.4), Vector3(-3, 0, 4))
+	_put(5, Vector3(-1.2, 0, 6.4), Vector3(2, 0, 3))
+	_put(4, Vector3(-6, 0, 2.5), Vector3(2, 0, 3))
+	await _wait(0.5)
+	for shot: String in ["yard", "left", "eyes", "fight"]:
+		if shot not in shots:
+			continue
+		if not master:
+			view._shoulder = -0.55 if shot == "left" else 0.55
+			view._first = shot == "eyes"
+			await _look_at(server.sim.actors[100].position + Vector3(0, 1.2, 0))
+			if shot == "fight":
+				_put(1, Vector3(0.2, 0, 4.0), Vector3(1.6, 0, 3.4))
+				await _wait(0.4)
+				await _look_at(server.sim.actors[100].position + Vector3(0, 1.2, 0))
+				server.sim.actors[1].attack_ready_at = 0
+				server.sim.dice.script_faces([18, 7])
+				server.sim.command(1, "attack", {"target": 100, "aim": server.sim.actors[100].position})
+				await _wait(0.16)
+		await _wait(0.12)
+		await _snap(shot)
+	if not master:
+		view._first = false
+	if "pier" in shots:
+		server.sim.game_master("lobby", {})
+		await _wait(0.3)
+		server.sim.game_master("start", {"scene": "mission"})
+		server.sim.brains.clear()
+		await _wait(0.6)
+		if not master:
+			_put(1, Vector3(-20.5, 0, -0.5), Map.MECHANIC)
+			await _wait(0.3)
+			view._capture(true)
+			await _look_at(Map.MECHANIC + Vector3(0, 1.2, 0))
+		await _wait(0.2)
+		await _snap("pier")
+	if "gallery" in shots:
+		if server.sim.mission.scene != "mission":
+			server.sim.game_master("lobby", {})
+			server.sim.game_master("start", {"scene": "mission"})
+			server.sim.brains.clear()
+		server.sim.mission.stage = "gallery"
+		server.sim.game_master("countdown", {})
+		await _wait(0.4)
+		server.sim.brains.clear()
+		for id: int in server.sim.actors:
+			if id == 102:
+				_put(id, Map.ring_point(150.0), Map.ring_point(180.0))
+			elif id <= 5:
+				_put(id, Map.ring_point(172.0 + id * 5.0), Map.ring_point(150.0))
+		await _wait(0.4)
+		if not master:
+			await _look_at(Map.ring_point(150.0) + Vector3(0, 2.0, 0))
+		await _wait(0.2)
+		await _snap("gallery")
+	quit()

@@ -6,7 +6,8 @@ extends RefCounted
 
 const C := preload("res://core/config.gd")
 
-const SCHEMA := 1 # raise it when an old file can no longer be read correctly
+const SCHEMA := 2 # raise it when an old file can no longer be read as it is
+const READABLE := [1, 2] # 1: before the looks, heroes get the first one of their class
 const MAGIC := "THIRDBELL-SAVE"
 
 const MATCH_FIELDS := ["tick", "result", "cargo", "rope_hp", "cargo_hit_at", "settle_at", "burn_at",
@@ -22,7 +23,7 @@ const ACTOR_FIELDS := ["seat", "hp", "max_hp", "yaw", "attack_ready_at", "dodge_
 	"shield_until", "sneak_ready_at", "vex_target", "vex_until", "hidden", "hide_serial", "conc", "dash_until",
 	"disengage_until", "slow_until", "falling_until", "inspiration", "use_inspiration", "clock"]
 # Identity, data rebuilt from the config, and whatever keys were held before the pause.
-const ACTOR_SKIPPED := ["id", "kind", "stats", "moving", "radius", "base_speed", "buffered", "slowed",
+const ACTOR_SKIPPED := ["id", "kind", "look", "stats", "moving", "radius", "base_speed", "buffered", "slowed",
 	"wish", "running", "input_until"]
 
 const BRAIN_FIELDS := ["target_id", "held_since", "intent", "last_seen", "search_until", "home", "post", "wave_at",
@@ -68,7 +69,7 @@ static func capture(m: Node) -> Dictionary:
 	ids.sort()
 	for id: int in ids:
 		var actor: Node3D = m.actors[id]
-		var body := {"id": id, "kind": actor.kind, "name": actor.stats["name"], "pos": actor.position,
+		var body := {"id": id, "kind": actor.kind, "look": actor.look, "name": actor.stats["name"], "pos": actor.position,
 			"fields": _take(actor, ACTOR_FIELDS)}
 		if m.brains.has(id):
 			body["brain"] = _take(m.brains[id], BRAIN_FIELDS)
@@ -112,8 +113,8 @@ static func _read_one(path: String) -> Dictionary:
 	var header := bytes.slice(0, end).get_string_from_utf8().split(" ")
 	if header.size() != 4 or header[0] != MAGIC:
 		return {"error": "Это не сохранение игры"}
-	if header[1].to_int() != SCHEMA:
-		return {"error": "Сохранение другой версии формата (%s, нужна %d)" % [header[1], SCHEMA]}
+	if header[1].to_int() not in READABLE:
+		return {"error": "Сохранение другой версии формата (%s, нужна %d или старше)" % [header[1], SCHEMA]}
 	var body := bytes.slice(end + 1)
 	if _digest(body) != header[3]: # checked before anything is decoded
 		return {"error": "Файл сохранения повреждён"}

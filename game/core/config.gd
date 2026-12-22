@@ -1,7 +1,7 @@
 extends RefCounted
 ## Shared constants. One world unit is one metre; the server runs 30 ticks per second.
 
-const VERSION := "0.5-e"
+const VERSION := "0.6-f"
 const PORT := 7777
 const TPS := 30
 const SNAPSHOT_EVERY := 2
@@ -173,3 +173,23 @@ const MONSTERS := {
 		"radius": 0.7, "speed": 3.0, "sight": 30.0,
 	},
 }
+
+# --- looks ---------------------------------------------------------------
+# Appearance only: a look never changes armour, reach, speed or the size of a body.
+# The first of each class is the safe default. File names match tools/figures/build.py.
+const LOOKS := {
+	"fighter": [["channel", "Страж фарватера"], ["veteran", "Абордажный ветеран"], ["beacon", "Хранитель маяка"]],
+	"wizard": [["stars", "Звездочёт"], ["storm", "Повелитель шторма"], ["charts", "Хранитель карт"]],
+	"rogue": [["shadow", "Ночной лаз"], ["smuggler", "Контрабандист"], ["scout", "Следопыт отмелей"]],
+	"priest": [["lantern", "Несущий свет"], ["tide", "Жрец прилива"], ["pilgrim", "Паломник"]],
+}
+
+
+static func has_look(kind: String, look: String) -> bool:
+	return LOOKS.has(kind) and LOOKS[kind].any(func(entry: Array) -> bool: return entry[0] == look)
+
+
+static func look_or_default(kind: String, look: String) -> String:
+	if not LOOKS.has(kind):
+		return ""
+	return look if has_look(kind, look) else str(LOOKS[kind][0][0])

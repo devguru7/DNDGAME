@@ -10,6 +10,7 @@ const Judge := preload("res://view/judge_panel.gd")
 const Director := preload("res://view/director_panel.gd")
 const Tools := preload("res://view/gm_tools.gd")
 const Saves := preload("res://view/save_panel.gd")
+const Wardrobe := preload("res://view/wardrobe.gd")
 
 var _root := Control.new()
 var _group := Label.new()
@@ -51,6 +52,8 @@ var _restore: Button
 var _director := Director.new()
 var _tools := Tools.new()
 var _saves := Saves.new()
+var _closet: PanelContainer # built when first opened
+var _wardrobe: Wardrobe
 
 
 func _label(node: Label, preset: Control.LayoutPreset, size: int = 17) -> Label:
@@ -304,6 +307,35 @@ func close_ask() -> void:
 
 func asking() -> bool:
 	return _ask.visible
+
+
+## The outfits, while the room waits for the start.
+func open_wardrobe(kind: String, look: String) -> void:
+	if _closet == null:
+		_closet = PanelContainer.new()
+		_opaque(_closet)
+		_root.add_child(_closet)
+		var box := VBoxContainer.new()
+		_closet.add_child(box)
+		_wardrobe = Wardrobe.new()
+		_wardrobe.setup(Vector2i(340, 420))
+		box.add_child(_wardrobe)
+		_wardrobe.chosen.connect(func(id: String) -> void: ruling.emit("look", {"id": id}))
+		_button(box, "Готово  (O)", "wardrobe")
+		_closet.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+		_closet.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		_closet.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_wardrobe.wear(kind, look)
+	_closet.visible = true
+
+
+func close_wardrobe() -> void:
+	if _closet != null:
+		_closet.visible = false
+
+
+func dressing() -> bool:
+	return _closet != null and _closet.visible
 
 
 func set_status(text: String) -> void:

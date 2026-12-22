@@ -6,6 +6,8 @@ This work includes material from the System Reference Document 5.2.1 (“SRD 5.2
 
 Изменения: правила переведены на русский и переделаны для непрерывного боя в реальном времени (см. RULES.md в репозитории). Мир, имена, облик и звуки игры собственные.
 
+Фигурки героев, врагов и механика (game/assets/figures/*.glb) собраны программой tools/figures/build.py. Основа облика воина: эскизы A, B и C из набора DNDGAME-Review, переданного заказчиком. Чужих моделей, текстур и анимаций в них нет.
+
 2. Godot Engine 4.8-stable (official)
 
 Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md).

@@ -3,8 +3,9 @@ extends CanvasLayer
 
 const C := preload("res://core/config.gd")
 const Invite := preload("res://net/invite.gd")
+const Wardrobe := preload("res://view/wardrobe.gd")
 
-static var last := {"name": "", "invite": "", "address": "127.0.0.1", "port": C.PORT, "code": "", "cls": 0}
+static var last := {"name": "", "invite": "", "address": "127.0.0.1", "port": C.PORT, "code": "", "cls": 0, "looks": {}}
 
 var _main: Node
 var _error: Label
@@ -20,9 +21,12 @@ func setup(main: Node, error: String) -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 	var box := VBoxContainer.new()
+	var sides := HBoxContainer.new()
+	sides.add_theme_constant_override("separation", 28)
+	center.add_child(sides)
 	box.custom_minimum_size = Vector2(520, 0)
 	box.add_theme_constant_override("separation", 8)
-	center.add_child(box)
+	sides.add_child(box)
 	_text(box, "Третий звон", 40)
 	_text(box, "Первое испытание · сборка " + C.VERSION, 14)
 	_error = _text(box, error, 16)
@@ -37,6 +41,16 @@ func setup(main: Node, error: String) -> void:
 		classes.add_item("%s — %s" % [C.HEROES[kind]["name"], C.CLASS_HINTS[kind]])
 	classes.selected = int(last["cls"])
 	box.add_child(classes)
+	var wardrobe := Wardrobe.new()
+	wardrobe.alignment = BoxContainer.ALIGNMENT_CENTER
+	wardrobe.setup(Vector2i(330, 430))
+	sides.add_child(wardrobe)
+	var dress := func(index: int) -> void:
+		var kind: String = C.HEROES.keys()[index]
+		wardrobe.wear(kind, str(last["looks"].get(kind, "")))
+	dress.call(classes.selected)
+	classes.item_selected.connect(dress)
+	wardrobe.chosen.connect(func(look: String) -> void: last["looks"][wardrobe.kind] = look)
 	var invite := _field(box, "Вставьте приглашение (начинается с TB1:)", str(last["invite"]))
 	_text(box, "или введите вручную (только локальная сеть):", 13)
 	var row := HBoxContainer.new()
@@ -49,7 +63,7 @@ func setup(main: Node, error: String) -> void:
 	code.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_button(box, "Подключиться", func() -> void:
 		last = {"name": hero_name.text.strip_edges(), "invite": invite.text.strip_edges(), "address": address.text.strip_edges(),
-			"port": port.text.to_int(), "code": code.text.strip_edges(), "cls": classes.selected}
+			"port": port.text.to_int(), "code": code.text.strip_edges(), "cls": classes.selected, "looks": last["looks"]}
 		var target := {"address": last["address"], "port": last["port"], "code": last["code"], "certificate": ""}
 		if last["invite"] != "":
 			target = Invite.decode(last["invite"])
@@ -57,6 +71,7 @@ func setup(main: Node, error: String) -> void:
 				_error.text = "Приглашение повреждено: скопируйте строку целиком"
 				return
 		target["cls"] = C.HEROES.keys()[classes.selected]
+		target["look"] = wardrobe.look
 		target["name"] = last["name"]
 		_main.join.call_deferred(target))
 	box.add_child(HSeparator.new())

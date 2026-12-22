@@ -42,7 +42,7 @@ func _test_resource(path: String) -> Script:
 func _ticket() -> Dictionary:
 	var target := {"address": str(_options.get("address", "127.0.0.1")), "port": _port(),
 		"code": OS.get_environment("TB_TICKET"), "certificate": "", "cls": str(_options.get("class", "fighter")),
-		"name": str(_options.get("name", ""))}
+		"name": str(_options.get("name", "")), "look": str(_options.get("look", ""))}
 	if OS.has_environment("TB_INVITE"):
 		target.merge(Invite.decode(OS.get_environment("TB_INVITE")), true)
 	return target
@@ -176,7 +176,7 @@ func host(port: int) -> void:
 		{"invite": invite, "code": tokens["hero"], "port": port})
 
 
-## target: address, port, code, cls, name, certificate (empty in LAN mode).
+## target: address, port, code, cls, look, name, certificate (empty in LAN mode).
 func join(target: Dictionary) -> void:
 	_clear()
 	_play(target, {})
@@ -215,5 +215,5 @@ func _play(target: Dictionary, host_info: Dictionary) -> void:
 		stored.load(SESSION_FILE)
 		stored.set_value(key, "key", client.resume_key)
 		stored.save(SESSION_FILE))
-	if not client.start(target["address"], target["port"], target["code"], target["cls"], target.get("name", ""), tls, resume):
+	if not client.start(target["address"], target["port"], target["code"], target["cls"], target.get("name", ""), tls, resume, str(target.get("look", ""))):
 		show_menu("Неверный адрес сервера")

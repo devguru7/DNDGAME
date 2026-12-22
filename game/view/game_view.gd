@@ -11,6 +11,7 @@ const Skills := preload("res://core/skills.gd")
 const Map := preload("res://core/map.gd")
 const Scenery := preload("res://view/scenery.gd")
 const Proposals := preload("res://sim/proposals.gd")
+const Stage := preload("res://view/stage_light.gd")
 
 const MOUSE_SPEED := 0.0028
 
@@ -95,21 +96,7 @@ func _build_world() -> void:
 	add_child(_arena)
 	_arena.build() # static colliders also serve the camera and aiming rays
 	add_child(_scenery)
-	var sun := DirectionalLight3D.new()
-	sun.rotation = Vector3(-0.95, 0.55, 0)
-	sun.light_energy = 1.15
-	sun.light_color = Color(1.0, 0.93, 0.82)
-	sun.shadow_enabled = true
-	add_child(sun)
-	var environment := WorldEnvironment.new()
-	var settings := Environment.new()
-	settings.background_mode = Environment.BG_COLOR
-	settings.background_color = Color(0.10, 0.17, 0.23)
-	settings.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	settings.ambient_light_color = Color(0.55, 0.65, 0.75)
-	settings.ambient_light_energy = 0.55
-	environment.environment = settings
-	add_child(environment)
+	Stage.light(self)
 
 	for part: Array in [[Vector3(1.3, 0.8, 1.3), Vector3.ZERO, Arena.WOOD], [Vector3(1.36, 0.1, 1.36), Vector3(0, 0.2, 0), Arena.BRASS], [Vector3(0.9, 0.5, 0.9), Vector3(0, 0.6, 0), Arena.WOOD.darkened(0.2)]]:
 		_cargo.add_child(Arena.box_mesh(part[0], part[2], part[1]))
@@ -187,10 +174,13 @@ func _on_snapshot(snap: Dictionary) -> void:
 	for state: Dictionary in snap["actors"]:
 		var id: int = state["id"]
 		seen.append(id)
+		if figures.has(id) and figures[id].look != C.look_or_default(state["kind"], state.get("look", "")):
+			figures[id].queue_free() # someone changed clothes in the waiting room
+			figures.erase(id)
 		if not figures.has(id):
 			var figure := Figure.new()
 			figure.own = not master and id == client.seat
-			figure.build(state["kind"])
+			figure.build(state["kind"], state.get("look", ""))
 			figure.position = state["pos"]
 			figure.rotation.y = state["yaw"]
 			add_child(figure)
@@ -198,6 +188,7 @@ func _on_snapshot(snap: Dictionary) -> void:
 			if figure.own:
 				_yaw = state["yaw"]
 		figures[id].apply(state)
+		figures[id].busy = state["channel"] > snap["tick"]
 	for id: int in figures.keys():
 		if id not in seen:
 			figures[id].queue_free()
@@ -385,6 +376,8 @@ func _on_event(event: Dictionary) -> void:
 			add_child(scorch)
 			get_tree().create_timer(6.0).timeout.connect(scorch.queue_free)
 		"shove":
+			if figures.has(actor):
+				figures[actor].shove()
 			var outcome := "устоял" if data["saved"] else ("сбит с ног" if data["knock"] else "отброшен на 1,5 м")
 			_hud.add_log("%s толкает · %s: спасбросок %s %d + %d против СЛ %d · %s" % [_who(actor), _who(data["target"]), data["ability"], data["face"], data["bonus"], data["dc"], outcome])
 			_float_text(data["target"], outcome, Color(1.0, 0.85, 0.5))
@@ -425,6 +418,9 @@ func _on_event(event: Dictionary) -> void:
 			_summary = data
 			_sfx.play("bell")
 		"say":
+			for figure: Node in figures.values() + [_scenery.mechanic()]:
+				if figure.data.get("name", "") == data["who"]:
+					figure.answer()
 			_hud.subtitle(data["who"], data["text"])
 			_hud.add_log("%s: «%s»" % [data["who"], data["text"]])
 		"clue":
@@ -607,6 +603,8 @@ func _on_event(event: Dictionary) -> void:
 			_float_text(actor, "-%d" % data["damage"], Color(1.0, 0.35, 0.3))
 			_sfx.play("hit")
 		"proposal":
+			if figures.has(actor):
+				figures[actor].answer()
 			_hud.add_log("%s предлагает (%s): «%s»" % [_who(actor), Proposals.ABOUT[data["about"]], data["text"]])
 			if master:
 				_sfx.play("bell")
@@ -664,7 +662,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		_key(event)
 		return
-	if _hud.menu_open() or _hud.asking():
+	if _hud.menu_open() or _hud.asking() or _hud.dressing():
 		return
 	if event is InputEventMouseButton and event.pressed:
 		get_viewport().gui_release_focus() # a click in the world leaves the text field
@@ -698,9 +696,16 @@ func _key(event: InputEventKey) -> void:
 	if _hud.asking() or _typing():
 		return
 	var playing := not master and not _hud.menu_open()
+	if _hud.dressing() and event.physical_keycode not in [KEY_O, KEY_ESCAPE]:
+		return
 	# Physical keys keep the controls working with a Russian layout.
 	match event.physical_keycode:
+		KEY_O:
+			_dress()
 		KEY_ESCAPE:
+			if _hud.dressing():
+				_dress()
+				return
 			var open := not _hud.menu_open()
 			_hud.set_menu(open)
 			_capture(not open and _controls_body())
@@ -776,6 +781,16 @@ func _key(event: InputEventKey) -> void:
 				_hud.toggle_tools()
 
 
+## Opens or closes the outfits; they can be changed only before the start.
+func _dress() -> void:
+	if _hud.dressing():
+		_hud.close_wardrobe()
+		_capture(true)
+	elif not master and client.snap.get("phase", "") == "lobby" and not _hud.menu_open() and not _my_state().is_empty():
+		_capture(false)
+		_hud.open_wardrobe(_my_state()["kind"], _my_state()["look"])
+
+
 func _toggle_meter() -> void:
 	if _meter != null:
 		_meter.queue_free()
@@ -847,6 +862,8 @@ func _subject() -> String:
 
 func _on_action(name: String) -> void:
 	match name:
+		"wardrobe":
+			_dress()
 		"resume":
 			_hud.set_menu(false)
 			_capture(_controls_body())
@@ -902,7 +919,7 @@ func _move_vector() -> Vector2:
 func _physics_process(_delta: float) -> void:
 	if client == null or client.seat == -1 or not _controls_body():
 		return
-	var active := not _hud.menu_open() and not _typing() and DisplayServer.window_is_focused()
+	var active := not _hud.menu_open() and not _typing() and not _hud.dressing() and DisplayServer.window_is_focused()
 	var move := _move_vector() if active else Vector2.ZERO
 	var running := active and Input.is_physical_key_pressed(KEY_SHIFT)
 	var seq: int = client.send_input(move, _yaw, running)
@@ -1004,6 +1021,10 @@ func _process(delta: float) -> void:
 		figures[id].set_first_person(_first and _controls_body() and id == _my_id() and not figures[id].data.get("dead", false))
 	_measure(delta)
 	_update_camera(delta)
+	if _controls_body():
+		for id: int in figures:
+			var gap: Vector3 = _camera.global_position - figures[id].position
+			figures[id].set_near(id != _my_id() and Vector2(gap.x, gap.z).length() < 1.0 and gap.y > -0.5 and gap.y < 3.0)
 	_update_aim()
 	_update_hud(snap, tick)
 
@@ -1146,6 +1167,8 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 			alarm = "ЛУЧ!  Прочь с полосы"
 	_hud.set_alarm(alarm)
 	_hud.set_invite_visible(phase == "lobby")
+	if phase != "lobby" and _hud.dressing():
+		_dress()
 	if master:
 		if _body_id != 0:
 			abilities = "ЛКМ удар · WASD · X вернуть ИИ · Esc курсор"
@@ -1156,7 +1179,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 		_hud.set_health(state["hp"], state["max_hp"])
 		abilities = _abilities(state, tick)
 		if phase == "lobby":
-			prompt = "Enter — отменить готовность" if _mine_in_roster().get("ready", false) else "Enter — я готов"
+			prompt = ("Enter — отменить готовность" if _mine_in_roster().get("ready", false) else "Enter — я готов") + "    O — облик"
 		elif state["dying"]:
 			prompt = "Вы без сознания. Идут спасброски от смерти"
 		elif state["dead"]:
@@ -1187,7 +1210,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 			prompt = "Союзник: %s %d/%d" % [ally["name"], ally["hp"], ally["max_hp"]]
 		if phase == "running":
 			abilities += "\nR %s    E Действие    C Брать живым: %s    F Своё действие    V Камера" % [_reaction_name(state), "ДА" if state["mercy"] else "нет"]
-		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not _hud.menu_open() and not _hud.asking():
+		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not _hud.menu_open() and not _hud.asking() and not _hud.dressing():
 			prompt = "Щёлкните, чтобы управлять мышью"
 	var status := ""
 	var proposal: Dictionary = snap.get("mine", {})

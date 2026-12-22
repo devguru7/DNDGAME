@@ -87,6 +87,10 @@ func _ready() -> void:
 			child.text = "Механик"
 
 
+func mechanic() -> Figure:
+	return _mechanic
+
+
 func apply(mission: Dictionary, phase: String, result: String, delta: float) -> void:
 	var active: bool = mission.get("scene", "yard") == "mission"
 	for id: String in _braces:

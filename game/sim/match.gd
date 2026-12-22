@@ -141,8 +141,9 @@ func _spawn_point(hero_class: String, place: int, body: Actor = null) -> Vector3
 	return best
 
 
-func add_hero(seat: int, hero_class: String, hero_name: String = "") -> Actor:
-	_seats[seat] = {"cls": hero_class, "name": hero_name}
+func add_hero(seat: int, hero_class: String, hero_name: String = "", look: String = "") -> Actor:
+	look = C.look_or_default(hero_class, look)
+	_seats[seat] = {"cls": hero_class, "name": hero_name, "look": look}
 	var hero := Actor.new()
 	var data: Dictionary = C.HEROES[hero_class].duplicate()
 	data["title"] = data["name"]
@@ -150,6 +151,7 @@ func add_hero(seat: int, hero_class: String, hero_name: String = "") -> Actor:
 		data["name"] = hero_name
 	hero.setup(seat, hero_class, data, _spawn_point(hero_class, seat))
 	hero.seat = seat
+	hero.look = look
 	hero.face_towards(Map.GALLERY if mission.stage in ["gallery", "finale"] else C.CARGO_CENTER)
 	actors[seat] = hero
 	add_child(hero)
@@ -171,6 +173,17 @@ func rename_hero(seat: int, hero_name: String) -> void:
 	if hero_name != "" and actors.has(seat):
 		_seats[seat]["name"] = hero_name
 		actors[seat].stats["name"] = hero_name
+
+
+## Clothes only, and only before the fight.
+func set_look(seat: int, look: String) -> String:
+	if not actors.has(seat) or not C.has_look(actors[seat].kind, look):
+		return "Такого облика у этого класса нет"
+	if phase != "lobby":
+		return "Облик меняют в комнате ожидания"
+	actors[seat].look = look
+	_seats[seat]["look"] = look
+	return ""
 
 
 func remove_hero(seat: int) -> void:
@@ -203,7 +216,7 @@ func _seat_heroes() -> void:
 	var seats := _seats.keys()
 	seats.sort()
 	for seat: int in seats:
-		add_hero(seat, _seats[seat]["cls"], _seats[seat]["name"])
+		add_hero(seat, _seats[seat]["cls"], _seats[seat]["name"], _seats[seat]["look"])
 
 
 ## A new epoch: the whole scene from its beginning.
@@ -270,7 +283,7 @@ func load_state(data: Dictionary) -> void:
 		var id: int = body["id"]
 		var actor: Actor
 		if C.HEROES.has(body["kind"]):
-			actor = add_hero(id, body["kind"], body["name"])
+			actor = add_hero(id, body["kind"], body["name"], str(body.get("look", ""))) # an unknown look falls back to the first
 		else:
 			actor = _spawn_monster(id, body["kind"], body["pos"], C.SPAWN_FIGHTER,
 				{"name": body["name"], "max_hp": body["fields"]["max_hp"]})

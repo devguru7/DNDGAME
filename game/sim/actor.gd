@@ -7,6 +7,7 @@ const Map := preload("res://core/map.gd")
 
 var id := 0
 var kind := "fighter"
+var look := "" # the outfit, appearance only
 var seat := -1
 var stats: Dictionary = {}
 var hp := 1
@@ -202,7 +203,7 @@ func slide(motion: Vector3) -> void:
 
 func state() -> Dictionary:
 	return {
-		"id": id, "kind": kind, "seat": seat, "name": stats["name"], "pos": position, "yaw": yaw,
+		"id": id, "kind": kind, "look": look, "seat": seat, "name": stats["name"], "pos": position, "yaw": yaw,
 		"hp": hp, "max_hp": max_hp, "moving": moving, "prone": prone, "dying": dying,
 		"stable": stable, "dead": dead, "windup": windup_until, "attack_ready": attack_ready_at,
 		"dodge_ready": dodge_ready_at, "channel": channel_until, "title": stats.get("title", stats["name"]),
