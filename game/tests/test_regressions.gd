@@ -1,0 +1,220 @@
+extends "res://tests/test_heroes.gd"
+## Defects found by the review of build 0.5-e. Each group fails on that build.
+
+const KINDS := ["fighter", "wizard", "rogue", "priest"]
+
+
+func run(tree: SceneTree) -> void:
+	t = tree
+	await _starts()
+	await _seats_refilled()
+	await _sneak_table()
+	await _misty_limit()
+
+
+## A match without the wait for navigation: only positions matter here.
+func _quick(classes: Array, scene: String) -> Match:
+	var world := SubViewport.new()
+	world.own_world_3d = true
+	world.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	t.root.add_child(world)
+	var sim := Match.new()
+	world.add_child(sim)
+	for i in classes.size():
+		sim.add_hero(i + 1, classes[i])
+	if scene != "":
+		sim.game_master("start", {"scene": scene})
+	sim.brains.clear()
+	return sim
+
+
+## Every living body has its own place on the floor.
+func _apart(sim: Match) -> bool:
+	var bodies: Array = sim.actors.values().filter(func(one: Actor) -> bool: return not one.dead)
+	for i in bodies.size():
+		var one: Actor = bodies[i]
+		if not Map.walkable(one.position.x, one.position.z) or absf(one.position.y - Map.height_at(one.position.x, one.position.z)) > 0.001:
+			return false
+		for j in i:
+			if one.position.distance_to(bodies[j].position) < one.radius + bodies[j].radius - 0.0001:
+				return false
+	return true
+
+
+## All 1364 ordered groups of one to five heroes, in both scenes. One match is enough:
+## the room is emptied and filled again, as real rooms are.
+func _starts() -> void:
+	var bad := {"yard": 0, "mission": 0}
+	var seen := 0
+	var sim := _quick([], "")
+	for size in range(1, 6):
+		for index in 1 << (size * 2):
+			for scene: String in bad:
+				sim.game_master("lobby", {})
+				for seat in range(1, 6):
+					sim.remove_hero(seat)
+				for j in size:
+					sim.add_hero(j + 1, KINDS[(index >> (2 * j)) & 3])
+				var reason := sim.game_master("start", {"scene": scene})
+				if reason != "" or sim.phase != "running" or not _apart(sim):
+					bad[scene] += 1
+			seen += 1
+			if seen % 40 == 0:
+				await t.process_frame
+	sim.get_parent().free()
+	t.check(seen == 1364 and bad["yard"] == 0, "every group starts apart in the courtyard: %d bad of %d" % [bad["yard"], seen])
+	t.check(bad["mission"] == 0, "and on the pier: %d bad" % bad["mission"])
+	t.groups_done += 1
+
+
+## Leaving from the middle, coming back, places already taken — nobody else is moved.
+func _seats_refilled() -> void:
+	for kind: String in KINDS:
+		for scene: String in ["", "yard", "mission"]:
+			var sim := _quick([kind, kind, kind, kind, kind], scene)
+			t.check(_apart(sim), "five of %s start apart %s" % [kind, scene])
+			var good := true
+			for seat in range(1, 6):
+				var before := {}
+				for id: int in sim.actors:
+					before[id] = sim.actors[id].position
+				sim.remove_hero(seat)
+				sim.add_hero(seat, KINDS[(KINDS.find(kind) + seat) % 4])
+				good = good and _apart(sim)
+				for id: int in before:
+					good = good and (id == seat or sim.actors[id].position == before[id])
+			t.check(good, "seats of %s refilled one by one %s" % [kind, scene])
+			sim.get_parent().free()
+		await t.process_frame
+
+	# A hero and an enemy already stand on the usual places.
+	for scene: String in ["yard", "mission"]:
+		var sim := _quick(["fighter", "rogue"], scene)
+		var spot: Vector3 = sim.actors[2].position
+		sim.remove_hero(2)
+		sim.actors[1].position = spot
+		sim.actors[100].position = spot + Vector3(0, 0, 1.2)
+		sim.add_hero(2, "rogue")
+		t.check(_apart(sim) and sim.actors[1].position == spot, "a taken place is left to whoever stands there: " + scene)
+		sim.get_parent().free()
+
+	# The gallery, where a player may join before the countdown.
+	var late := _quick(["fighter"], "mission")
+	late.mission.stage = "gallery"
+	late.actors[1].position = Vector3(19.8, Map.GALLERY.y, 0)
+	for seat in range(2, 6):
+		late.add_hero(seat, "priest")
+	t.check(_apart(late), "latecomers on the gallery stand apart")
+	late.get_parent().free()
+	t.groups_done += 1
+
+
+## Advantage and disadvantage cancel out: the d20 is one and an ally still opens the target.
+func _sneak_table() -> void:
+	var sim: Match = await _party(["rogue", "fighter"])
+	var rogue := _put(sim, 1, FREE)
+	rogue.weapon = "sword"
+	var guard := _put(sim, 100, FREE + Vector3(1, 0, 0))
+	for i in 8:
+		var advantage := bool(i & 4)
+		var disadvantage := bool(i & 2)
+		var ally := bool(i & 1)
+		_ready_again(rogue)
+		rogue.sneak_ready_at = 0
+		rogue.face_towards(guard.position)
+		guard.hp = 44
+		guard.prone = false
+		_put(sim, 2, guard.position + Vector3(0, 0, -1.0 if ally else -4.0))
+		rogue.vex_target = guard.id if advantage else 0
+		rogue.vex_until = sim.tick + 100
+		rogue.sapped_until = sim.tick + 100 if disadvantage else 0
+		_dice(sim, [15, 2, 3, 4, 5] if advantage == disadvantage else [15, 16, 2, 3, 4, 5])
+		sim.take_events()
+		sim.command(1, "attack", {"target": 100})
+		var data: Dictionary = _of(sim.take_events(), "attack")[0]["data"]
+		var expected := (advantage and not disadvantage) or (ally and advantage == disadvantage)
+		var label := "advantage %s, disadvantage %s, ally %s" % [advantage, disadvantage, ally]
+		t.check(data["hit"] and data.has("sneak") == expected, "sneak attack with " + label)
+		t.check(data["damage"] == (18 if expected else 6), "15 to hit, then 2+4%s: %d" % [" and 3+4+5" if expected else "", data["damage"]])
+
+	# The strike at someone leaving is a reaction: it carries sneak attack and leaves the main window alone.
+	sim.gm_body = 100 # so that the test can walk the guard
+	for hit: bool in [true, false]:
+		_ready_again(rogue)
+		_put(sim, 1, FREE)
+		_put(sim, 2, FREE + Vector3(1.0, 0, 1.0))
+		_put(sim, 100, FREE + Vector3(1.4, 0, 0))
+		guard.hp = 44
+		sim.tick = 100
+		rogue.sneak_ready_at = 180
+		rogue.vex_target = 0
+		rogue.sapped_until = 0
+		rogue.react = "attack"
+		_dice(sim, [15, 1, 1, 1, 1] if hit else [2])
+		sim.take_events()
+		var struck: Array[Dictionary] = []
+		while struck.is_empty() and sim.tick < 130:
+			sim.set_input(100, Vector2(1, 0), -PI / 2, false)
+			sim.step()
+			struck = _of(sim.take_events(), "attack")
+		t.check(struck.size() == 1 and struck[0]["data"]["actor"] == 1 and struck[0]["data"].has("sneak") == hit, "crossing the edge of reach draws one strike, hit: %s" % hit)
+		t.check(rogue.sneak_ready_at == 180, "the main sneak attack window stays at 180: %d" % rogue.sneak_ready_at)
+		t.check(rogue.reaction_ready_at == struck[0]["tick"] + C.REACTION_TICKS, "the reaction is spent either way")
+		_ready_again(rogue)
+		rogue.reaction_ready_at = 1000
+		_dice(sim, [15, 1, 1, 1, 1])
+		_put(sim, 100, FREE + Vector3(1.4, 0, 0))
+		var again: Array[Dictionary] = []
+		for i in 25:
+			sim.set_input(100, Vector2(1, 0), -PI / 2, false)
+			again.append_array(_steps(sim, 1))
+		t.check(_of(again, "attack").all(func(event: Dictionary) -> bool: return event["data"]["actor"] != 1), "no strike while the reaction recovers")
+	_done(sim)
+	t.groups_done += 1
+
+
+func _misty_limit() -> void:
+	var sim: Match = await _party(["wizard", "fighter"])
+	var wizard := _put(sim, 1, FREE)
+	_put(sim, 2, Vector3(-9, 0, -7))
+	for wanted: float in [9.0, 9.01, 9.25, 9.26]:
+		var from := Vector3(-6, 0, 6)
+		_put(sim, 1, from)
+		_ready_again(wizard)
+		wizard.slots = [4, 3, 2]
+		await t.physics_frame
+		var answer := _skill(sim, 1, 2, 0, from + Vector3.RIGHT * wanted)
+		var went := from.distance_to(wizard.position)
+		if wanted == 9.0:
+			t.check(answer == "" and absf(went - 9.0) < 0.001 and wizard.slots[1] == 2, "Misty Step of exactly 9 m: %.4f" % went)
+		else:
+			t.check(answer != "" and went == 0.0 and wizard.slots[1] == 3 and wizard.bonus_ready_at == 0, "%.2f m is refused and costs nothing" % wanted)
+
+	# Up the corridor ramp the flat 9 m are longer than 9 m.
+	var foot := _put(sim, 1, Vector3(10.5, 0, -12)).position
+	_ready_again(wizard)
+	await t.physics_frame
+	var aim := Vector3(19.45, Map.height_at(19.45, -12), -12)
+	t.check(foot.distance_to(aim) > 9.0 and Vector2(aim.x - foot.x, 0).length() < 9.0, "the slope adds length: %.2f" % foot.distance_to(aim))
+	var answer := _skill(sim, 1, 2, 0, aim)
+	var went := foot.distance_to(wizard.position)
+	t.check((answer == "" and went <= 9.0001 and went > 7.5) or (answer != "" and went == 0.0), "never farther than 9 m up a slope: %.3f %s" % [went, answer])
+
+	# Refusals: a taken spot falls back, a spot behind a wall and one off the map do not work.
+	_put(sim, 1, FREE)
+	_put(sim, 2, FREE + Vector3(-5, 0, 0))
+	_ready_again(wizard)
+	await t.physics_frame
+	var space := sim.get_world_3d().direct_space_state
+	var shown := preload("res://core/landing.gd").find(space, wizard.position, wizard.radius, [wizard.get_rid()], FREE + Vector3(-5, 0, 0))
+	answer = _skill(sim, 1, 2, 0, FREE + Vector3(-5, 0, 0))
+	t.check(answer == "" and shown.has("goal") and wizard.position.is_equal_approx(shown["goal"]), "an occupied spot: the step ends exactly where it was shown")
+	t.check(wizard.position.distance_to(sim.actors[2].position) >= 0.75, "and not inside anyone")
+	_put(sim, 1, Vector3(-10, 0, 6))
+	_ready_again(wizard)
+	var slots: int = wizard.slots[1]
+	await t.physics_frame
+	t.check(_skill(sim, 1, 2, 0, Vector3(-14, 0, 2)) != "" and wizard.slots[1] == slots, "no step through a wall")
+	t.check(_skill(sim, 1, 2, 0, Vector3(-10, 0, 11.5)) != "" and wizard.slots[1] == slots, "no step off the map")
+	_done(sim)
+	t.groups_done += 1

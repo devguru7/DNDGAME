@@ -2,7 +2,7 @@ extends SceneTree
 ## godot --headless --path game --script res://tests/run.gd
 
 ## Loaded at run time: a script that does not compile must fail the run, not hang it.
-const SUITES := ["test_sim", "test_mission", "test_heroes", "test_save", "test_net", "test_view", "test_processes"]
+const SUITES := ["test_sim", "test_mission", "test_heroes", "test_regressions", "test_save", "test_net", "test_view", "test_processes"]
 
 ## A script error anywhere fails the run, even inside a signal handler.
 class Watch extends Logger:
@@ -17,7 +17,7 @@ var checks := 0
 var failures := 0
 # A script error silently aborts a test group, so every group has to report its end.
 var groups_done := 0
-const GROUPS := 31
+const GROUPS := 35
 
 
 func check(condition: bool, label: String) -> void:
@@ -44,8 +44,20 @@ func _run() -> void:
 			printerr("FAIL " + path + " does not compile")
 			quit(1)
 			return
+	# "-- only=test_sim,test_view" runs a part of the suite while working on it. A part
+	# never prints the PASS line: only the whole suite counts.
+	var only := PackedStringArray()
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("only="):
+			only = argument.trim_prefix("only=").split(",")
 	for suite: String in SUITES:
+		if not only.is_empty() and suite not in only:
+			continue
 		await (load("res://tests/%s.gd" % suite) as GDScript).new().run(self)
+	if not only.is_empty():
+		print("PART %s checks=%d failures=%d script_errors=%d" % [",".join(only), checks, failures, watch.script_errors])
+		quit(1 if failures > 0 or watch.script_errors > 0 else 0)
+		return
 	check(groups_done == GROUPS, "only %d of %d test groups ran to the end" % [groups_done, GROUPS])
 	check(watch.script_errors == 0, "%d script errors during the run" % watch.script_errors)
 	if failures == 0:

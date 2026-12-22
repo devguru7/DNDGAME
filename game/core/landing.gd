@@ -1,0 +1,43 @@
+extends RefCounted
+## Where a Misty Step would end. The server decides with it and the client draws the same
+## point before the slot is spent, so nobody lands on a spot they were not shown.
+
+const C := preload("res://core/config.gd")
+const Map := preload("res://core/map.gd")
+
+const HAIR := 0.0001
+
+
+static func clear(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3) -> bool:
+	return space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, C.SOLID)).is_empty()
+
+
+## Whether a body of this radius fits without overlapping walls or anyone.
+static func room(space: PhysicsDirectSpaceState3D, at: Vector3, radius: float, exclude: Array[RID], mask := C.LAYER_WORLD | C.LAYER_ACTOR) -> bool:
+	var shape := CapsuleShape3D.new()
+	shape.radius = radius * 0.95
+	shape.height = 1.7
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = shape
+	query.transform = Transform3D(Basis.IDENTITY, at + Vector3(0, 0.95, 0))
+	query.collision_mask = mask
+	query.exclude = exclude
+	return space.intersect_shape(query, 1).is_empty()
+
+
+## {"goal": point} or {"reason": text}. aim is a point on the ground the player looks at.
+static func find(space: PhysicsDirectSpaceState3D, from: Vector3, radius: float, exclude: Array[RID], aim: Vector3) -> Dictionary:
+	var flat := Vector3(aim.x - from.x, 0, aim.z - from.z)
+	if flat.length() > C.MISTY_RANGE + HAIR:
+		return {"reason": "Туманный шаг — не дальше 9 м"}
+	for back: float in [0.0, 0.5, 1.0]:
+		var goal := from + flat.limit_length(maxf(0.0, flat.length() - back))
+		goal.y = Map.height_at(goal.x, goal.z)
+		# On a slope the way is longer than its flat projection.
+		if from.distance_to(goal) > C.MISTY_RANGE + HAIR:
+			continue
+		if absf(goal.y - aim.y) > 1.2 or not Map.walkable(goal.x, goal.z):
+			continue
+		if clear(space, from + Vector3(0, 1.5, 0), goal + Vector3(0, 1.0, 0)) and room(space, goal, radius, exclude):
+			return {"goal": goal}
+	return {"reason": "Нет видимого свободного места"}

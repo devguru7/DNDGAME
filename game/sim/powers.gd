@@ -5,6 +5,7 @@ extends RefCounted
 const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
 const Rules := preload("res://core/rules.gd")
+const Landing := preload("res://core/landing.gd")
 const Skills := preload("res://core/skills.gd")
 const Actor := preload("res://sim/actor.gd")
 
@@ -270,23 +271,15 @@ static func _misty_step(m: Node, actor: Actor, aim: Vector3) -> String:
 	var slot := _slot(m, actor, 2, false)
 	if slot["reason"] != "":
 		return slot["reason"]
-	var flat := Vector3(aim.x - actor.position.x, 0, aim.z - actor.position.z)
-	if flat.length() > C.MISTY_RANGE + 0.25:
-		return "Туманный шаг — не дальше 9 м"
-	for back: float in [0.0, 0.5, 1.0]:
-		var goal := actor.position + flat.limit_length(maxf(0.0, flat.length() - back))
-		goal.y = Map.height_at(goal.x, goal.z)
-		if absf(goal.y - aim.y) > 1.2 or not Map.walkable(goal.x, goal.z):
-			continue
-		if not m.line_clear(actor.eye(), goal + Vector3(0, 1.0, 0)) or not m.room_at(actor, goal):
-			continue
-		_spend(m, actor, slot["circle"])
-		actor.bonus_ready_at = m.tick + C.BONUS_TICKS
-		m.emit("misty", {"actor": actor.id, "from": actor.position, "to": goal})
-		actor.position = goal
-		actor.dodge_until = 0
-		return ""
-	return "Нет видимого свободного места"
+	var place := Landing.find(m.get_world_3d().direct_space_state, actor.position, actor.radius, [actor.get_rid()], aim)
+	if place.has("reason"):
+		return place["reason"]
+	_spend(m, actor, slot["circle"])
+	actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+	m.emit("misty", {"actor": actor.id, "from": actor.position, "to": place["goal"]})
+	actor.position = place["goal"]
+	actor.dodge_until = 0
+	return ""
 
 
 static func _ice(m: Node, actor: Actor) -> String:

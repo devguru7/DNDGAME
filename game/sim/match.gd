@@ -5,6 +5,7 @@ extends Node3D
 const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
 const Rules := preload("res://core/rules.gd")
+const Landing := preload("res://core/landing.gd")
 const Dice := preload("res://core/dice.gd")
 const Arena := preload("res://sim/arena.gd")
 const Actor := preload("res://sim/actor.gd")
@@ -102,27 +103,52 @@ func spawn_reinforcement() -> void:
 	emit("reinforcement", {"actor": EXTRA_ID})
 
 
-func _spawn_point(hero_class: String, same_class: int, place: int) -> Vector3:
+## A free place for a hero to appear. Everyone already standing there stays put: a seat
+## may be filled again while the others are playing.
+func _spawn_point(hero_class: String, place: int, body: Actor = null) -> Vector3:
+	var middle := C.SPAWN_WIZARD if hero_class == "wizard" else C.SPAWN_FIGHTER
+	middle += Vector3(0, 0, 2.2)
+	var gap := 1.1
+	var rows := [0.0, -1.2, 1.2, 2.4]
+	var first := 0 # in the courtyard a row fills from its end, elsewhere everyone has a place
 	if mission.stage in ["gallery", "finale"]:
-		return Vector3(19.8, Map.GALLERY.y, (place - 3) * 0.8)
-	if mission.active():
-		return Map.PIER_SPAWN + Vector3(0, 0, (place - 3) * 1.2)
-	var base: Vector3 = C.SPAWN_WIZARD if hero_class == "wizard" else C.SPAWN_FIGHTER
-	return base + Vector3(0, 0, same_class * 1.1)
+		middle = Vector3(19.8, Map.GALLERY.y, 0)
+		gap = 0.85
+		rows = [0.0, -1.1, 1.1]
+		first = place - 1
+	elif mission.active():
+		middle = Map.PIER_SPAWN
+		gap = 1.2
+		rows = [0.0, 1.3, -1.3]
+		first = place - 1
+	var best := middle
+	var widest := -INF
+	for row: float in rows:
+		for i in 5:
+			var point := middle + Vector3(row, 0, (posmod(first + i, 5) - 2) * gap)
+			point.y = Map.height_at(point.x, point.z)
+			if not Map.walkable(point.x, point.z) or not Landing.room(get_world_3d().direct_space_state, point, C.ACTOR_RADIUS, [], C.LAYER_WORLD):
+				continue
+			var space := INF
+			for other: Actor in actors.values():
+				if other != body and not other.dead:
+					space = minf(space, other.position.distance_to(point) - other.radius - C.ACTOR_RADIUS)
+			if space >= 0.0:
+				return point
+			if space > widest:
+				best = point
+				widest = space
+	return best
 
 
 func add_hero(seat: int, hero_class: String, hero_name: String = "") -> Actor:
 	_seats[seat] = {"cls": hero_class, "name": hero_name}
 	var hero := Actor.new()
-	var same := 0
-	for other: Actor in actors.values():
-		if other.kind == hero_class:
-			same += 1
 	var data: Dictionary = C.HEROES[hero_class].duplicate()
 	data["title"] = data["name"]
 	if hero_name != "":
 		data["name"] = hero_name
-	hero.setup(seat, hero_class, data, _spawn_point(hero_class, same, seat))
+	hero.setup(seat, hero_class, data, _spawn_point(hero_class, seat))
 	hero.seat = seat
 	hero.face_towards(Map.GALLERY if mission.stage in ["gallery", "finale"] else C.CARGO_CENTER)
 	actors[seat] = hero
@@ -286,7 +312,7 @@ func _start_scene(scene: String) -> String:
 			_spawn_monster(LOOKOUT_ID, "lookout", Map.LOOKOUT_SPAWN, C.SPAWN_FIGHTER)
 		for actor: Actor in actors.values():
 			if actor.is_hero():
-				actor.position = _spawn_point(actor.kind, 0, actor.id)
+				actor.position = _spawn_point(actor.kind, actor.id, actor)
 				actor.face_towards(Map.MECHANIC)
 		ctrl_ver += 1
 	phase = "running"
@@ -316,25 +342,15 @@ func take_events() -> Array[Dictionary]:
 # --- geometry ------------------------------------------------------------
 
 func line_clear(from: Vector3, to: Vector3) -> bool:
-	var query := PhysicsRayQueryParameters3D.create(from, to, C.SOLID)
-	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+	return Landing.clear(get_world_3d().direct_space_state, from, to)
 
 
 func ray(from: Vector3, to: Vector3) -> Dictionary:
 	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, C.SOLID))
 
 
-## Whether a body fits at this spot without overlapping walls or anyone.
 func room_at(actor: Actor, at: Vector3) -> bool:
-	var shape := CapsuleShape3D.new()
-	shape.radius = actor.radius * 0.95
-	shape.height = 1.7
-	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = shape
-	query.transform = Transform3D(Basis.IDENTITY, at + Vector3(0, 0.95, 0))
-	query.collision_mask = C.LAYER_WORLD | C.LAYER_ACTOR
-	query.exclude = [actor.get_rid()]
-	return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
+	return Landing.room(get_world_3d().direct_space_state, at, actor.radius, [actor.get_rid()])
 
 
 func in_reach(source: Actor, point: Vector3, radius: float) -> bool:
@@ -817,9 +833,14 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 		data["damage_bonus"] = bonus
 		data["sides"] = sides
 		total = rolled["total"]
-		var sneaks: bool = options.get("sneak", false) and (options.get("reaction", false) or tick >= source.sneak_ready_at) 			and ((advantage and not disadvantage) or (not disadvantage and _ally_beside(source, target)))
-		if sneaks:
-			source.sneak_ready_at = tick + C.SNEAK_TICKS
+		var reaction := bool(options.get("reaction", false))
+		var has_advantage := advantage and not disadvantage
+		var has_disadvantage := disadvantage and not advantage
+		var eligible := bool(options.get("sneak", false)) and (reaction or tick >= source.sneak_ready_at)
+		if eligible and (has_advantage or (not has_disadvantage and _ally_beside(source, target))):
+			# A strike on someone else's move spends the reaction, not the main window.
+			if not reaction:
+				source.sneak_ready_at = tick + C.SNEAK_TICKS
 			var extra := dice.rolls(6 if critical else 3, 6)
 			data["sneak"] = extra
 			total += Rules.total(extra)
