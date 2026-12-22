@@ -2,12 +2,16 @@ extends SceneTree
 ## A bad network on one machine: relays UDP between clients and the server,
 ## delaying every datagram and dropping some. ENet and DTLS see real conditions.
 ## godot --headless --path game --script res://tests/udp_proxy.gd -- --listen=A --target=B
+## --jitter=MS adds a random delay, --spike=MS adds a fixed one from the 4th to the 7th second.
 
 var _server := UDPServer.new()
 var _links: Array = [] # [client side, server side]
 var _queue: Array = [] # [due msec, peer, packet]
 var _delay := 100
 var _loss := 2.0
+var _jitter := 0
+var _spike := 0
+var _began := Time.get_ticks_msec()
 var _target := 7777
 var _rng := RandomNumberGenerator.new()
 
@@ -19,6 +23,8 @@ func _initialize() -> void:
 		options[pair[0]] = pair[1] if pair.size() > 1 else ""
 	_delay = int(options.get("delay", 100))
 	_loss = float(options.get("loss", 2.0))
+	_jitter = int(options.get("jitter", 0))
+	_spike = int(options.get("spike", 0))
 	_target = int(options.get("target", 7777))
 	_rng.seed = 2027
 	Engine.max_fps = 500
@@ -33,7 +39,9 @@ func _relay(from: PacketPeerUDP, to: PacketPeerUDP) -> void:
 	while from.get_available_packet_count() > 0:
 		var packet := from.get_packet()
 		if _rng.randf() * 100.0 >= _loss:
-			_queue.append([Time.get_ticks_msec() + _delay, to, packet])
+			var now := Time.get_ticks_msec()
+			var extra := _spike if now - _began > 4000 and now - _began < 7000 else 0
+			_queue.append([now + _delay + extra + _rng.randi_range(0, _jitter), to, packet])
 
 
 func _process(_delta: float) -> bool:

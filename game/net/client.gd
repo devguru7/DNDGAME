@@ -4,6 +4,8 @@ extends Node
 const C := preload("res://core/config.gd")
 const Transport := preload("res://net/transport.gd")
 
+const ATTEMPTS := 3 # to reach the server at all; a refusal is never repeated
+
 signal welcomed(seat: int)
 signal failed(reason: String)
 signal snapshot_received(snap: Dictionary)
@@ -25,6 +27,9 @@ var _recent: Array = []
 var _last_event := 0
 var _last_message := {}
 var _epoch := 0
+var _target: Array = []
+var _attempt := 1
+var _reached := false
 var _wait := 0.0
 var _done := false
 var _beat := 0.0
@@ -38,8 +43,19 @@ func start(address: String, port: int, token: String, cls: String, hero_name: St
 	hero_class = cls
 	resume_key = resume
 	_protected = tls != null
+	_target = [address, port, tls]
 	_peer = _net.connect_to(address, port, tls)
 	return _peer != null
+
+
+## A handshake that lost several packets waits longer and longer. A fresh one is quicker.
+func _try_again() -> void:
+	_attempt += 1
+	_wait = 0.0
+	_net.close()
+	_peer = _net.connect_to(_target[0], _target[1], _target[2])
+	if _peer == null:
+		_fail(_no_answer())
 
 
 func _exit_tree() -> void:
@@ -72,6 +88,8 @@ func _process(delta: float) -> void:
 	for entry: Array in _net.poll():
 		match entry[0]:
 			"connect":
+				_reached = true
+				_wait = 0.0
 				_peer.set_timeout(32, 3000, 8000)
 				_net.send(_peer, {"t": "hello", "version": C.VERSION, "token": _token, "cls": hero_class, "name": _name, "look": look, "resume": resume_key})
 			"disconnect":
@@ -87,7 +105,9 @@ func _process(delta: float) -> void:
 		return
 	if seat == -1:
 		_wait += delta
-		if _wait > 8.0:
+		if not _reached and _wait > 5.0 and _attempt < ATTEMPTS:
+			_try_again()
+		elif _wait > (8.0 if _reached else 5.0):
 			_fail(_no_answer())
 			return
 	else:
@@ -118,6 +138,8 @@ func _handle(message: Dictionary) -> void:
 		"reject":
 			_fail(message["reason"])
 		"snap":
+			if seat == -1: # it overtook a lost welcome; commands would vanish until we know our seat
+				return
 			if not snap.is_empty() and (message["epoch"] < snap["epoch"] or (message["epoch"] == snap["epoch"] and message["tick"] < snap["tick"])):
 				return
 			snap = message

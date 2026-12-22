@@ -21,6 +21,7 @@ var progress: Dictionary = {} # name -> [best distance, since msec, detour until
 var events: Array = []
 var answers: Array = []
 var steps := 0
+var failed := false
 var healed := 0
 
 
@@ -32,6 +33,7 @@ func _initialize() -> void:
 
 
 func _fail(message: String) -> void:
+	failed = true
 	print("PARTY FAIL ", message)
 	quit(1)
 
@@ -82,8 +84,12 @@ func _drive() -> void:
 		var me := _me(name)
 		var route: Array = routes[name]
 		if me.is_empty() or route.is_empty():
+			var stops: int = progress.get("stop " + name, 0)
 			heroes[name].send_input(Vector2.ZERO, 0.0, false)
-			routes.erase(name)
+			progress["stop " + name] = stops + 1
+			if stops >= 5: # said several times, as a real client does: one packet may be lost
+				progress.erase("stop " + name)
+				routes.erase(name)
 			continue
 		if me["prone"] and not me["dead"] and me["hp"] > 0:
 			heroes[name].send_command("stand")
@@ -126,7 +132,7 @@ func _connect(file: String, hero_name: String, cls: String) -> Client:
 	client.failed.connect(func(reason: String) -> void: print("PARTY connection: ", reason))
 	client.start(str(target["address"]), int(target["port"]), str(target["code"]), cls, hero_name,
 		Invite.client_options(target["certificate"], C.TLS_NAME))
-	await _until(func() -> bool: return client.seat != -1 and not client.snap.is_empty(), 12.0)
+	await _until(func() -> bool: return client._done or (client.seat != -1 and not client.snap.is_empty()), 25.0)
 	return client
 
 
@@ -196,9 +202,12 @@ func _run() -> void:
 		await _first_part()
 	else:
 		await _second_part()
-	print("PARTY PASS part=%s steps=%d" % [options.get("part", "1"), steps])
 	for client: Client in heroes.values() + [gm]:
 		client.leave()
+	if failed: # an early return must never look like a success
+		quit(1)
+		return
+	print("PARTY PASS part=%s steps=%d" % [options.get("part", "1"), steps])
 	quit(0)
 
 
@@ -308,6 +317,15 @@ func _second_part() -> void:
 				else:
 					heroes[name].send_command("use")
 		await _until(func() -> bool: return false, 0.2)
+	if gm.snap["result"] != "mirrors": # enough to tell the rules from a defect
+		print("PARTY note result '%s', phase %s, time left %s, braces %s, turned %s, heals %d" % [gm.snap["result"], gm.snap["phase"],
+			gm.snap["mission"]["time_left"], gm.snap["mission"]["braces"], gm.snap["mission"]["turned"], healed])
+		for actor: Dictionary in _actors():
+			print("PARTY note   ", actor["name"], " ", actor["kind"], " ", actor["pos"], " hp ", actor["hp"], " dead ", actor["dead"], " prone ", actor["prone"], " channel ", actor["channel_kind"])
+		var kinds := {}
+		for event: Dictionary in events:
+			kinds[event["kind"]] = kinds.get(event["kind"], 0) + 1
+		print("PARTY note events ", kinds, " · last ", events.slice(-12).map(func(e: Dictionary) -> Array: return [e["kind"], e["data"]]))
 	step("both mirrors are turned: the ship is saved", gm.snap["result"] == "mirrors")
 	await _wait(1.0)
 	step("exactly one result is announced", _seen("result").size() == 1)

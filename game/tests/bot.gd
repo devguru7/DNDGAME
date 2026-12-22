@@ -151,5 +151,7 @@ func _physics_process(delta: float) -> void:
 		_client.send_input(Vector2(1, 0), -PI / 2, false)
 	_age += delta
 	if _age > 40.0:
-		print("BOT %s timeout stage=%d" % [_role, _stage])
+		var last: Dictionary = _client.snap
+		print("BOT %s timeout stage=%d seat=%d snaps=%d phase=%s paused=%s actors=%d events=%s rejected=%s" % [_role, _stage, _client.seat, _snaps,
+			last.get("phase", ""), last.get("paused", ""), last.get("actors", []).size(), _counts, "|".join(_rejections)])
 		get_tree().quit(2)

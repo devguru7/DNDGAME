@@ -36,7 +36,22 @@ func _pure() -> void:
 	t.check(parsed.get("address") == "192.168.1.20" and parsed.get("port") == 7777 and parsed.get("code") == "abc123", "invitation survives wrapping")
 	for junk in ["", "TB1:", "TB1:!!!!", "hello", "TB1:" + Marshalls.utf8_to_base64("[1]"), "TB1:" + Marshalls.utf8_to_base64('{"a":"x","p":0,"c":"y"}')]:
 		t.check(Invite.decode(junk).is_empty(), "junk invitation rejected: " + junk.left(20))
+	_overtaking()
 	t.check(Server.clean_name("  Очень\nдлинное имя героя!!! ").length() <= C.NAME_LIMIT, "names are trimmed")
+
+
+## The welcome is resent when its packet is lost; snapshots travel separately and may come first.
+func _overtaking() -> void:
+	var client := Client.new()
+	var seen := [0]
+	client.snapshot_received.connect(func(_snap: Dictionary) -> void: seen[0] += 1)
+	var early := {"t": "snap", "epoch": 1, "tick": 5}
+	client._handle(early)
+	t.check(seen[0] == 0 and client.snap.is_empty(), "a snapshot that overtakes the welcome is not shown to a client without a seat")
+	client._handle({"t": "welcome", "seat": 0, "epoch": 1, "key": "k", "cls": "", "last_id": 0, "last_seq": 0})
+	client._handle({"t": "snap", "epoch": 1, "tick": 7})
+	t.check(seen[0] == 1 and client.snap["tick"] == 7, "the first snapshot after the welcome is taken")
+	client.free()
 
 
 # --- helpers ----------------------------------------------------------------
