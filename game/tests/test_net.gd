@@ -230,10 +230,11 @@ func _lobby_and_return() -> void:
 
 ## The master's first card in the wanted state. The snapshot that carries it may be
 ## late on a busy machine, so wait for it instead of counting on a fixed pause.
-func _card(gm: Node, state: String = "open") -> Dictionary:
+## The master's newest card. An older one may still lie in a late snapshot: name it in after.
+func _card(gm: Node, state: String = "open", after := 0) -> Dictionary:
 	var there := func() -> bool:
 		var cards: Array = gm.snap.get("proposals", [])
-		return not cards.is_empty() and cards[0]["state"] == state
+		return not cards.is_empty() and cards[0]["state"] == state and cards[0]["id"] > after
 	if not await _until(there):
 		t.check(false, "the master got no %s proposal" % state)
 		return {"id": -1, "state": "", "face": 0, "bonus": 0, "success": false, "text": ""}
@@ -360,7 +361,7 @@ func _proposals() -> void:
 	t.check(_answers[gm].has("Это предложение уже обработано"), "applied once")
 
 	await _send(fighter, "propose", {"about": "rope", "text": "Перегрызу верёвку"})
-	var second: int = (await _card(gm))["id"]
+	var second: int = (await _card(gm, "open", pid))["id"]
 	await _send(gm, "allow", {"pid": second, "win": "release_cargo", "note": ""})
 	t.check(_answers[gm].has("Верёвка уже порвана") and gm.snap["proposals"].size() == 1, "the object is checked again")
 	await _send(gm, "reject", {"pid": second, "note": "Уже поздно"})
@@ -368,10 +369,10 @@ func _proposals() -> void:
 	t.check(_seen(fighter, "proposal_done")[-1]["data"]["note"] == "Уже поздно" and _seen(wizard, "proposal_done").size() == 1, "a refusal goes to its author with the reason")
 
 	await _send(fighter, "propose", {"about": "guard", "text": "Уговорю сдаться"})
-	var third: int = (await _card(gm))["id"]
+	var third: int = (await _card(gm, "open", second))["id"]
 	server.sim.dice.script_faces([18])
 	await _send(gm, "check", {"pid": third, "skill": "persuasion", "dc": 15, "mode": 0, "hidden": false, "win": "surrender", "lose": "none", "note": ""})
-	t.check(_seen(wizard, "proposal_roll").size() == 1, "an open roll is seen by everyone")
+	t.check(await _until(func() -> bool: return _seen(wizard, "proposal_roll").size() == 1), "an open roll is seen by everyone")
 	await _send(gm, "apply", {"pid": third})
 	await _until(func() -> bool: return server.sim.phase == "ended")
 	t.check(server.sim.result == "surrender", "a guard can be talked into surrender")
