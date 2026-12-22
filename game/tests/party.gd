@@ -21,6 +21,7 @@ var progress: Dictionary = {} # name -> [best distance, since msec, detour until
 var events: Array = []
 var answers: Array = []
 var steps := 0
+var healed := 0
 
 
 func _initialize() -> void:
@@ -150,6 +151,15 @@ func _seen(kind: String) -> Array:
 	return events.filter(func(event: Dictionary) -> bool: return event["kind"] == kind)
 
 
+## This checks connections and saves, not balance: the dead cannot be brought back, so the
+## master heals anyone below half before the dice can kill them.
+func _keep_alive() -> void:
+	for actor: Dictionary in _actors():
+		if not C.MONSTERS.has(actor["kind"]) and not actor["dead"] and actor["hp"] * 2 < actor["max_hp"]:
+			healed += 1
+			await _gm("adjust", {"id": actor["id"], "delta": actor["max_hp"] - actor["hp"], "reason": "проверка партии"})
+
+
 ## Everyone who can act swings, shoots or casts at the nearest foe.
 func _fight() -> void:
 	for name: String in heroes:
@@ -214,6 +224,7 @@ func _first_part() -> void:
 	while not _foes().is_empty() and Time.get_ticks_msec() - started < 90000:
 		if Time.get_ticks_msec() > next:
 			next = Time.get_ticks_msec() + 700
+			await _keep_alive()
 			_fight()
 		await _until(func() -> bool: return false, 0.1)
 	routes.clear()
@@ -221,15 +232,14 @@ func _first_part() -> void:
 	for foe: Dictionary in _foes(): # if the dice were against them
 		helped += 1
 		await _gm("adjust", {"id": foe["id"], "delta": -100, "reason": "проверка партии"})
-	step("the courtyard is cleared (%d by the master)" % helped, _foes().is_empty())
+	step("the courtyard is cleared (%d foes removed and %d heals by the master)" % [helped, healed], _foes().is_empty())
 
+	await _keep_alive()
+	await _wait(0.5)
 	for name: String in heroes:
-		var me := _me(name)
-		if me["dead"] or me["hp"] <= 0:
-			await _gm("adjust", {"id": heroes[name].seat, "delta": 20, "reason": "проверка партии"})
-			await _wait(0.3)
+		if _me(name)["prone"]:
 			heroes[name].send_command("stand")
-			await _wait(1.0)
+	await _wait(1.0)
 	var place := 0
 	for name: String in heroes:
 		var arrived := await _walk(name, TO_GALLERY.slice(2) + [Map.ring_point(150.0 + place * 15.0, 9.6)], 60.0)
@@ -281,6 +291,7 @@ func _second_part() -> void:
 	while gm.snap["phase"] == "running" and Time.get_ticks_msec() < deadline:
 		if Time.get_ticks_msec() > next:
 			next = Time.get_ticks_msec() + 1400
+			await _keep_alive()
 			for entry: Array in mirrors:
 				var name: String = entry[0]
 				var id: String = entry[1]
