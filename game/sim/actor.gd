@@ -113,7 +113,7 @@ func move_tick(tick: int) -> void:
 		speed = C.WALK_SPEED * 0.5 if stands_at == 0 else 0.0
 	if windup_until > tick:
 		speed = 0.0
-	if dodge_until > tick:
+	if dodge_until >= tick: # exactly DODGE_TICKS steps after the press
 		direction = dodge_dir
 		speed = C.DODGE_DISTANCE / (float(C.DODGE_TICKS) / C.TPS)
 	velocity = direction * speed

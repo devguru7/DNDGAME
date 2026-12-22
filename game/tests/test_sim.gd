@@ -158,6 +158,10 @@ func _actions() -> void:
 	var log := _steps(sim, 4)
 	t.check(_of(log, "attack").size() == 1, "buffered swing happens once")
 	_steps(sim, C.SWORD_INTERVAL)
+	var start := fighter.position
+	sim.command(1, "dodge", {"dir": Vector2(0, 1)})
+	_steps(sim, C.DODGE_TICKS + 5)
+	t.check(absf(fighter.position.distance_to(start) - C.DODGE_DISTANCE) < 0.05, "dodge covers 2.4 m")
 	# Rope by blade: one second of work, interrupted by moving.
 	fighter.position = C.ROPE_POINT * Vector3(1, 0, 1) + Vector3(-1.0, 0, 0.4)
 	t.check(sim.command(1, "cut", {}) == "", "cut starts in reach")

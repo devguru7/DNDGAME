@@ -1,0 +1,229 @@
+extends CanvasLayer
+## All 2D interface. It displays state and reports button presses; it decides nothing.
+
+signal action(name: String)
+
+var _root := Control.new()
+var _group := Label.new()
+var _top := Label.new()
+var _self := Label.new()
+var _health := ProgressBar.new()
+var _abilities := Label.new()
+var _prompt := Label.new()
+var _log := Label.new()
+var _toast := Label.new()
+var _alarm := Label.new()
+var _crosshair := Label.new()
+var _invite := VBoxContainer.new()
+var _gm_panel := PanelContainer.new()
+var _gm_info := Label.new()
+var _result := PanelContainer.new()
+var _result_title := Label.new()
+var _result_buttons := HBoxContainer.new()
+var _menu := PanelContainer.new()
+var _sheet := PanelContainer.new()
+var _sheet_text := Label.new()
+var _lines: PackedStringArray = []
+var _toast_left := 0.0
+var gm_buttons: Dictionary = {}
+
+
+func _label(node: Label, preset: Control.LayoutPreset, size: int = 17) -> Label:
+	node.add_theme_font_size_override("font_size", size)
+	node.add_theme_color_override("font_outline_color", Color.BLACK)
+	node.add_theme_constant_override("outline_size", 5)
+	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(node)
+	node.set_anchors_and_offsets_preset(preset, Control.PRESET_MODE_MINSIZE, 16)
+	node.grow_horizontal = Control.GROW_DIRECTION_BOTH if preset in [Control.PRESET_CENTER, Control.PRESET_CENTER_TOP, Control.PRESET_CENTER_BOTTOM] else node.grow_horizontal
+	return node
+
+
+func _button(parent: Control, text: String, name: String) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.focus_mode = Control.FOCUS_NONE
+	button.pressed.connect(func() -> void: action.emit(name))
+	parent.add_child(button)
+	return button
+
+
+func setup(master: bool) -> void:
+	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_root)
+	_label(_group, Control.PRESET_TOP_LEFT)
+	_label(_top, Control.PRESET_CENTER_TOP, 20)
+	_label(_alarm, Control.PRESET_CENTER_TOP, 34)
+	_alarm.offset_top += 60
+	_alarm.offset_bottom += 60
+	_alarm.add_theme_color_override("font_color", Color(1.0, 0.45, 0.25))
+	_label(_self, Control.PRESET_BOTTOM_LEFT, 20)
+	_self.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_self.offset_bottom -= 30
+	_self.offset_top -= 30
+	_health.show_percentage = false
+	_health.custom_minimum_size = Vector2(240, 14)
+	for pair: Array in [["background", Color(0.12, 0.05, 0.05, 0.85)], ["fill", Color(0.78, 0.22, 0.18)]]:
+		var style := StyleBoxFlat.new()
+		style.bg_color = pair[1]
+		_health.add_theme_stylebox_override(pair[0], style)
+	_root.add_child(_health)
+	_health.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 16)
+	_health.visible = not master
+	_label(_abilities, Control.PRESET_CENTER_BOTTOM, 18)
+	_abilities.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_abilities.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label(_prompt, Control.PRESET_CENTER, 18)
+	_prompt.offset_top += 70
+	_prompt.offset_bottom += 70
+	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label(_toast, Control.PRESET_CENTER, 18)
+	_toast.offset_top -= 110
+	_toast.offset_bottom -= 110
+	_label(_log, Control.PRESET_BOTTOM_RIGHT, 14)
+	_log.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_log.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_log.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_log.offset_bottom -= 70
+	_log.offset_top -= 70
+	_label(_crosshair, Control.PRESET_CENTER, 24)
+	_crosshair.text = "+"
+	_crosshair.grow_vertical = Control.GROW_DIRECTION_BOTH
+
+	_root.add_child(_invite)
+	_invite.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE, 16)
+	_invite.offset_top += 170
+
+	_root.add_child(_gm_panel)
+	_gm_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
+	_gm_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_gm_panel.visible = master
+	var column := VBoxContainer.new()
+	column.custom_minimum_size = Vector2(250, 0)
+	_gm_panel.add_child(column)
+	for entry: Array in [["start", "Начать сцену"], ["pause", "Пауза / продолжить"], ["take", "Управлять стражем"],
+			["release", "Вернуть ИИ  (X)"], ["hold", "Приказ: стоять"], ["unhold", "Снять приказ"],
+			["release_cargo", "Освободить груз"], ["replay", "Повторить"], ["lobby", "В лобби"]]:
+		gm_buttons[entry[0]] = _button(column, entry[1], entry[0])
+	_gm_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(_gm_info)
+
+	_root.add_child(_result)
+	var result_box := VBoxContainer.new()
+	_result.add_child(result_box)
+	_result_title.add_theme_font_size_override("font_size", 30)
+	_result_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	result_box.add_child(_result_title)
+	result_box.add_child(_result_buttons)
+	if master:
+		_button(_result_buttons, "Повторить", "replay")
+		_button(_result_buttons, "В лобби", "lobby")
+	_result.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	_result.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_result.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_result.visible = false
+
+	_root.add_child(_menu)
+	var menu_box := VBoxContainer.new()
+	menu_box.custom_minimum_size = Vector2(280, 0)
+	_menu.add_child(menu_box)
+	var title := Label.new()
+	title.text = "Личное меню · мир не на паузе"
+	menu_box.add_child(title)
+	_button(menu_box, "Продолжить", "resume")
+	_button(menu_box, "Выйти в главное меню", "leave")
+	_menu.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	_menu.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_menu.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_menu.visible = false
+
+	_root.add_child(_sheet)
+	_sheet.add_child(_sheet_text)
+	_sheet.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	_sheet.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_sheet.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_sheet.visible = false
+
+
+func show_invite(code: String, addresses: PackedStringArray, port: int) -> void:
+	var text := "Приглашение для героев\nАдрес: %s\nПорт UDP: %d\nКод: %s" % [", ".join(addresses), port, code]
+	var label := Label.new()
+	label.text = text
+	_invite.add_child(label)
+	var copy := Button.new()
+	copy.text = "Скопировать приглашение"
+	copy.focus_mode = Control.FOCUS_NONE
+	copy.pressed.connect(func() -> void: DisplayServer.clipboard_set(text))
+	_invite.add_child(copy)
+
+
+func set_invite_visible(value: bool) -> void:
+	_invite.visible = value
+
+
+func set_texts(top: String, group: String, mine: String, abilities: String, prompt: String) -> void:
+	_top.text = top
+	_group.text = group
+	_self.text = mine
+	_abilities.text = abilities
+	_prompt.text = prompt
+
+
+func set_health(value: int, maximum: int) -> void:
+	_health.max_value = maximum
+	_health.value = value
+
+
+func set_crosshair(visible_now: bool, color: Color) -> void:
+	_crosshair.visible = visible_now
+	_crosshair.modulate = color
+
+
+func set_alarm(text: String) -> void:
+	_alarm.text = text
+
+
+func set_gm_info(text: String) -> void:
+	_gm_info.text = text
+
+
+func toast(text: String) -> void:
+	_toast.text = text
+	_toast_left = 2.5
+
+
+func add_log(line: String) -> void:
+	_lines.append(line)
+	while _lines.size() > 40:
+		_lines.remove_at(0)
+	_log.text = "\n".join(_lines.slice(maxi(0, _lines.size() - 5)))
+
+
+func clear_log() -> void:
+	_lines.clear()
+	_log.text = ""
+
+
+func set_result(text: String) -> void:
+	_result.visible = text != ""
+	_result_title.text = text
+
+
+func set_menu(open: bool) -> void:
+	_menu.visible = open
+
+
+func menu_open() -> bool:
+	return _menu.visible
+
+
+func toggle_sheet(text: String) -> void:
+	_sheet.visible = not _sheet.visible
+	_sheet_text.text = text + "\n\nЖурнал\n" + "\n".join(_lines.slice(maxi(0, _lines.size() - 18)))
+
+
+func _process(delta: float) -> void:
+	_toast_left -= delta
+	if _toast_left <= 0.0:
+		_toast.text = ""

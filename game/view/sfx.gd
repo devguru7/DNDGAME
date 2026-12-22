@@ -1,0 +1,43 @@
+extends Node
+## Tiny synthesised sounds, so warnings are heard as well as seen.
+
+const RATE := 22050
+
+var _streams: Dictionary = {}
+
+
+func _ready() -> void:
+	_streams = {
+		"swing": _make(0.14, 420.0, 180.0, 0.7), "hit": _make(0.16, 160.0, 60.0, 0.45),
+		"block": _make(0.18, 1400.0, 900.0, 0.1), "fire": _make(0.3, 700.0, 120.0, 0.6),
+		"snap": _make(0.2, 2200.0, 200.0, 0.5), "warning": _make(0.7, 660.0, 660.0, 0.0, 3),
+		"crash": _make(0.7, 110.0, 30.0, 0.75), "bell": _make(0.9, 520.0, 515.0, 0.0),
+	}
+
+
+func _make(length: float, from_hz: float, to_hz: float, noise: float, pulses: int = 1) -> AudioStreamWAV:
+	var count := int(length * RATE)
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	var phase := 0.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for i in count:
+		var k := float(i) / count
+		phase += TAU * lerpf(from_hz, to_hz, k) / RATE
+		var envelope := 1.0 - fposmod(k * pulses, 1.0)
+		var sample := lerpf(sin(phase), rng.randf_range(-1.0, 1.0), noise) * envelope * 0.4
+		data.encode_s16(i * 2, int(clampf(sample, -1.0, 1.0) * 32767))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = RATE
+	stream.data = data
+	return stream
+
+
+func play(sound: String) -> void:
+	var player := AudioStreamPlayer.new()
+	player.stream = _streams[sound]
+	player.finished.connect(player.queue_free)
+	add_child(player)
+	player.play()

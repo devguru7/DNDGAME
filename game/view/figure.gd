@@ -1,0 +1,135 @@
+extends Node3D
+## A jointed figurine of painted wood. Presentation only: it follows the server state.
+
+const C := preload("res://core/config.gd")
+const Arena := preload("res://sim/arena.gd")
+
+const PAINT := {"fighter": Color(0.62, 0.20, 0.16), "wizard": Color(0.17, 0.30, 0.62), "guard": Color(0.33, 0.36, 0.34)}
+const SKIN := Color(0.78, 0.60, 0.43)
+const STEEL := Color(0.62, 0.66, 0.70)
+
+var kind := ""
+var target_pos := Vector3.ZERO
+var target_yaw := 0.0
+var data: Dictionary = {}
+var own := false
+
+var _body := Node3D.new()
+var _arm_left := Node3D.new()
+var _arm_right := Node3D.new()
+var _leg_left := Node3D.new()
+var _leg_right := Node3D.new()
+var _label := Label3D.new()
+var _walk := 0.0
+var _swing := 0.0
+var _flinch := 0.0
+var _windup := 0.0
+
+
+func _part(parent: Node3D, size: Vector3, at: Vector3, color: Color, emission := 0.0) -> MeshInstance3D:
+	var node := Arena.box_mesh(size, color, at, emission)
+	parent.add_child(node)
+	return node
+
+
+func _joint(node: Node3D, at: Vector3) -> Node3D:
+	node.position = at
+	_body.add_child(node)
+	return node
+
+
+func build(actor_kind: String) -> void:
+	kind = actor_kind
+	var paint: Color = PAINT[kind]
+	var scale_up := 1.12 if kind == "guard" else 1.0
+	add_child(_body)
+	_body.scale = Vector3.ONE * scale_up
+	for pair: Array in [[_leg_left, -0.14], [_leg_right, 0.14]]:
+		var leg := _joint(pair[0], Vector3(pair[1], 0.75, 0))
+		_part(leg, Vector3(0.2, 0.75, 0.22), Vector3(0, -0.375, 0), paint.darkened(0.45))
+	_part(_body, Vector3(0.54, 0.68, 0.34), Vector3(0, 1.09, 0), paint)
+	_part(_body, Vector3(0.3, 0.3, 0.3), Vector3(0, 1.6, 0), SKIN)
+	_part(_body, Vector3(0.56, 0.08, 0.36), Vector3(0, 0.82, 0), Arena.BRASS)
+	for pair: Array in [[_arm_left, -0.36], [_arm_right, 0.36]]:
+		var arm := _joint(pair[0], Vector3(pair[1], 1.38, 0))
+		_part(arm, Vector3(0.15, 0.62, 0.17), Vector3(0, -0.28, 0), paint.lightened(0.12))
+	match kind:
+		"fighter":
+			_part(_arm_left, Vector3(0.1, 0.78, 0.62), Vector3(-0.13, -0.42, -0.12), Arena.BRASS)
+			_part(_arm_right, Vector3(0.07, 0.07, 0.95), Vector3(0, -0.56, -0.45), STEEL)
+			_part(_body, Vector3(0.34, 0.14, 0.34), Vector3(0, 1.78, 0), STEEL)
+		"wizard":
+			_part(_body, Vector3(0.62, 0.5, 0.44), Vector3(0, 0.62, 0), paint.darkened(0.15))
+			_part(_body, Vector3(0.56, 0.05, 0.56), Vector3(0, 1.77, 0), paint.darkened(0.3))
+			_part(_body, Vector3(0.24, 0.34, 0.24), Vector3(0, 1.95, 0), paint.darkened(0.3))
+			_part(_arm_right, Vector3(0.06, 1.55, 0.06), Vector3(0.1, -0.35, -0.18), Arena.WOOD)
+			_part(_arm_right, Vector3(0.16, 0.16, 0.16), Vector3(0.1, 0.48, -0.18), Color(0.55, 0.85, 1.0), 2.5)
+		"guard":
+			_part(_body, Vector3(0.64, 0.16, 0.42), Vector3(0, 1.42, 0), STEEL.darkened(0.35))
+			_part(_body, Vector3(0.34, 0.2, 0.34), Vector3(0, 1.78, 0), Color(0.18, 0.2, 0.22))
+			_part(_body, Vector3(0.18, 0.04, 0.02), Vector3(0, 1.62, -0.16), Color(1.0, 0.55, 0.2), 2.0)
+			_part(_arm_right, Vector3(0.08, 0.08, 1.15), Vector3(0, -0.56, -0.5), Arena.WOOD)
+			_part(_arm_right, Vector3(0.28, 0.28, 0.28), Vector3(0, -0.56, -1.08), STEEL.darkened(0.2))
+	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_label.position = Vector3(0, 2.4 * scale_up, 0)
+	_label.font_size = 28
+	_label.outline_size = 10
+	_label.fixed_size = true # readable at any distance
+	_label.pixel_size = 0.0009
+	add_child(_label)
+
+
+func apply(state: Dictionary) -> void:
+	data = state
+	target_pos = state["pos"]
+	target_yaw = state["yaw"]
+	var status := ""
+	if state["dead"]:
+		status = " · пал"
+	elif state["dying"]:
+		status = " · умирает"
+	elif state["stable"]:
+		status = " · без сознания"
+	elif state["prone"]:
+		status = " · лежит"
+	_label.text = "" if own else "%s\n%d/%d HP%s" % [state["name"], state["hp"], state["max_hp"], status]
+	_label.modulate = Color(1.0, 0.72, 0.5) if kind == "guard" else Color(0.85, 0.95, 1.0)
+
+
+func swing() -> void:
+	_swing = 0.35
+
+
+func flinch() -> void:
+	_flinch = 0.25
+
+
+func windup(seconds: float) -> void:
+	_windup = seconds
+
+
+func _process(delta: float) -> void:
+	if data.is_empty():
+		return
+	if position.distance_to(target_pos) > 3.0:
+		position = target_pos # teleports and new epochs are not interpolated
+	position = position.lerp(target_pos, 1.0 - exp(-delta * 20.0))
+	rotation.y = lerp_angle(rotation.y, target_yaw, 1.0 - exp(-delta * 20.0))
+	var down: bool = data["dead"] or data["prone"]
+	_body.rotation.x = lerp_angle(_body.rotation.x, -PI / 2 if down else 0.0, 1.0 - exp(-delta * 12.0))
+	_body.position.y = lerpf(_body.position.y, 0.2 if down else 0.0, 1.0 - exp(-delta * 12.0))
+	_walk = _walk + delta * 10.0 if data["moving"] else 0.0
+	var stride := sin(_walk) * 0.65 if data["moving"] else 0.0
+	_leg_left.rotation.x = stride
+	_leg_right.rotation.x = -stride
+	_arm_left.rotation.x = -stride * 0.6
+	_swing = maxf(0.0, _swing - delta)
+	_flinch = maxf(0.0, _flinch - delta)
+	_windup = maxf(0.0, _windup - delta)
+	var arm := stride * 0.6 + sin(Time.get_ticks_msec() * 0.002) * 0.04
+	if _windup > 0.0:
+		arm = 2.7 # raised weapon: the readable warning before a hit
+	elif _swing > 0.0:
+		arm = lerpf(0.2, 1.9, _swing / 0.35)
+	_arm_right.rotation.x = arm
+	_body.position.z = 0.18 * (_flinch / 0.25)
