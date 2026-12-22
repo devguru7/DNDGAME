@@ -85,6 +85,9 @@ func _serve() -> void:
 		scenario = _test_resource("res://tests/scenario.gd")
 	server = Server.new()
 	add_child(server)
+	server.verbose = true
+	if not roster is Dictionary or _options.has("data"):
+		server.save_dir = directory
 	if server.start(_port(), tokens, scenario.new() if scenario != null else null, tls) != OK:
 		_fail("Не удалось открыть UDP-порт %d: возможно, он занят" % _port())
 		return
@@ -164,6 +167,7 @@ func host(port: int) -> void:
 	server = Server.new()
 	add_child(server)
 	var tokens := {"gm": Server.make_token(), "hero": Server.make_token()}
+	server.save_dir = str(_options.get("data", ProjectSettings.globalize_path("user://saves")))
 	if server.start(port, tokens) != OK:
 		show_menu("Не удалось открыть UDP-порт %d. Закройте другую копию игры или смените порт." % port)
 		return

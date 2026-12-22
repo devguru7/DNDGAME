@@ -139,6 +139,29 @@ func _classes() -> void:
 	_view._hud._tools.ruling.emit("adjust", {"id": 9, "delta": -5, "reason": "проверка"})
 	await _frames(12)
 	t.check(_server.sim.actors[9].inspiration and _server.sim.actors.has(110) and _server.sim.actors[9].hp == 33, "its buttons reach the simulation")
+
+	# Saving and loading from the master's own panel.
+	_server.save_dir = OS.get_user_data_dir().path_join("view-saves-%d" % port)
+	DirAccess.make_dir_recursive_absolute(_server.save_dir)
+	_view._on_action("saves")
+	await _frames(6)
+	var panel: Node = _view._hud._saves
+	t.check(panel.visible and not _view._hud._tools.visible, "the saves panel replaces the other panel")
+	_view._on_action("pause")
+	await _frames(12)
+	panel.ruling.emit("save", {})
+	await _frames(20)
+	_server.sim.actors[9].hp = 3
+	panel.ruling.emit("load", {"slot": "manual"})
+	await _frames(20)
+	t.check(_server.sim.actors[9].hp == 33 and _server.sim.paused and _client.snap["gm"]["saves"].has("manual"), "its buttons save and load")
+	_press(KEY_F3)
+	await _frames(40)
+	t.check(_view._meter != null and _view._meter.text.contains("p95"), "F3 shows frame times")
+	for file: String in DirAccess.get_files_at(_server.save_dir):
+		DirAccess.remove_absolute(_server.save_dir.path_join(file))
+	DirAccess.remove_absolute(_server.save_dir)
+	_server.save_dir = ""
 	await _leave()
 	_server.queue_free()
 	_main.free()

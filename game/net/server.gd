@@ -5,6 +5,7 @@ const C := preload("res://core/config.gd")
 const Match := preload("res://sim/match.gd")
 const Proposals := preload("res://sim/proposals.gd")
 const Transport := preload("res://net/transport.gd")
+const Save := preload("res://sim/save.gd")
 
 signal event_published(event: Dictionary)
 
@@ -16,16 +17,19 @@ const BAD_CODES := 5
 const BAD_CODE_MSEC := 60000
 const INPUT_QUEUE := 4
 const SILENT_MSEC := 2000
+const SAVE_SLOTS := ["manual", "auto"] # the master's own, and the one the server keeps by itself
+const AUTOSAVE_TICKS := 60 * C.TPS
 const MASTER_KINDS := ["start", "pause", "take", "release", "order", "release_cargo", "replay", "lobby",
 	"allow", "reject", "check", "apply", "cancel",
 	"say", "stance", "persuade", "retry_talk", "skip", "countdown", "checkpoint", "lens",
-	"inspire", "roll", "adjust", "spawn", "friendly"]
+	"inspire", "roll", "adjust", "spawn", "friendly", "save", "load"]
 const SCHEMA := {
 	"attack": {"target": TYPE_INT, "rope": TYPE_BOOL, "brace": TYPE_STRING, "aim": TYPE_VECTOR3},
 	"skill": {"n": TYPE_INT, "alt": TYPE_BOOL, "target": TYPE_INT, "aim": TYPE_VECTOR3},
 	"react": {"mode": TYPE_STRING}, "insp": {"value": TYPE_BOOL}, "drop": {},
 	"inspire": {"seat": TYPE_INT}, "roll": {"seat": TYPE_INT}, "friendly": {"value": TYPE_BOOL},
 	"adjust": {"id": TYPE_INT, "delta": TYPE_INT, "reason": TYPE_STRING}, "spawn": {"what": TYPE_STRING, "place": TYPE_INT},
+	"save": {}, "load": {"slot": TYPE_STRING},
 	"use": {}, "wave": {}, "mercy": {"value": TYPE_BOOL},
 	"shove": {"target": TYPE_INT, "knock": TYPE_BOOL},
 	"dodge": {"dir": TYPE_VECTOR2}, "cut": {}, "break": {}, "stand": {},
@@ -45,6 +49,10 @@ const SCHEMA := {
 
 var sim: Match
 var reserve_seconds := C.RESERVE_SECONDS
+var save_dir := "" # where the game is saved; empty switches saving off
+var verbose := false # a dedicated server notes who connected, never with what code
+var _saves: Dictionary = {} # slot -> description for the master
+var _unsaved := 0 # running ticks since the last automatic save
 var _net := Transport.new()
 var _peers: Dictionary = {} # peer -> {"seat", "since", "budget", "address"}
 var _seats: Dictionary = {} # seat -> what survives a lost connection
@@ -69,7 +77,112 @@ func start(port: int, tokens: Dictionary, scenario: Object = null, tls: TLSOptio
 		if scenario.has_method("configure_server"):
 			scenario.call("configure_server", self)
 	world.add_child(sim)
+	sim.before_finale.connect(func() -> void: save_game("auto"))
+	if save_dir != "":
+		for slot: String in SAVE_SLOTS:
+			var info := Save.describe(save_path(slot))
+			if not info.is_empty():
+				_saves[slot] = info
 	return OK
+
+
+func save_path(slot: String) -> String:
+	return save_dir.path_join(slot + ".tbsave")
+
+
+## Only a game in progress is worth keeping: a lobby or a finished run never overwrites it.
+func save_game(slot: String) -> String:
+	if save_dir == "":
+		return "Сохранения на этом сервере выключены"
+	if sim == null or sim.phase != "running":
+		return "Сохранить можно только идущую сцену"
+	var error := Save.write(save_path(slot), Save.capture(sim))
+	if error != OK:
+		printerr("Не удалось записать сохранение: ", error_string(error))
+		return "Не удалось записать сохранение"
+	if slot == "auto":
+		_unsaved = 0
+	_saves[slot] = Save.describe(save_path(slot))
+	sim.emit("saved", {"slot": slot}, [])
+	return ""
+
+
+## Heroes come back to their bodies by name, then by class; nobody keeps a network identity
+## from the file.
+func load_game(slot: String) -> String:
+	if save_dir == "" or slot not in SAVE_SLOTS:
+		return "Сохранения нет"
+	var found := Save.read(save_path(slot))
+	if not found.has("data"):
+		return found["error"]
+	var present: Array = [] # [old seat, record] of connected heroes
+	var old := _seats.keys()
+	old.sort()
+	for seat: int in old:
+		if seat != GM_SEAT and _seats[seat]["peer"] != null:
+			present.append(_seats[seat])
+		if seat != GM_SEAT:
+			sim.remove_hero(seat)
+			_seats.erase(seat)
+	sim.load_state(found["data"])
+	var now := Time.get_ticks_msec()
+	for actor_id: int in sim.actors:
+		var actor: Node = sim.actors[actor_id]
+		if actor.is_hero():
+			var record := _record(actor.kind, actor.stats["name"])
+			record["lost"] = now
+			record["loaded"] = true
+			_seats[actor_id] = record
+	for by_name: bool in [true, false]:
+		for record: Dictionary in present.duplicate():
+			var seat := _saved_seat(record["cls"], record["name"] if by_name else "")
+			if seat != -1:
+				_move_to(record, seat)
+				present.erase(record)
+	for record: Dictionary in present: # someone who was not in the saved game
+		var seat := _free_seat()
+		if seat == -1:
+			_refuse(record["peer"], "В сохранённой партии нет свободного места")
+			_peers.erase(record["peer"])
+			continue
+		sim.add_hero(seat, record["cls"], record["name"])
+		_seats[seat] = _record(record["cls"], record["name"])
+		_move_to(record, seat)
+	return ""
+
+
+func _free_seat() -> int:
+	for candidate in range(1, MAX_HEROES + 1):
+		if not _seats.has(candidate):
+			return candidate
+	return -1
+
+
+## A body from a loaded game that nobody has claimed yet. An empty name matches any.
+func _saved_seat(hero_class: String, hero_name: String) -> int:
+	for seat: int in _seats:
+		var record: Dictionary = _seats[seat]
+		if seat != GM_SEAT and record.get("loaded", false) and record["peer"] == null and record["cls"] == hero_class \
+				and (hero_name == "" or sim.actors[seat].stats["name"] == hero_name):
+			return seat
+	return -1
+
+
+## The same connection, now in another seat: it gets a new welcome.
+func _move_to(from: Dictionary, seat: int) -> void:
+	var peer: ENetPacketPeer = from["peer"]
+	var record: Dictionary = _seats[seat]
+	if from["name"] != "":
+		record["name"] = from["name"]
+		sim.rename_hero(seat, from["name"])
+	for field: String in ["peer", "key", "heard", "seq"]:
+		record[field] = from[field]
+	record["applied"] = from["seq"]
+	record["expired"] = false
+	record.erase("loaded")
+	_peers[peer]["seat"] = seat
+	_net.send(peer, {"t": "welcome", "seat": seat, "epoch": sim.epoch, "key": record["key"], "cls": record["cls"],
+		"last_id": 0, "last_seq": record["seq"]})
 
 
 static func make_token() -> String:
@@ -77,7 +190,13 @@ static func make_token() -> String:
 
 
 func _exit_tree() -> void:
+	save_game("auto") # the host closing the game keeps what was being played
 	_net.close()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		save_game("auto")
 
 
 func _physics_process(_delta: float) -> void:
@@ -99,6 +218,11 @@ func _physics_process(_delta: float) -> void:
 	_queue.clear()
 	_feed_inputs()
 	sim.step()
+	if sim.phase == "running" and not sim.paused:
+		_unsaved += 1
+		if _unsaved >= AUTOSAVE_TICKS:
+			_unsaved = 0
+			save_game("auto")
 	_broadcast()
 	_net.flush()
 
@@ -142,6 +266,7 @@ func _lose(peer: ENetPacketPeer) -> void:
 			sim.game_master("release", {})
 		if sim.phase == "running" and not sim.paused:
 			sim.game_master("pause", {})
+		save_game("auto")
 		return
 	var actor: Node = sim.actors.get(seat)
 	if actor != null:
@@ -244,6 +369,15 @@ func _assign(peer: ENetPacketPeer, message: Dictionary) -> int:
 		_refuse(peer, "Неизвестный класс")
 		return -1
 	var hero_name := clean_name(str(message.get("name", "")))
+	var mine := _saved_seat(hero_class, hero_name) if hero_name != "" else -1
+	if mine == -1:
+		mine = _saved_seat(hero_class, "")
+	if mine != -1:
+		_seats[mine].erase("loaded")
+		if hero_name != "":
+			_seats[mine]["name"] = hero_name
+			sim.rename_hero(mine, hero_name)
+		return mine
 	for candidate: int in _seats: # an abandoned body keeps its wounds
 		var record: Dictionary = _seats[candidate]
 		if candidate != GM_SEAT and record["expired"] and record["cls"] == hero_class:
@@ -267,6 +401,8 @@ func _seat(peer: ENetPacketPeer, seat: int) -> void:
 	record["expired"] = false
 	record["key"] = Crypto.new().generate_random_bytes(16).hex_encode()
 	_peers[peer]["seat"] = seat
+	if verbose:
+		print("Подключение: %s, место %d, адрес %s" % ["мастер" if seat == GM_SEAT else "герой", seat, _peers[peer]["address"]])
 	_net.send(peer, {"t": "welcome", "seat": seat, "epoch": sim.epoch, "key": record["key"], "cls": record["cls"],
 		"last_id": record["last"] if record["epoch"] == sim.epoch else 0, "last_seq": record["seq"]})
 	if returning and seat != GM_SEAT:
@@ -386,6 +522,10 @@ func _perform(seat: int, kind: String, data: Variant, ctl: int) -> String:
 			_purge_expired()
 			for record: Dictionary in _seats.values():
 				record["ready"] = false
+		if kind == "save":
+			return "Сначала поставьте паузу" if sim.phase == "running" and not sim.paused else save_game("manual")
+		if kind == "load":
+			return load_game(str(data.get("slot", "")))
 		return sim.game_master(kind, data)
 	if kind == "ready":
 		if seat == GM_SEAT or sim.phase != "lobby":
@@ -444,4 +584,6 @@ func _broadcast() -> void:
 			view["t"] = "snap"
 			view["roster"] = people
 			view["you"] = {"seq": _seats[seat]["applied"]}
+			if seat == GM_SEAT:
+				view["gm"]["saves"] = _saves.duplicate(true)
 			_net.send(peer, view, false)

@@ -9,6 +9,7 @@ signal preview(point: Vector3)
 const Judge := preload("res://view/judge_panel.gd")
 const Director := preload("res://view/director_panel.gd")
 const Tools := preload("res://view/gm_tools.gd")
+const Saves := preload("res://view/save_panel.gd")
 
 var _root := Control.new()
 var _group := Label.new()
@@ -43,10 +44,13 @@ var _objective := Label.new()
 var _subtitle := Label.new()
 var _subtitle_left := 0.0
 var _foes := VBoxContainer.new()
+var _foe_scroll := ScrollContainer.new() # up to eight enemies must still fit a 768 px screen
+var _info_scroll := ScrollContainer.new()
 var _foe_buttons: Dictionary = {}
 var _restore: Button
 var _director := Director.new()
 var _tools := Tools.new()
+var _saves := Saves.new()
 
 
 func _label(node: Label, preset: Control.LayoutPreset, size: int = 17) -> Label:
@@ -181,14 +185,22 @@ func setup(master: bool) -> void:
 	_gm_panel.add_child(column)
 	for entry: Array in [["start_mission", "Начать: миссия «Маяк»"], ["start", "Начать: свободный бой"], ["pause", "Пауза / продолжить"]]:
 		gm_buttons[entry[0]] = _button(column, entry[1], entry[0])
-	column.add_child(_foes)
+	column.add_child(_foe_scroll)
+	_foe_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_foe_scroll.add_child(_foes)
+	_foes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for entry: Array in [["release", "Вернуть ИИ  (X)"], ["hold", "Приказ: всем стоять"], ["unhold", "Снять приказы"],
 			["release_cargo", "Освободить груз"], ["director", "Реплики и миссия (M) ▸"], ["tools", "Импровизация (N) ▸"],
+			["saves", "Сохранения ▸"],
 			["replay", "Повторить"], ["lobby", "В комнату"]]:
 		gm_buttons[entry[0]] = _button(column, entry[1], entry[0])
 	_gm_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_gm_info.add_theme_font_size_override("font_size", 14)
-	column.add_child(_gm_info)
+	_gm_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.add_child(_info_scroll)
+	_info_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_info_scroll.custom_minimum_size = Vector2(0, 86)
+	_info_scroll.add_child(_gm_info)
 	_root.add_child(_director)
 	_director.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
 	_director.grow_horizontal = Control.GROW_DIRECTION_BEGIN
@@ -204,6 +216,13 @@ func setup(master: bool) -> void:
 	_tools.offset_top += 110
 	_tools.ruling.connect(func(kind: String, data: Dictionary) -> void: ruling.emit(kind, data))
 	_tools.preview.connect(func(point: Vector3) -> void: preview.emit(point))
+	_root.add_child(_saves)
+	_saves.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
+	_saves.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_saves.offset_right -= 300
+	_saves.offset_left -= 300
+	_saves.offset_top += 150
+	_saves.ruling.connect(func(kind: String, data: Dictionary) -> void: ruling.emit(kind, data))
 
 	_root.add_child(_result)
 	var result_box := VBoxContainer.new()
@@ -245,7 +264,7 @@ func setup(master: bool) -> void:
 	_sheet.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_sheet.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_sheet.visible = false
-	for panel: PanelContainer in [_result, _director, _tools, _menu, _sheet, _ask]:
+	for panel: PanelContainer in [_result, _director, _tools, _saves, _menu, _sheet, _ask]:
 		_opaque(panel)
 
 
@@ -364,15 +383,29 @@ func subtitle(who: String, text: String) -> void:
 	_subtitle_left = 6.0
 
 
-## The two side panels share a place: opening one closes the other.
+## The side panels share a place: opening one closes the others.
+func _side(panel: PanelContainer) -> void:
+	var open := not panel.visible
+	for other: PanelContainer in [_director, _tools, _saves]:
+		other.visible = false
+	panel.visible = open
+
+
 func toggle_director() -> void:
-	_director.visible = not _director.visible
-	_tools.visible = false
+	_side(_director)
 
 
 func toggle_tools() -> void:
-	_tools.visible = not _tools.visible
-	_director.visible = false
+	_side(_tools)
+
+
+func toggle_saves() -> void:
+	_side(_saves)
+
+
+func show_saves(snap: Dictionary) -> void:
+	if _saves.visible:
+		_saves.refresh(snap)
 
 
 func show_tools(snap: Dictionary, heroes: Array, monsters: Array) -> void:
@@ -404,6 +437,10 @@ func show_foes(list: Array) -> void:
 		if id not in seen:
 			_foe_buttons[id].queue_free()
 			_foe_buttons.erase(id)
+	var row := 0.0
+	if not _foe_buttons.is_empty():
+		row = (_foe_buttons.values()[0] as Button).get_combined_minimum_size().y + _foes.get_theme_constant("separation")
+	_foe_scroll.custom_minimum_size = Vector2(0, row * mini(list.size(), 4))
 
 
 func set_menu(open: bool) -> void:

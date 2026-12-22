@@ -268,6 +268,7 @@ func apply_checkpoint(saved: Dictionary) -> void:
 
 
 func _begin_finale(match_node: Node) -> void:
+	match_node.before_finale.emit()
 	stage = "finale"
 	finale_start = match_node.tick
 	var party := 0

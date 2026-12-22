@@ -12,6 +12,10 @@ const Brain := preload("res://sim/brain.gd")
 const Mission := preload("res://sim/mission.gd")
 const Proposals := preload("res://sim/proposals.gd")
 const Powers := preload("res://sim/powers.gd")
+const Save := preload("res://sim/save.gd")
+
+## The moment before the finale, the point worth keeping whatever happens next.
+signal before_finale
 
 const GUARD_ID := 100
 const LOOKOUT_ID := 101
@@ -136,6 +140,13 @@ func _remove(actor_id: int) -> void:
 		actor.queue_free()
 
 
+## Someone else takes up a saved hero: the body is called after its player.
+func rename_hero(seat: int, hero_name: String) -> void:
+	if hero_name != "" and actors.has(seat):
+		_seats[seat]["name"] = hero_name
+		actors[seat].stats["name"] = hero_name
+
+
 func remove_hero(seat: int) -> void:
 	_seats.erase(seat)
 	_remove(seat)
@@ -220,6 +231,37 @@ func restore(saved: Dictionary) -> void:
 			actor.next_death_save = C.DEATH_SAVE_TICKS
 	emit("phase", {"phase": phase})
 	emit("restored", {})
+
+
+## A saved game, always resumed on pause. The new epoch voids everything sent before.
+func load_state(data: Dictionary) -> void:
+	_clear_world("running")
+	mission.reset()
+	Save._give(mission, Save.MISSION_FIELDS, data["mission"])
+	arena.set_door(mission.gate_open)
+	_seats.clear()
+	for body: Dictionary in data["bodies"]:
+		var id: int = body["id"]
+		var actor: Actor
+		if C.HEROES.has(body["kind"]):
+			actor = add_hero(id, body["kind"], body["name"])
+		else:
+			actor = _spawn_monster(id, body["kind"], body["pos"], C.SPAWN_FIGHTER,
+				{"name": body["name"], "max_hp": body["fields"]["max_hp"]})
+		Save._give(actor, Save.ACTOR_FIELDS, body["fields"])
+		actor.position = body["pos"]
+		if actor.dead or actor.captured:
+			actor.collision_layer = 0
+			actor.collision_mask = C.LAYER_WORLD
+		if body.has("brain"):
+			Save._give(brains[id], Save.BRAIN_FIELDS, body["brain"])
+	Save._give(self, Save.MATCH_FIELDS, data["match"])
+	Save._give(proposals, Save.PROPOSAL_FIELDS, data["proposals"])
+	dice.load_state(data["dice"])
+	paused = true
+	emit("phase", {"phase": phase})
+	emit("loaded", {})
+	emit("pause", {"paused": true})
 
 
 func enter_courtyard() -> void:

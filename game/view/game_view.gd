@@ -46,6 +46,9 @@ var _body_id := 0 # the monster the master controls
 var _summary: Dictionary = {} # data of the last result event
 var _about := "" # object of the proposal being typed
 var _first := false # the camera sits in the hero's eyes
+var _welcomed := false
+var _meter: Label # F3: frame times, for measuring on real hardware
+var _frames := PackedFloat32Array()
 
 
 ## host_info is filled only for the master of a local room: {"invite", "code", "port"}.
@@ -66,6 +69,10 @@ func setup(main_node: Node, client_node: Node, host_info: Dictionary) -> void:
 
 
 func _on_welcomed(seat: int) -> void:
+	if _welcomed: # a loaded game may move a hero to another seat
+		_epoch = -1 # rebuild the figures so the right one is "mine"
+		return
+	_welcomed = true
 	master = seat == 0
 	_hud.setup(master)
 	_hud.action.connect(_on_action)
@@ -241,6 +248,7 @@ func _show_master(snap: Dictionary) -> void:
 		if C.MONSTERS.has(state["kind"]) and not state["dead"] and not state["captured"]:
 			monsters.append([id, state["name"]])
 	_hud.show_tools(snap, heroes, monsters)
+	_hud.show_saves(snap)
 	_hud.show_mission_controls(snap, heroes)
 	var shown := _body_id if _body_id != 0 else 100
 	var notes := PackedStringArray()
@@ -482,6 +490,12 @@ func _on_event(event: Dictionary) -> void:
 			_hud.add_log("%s сдаётся" % _who(actor))
 		"restored":
 			_hud.add_log("Возврат к контрольной точке перед финалом")
+		"loaded":
+			_hud.add_log("Сохранение загружено. Игра на паузе")
+		"saved":
+			if data["slot"] == "manual":
+				_hud.toast("Сохранено")
+				_sfx.play("chain")
 		"link":
 			_hud.add_log("%s: связь потеряна, герой остаётся в мире" % _who(actor) if data["lost"] else "%s снова в игре" % _who(actor))
 		"reaction":
@@ -692,6 +706,8 @@ func _key(event: InputEventKey) -> void:
 			_capture(not open and _controls_body())
 		KEY_TAB:
 			_hud.toggle_sheet(_sheet())
+		KEY_F3:
+			_toggle_meter()
 		KEY_X:
 			if master and _body_id != 0:
 				client.send_command("release")
@@ -760,6 +776,35 @@ func _key(event: InputEventKey) -> void:
 				_hud.toggle_tools()
 
 
+func _toggle_meter() -> void:
+	if _meter != null:
+		_meter.queue_free()
+		_meter = null
+		return
+	_frames.clear()
+	_meter = Label.new()
+	_meter.position = Vector2(16, 240)
+	_meter.add_theme_font_size_override("font_size", 14)
+	_meter.add_theme_color_override("font_outline_color", Color.BLACK)
+	_meter.add_theme_constant_override("outline_size", 4)
+	_hud.add_child(_meter)
+
+
+## Frames per second and the 95th percentile of the last ten seconds or so.
+func _measure(delta: float) -> void:
+	if _meter == null:
+		return
+	_frames.append(delta * 1000.0)
+	if _frames.size() > 600:
+		_frames.remove_at(0)
+	if Engine.get_process_frames() % 30 != 0:
+		return
+	var sorted := _frames.duplicate()
+	sorted.sort()
+	_meter.text = "F3 · %d FPS\nкадр p95: %.1f мс\n%s\n%d×%d" % [Engine.get_frames_per_second(), sorted[int(sorted.size() * 0.95)],
+		RenderingServer.get_video_adapter_name(), get_viewport().get_visible_rect().size.x, get_viewport().get_visible_rect().size.y]
+
+
 ## Keys 1–3: the server decides whether the class can do it right now.
 func _ability(number: int, alt: bool) -> void:
 	if _hud.menu_open():
@@ -815,6 +860,8 @@ func _on_action(name: String) -> void:
 			_hud.toggle_director()
 		"tools":
 			_hud.toggle_tools()
+		"saves":
+			_hud.toggle_saves()
 		"start", "start_mission":
 			client.send_command("start", {"scene": "mission" if name == "start_mission" else "yard"})
 		_:
@@ -955,6 +1002,7 @@ func _process(delta: float) -> void:
 	_scenery.apply(snap.get("mission", {}), snap["phase"], snap["result"], delta)
 	for id: int in figures:
 		figures[id].set_first_person(_first and _controls_body() and id == _my_id() and not figures[id].data.get("dead", false))
+	_measure(delta)
 	_update_camera(delta)
 	_update_aim()
 	_update_hud(snap, tick)

@@ -14,6 +14,16 @@ func script_faces(faces: Array) -> void:
 		_queue.append(int(face))
 
 
+## A loaded game continues the same sequence of rolls.
+func save_state() -> Dictionary:
+	return {"seed": _rng.seed, "state": _rng.state}
+
+
+func load_state(saved: Dictionary) -> void:
+	_rng.seed = saved["seed"] # setting the seed resets the state, so the order matters
+	_rng.state = saved["state"]
+
+
 func queued() -> int:
 	return _queue.size()
 

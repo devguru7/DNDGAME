@@ -1,0 +1,153 @@
+extends RefCounted
+## A versioned snapshot of a running game, written atomically with one backup.
+## It holds the game only: no invitations, return keys, peers or addresses.
+## Every field of the simulation is listed here as saved or skipped; a test compares
+## the lists with the scripts, so a new field cannot be forgotten.
+
+const C := preload("res://core/config.gd")
+
+const SCHEMA := 1 # raise it when an old file can no longer be read correctly
+const MAGIC := "THIRDBELL-SAVE"
+
+const MATCH_FIELDS := ["tick", "result", "cargo", "rope_hp", "cargo_hit_at", "settle_at", "burn_at",
+	"friendly_fire", "hazards", "_effects", "_next_hazard"]
+# Rebuilt, saved in their own part, or tied to this launch of the server.
+const MATCH_SKIPPED := ["dice", "actors", "brains", "mission", "proposals", "arena", "events", "epoch",
+	"ctrl_ver", "guard_ver", "phase", "paused", "gm_body", "guard_spawn", "guard_attacks", "_next_event", "_seats"]
+
+const ACTOR_FIELDS := ["seat", "hp", "max_hp", "yaw", "attack_ready_at", "dodge_ready_at", "dodge_until", "dodge_dir",
+	"windup_until", "windup_target", "channel_until", "channel_kind", "captured", "mercy", "order", "prone", "stands_at",
+	"sapped_until", "dying", "stable", "dead", "next_death_save", "tally", "bonus_ready_at", "reaction_ready_at",
+	"slot_lock_until", "react", "slots", "winds", "surges", "surge_swings", "surge_until", "arrows", "weapon",
+	"shield_until", "sneak_ready_at", "vex_target", "vex_until", "hidden", "hide_serial", "conc", "dash_until",
+	"disengage_until", "slow_until", "falling_until", "inspiration", "use_inspiration", "clock"]
+# Identity, data rebuilt from the config, and whatever keys were held before the pause.
+const ACTOR_SKIPPED := ["id", "kind", "stats", "moving", "radius", "base_speed", "buffered", "slowed",
+	"wish", "running", "input_until"]
+
+const BRAIN_FIELDS := ["target_id", "held_since", "intent", "last_seen", "search_until", "home", "post", "wave_at",
+	"guard_point", "retreat_to", "_searched"]
+const BRAIN_SKIPPED := ["_path", "_path_goal", "_path_index", "_repath_at"] # the route is asked for again
+
+const MISSION_FIELDS := ["scene", "stage", "braces", "turned", "gate_open", "stance", "talk", "clues",
+	"finale_start", "phase2", "reinforced", "checkpoint"]
+
+const PROPOSAL_FIELDS := ["items", "_next"]
+
+
+static func _copy(value: Variant) -> Variant:
+	if value is Array:
+		return (value as Array).duplicate(true)
+	if value is Dictionary:
+		return (value as Dictionary).duplicate(true)
+	return value
+
+
+static func _take(source: Object, fields: Array) -> Dictionary:
+	var out := {}
+	for field: String in fields:
+		out[field] = _copy(source.get(field))
+	return out
+
+
+## Fields a newer build added keep their defaults; unknown ones in a file are ignored.
+static func _give(target: Object, fields: Array, saved: Dictionary) -> void:
+	for field: String in fields:
+		if not saved.has(field):
+			continue
+		var current: Variant = target.get(field)
+		if current is Array: # assign keeps the element type of a typed array
+			(current as Array).assign((saved[field] as Array).duplicate(true))
+		else:
+			target.set(field, _copy(saved[field]))
+
+
+static func capture(m: Node) -> Dictionary:
+	var bodies: Array = []
+	var ids: Array = m.actors.keys()
+	ids.sort()
+	for id: int in ids:
+		var actor: Node3D = m.actors[id]
+		var body := {"id": id, "kind": actor.kind, "name": actor.stats["name"], "pos": actor.position,
+			"fields": _take(actor, ACTOR_FIELDS)}
+		if m.brains.has(id):
+			body["brain"] = _take(m.brains[id], BRAIN_FIELDS)
+		bodies.append(body)
+	return {"match": _take(m, MATCH_FIELDS), "bodies": bodies, "mission": _take(m.mission, MISSION_FIELDS),
+		"proposals": _take(m.proposals, PROPOSAL_FIELDS), "dice": m.dice.save_state()}
+
+
+static func _digest(body: PackedByteArray) -> String:
+	var context := HashingContext.new()
+	context.start(HashingContext.HASH_SHA256)
+	context.update(body)
+	return context.finish().hex_encode()
+
+
+## The new file replaces the old one in one step; the previous one stays as .bak.
+static func write(path: String, data: Dictionary) -> Error:
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	var body := var_to_bytes(data)
+	var fresh := path + ".tmp"
+	var file := FileAccess.open(fresh, FileAccess.WRITE)
+	if file == null:
+		return FileAccess.get_open_error()
+	file.store_line("%s %d %s %s" % [MAGIC, SCHEMA, C.VERSION, _digest(body)])
+	file.store_buffer(body)
+	file.flush()
+	var error := file.get_error()
+	file.close()
+	if error != OK:
+		return error
+	if FileAccess.file_exists(path) and _read_one(path).has("data"): # never back up a broken file
+		DirAccess.copy_absolute(path, path + ".bak")
+	return DirAccess.rename_absolute(fresh, path)
+
+
+static func _read_one(path: String) -> Dictionary:
+	var bytes := FileAccess.get_file_as_bytes(path)
+	var end := bytes.find(10)
+	if end < 0 or end > 200:
+		return {"error": "Файл сохранения повреждён"}
+	var header := bytes.slice(0, end).get_string_from_utf8().split(" ")
+	if header.size() != 4 or header[0] != MAGIC:
+		return {"error": "Это не сохранение игры"}
+	if header[1].to_int() != SCHEMA:
+		return {"error": "Сохранение другой версии формата (%s, нужна %d)" % [header[1], SCHEMA]}
+	var body := bytes.slice(end + 1)
+	if _digest(body) != header[3]: # checked before anything is decoded
+		return {"error": "Файл сохранения повреждён"}
+	var data: Variant = bytes_to_var(body) # plain data only, objects are never decoded
+	if not data is Dictionary:
+		return {"error": "Файл сохранения повреждён"}
+	return {"data": data}
+
+
+## {"data": ...} or {"error": reason}. A damaged file falls back to the backup.
+static func read(path: String) -> Dictionary:
+	var found := {"error": "Сохранения нет"}
+	for candidate: String in [path, path + ".bak"]:
+		if not FileAccess.file_exists(candidate):
+			continue
+		var result := _read_one(candidate)
+		if result.has("data"):
+			result["backup"] = candidate != path
+			return result
+		found = result
+	return found
+
+
+## What the master sees before loading.
+static func describe(path: String) -> Dictionary:
+	var result := read(path)
+	if not result.has("data"):
+		return {}
+	var data: Dictionary = result["data"]
+	var names := PackedStringArray()
+	for body: Dictionary in data["bodies"]:
+		if C.HEROES.has(body["kind"]):
+			names.append(body["name"])
+	var mission: Dictionary = data["mission"]
+	var file := path + ".bak" if result["backup"] else path
+	return {"at": int(FileAccess.get_modified_time(file)), "scene": mission["scene"], "stage": mission["stage"],
+		"heroes": ", ".join(names), "seconds": int(data["match"]["tick"]) / C.TPS}
