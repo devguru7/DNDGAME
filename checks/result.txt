@@ -1,0 +1,19 @@
+4.8.stable.official.6b1d9928d
+PASS rules checks=35 d20_pairs=1600
+PASS combat checks=120
+PASS tactics checks=29
+ENet PASS server participants=6 casts=2 rejected=1 distinct=1 hp=35 receipts=6
+ENet PASS client=0 result/1/17/7/16/9/35
+ENet PASS client=1 result/1/17/7/16/9/35
+ENet PASS client=2 result/1/17/7/16/9/35
+ENet PASS client=3 result/1/17/7/16/9/35
+ENet PASS client=4 result/1/17/7/16/9/35
+ENet PASS client=5 result/1/17/7/16/9/35
+DTLS PASS server participants=6 casts=2 rejected=1 distinct=1 hp=35 receipts=6
+DTLS PASS client=0 result/1/17/7/16/9/35
+DTLS PASS client=1 result/1/17/7/16/9/35
+DTLS PASS client=2 result/1/17/7/16/9/35
+DTLS PASS client=3 result/1/17/7/16/9/35
+DTLS PASS client=4 result/1/17/7/16/9/35
+DTLS PASS client=5 result/1/17/7/16/9/35
+PASS validator self-test: 1 valid fixture, 12 rejected. No game session tested.

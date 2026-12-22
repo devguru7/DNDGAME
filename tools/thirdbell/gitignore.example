@@ -1,0 +1,15 @@
+# Merge into the repository's root .gitignore where appropriate.
+.godot/
+.import/
+**/.godot/
+**/export_credentials.cfg
+**/.env
+**/.env.*
+!**/.env.example
+/dist/
+__pycache__/
+*.pyc
+*.pfx
+*.p12
+*.key
+*.pem
