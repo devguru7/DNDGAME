@@ -42,8 +42,13 @@ func _part(mesh: PrimitiveMesh, color: Color, alpha: float) -> MeshInstance3D:
 
 func ring(at: Vector3, radius: float, color: Color) -> void:
 	var part := _part(TorusMesh.new(), color, 0.85)
-	(part.mesh as TorusMesh).outer_radius = radius
-	(part.mesh as TorusMesh).inner_radius = radius - 0.07
+	var torus := part.mesh as TorusMesh
+	if radius < torus.outer_radius: # the two must never meet, not even between these lines
+		torus.inner_radius = radius - 0.07
+		torus.outer_radius = radius
+	else:
+		torus.outer_radius = radius
+		torus.inner_radius = radius - 0.07
 	part.position = at + Vector3(0, 0.07, 0)
 
 

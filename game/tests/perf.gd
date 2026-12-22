@@ -7,7 +7,7 @@ const Map := preload("res://core/map.gd")
 const Server := preload("res://net/server.gd")
 const Client := preload("res://net/client.gd")
 
-const TICKS := 1800 # one minute
+const TICKS := 1800 # one minute; minutes=5 watches the memory longer, with the clock four times faster
 
 
 func _initialize() -> void:
@@ -50,8 +50,17 @@ func _run() -> void:
 	var times: Array[float] = []
 	var memory := OS.get_static_memory_usage()
 	var nodes := int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
-	for tick in TICKS:
+	var minutes := 1
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("minutes="):
+			minutes = argument.to_int()
+			Engine.physics_ticks_per_second = C.TPS * 4
+			Engine.time_scale = 4
+	for tick in TICKS * minutes:
 		await physics_frame
+		if minutes > 1 and tick % TICKS == 0:
+			print("PERF minute %d: %.2f MB, %d nodes, %d objects" % [tick / TICKS, OS.get_static_memory_usage() / 1048576.0,
+				int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)), int(Performance.get_monitor(Performance.OBJECT_COUNT))])
 		for actor: Node in sim.actors.values(): # nobody falls out of the measurement
 			actor.hp = actor.max_hp
 			actor.dying = false
