@@ -92,7 +92,7 @@ func _run() -> void:
 		for event: Dictionary in sim.take_events():
 			seen[event["kind"]] = seen.get(event["kind"], 0) + 1
 			names.append(event["kind"])
-			thrown = thrown or event["kind"] in ["wave", "fall"]
+			thrown = thrown or event["kind"] in ["wave", "fall", "recover"] # recover: back up the stairs after a fall
 		for hero: Actor in _heroes():
 			if was.has(hero.id) and hero.can_act() and not thrown:
 				var step := hero.flat_distance(was[hero.id])
