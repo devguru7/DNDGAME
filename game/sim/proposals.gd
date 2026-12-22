@@ -146,6 +146,7 @@ func _roll(match_node: Node, item: Dictionary, data: Dictionary, note: String) -
 	var face := Rules.d20(match_node.dice, mode > 0, mode < 0)
 	var bonus := Skills.bonus(actor.stats, skill)
 	face = match_node.Powers.inspire(match_node, actor, face, face + bonus < dc)
+	bonus += match_node.Powers.tactical(match_node, actor, face + bonus, dc)
 	item.merge({"state": "rolled", "skill": skill, "dc": dc, "mode": mode, "hidden": bool(data.get("hidden", false)),
 		"win": win, "lose": lose, "note": note, "face": face, "bonus": bonus, "success": face + bonus >= dc}, true)
 	var audience: Variant = [] if item["hidden"] else null

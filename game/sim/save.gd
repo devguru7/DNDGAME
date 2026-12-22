@@ -11,7 +11,7 @@ const READABLE := [1, 2] # 1: before the looks, heroes get the first one of thei
 const MAGIC := "THIRDBELL-SAVE"
 
 const MATCH_FIELDS := ["tick", "result", "cargo", "rope_hp", "cargo_hit_at", "settle_at", "burn_at",
-	"friendly_fire", "hazards", "_effects", "_next_hazard"]
+	"friendly_fire", "hazards", "_effects", "_next_hazard", "placed"]
 # Rebuilt, saved in their own part, or tied to this launch of the server.
 const MATCH_SKIPPED := ["dice", "actors", "brains", "mission", "proposals", "arena", "events", "epoch",
 	"ctrl_ver", "guard_ver", "phase", "paused", "gm_body", "guard_spawn", "guard_attacks", "_next_event", "_seats"]
@@ -21,7 +21,8 @@ const ACTOR_FIELDS := ["seat", "hp", "max_hp", "yaw", "attack_ready_at", "dodge_
 	"sapped_until", "dying", "stable", "dead", "next_death_save", "tally", "bonus_ready_at", "reaction_ready_at",
 	"slot_lock_until", "react", "slots", "winds", "surges", "surge_swings", "surge_until", "arrows", "weapon",
 	"shield_until", "sneak_ready_at", "vex_target", "vex_until", "hidden", "hide_serial", "conc", "dash_until",
-	"disengage_until", "slow_until", "falling_until", "inspiration", "use_inspiration", "clock"]
+	"disengage_until", "slow_until", "falling_until", "inspiration", "use_inspiration", "grip", "trick", "grappling",
+	"grappled_by", "escape_at", "poisoned_until", "poison_save_at", "sparks", "potions", "hit_dice", "recovered", "clock"]
 # Identity, data rebuilt from the config, and whatever keys were held before the pause.
 const ACTOR_SKIPPED := ["id", "kind", "look", "stats", "moving", "radius", "base_speed", "buffered", "slowed",
 	"wish", "running", "input_until"]
@@ -31,7 +32,7 @@ const BRAIN_FIELDS := ["target_id", "held_since", "intent", "last_seen", "search
 const BRAIN_SKIPPED := ["_path", "_path_goal", "_path_index", "_repath_at"] # the route is asked for again
 
 const MISSION_FIELDS := ["scene", "stage", "braces", "turned", "gate_open", "stance", "talk", "clues",
-	"finale_start", "phase2", "reinforced", "checkpoint"]
+	"finale_start", "phase2", "reinforced", "lock_key", "checkpoint"]
 
 const PROPOSAL_FIELDS := ["items", "_next"]
 

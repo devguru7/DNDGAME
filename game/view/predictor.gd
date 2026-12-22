@@ -52,6 +52,8 @@ func _copy(state: Dictionary) -> void:
 	body.dodge_dir = state["dodge_dir"]
 	body.dash_until = state["dash"]
 	body.slowed = state["slowed"]
+	body.grappling = state["grappling"]
+	body.grappled_by = state["grappled"]
 	body.falling_until = 1 if state["falling"] else 0
 
 

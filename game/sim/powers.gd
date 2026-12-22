@@ -6,6 +6,7 @@ const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
 const Rules := preload("res://core/rules.gd")
 const Landing := preload("res://core/landing.gd")
+const Cover := preload("res://core/cover.gd")
 const Skills := preload("res://core/skills.gd")
 const Actor := preload("res://sim/actor.gd")
 
@@ -35,10 +36,10 @@ static func inspire(m: Node, actor: Actor, face: int, failed: bool) -> int:
 
 
 ## One saving throw. The unconscious fail Strength and Dexterity automatically.
-static func save(m: Node, actor: Actor, ability: String, dc: int) -> Dictionary:
+static func save(m: Node, actor: Actor, ability: String, dc: int, cover := 0) -> Dictionary:
 	if actor.hp <= 0 and ability in ["str", "dex"]:
 		return {"face": 0, "bonus": 0, "bless": 0, "saved": false}
-	var bonus := int(actor.stats[ability + "_save"])
+	var bonus := int(actor.stats[ability + "_save"]) + cover
 	var face: int = m.dice.roll(20)
 	var extra := bless_die(m, actor)
 	face = inspire(m, actor, face, face + bonus + extra < dc)
@@ -49,11 +50,25 @@ static func check(m: Node, actor: Actor, skill: String, dc: int) -> Dictionary:
 	var bonus := Skills.bonus(actor.stats, skill)
 	var face: int = m.dice.roll(20)
 	face = inspire(m, actor, face, face + bonus < dc)
+	bonus += tactical(m, actor, face + bonus, dc)
 	return {"face": face, "bonus": bonus, "success": face + bonus >= dc}
 
 
+## Tactical Mind: a fighter adds 1d10 to a failed ability check. The use of Second Wind
+## is spent only when that turns the failure around. H keeps it back, like inspiration.
+static func tactical(m: Node, actor: Actor, total: int, dc: int) -> int:
+	if actor.kind != "fighter" or total >= dc or total + 10 < dc or actor.winds <= 0 or not actor.use_inspiration:
+		return 0
+	var extra: int = m.dice.roll(10)
+	var turned := total + extra >= dc
+	if turned:
+		actor.winds -= 1
+	m.emit("tactical", {"actor": actor.id, "extra": extra, "total": total + extra, "dc": dc, "success": turned})
+	return extra
+
+
 static func armor(m: Node, actor: Actor) -> int:
-	var value := int(actor.stats["ac"])
+	var value := int(actor.stats["ac"]) - (C.GRIP_AC if actor.grip == "two" else 0)
 	if actor.shield_until > m.tick:
 		value += C.SHIELD_AC
 	for other: Actor in m.actors.values():
@@ -158,6 +173,42 @@ static func upkeep(m: Node, actor: Actor) -> void:
 	if actor.surge_swings > 0 and m.tick >= actor.surge_until:
 		actor.surge_swings = 0
 	actor.slowed = actor.slow_until > m.tick or in_ice(m, actor)
+	if actor.grappled_by != 0:
+		_held(m, actor)
+	if actor.poisoned_until > m.tick and m.tick >= actor.poison_save_at and actor.can_act():
+		actor.poison_save_at = m.tick + C.ESCAPE_TICKS
+		if save(m, actor, "con", C.TRICK_DC)["saved"]:
+			actor.poisoned_until = 0
+			m.emit("poison_end", {"actor": actor.id})
+
+
+## A hold ends when either is out, they are pulled apart, or the foe wrestles free.
+static func _held(m: Node, foe: Actor) -> void:
+	var hero: Actor = m.actors.get(foe.grappled_by)
+	if hero == null or hero.grappling != foe.id or not hero.can_act() or not foe.can_act() or hero.prone \
+			or hero.flat_distance(foe.position) > C.REACH + foe.radius + 0.4 or absf(hero.position.y - foe.position.y) > 1.2:
+		if hero != null and hero.grappling == foe.id:
+			hero.grappling = 0
+		foe.grappled_by = 0
+		return
+	if m.phase == "running" and m.tick >= foe.escape_at and foe.windup_until <= m.tick:
+		foe.escape_at = m.tick + C.ESCAPE_TICKS
+		foe.attack_ready_at = maxi(foe.attack_ready_at, m.tick + C.GUARD_INTERVAL) # its action
+		var face: int = m.dice.roll(20)
+		var bonus := maxi(int(foe.stats["athletics"]), int(foe.stats["dex_save"]))
+		if foe.poisoned_until > m.tick:
+			face = mini(face, m.dice.roll(20))
+		var free := face + bonus >= C.FIST_DC
+		m.emit("escape", {"actor": foe.id, "target": hero.id, "face": face, "bonus": bonus, "dc": C.FIST_DC, "success": free})
+		if free:
+			release(m, hero)
+
+
+static func release(m: Node, hero: Actor) -> void:
+	var foe: Actor = m.actors.get(hero.grappling)
+	hero.grappling = 0
+	if foe != null and foe.grappled_by == hero.id:
+		foe.grappled_by = 0
 
 
 # --- the class buttons -----------------------------------------------------
@@ -166,6 +217,8 @@ static func upkeep(m: Node, actor: Actor) -> void:
 static func skill(m: Node, actor: Actor, number: int, alt: bool, target: Actor, aim: Vector3) -> String:
 	if not actor.is_hero():
 		return "Это умения героев"
+	if actor.kind == "wizard" and number == 2 and alt:
+		return _misty_step(m, actor, aim, true)
 	if actor.prone and actor.kind == "rogue" and number == 3:
 		return "Сначала встаньте"
 	match [actor.kind, number]:
@@ -193,7 +246,188 @@ static func skill(m: Node, actor: Actor, number: int, alt: bool, target: Actor, 
 			return _bless(m, actor, target, alt)
 		["priest", 3]:
 			return _shield_of_faith(m, actor, target)
+		["fighter", 4]:
+			return _grapple(m, actor, target)
+		["fighter", 6]:
+			return _change_grip(m, actor)
+		["wizard", 4]:
+			return _missiles(m, actor, target, alt)
+		["rogue", 4]:
+			return _choose_trick(m, actor)
+		["priest", 4]:
+			return _divine_spark(m, actor, target)
+	if number == 5:
+		return _potion(m, actor, target)
 	return "Такого умения нет"
+
+
+## Both hands on the hilt: 1d10 instead of 1d8, no shield and one hand free to grab.
+static func _change_grip(m: Node, actor: Actor) -> String:
+	var reason := _main_ready(m, actor)
+	if reason != "":
+		return reason
+	release(m, actor)
+	actor.grip = "" if actor.grip == "two" else "two"
+	actor.attack_ready_at = m.tick + C.SWORD_INTERVAL # strapping a shield on or off is an action
+	m.emit("grip", {"actor": actor.id, "grip": actor.grip})
+	return ""
+
+
+static func _grapple(m: Node, actor: Actor, target: Actor) -> String:
+	if actor.grappling != 0:
+		release(m, actor)
+		return ""
+	if actor.grip != "two":
+		return "Нужна свободная рука: смените хват"
+	var reason := _main_ready(m, actor)
+	if reason != "":
+		return reason
+	if target == null or target.is_hero() or not target.can_act() or not m.in_reach(actor, target.position, target.radius) \
+			or absf(actor.position.y - target.position.y) > 1.2 or not m.line_clear(actor.eye(), target.eye()):
+		return "Нет цели рядом"
+	if target.grappled_by != 0:
+		return "Его уже держат"
+	actor.attack_ready_at = m.tick + C.SWORD_INTERVAL
+	actor.channel_until = 0
+	actor.hidden = 0
+	var strong := int(target.stats["str_save"]) >= int(target.stats["dex_save"])
+	var roll := save(m, target, "str" if strong else "dex", C.FIST_DC)
+	if not roll["saved"]:
+		target.grappled_by = actor.id
+		target.escape_at = m.tick + C.ESCAPE_TICKS
+		actor.grappling = target.id
+	m.emit("grapple", {"actor": actor.id, "target": target.id, "ability": "СИЛ" if strong else "ЛОВ", "face": roll["face"],
+		"bonus": roll["bonus"], "dc": C.FIST_DC, "saved": roll["saved"]})
+	return ""
+
+
+## Three darts of 1d4+1 and one more for every higher circle. They cannot miss.
+static func _missiles(m: Node, actor: Actor, target: Actor, highest: bool) -> String:
+	var reason := _main_ready(m, actor)
+	if reason != "":
+		return reason
+	if target == null or target.is_hero() or not target.can_act():
+		return "Наведите на врага"
+	if actor.eye().distance_to(target.eye()) > C.MISSILE_RANGE:
+		return "Слишком далеко"
+	if not m.line_clear(actor.eye(), target.eye()):
+		return "Преграда на пути"
+	var slot := _slot(m, actor, 1, highest)
+	if slot["reason"] != "":
+		return slot["reason"]
+	_spend(m, actor, slot["circle"])
+	actor.attack_ready_at = m.tick + C.FIREBOLT_INTERVAL
+	var faces: Array[int] = m.dice.rolls(2 + int(slot["circle"]), 4)
+	var total := Rules.total(faces) + faces.size()
+	m.emit("missiles", {"actor": actor.id, "target": target.id, "from": actor.eye(), "faces": faces, "damage": total})
+	m.hurt(target, total, false)
+	return ""
+
+
+static func _choose_trick(m: Node, actor: Actor) -> String:
+	for i in C.TRICKS.size():
+		if C.TRICKS[i][0] == actor.trick:
+			actor.trick = C.TRICKS[(i + 1) % C.TRICKS.size()][0]
+			return ""
+	actor.trick = ""
+	return ""
+
+
+## One die of the sneak attack buys an effect, resolved after the damage.
+static func cunning_strike(m: Node, actor: Actor, target: Actor, trick: String) -> void:
+	if trick == "withdraw":
+		actor.disengage_until = maxi(actor.disengage_until, m.tick + C.WITHDRAW_TICKS)
+		m.emit("trick", {"actor": actor.id, "target": target.id, "trick": trick, "saved": false})
+		return
+	if not target.can_act():
+		return
+	var roll := save(m, target, "dex" if trick == "trip" else "con", C.TRICK_DC)
+	if not roll["saved"]:
+		if trick == "trip":
+			target.fall_out()
+			target.stands_at = 0
+		else:
+			target.poisoned_until = m.tick + C.POISON_TICKS
+			target.poison_save_at = m.tick + C.ESCAPE_TICKS
+	m.emit("trick", {"actor": actor.id, "target": target.id, "trick": trick, "face": roll["face"], "bonus": roll["bonus"], "dc": C.TRICK_DC, "saved": roll["saved"]})
+
+
+## Channel Divinity. Light mends a friend or burns a foe for 1d8+4.
+static func _divine_spark(m: Node, actor: Actor, target: Actor) -> String:
+	var reason := _main_ready(m, actor)
+	if reason != "":
+		return reason
+	if actor.sparks <= 0:
+		return "Божественный канал исчерпан до отдыха"
+	var goal := target if target != null else actor
+	if goal.dead or goal.captured or goal.falling_until > 0:
+		return "Эту цель не достать"
+	if goal != actor and (actor.eye().distance_to(goal.eye()) > C.SPARK_RANGE or not (m.line_clear(actor.eye(), goal.eye()) or m.line_clear(actor.eye(), goal.position + Vector3(0, 0.3, 0)))):
+		return "Цели не видно или она дальше 9 м"
+	if goal.is_hero() and goal.hp >= goal.max_hp:
+		return "%s и так цел" % goal.stats["name"]
+	actor.sparks -= 1
+	actor.attack_ready_at = m.tick + C.PRIEST_INTERVAL
+	actor.channel_until = 0
+	actor.hidden = 0
+	var amount: int = m.dice.roll(8) + 4
+	if goal.is_hero():
+		m.emit("heal", {"actor": actor.id, "target": goal.id, "amount": heal(m, goal, amount), "what": "Божественная искра"})
+		return ""
+	var roll := save(m, goal, "con", C.SPELL_DC)
+	if roll["saved"]:
+		amount = Rules.half(amount)
+	m.emit("spark", {"actor": actor.id, "target": goal.id, "face": roll["face"], "bonus": roll["bonus"], "dc": C.SPELL_DC, "saved": roll["saved"], "damage": amount})
+	m.hurt(goal, amount, false)
+	return ""
+
+
+## A healing potion: a bonus action for oneself or a companion within reach.
+static func _potion(m: Node, actor: Actor, target: Actor) -> String:
+	var reason := _bonus_ready(m, actor)
+	if reason != "":
+		return reason
+	if actor.potions <= 0:
+		return "Зелья кончились"
+	var drinker := actor
+	if target != null and target != actor and target.is_hero() and not target.dead and target.falling_until == 0 \
+			and actor.flat_distance(target.position) <= C.REACH + 0.3 and absf(actor.position.y - target.position.y) < 1.2:
+		drinker = target
+	if drinker.hp >= drinker.max_hp:
+		return "%s и так цел" % drinker.stats["name"]
+	actor.potions -= 1
+	actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+	actor.channel_until = 0
+	m.emit("heal", {"actor": actor.id, "target": drinker.id, "amount": heal(m, drinker, Rules.total(m.dice.rolls(2, 4)) + 2), "what": "Зелье лечения"})
+	return ""
+
+
+## A short rest: hit dice until whole, then what each class gets back.
+static func rest(m: Node) -> void:
+	var lines: Array = []
+	for hero: Actor in _all(m):
+		if not hero.is_hero() or hero.dead or hero.hp <= 0:
+			continue
+		var before := hero.hp
+		while hero.hp < hero.max_hp and hero.hit_dice > 0:
+			hero.hit_dice -= 1
+			heal(m, hero, maxi(1, m.dice.roll(int(hero.stats["hit_die"])) + Skills.modifier(int(hero.stats["abilities"]["con"]))))
+		match hero.kind:
+			"fighter":
+				hero.winds = mini(C.SECOND_WINDS, hero.winds + 1)
+				hero.surges = 1
+			"priest":
+				hero.sparks = mini(C.SPARKS, hero.sparks + 1)
+			"wizard":
+				if not hero.recovered:
+					var left := 3 # circles in all, half the level rounded up
+					for circle: int in [3, 2, 1]:
+						while left >= circle and hero.slots[circle - 1] < C.SLOTS[circle - 1]:
+							hero.slots[circle - 1] += 1
+							left -= circle
+							hero.recovered = true
+		lines.append({"actor": hero.id, "healed": hero.hp - before, "dice": hero.hit_dice})
+	m.emit("rest", {"heroes": lines})
 
 
 static func _second_wind(m: Node, actor: Actor) -> String:
@@ -252,7 +486,7 @@ static func _fireball(m: Node, actor: Actor, aim: Vector3) -> String:
 	m.emit("fireball", {"actor": actor.id, "from": actor.eye(), "at": center, "total": total, "dc": C.SPELL_DC})
 	var victims: Array[Dictionary] = []
 	for other: Actor in caught:
-		var roll := save(m, other, "dex", C.SPELL_DC)
+		var roll := save(m, other, "dex", C.SPELL_DC, Cover.behind(m.get_world_3d().direct_space_state, center, other.position))
 		var amount: int = Rules.half(total) if roll["saved"] else total
 		roll.merge({"actor": other.id, "damage": amount})
 		victims.append(roll)
@@ -264,14 +498,15 @@ static func _fireball(m: Node, actor: Actor, aim: Vector3) -> String:
 
 
 ## A short teleport: it needs a visible, free spot and passes nobody's blade.
-static func _misty_step(m: Node, actor: Actor, aim: Vector3) -> String:
+## exact: the player was shown this very point, so no other one will do.
+static func _misty_step(m: Node, actor: Actor, aim: Vector3, exact := false) -> String:
 	var reason := _bonus_ready(m, actor)
 	if reason != "":
 		return reason
 	var slot := _slot(m, actor, 2, false)
 	if slot["reason"] != "":
 		return slot["reason"]
-	var place := Landing.find(m.get_world_3d().direct_space_state, actor.position, actor.radius, [actor.get_rid()], aim)
+	var place := Landing.find(m.get_world_3d().direct_space_state, actor.position, actor.radius, [actor.get_rid()], aim, exact)
 	if place.has("reason"):
 		return place["reason"]
 	_spend(m, actor, slot["circle"])
@@ -460,7 +695,7 @@ static func use_reaction(m: Node, actor: Actor, what: String, target: int = 0) -
 ## A fighter beside the victim gives the foe's roll disadvantage.
 static func protect(m: Node, source: Actor, target: Actor) -> bool:
 	for other: Actor in _all(m):
-		if other == target or other.kind != "fighter" or not can_react(m, other) or other.react == "attack":
+		if other == target or other.kind != "fighter" or other.grip == "two" or not can_react(m, other) or other.react == "attack":
 			continue
 		if other.flat_distance(target.position) <= C.REACH and absf(other.position.y - target.position.y) < 1.2 and m.line_clear(other.eye(), source.eye()):
 			use_reaction(m, other, "прикрывает щитом", target.id)

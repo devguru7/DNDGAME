@@ -22,13 +22,14 @@ const AUTOSAVE_TICKS := 60 * C.TPS
 const MASTER_KINDS := ["start", "pause", "take", "release", "order", "release_cargo", "replay", "lobby",
 	"allow", "reject", "check", "apply", "cancel",
 	"say", "stance", "persuade", "retry_talk", "skip", "countdown", "checkpoint", "lens",
-	"inspire", "roll", "adjust", "spawn", "friendly", "save", "load"]
+	"rest", "inspire", "roll", "adjust", "spawn", "clear", "friendly", "save", "load"]
 const SCHEMA := {
 	"attack": {"target": TYPE_INT, "rope": TYPE_BOOL, "brace": TYPE_STRING, "aim": TYPE_VECTOR3},
 	"skill": {"n": TYPE_INT, "alt": TYPE_BOOL, "target": TYPE_INT, "aim": TYPE_VECTOR3},
 	"react": {"mode": TYPE_STRING}, "insp": {"value": TYPE_BOOL}, "drop": {},
 	"inspire": {"seat": TYPE_INT}, "roll": {"seat": TYPE_INT}, "friendly": {"value": TYPE_BOOL},
-	"adjust": {"id": TYPE_INT, "delta": TYPE_INT, "reason": TYPE_STRING}, "spawn": {"what": TYPE_STRING, "place": TYPE_INT},
+	"adjust": {"id": TYPE_INT, "delta": TYPE_INT, "reason": TYPE_STRING}, "spawn": {"what": TYPE_STRING, "place": TYPE_INT, "at": TYPE_VECTOR3},
+	"clear": {}, "rest": {}, "chat": {"text": TYPE_STRING}, "ping": {"at": TYPE_VECTOR3},
 	"save": {}, "load": {"slot": TYPE_STRING},
 	"use": {}, "wave": {}, "mercy": {"value": TYPE_BOOL},
 	"shove": {"target": TYPE_INT, "knock": TYPE_BOOL},
@@ -550,11 +551,34 @@ func _perform(seat: int, kind: String, data: Variant, ctl: int) -> String:
 		return ""
 	if kind == "look":
 		return "Облик выбирают герои" if seat == GM_SEAT else sim.set_look(seat, str(data.get("id", "")))
+	if kind in ["chat", "ping"]:
+		return _speak(seat, kind, data)
 	if kind == "propose":
 		return "Предложения присылают герои" if seat == GM_SEAT else sim.command(seat, kind, data)
 	if ctl != sim.ctl_for(seat == GM_SEAT):
 		return "Команда устарела"
 	return sim.command(sim.gm_body if seat == GM_SEAT else seat, kind, data)
+
+
+## Words and markers for the whole table, on pause and in the waiting room too.
+func _speak(seat: int, kind: String, data: Dictionary) -> String:
+	var record: Dictionary = _seats[seat]
+	var now := Time.get_ticks_msec()
+	if now - int(record.get("spoke", -10000)) < 500:
+		return "Чуть помедленнее"
+	var who: String = "Мастер" if seat == GM_SEAT else str(sim.actors[seat].stats["name"])
+	if kind == "chat":
+		var text := Proposals.clean(str(data.get("text", "")))
+		if text == "":
+			return "Пустое сообщение"
+		sim.emit("chat", {"seat": seat, "who": who, "text": text})
+	else:
+		var at: Vector3 = data.get("at", Vector3.INF)
+		if not at.is_finite() or at.distance_to(Vector3(9, 0, 0)) > 120.0:
+			return "Сюда метку не поставить"
+		sim.emit("ping", {"seat": seat, "who": who, "at": at})
+	record["spoke"] = now
+	return ""
 
 
 # --- output ------------------------------------------------------------------

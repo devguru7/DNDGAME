@@ -82,25 +82,25 @@ const HEROES := {
 		"name": "Воин", "max_hp": 49, "ac": 18, "str_save": 7, "dex_save": 1, "con_save": 6,
 		"athletics": 7, "attack": 7,
 		"abilities": {"str": 18, "dex": 12, "con": 16, "int": 10, "wis": 13, "cha": 8},
-		"skills": ["athletics", "perception"], "expertise": [],
+		"hit_die": 10, "skills": ["athletics", "perception"], "expertise": [],
 	},
 	"wizard": {
 		"name": "Волшебник", "max_hp": 32, "ac": 13, "str_save": -1, "dex_save": 3, "con_save": 2,
 		"athletics": -1, "attack": 7,
 		"abilities": {"str": 8, "dex": 16, "con": 14, "int": 18, "wis": 12, "cha": 10},
-		"skills": ["investigation"], "expertise": ["arcana"],
+		"hit_die": 6, "skills": ["investigation"], "expertise": ["arcana"],
 	},
 	"rogue": {
 		"name": "Плут", "max_hp": 38, "ac": 16, "str_save": 0, "dex_save": 7, "con_save": 2,
 		"athletics": 0, "attack": 7,
 		"abilities": {"str": 10, "dex": 18, "con": 14, "int": 13, "wis": 12, "cha": 10},
-		"skills": ["perception", "acrobatics"], "expertise": ["stealth", "sleight"],
+		"hit_die": 8, "skills": ["perception", "acrobatics"], "expertise": ["stealth", "sleight"],
 	},
 	"priest": {
 		"name": "Жрец", "max_hp": 43, "ac": 18, "str_save": 0, "dex_save": 2, "con_save": 3,
 		"athletics": 0, "attack": 3,
 		"abilities": {"str": 10, "dex": 14, "con": 16, "int": 8, "wis": 18, "cha": 12},
-		"skills": ["medicine", "persuasion"], "expertise": [],
+		"hit_die": 8, "skills": ["medicine", "persuasion"], "expertise": [],
 	},
 }
 const CLASS_HINTS := {
@@ -152,23 +152,36 @@ const ICE_TICKS := 360
 const BURN_TICKS := 180
 const SECOND_WINDS := 3
 const FALL_TICKS := 90
+const GRIP_AC := 2 # what the shield on the back no longer gives
+const FIST_DC := 15 # 8 + Strength + proficiency: shoving and grappling
+const ESCAPE_TICKS := 180
+const TRICK_DC := 15 # Cunning Strike
+const POISON_TICKS := 1800
+const WITHDRAW_TICKS := 45
+const SPARKS := 2 # Channel Divinity
+const SPARK_RANGE := 9.0
+const MISSILE_RANGE := 36.0
+const POTIONS := 2
+const HIT_DICE := 5
+const KEY_TICKS := 30
+const TRICKS := [["", "обычный"], ["trip", "подсечка"], ["withdraw", "отскок"], ["poison", "яд"]]
 const FALL_DICE := [1, 6]
 const MONSTER_LIMIT := 8
 
 ## radius and speed describe the body; dice is [count, sides, bonus] of the weapon.
 const MONSTERS := {
 	"guard": {
-		"name": "Страж цепи", "max_hp": 44, "ac": 15, "str_save": 3, "dex_save": 2, "athletics": 3,
+		"name": "Страж цепи", "max_hp": 44, "ac": 15, "str_save": 3, "dex_save": 2, "con_save": 1, "athletics": 3,
 		"perception": 3, "attack": 5, "dice": [1, 8, 3], "windup": GUARD_WINDUP, "interval": GUARD_INTERVAL,
 		"radius": 0.4, "speed": WALK_SPEED, "sight": GUARD_SIGHT,
 	},
 	"lookout": {
-		"name": "Дозорный", "max_hp": 26, "ac": 13, "str_save": 0, "dex_save": 3, "athletics": 0,
+		"name": "Дозорный", "max_hp": 26, "ac": 13, "str_save": 0, "dex_save": 3, "con_save": 1, "athletics": 0,
 		"perception": 4, "attack": 5, "dice": [1, 6, 3], "windup": 27, "interval": 90,
 		"radius": 0.4, "speed": 4.0, "sight": 20.0,
 	},
 	"keeper": {
-		"name": "Смотритель отлива", "max_hp": KEEPER_HP_PER_HERO, "ac": 16, "str_save": 5, "dex_save": 2,
+		"name": "Смотритель отлива", "max_hp": KEEPER_HP_PER_HERO, "ac": 16, "str_save": 5, "dex_save": 2, "con_save": 4,
 		"athletics": 5, "perception": 5, "attack": 6, "dice": [2, 6, 3], "windup": 33, "interval": 90,
 		"radius": 0.7, "speed": 3.0, "sight": 30.0,
 	},

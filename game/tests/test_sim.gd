@@ -170,9 +170,11 @@ func _actions() -> void:
 	t.check(sim.cargo == "intact", "moving interrupts the cut")
 	_steps(sim, 10)
 	fighter.position = C.ROPE_POINT * Vector3(1, 0, 1) + Vector3(-1.0, 0, 0.4)
+	fighter.use_inspiration = false # Tactical Mind is held back; test_moves.gd covers it
 	sim.dice.script_faces([12])
 	sim.command(1, "break", {})
 	t.check(sim.cargo == "intact", "12+7 fails DC 20")
+	fighter.use_inspiration = true
 	_steps(sim, C.SWORD_INTERVAL)
 	sim.command(1, "cut", {})
 	_steps(sim, C.CUT_TICKS)

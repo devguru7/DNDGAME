@@ -24,6 +24,7 @@ var clues: Array[String] = []
 var finale_start := 0
 var phase2 := false
 var reinforced := false
+var lock_key := false # the bunch taken from the guard opens every brace
 var checkpoint: Dictionary = {}
 
 
@@ -41,6 +42,7 @@ func reset() -> void:
 	finale_start = 0
 	phase2 = false
 	reinforced = false
+	lock_key = false
 
 
 func active() -> bool:
@@ -82,6 +84,8 @@ func game_master(match_node: Node, kind: String, data: Dictionary) -> String:
 	if match_node.phase != "running" and not (kind == "checkpoint" and match_node.phase == "ended"):
 		return "Сцена не запущена"
 	match kind:
+		"rest":
+			return _rest(match_node)
 		"stance":
 			if talk == "told":
 				return "Механик уже всё рассказал"
@@ -134,6 +138,20 @@ func _say(match_node: Node, who: String, text: String) -> String:
 	return ""
 
 
+## An hour of quiet: hit dice, breath and prayers come back.
+func _rest(match_node: Node) -> String:
+	if stage == "finale":
+		return "Во время отсчёта не отдохнуть"
+	for foe: Actor in match_node.actors.values():
+		if foe.is_hero() or not foe.can_act():
+			continue
+		for hero: Actor in match_node.actors.values():
+			if hero.is_hero() and not hero.dead and foe.position.distance_to(hero.position) < 25.0 and match_node.line_clear(foe.eye(), hero.eye()):
+				return "Рядом враг: отдохнуть не получится"
+	match_node.Powers.rest(match_node)
+	return ""
+
+
 func _tell(match_node: Node) -> void:
 	talk = "told"
 	_say(match_node, "Механик", TRUTH)
@@ -155,6 +173,7 @@ func _persuade(match_node: Node, seat: int, skill: String, mode: int) -> String:
 	var face := Rules.d20(match_node.dice, mode > 0, mode < 0)
 	var bonus := Skills.bonus(hero.stats, skill)
 	var dc := maxi(15, C.MECHANIC_INT)
+	bonus += match_node.Powers.tactical(match_node, hero, face + bonus, dc)
 	var success := face + bonus >= dc
 	match_node.emit("check", {"actor": seat, "skill": Skills.title(skill), "face": face, "bonus": bonus, "dc": dc, "success": success})
 	if success:
@@ -173,7 +192,7 @@ func use(match_node: Node, actor: Actor) -> String:
 		var point: Vector3 = Map.BRACES[id]["point"]
 		if braces[id] <= 0 or not _reaches(match_node, actor, point):
 			continue
-		_channel(match_node, actor, "pick:" + id, C.LOCK_TICKS)
+		_channel(match_node, actor, ("key:" if lock_key else "pick:") + id, C.KEY_TICKS if lock_key else C.LOCK_TICKS)
 		return ""
 	for id: String in Map.MIRRORS:
 		var handle: Vector3 = Map.MIRRORS[id]["handle"]
@@ -187,7 +206,18 @@ func use(match_node: Node, actor: Actor) -> String:
 		match_node.emit("examine", {"actor": actor.id})
 		learn(match_node, MARK)
 		return ""
+	if key_beside(match_node, actor):
+		lock_key = true
+		match_node.emit("key", {"actor": actor.id})
+		return ""
 	return "Здесь нечего использовать"
+
+
+## The guard of the courtyard carries the keys; they can be taken once it is out.
+func key_beside(match_node: Node, actor: Actor) -> bool:
+	var guard: Actor = match_node.actors.get(match_node.GUARD_ID)
+	return active() and not lock_key and guard != null and (guard.dead or guard.captured) \
+		and actor.flat_distance(guard.position) <= C.REACH + 0.3 and absf(actor.position.y - guard.position.y) < 1.2
 
 
 func _reaches(match_node: Node, actor: Actor, point: Vector3) -> bool:
@@ -207,9 +237,12 @@ func _channel(match_node: Node, actor: Actor, kind: String, ticks: int) -> void:
 func finish_channel(match_node: Node, actor: Actor) -> void:
 	var kind := actor.channel_kind.get_slice(":", 0)
 	var id := actor.channel_kind.get_slice(":", 1)
-	if kind == "pick" and braces.get(id, 0) > 0 and _reaches(match_node, actor, Map.BRACES[id]["point"]):
+	if kind == "key" and lock_key and braces.get(id, 0) > 0 and _reaches(match_node, actor, Map.BRACES[id]["point"]):
+		break_brace(match_node, id, str(actor.stats["name"]))
+	elif kind == "pick" and braces.get(id, 0) > 0 and _reaches(match_node, actor, Map.BRACES[id]["point"]):
 		var face: int = match_node.dice.roll(20)
 		var bonus := Skills.bonus(actor.stats, "sleight")
+		bonus += match_node.Powers.tactical(match_node, actor, face + bonus, C.LOCK_DC)
 		var success := face + bonus >= C.LOCK_DC
 		match_node.emit("check", {"actor": actor.id, "skill": Skills.title("sleight"), "face": face, "bonus": bonus, "dc": C.LOCK_DC, "success": success})
 		if success:
@@ -248,9 +281,10 @@ func _save_checkpoint(match_node: Node) -> void:
 			"dying": actor.dying, "stable": actor.stable, "tally": actor.tally.duplicate(), "pos": actor.position,
 			"name": actor.stats["name"], "kept": {"slots": actor.slots.duplicate(), "winds": actor.winds, "surges": actor.surges,
 				"arrows": actor.arrows, "inspiration": actor.inspiration, "weapon": actor.weapon, "react": actor.react,
-				"use_inspiration": actor.use_inspiration}})
+				"use_inspiration": actor.use_inspiration, "grip": actor.grip, "trick": actor.trick, "sparks": actor.sparks,
+				"potions": actor.potions, "hit_dice": actor.hit_dice, "recovered": actor.recovered}})
 	checkpoint = {"bodies": bodies, "braces": braces.duplicate(), "turned": turned.duplicate(), "gate_open": gate_open,
-		"talk": talk, "stance": stance, "clues": clues.duplicate(),
+		"talk": talk, "stance": stance, "clues": clues.duplicate(), "lock_key": lock_key,
 		"cargo": "intact" if match_node.cargo == "intact" else "landed", "rope_hp": match_node.rope_hp}
 
 
@@ -261,6 +295,7 @@ func apply_checkpoint(saved: Dictionary) -> void:
 	talk = saved["talk"]
 	stance = saved["stance"]
 	clues.assign(saved["clues"])
+	lock_key = saved.get("lock_key", false)
 	stage = "gallery"
 	finale_start = 0
 	phase2 = false

@@ -26,11 +26,11 @@ static func room(space: PhysicsDirectSpaceState3D, at: Vector3, radius: float, e
 
 
 ## {"goal": point} or {"reason": text}. aim is a point on the ground the player looks at.
-static func find(space: PhysicsDirectSpaceState3D, from: Vector3, radius: float, exclude: Array[RID], aim: Vector3) -> Dictionary:
+static func find(space: PhysicsDirectSpaceState3D, from: Vector3, radius: float, exclude: Array[RID], aim: Vector3, exact := false) -> Dictionary:
 	var flat := Vector3(aim.x - from.x, 0, aim.z - from.z)
 	if flat.length() > C.MISTY_RANGE + HAIR:
 		return {"reason": "Туманный шаг — не дальше 9 м"}
-	for back: float in [0.0, 0.5, 1.0]:
+	for back: float in ([0.0] if exact else [0.0, 0.5, 1.0]):
 		var goal := from + flat.limit_length(maxf(0.0, flat.length() - back))
 		goal.y = Map.height_at(goal.x, goal.z)
 		# On a slope the way is longer than its flat projection.

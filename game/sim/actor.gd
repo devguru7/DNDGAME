@@ -65,6 +65,17 @@ var slowed := false # recomputed by the server every tick
 var falling_until := 0
 var inspiration := false
 var use_inspiration := true
+var grip := "" # fighter: "" sword and shield, "two" the sword in both hands
+var trick := "" # rogue: what a sneak attack trades one die for
+var grappling := 0 # whom this hero holds
+var grappled_by := 0
+var escape_at := 0
+var poisoned_until := 0
+var poison_save_at := 0
+var sparks := 0 # priest: Channel Divinity
+var potions := 0
+var hit_dice := 0
+var recovered := false # wizard: Arcane Recovery already used
 var clock := 0 # the last tick this body moved, for the timed speed changes
 
 # Intent for this tick, filled by a player, the game master or the AI.
@@ -90,6 +101,10 @@ func setup(actor_id: int, actor_kind: String, data: Dictionary, at: Vector3) -> 
 		react = C.REACTIONS[kind][0][0]
 		if kind in ["wizard", "priest"]:
 			slots = C.SLOTS.duplicate()
+		potions = C.POTIONS
+		hit_dice = C.HIT_DICE
+		if kind == "priest":
+			sparks = C.SPARKS
 		if kind == "fighter":
 			winds = C.SECOND_WINDS
 			surges = 1
@@ -176,12 +191,12 @@ func move_tick(tick: int) -> void:
 	var direction := wish
 	if prone:
 		speed = base_speed * 0.5 if stands_at == 0 else 0.0
-	if windup_until > tick:
+	if windup_until > tick or grappled_by != 0:
 		speed = 0.0
 	if dodge_until >= tick: # exactly DODGE_TICKS steps after the press
 		direction = dodge_dir
 		speed = C.DODGE_DISTANCE / (float(C.DODGE_TICKS) / C.TPS)
-	elif slowed:
+	elif slowed or grappling != 0:
 		speed *= 0.5
 	velocity = direction * speed
 	if velocity.length() < 0.01:
@@ -213,5 +228,6 @@ func state() -> Dictionary:
 		"arrows": arrows, "weapon": weapon, "bonus_ready": bonus_ready_at, "reaction_ready": reaction_ready_at,
 		"slot_lock": slot_lock_until, "shield": shield_until, "hidden": hidden > 0, "conc": conc.get("kind", ""),
 		"dash": dash_until, "disengage": disengage_until, "slowed": slowed, "falling": falling_until > 0,
-		"inspiration": inspiration, "use_inspiration": use_inspiration,
+		"inspiration": inspiration, "use_inspiration": use_inspiration, "grip": grip, "trick": trick,
+		"grappling": grappling, "grappled": grappled_by, "poisoned": poisoned_until, "sparks": sparks, "potions": potions, "hit_dice": hit_dice,
 	}
