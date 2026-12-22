@@ -9,7 +9,7 @@ const Map := preload("res://core/map.gd")
 const Match := preload("res://sim/match.gd")
 const Actor := preload("res://sim/actor.gd")
 
-const REACH := {"fighter": 1.5, "rogue": 14.0, "wizard": 14.0, "priest": 13.0}
+const REACH := {"fighter": 1.5, "barbarian": 1.5, "rogue": 14.0, "wizard": 14.0, "priest": 13.0}
 const FASTER := 20
 const LIMIT := 30 * 60 * 9 # nine minutes of play
 
@@ -20,7 +20,7 @@ var checks := 0
 var paths: Dictionary = {}
 var stuck: Dictionary = {}
 var outside := 0
-var fastest := 0.0 # metres in one tick, walking heroes
+var fastest := 0.0 # m/s above the hero's own running speed, walking heroes
 var marks: Dictionary = {} # stage -> tick it began
 var seen: Dictionary = {}
 var dice := RandomNumberGenerator.new()
@@ -96,9 +96,10 @@ func _run() -> void:
 		for hero: Actor in _heroes():
 			if was.has(hero.id) and hero.can_act() and not thrown:
 				var step := hero.flat_distance(was[hero.id])
-				if step * 30.0 > C.RUN_SPEED + 0.5 and fastest * 30.0 < C.RUN_SPEED + 0.5:
+				var above := step * 30.0 - hero.base_speed * C.RUN_SPEED / C.WALK_SPEED
+				if above > 0.35 and fastest < 0.35:
 					print("  9 jump of ", step, " m by ", hero.id, " ", hero.kind, " at tick ", tick, " ", sim.mission.stage, " from ", was[hero.id], " to ", hero.position, " · ", names)
-				fastest = maxf(fastest, step)
+				fastest = maxf(fastest, above)
 		for body: Actor in sim.actors.values():
 			if not Map.walkable(body.position.x, body.position.z) and body.falling_until == 0:
 				outside += 1
@@ -107,7 +108,7 @@ func _run() -> void:
 	_check(seen.get("result", 0) == 1, "exactly one result: %d" % seen.get("result", 0))
 	_check(outside == 0, "nobody leaves the floor: %d body-ticks" % outside)
 	# Bodies that touch are parted by up to a centimetre in a tick, on top of their own step.
-	_check(fastest * 30.0 < C.RUN_SPEED + 0.5, "nobody runs faster than allowed: %.2f m/s" % (fastest * 30.0))
+	_check(fastest < 0.35, "nobody runs faster than allowed: %.2f m/s above" % fastest)
 	var result := sim.result
 	if not sim.mission.checkpoint.is_empty():
 		for i in 3:
@@ -120,8 +121,8 @@ func _run() -> void:
 	if failures > 0:
 		for body: Actor in sim.actors.values():
 			print("  ", body.id, " ", body.kind, " hp ", body.hp, " at ", body.position, " path ", paths.get(body.id, {}))
-	print("SESSION party=%s goal=%s seed=%s result=%s time=%d:%02d standing=%d/%d finale=%ds fastest=%.2fm/s attacks=%d deaths=%d saves=%d checks=%d failures=%d" % [options["party"], options["goal"], options["seed"], result,
-		tick / 1800, tick / 30 % 60, up, party.size(), (tick - marks.get("finale", tick)) / 30, fastest * 30.0, seen.get("attack", 0), seen.get("death", 0), seen.get("death_save", 0), checks, failures])
+	print("SESSION party=%s goal=%s seed=%s result=%s time=%d:%02d standing=%d/%d finale=%ds over=%.2fm/s attacks=%d deaths=%d saves=%d checks=%d failures=%d" % [options["party"], options["goal"], options["seed"], result,
+		tick / 1800, tick / 30 % 60, up, party.size(), (tick - marks.get("finale", tick)) / 30, fastest, seen.get("attack", 0), seen.get("death", 0), seen.get("death_save", 0), checks, failures])
 	world.queue_free()
 	await process_frame
 	quit(1 if failures > 0 else 0)
@@ -195,6 +196,11 @@ func _play(hero: Actor) -> void:
 				and (foe == null or hero.flat_distance(other.position) < hero.flat_distance(foe.position)):
 			foe = other
 	if foe != null:
+		if hero.kind == "barbarian" and now and hero.flat_distance(foe.position) < 5.0:
+			if hero.rage_until <= sim.tick:
+				sim.command(hero.id, "skill", {"n": 2, "alt": false, "target": 0, "aim": Vector3.ZERO})
+			if not hero.reckless:
+				sim.command(hero.id, "skill", {"n": 3, "alt": false, "target": 0, "aim": Vector3.ZERO})
 		if hero.flat_distance(foe.position) <= REACH[hero.kind] + foe.radius * 0.5 and sim.line_clear(hero.eye(), foe.eye()):
 			_face(hero, foe.position)
 			if now and hero.kind == "wizard" and hero.flat_distance(foe.position) > 7.0:

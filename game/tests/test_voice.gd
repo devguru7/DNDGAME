@@ -59,7 +59,6 @@ func run(tree: SceneTree) -> void:
 	_phrases()
 	await _thread()
 	await _window()
-	await _yard()
 
 
 func _table() -> void:

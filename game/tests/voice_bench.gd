@@ -8,6 +8,9 @@ extends SceneTree
 ## list.json: [[file without .wav, ability or "" for talk, class, text, speaker], ...].
 ## snr=N mixes in the game's own battle sounds N decibels below the voice. live=1 feeds
 ## the sound at the speed of speech and measures the wait from the end of the phrase.
+## mic=<sink> plays the clips into that PulseAudio sink instead, and the game listens to the
+## default input device as it does at home (add --display-driver headless --audio-driver
+## PulseAudio instead of --headless).
 ## dump=<path> writes what both recognisers heard, one JSON line per clip.
 ## replay=<path>.* judges such records again, to compare the rules without the sound.
 ## Prints one JSON line with the counts; the clips themselves are never copied anywhere.
@@ -116,8 +119,12 @@ func _run() -> void:
 	root.add_child(sfx)
 	var sounds: Array = sfx._streams.values()
 	_voice = Voice.new()
-	_voice.source = _pull
-	_voice.rate = 24000.0
+	var sink := _option("mic", "")
+	if sink == "":
+		_voice.source = _pull
+		_voice.rate = 24000.0
+	else:
+		print("driver %s, devices %s, %d Hz" % [AudioServer.get_driver_name(), Voice.devices(), AudioServer.get_input_mix_rate()])
 	_voice.decided.connect(func(_id: int, verdict: Dictionary) -> void: _answer = verdict)
 	root.add_child(_voice)
 	var began := Time.get_ticks_msec()
@@ -129,11 +136,27 @@ func _run() -> void:
 		quit(1)
 		return
 	var opened := Time.get_ticks_msec() - began
+	if sink != "":
+		print("input %d Hz" % AudioServer.get_input_mix_rate())
 	var count := {"right": 0, "refused": 0, "wrong": 0, "asked": 0, "said": 0, "talk": 0, "false": 0}
 	var notes := []
 	var waits := []
 	for index in range(int(part[0]), list.size(), int(part[1])):
 		var clip: Array = list[index]
+		if sink != "":
+			_voice.prepare(clip[2])
+			await create_timer(0.4).timeout
+			_answer = {}
+			var player := OS.create_process("paplay", ["--device=" + sink, folder.path_join(str(clip[0]) + ".wav")])
+			_voice.listen()
+			while OS.is_process_running(player):
+				await process_frame
+			_voice.finish()
+			while _answer.is_empty():
+				await process_frame
+			waits.append(_voice.measured["wait"])
+			_count(count, notes, clip, _answer)
+			continue
 		var sound := _samples(folder.path_join(str(clip[0]) + ".wav"))
 		var samples: PackedFloat32Array = sound[0]
 		if int(sound[1]) != int(_voice.rate):

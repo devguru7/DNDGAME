@@ -77,6 +77,14 @@ var sparks := 0 # priest: Channel Divinity
 var potions := 0
 var hit_dice := 0
 var recovered := false # wizard: Arcane Recovery already used
+var rages := 0 # barbarian
+var rage_until := 0
+var rage_ends := 0 # however often it is prolonged
+var reckless := false # chosen for the next blows
+var reckless_until := 0 # both sides have advantage
+var frenzy_at := 0 # once a round
+var cleave_at := 0
+var hatchets := 0
 var clock := 0 # the last tick this body moved, for the timed speed changes
 
 # Intent for this tick, filled by a player, the game master or the AI.
@@ -95,6 +103,8 @@ func setup(actor_id: int, actor_kind: String, data: Dictionary, at: Vector3) -> 
 	var body: Dictionary = C.MONSTERS.get(kind, {})
 	radius = float(body.get("radius", C.ACTOR_RADIUS))
 	base_speed = float(body.get("speed", C.WALK_SPEED))
+	if kind == "barbarian":
+		base_speed *= C.LIGHT_FEET
 	collision_layer = C.LAYER_ACTOR
 	collision_mask = C.LAYER_WORLD | C.LAYER_ACTOR
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
@@ -112,6 +122,9 @@ func setup(actor_id: int, actor_kind: String, data: Dictionary, at: Vector3) -> 
 		if kind == "rogue":
 			arrows = C.ARROWS
 			weapon = "bow"
+		if kind == "barbarian":
+			rages = C.RAGES
+			hatchets = C.HATCHETS
 	var shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = radius
@@ -158,6 +171,9 @@ func fall_out() -> void:
 	disengage_until = 0
 	surge_swings = 0
 	hidden = 0
+	if hp <= 0 or captured:
+		rage_until = 0
+		reckless_until = 0
 	buffered = {}
 
 
@@ -206,14 +222,21 @@ func move_tick(tick: int) -> void:
 	slide(velocity / C.TPS)
 
 
-## Fixed-step sliding, independent of the frame rate of the process.
+## Fixed-step sliding, independent of the frame rate of the process. The engine learns where
+## the other bodies went only on its next step, so two runners may overlap for a tick; they
+## are then parted a little at a time, never by a jump longer than the step itself.
 func slide(motion: Vector3) -> void:
+	var from := position
+	var longest := motion.length() + 0.01
 	for i in 3:
 		var collision := move_and_collide(motion)
 		if collision == null:
 			break
 		motion = collision.get_remainder().slide(collision.get_normal())
 		motion.y = 0.0
+	var gone := Vector3(position.x - from.x, 0, position.z - from.z)
+	if gone.length() > longest:
+		position = from + gone.limit_length(longest)
 	position.y = Map.height_at(position.x, position.z)
 
 
@@ -231,4 +254,5 @@ func state() -> Dictionary:
 		"dash": dash_until, "disengage": disengage_until, "slowed": slowed, "falling": falling_until > 0,
 		"inspiration": inspiration, "use_inspiration": use_inspiration, "grip": grip, "trick": trick,
 		"grappling": grappling, "grappled": grappled_by, "poisoned": poisoned_until, "sparks": sparks, "potions": potions, "hit_dice": hit_dice,
+		"rages": rages, "rage": rage_until, "reckless": reckless, "reckless_until": reckless_until, "hatchets": hatchets,
 	}

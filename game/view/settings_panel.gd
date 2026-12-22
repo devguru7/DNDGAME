@@ -14,7 +14,7 @@ var _voice: VoicePanel
 
 func _init() -> void:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.07, 0.10, 0.13, 0.97)
+	style.bg_color = Color(0.07, 0.10, 0.13)
 	style.set_corner_radius_all(6)
 	style.set_content_margin_all(12)
 	add_theme_stylebox_override("panel", style)

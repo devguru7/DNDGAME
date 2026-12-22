@@ -22,7 +22,8 @@ const ACTOR_FIELDS := ["seat", "hp", "max_hp", "yaw", "attack_ready_at", "dodge_
 	"slot_lock_until", "react", "slots", "winds", "surges", "surge_swings", "surge_until", "arrows", "weapon",
 	"shield_until", "sneak_ready_at", "vex_target", "vex_until", "hidden", "hide_serial", "conc", "dash_until",
 	"disengage_until", "slow_until", "falling_until", "inspiration", "use_inspiration", "grip", "trick", "grappling",
-	"grappled_by", "escape_at", "poisoned_until", "poison_save_at", "sparks", "potions", "hit_dice", "recovered", "clock"]
+	"grappled_by", "escape_at", "poisoned_until", "poison_save_at", "sparks", "potions", "hit_dice", "recovered", "clock",
+	"rages", "rage_until", "rage_ends", "reckless", "reckless_until", "frenzy_at", "cleave_at", "hatchets"]
 # Identity, data rebuilt from the config, and whatever keys were held before the pause.
 const ACTOR_SKIPPED := ["id", "focus", "kind", "look", "stats", "moving", "radius", "base_speed", "buffered", "slowed",
 	"wish", "running", "input_until"]

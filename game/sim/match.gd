@@ -25,6 +25,8 @@ const KEEPER_ID := 102
 const EXTRA_ID := 103
 const SPAWNED_ID := 110 # monsters the game master brings in
 
+const HARM := {"guard": "bludgeoning", "lookout": "piercing", "keeper": "bludgeoning"} # what their weapons do
+
 var dice := Dice.new()
 var actors: Dictionary = {}
 var brains: Dictionary = {} # monster id -> Brain
@@ -617,8 +619,8 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 		"attack":
 			return _attack_command(actor, data)
 		"shove":
-			if actor.kind != "fighter":
-				return "Умение воина"
+			if actor.kind not in ["fighter", "barbarian"]:
+				return "Умение воина и варвара"
 			return shove(actor, int(data.get("target", 0)), bool(data.get("knock", false)))
 		"skill":
 			var chosen: Actor = actors.get(int(data.get("target", 0)))
@@ -641,7 +643,7 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 			var fallen: Actor = Powers.dying_beside(self, actor)
 			if fallen != null:
 				return Powers.first_aid(self, actor, fallen)
-			if actor.kind in ["fighter", "rogue"] and cargo == "intact" and in_reach(actor, C.ROPE_POINT, 0.2) and _level(actor, 0.0):
+			if actor.kind in ["fighter", "rogue", "barbarian"] and cargo == "intact" and in_reach(actor, C.ROPE_POINT, 0.2) and _level(actor, 0.0):
 				return _start_cut(actor)
 			return mission.use(self, actor)
 		"break":
@@ -712,6 +714,8 @@ func _attack_command(actor: Actor, data: Dictionary) -> String:
 			return _firebolt(actor, target, to_rope, brace, aim_point)
 		"priest":
 			return _sacred_flame(actor, target)
+		"barbarian":
+			return _melee(actor, target, to_rope, brace, "Секира", 12, 4)
 	if actor.weapon == "sword":
 		return _melee(actor, target, false, brace, "Короткий меч", 6, 4)
 	return _bow(actor, target, to_rope, brace, aim_point)
@@ -719,14 +723,14 @@ func _attack_command(actor: Actor, data: Dictionary) -> String:
 
 ## The fighter's long sword and the rogue's short one.
 func _melee(actor: Actor, target: Actor, to_rope: bool, brace: String, weapon: String, sides: int, bonus: int) -> String:
-	var interval := C.SWORD_INTERVAL if actor.kind == "fighter" else C.ROGUE_INTERVAL
+	var interval: int = {"fighter": C.SWORD_INTERVAL, "barbarian": C.AXE_INTERVAL}.get(actor.kind, C.ROGUE_INTERVAL)
 	if actor.surge_swings > 0:
 		actor.surge_swings -= 1
 		interval = C.SURGE_INTERVAL # separate swings in quick succession, never at once
 	actor.attack_ready_at = tick + interval
 	actor.channel_until = 0
 	# Only a slashing blade cuts hemp by striking it; a short sword pierces.
-	if to_rope and actor.kind == "fighter" and cargo == "intact" and in_reach(actor, C.ROPE_POINT, 0.2) and _level(actor, 0.0) and line_clear(actor.eye(), C.ROPE_POINT):
+	if to_rope and actor.kind in ["fighter", "barbarian"] and cargo == "intact" and in_reach(actor, C.ROPE_POINT, 0.2) and _level(actor, 0.0) and line_clear(actor.eye(), C.ROPE_POINT):
 		_hit_rope(actor, weapon, 1, sides, bonus)
 		return ""
 	if brace != "":
@@ -737,11 +741,31 @@ func _melee(actor: Actor, target: Actor, to_rope: bool, brace: String, weapon: S
 	if target != null and in_reach(actor, target.position, target.radius) and _level(actor, target.position.y) and _in_front(actor, target.position, 75.0) and line_clear(actor.eye(), target.eye()):
 		var rogue := actor.kind == "rogue"
 		var outcome := _roll_attack(actor, target, weapon, 1, sides, bonus, false, {"sneak": rogue, "vex": rogue})
-		if outcome and not rogue and target.can_act():
+		if outcome and actor.kind == "fighter" and target.can_act():
 			target.sapped_until = tick + C.SAP_TICKS
+		if outcome and actor.kind == "barbarian" and tick >= actor.cleave_at:
+			_cleave(actor, target)
 		return ""
 	emit("whiff", {"actor": actor.id})
 	return ""
+
+
+## The great axe goes on into a second foe beside the first, without the arm's strength.
+func _cleave(actor: Actor, first: Actor) -> void:
+	for id: int in actors:
+		var other: Actor = actors[id]
+		if other == first or other.is_hero() or not other.can_act() or not in_reach(actor, other.position, other.radius) \
+				or other.flat_distance(first.position) > C.REACH + other.radius + first.radius or not _level(actor, other.position.y) \
+				or not line_clear(actor.eye(), other.eye()):
+			continue
+		actor.cleave_at = tick + C.RECKLESS_TICKS
+		_roll_attack(actor, other, "Секира с размаха", 1, 12, 0, false)
+		return
+
+
+## For the powers: one attack with everything that belongs to it.
+func strike(source: Actor, target: Actor, weapon: String, count: int, sides: int, bonus: int, ranged: bool, options: Dictionary = {}) -> bool:
+	return _roll_attack(source, target, weapon, count, sides, bonus, ranged, options)
 
 
 func _firebolt(actor: Actor, target: Actor, to_rope: bool, brace: String, aim_point: Vector3) -> String:
@@ -855,7 +879,11 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 	var near := source.flat_distance(target.position) <= C.REACH + target.radius
 	if source.poisoned_until > tick or (source.grappled_by != 0 and source.grappled_by != target.id):
 		options = options.merged({"dis": true}, true)
-	var advantage := target.hp <= 0 or (target.prone and near) or source.hidden > 0
+	if source.kind == "barbarian":
+		if source.reckless and not bool(options.get("reaction", false)):
+			source.reckless_until = tick + C.RECKLESS_TICKS
+		Powers.prolong(self, source)
+	var advantage := target.hp <= 0 or (target.prone and near) or source.hidden > 0 or source.reckless_until > tick or target.reckless_until > tick
 	var disadvantage: bool = source.prone or (target.prone and not near) or (ranged and _hostile_adjacent(source)) 		or target.hidden > 0 or bool(options.get("dis", false))
 	if source.sapped_until > tick:
 		disadvantage = true
@@ -889,6 +917,13 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 		data["damage_bonus"] = bonus
 		data["sides"] = sides
 		total = rolled["total"]
+		if Powers.raging(self, source):
+			total += C.RAGE_BONUS
+			data["damage_bonus"] += C.RAGE_BONUS
+			if source.reckless_until > tick and tick >= source.frenzy_at: # Frenzy: the first foe hit in a round
+				source.frenzy_at = tick + C.RECKLESS_TICKS
+				data["frenzy"] = dice.rolls(C.RAGE_BONUS * (2 if critical else 1), 6)
+				total += Rules.total(dice_array(data["frenzy"]))
 		var reaction := bool(options.get("reaction", false))
 		var has_advantage := advantage and not disadvantage
 		var has_disadvantage := disadvantage and not advantage
@@ -906,6 +941,10 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 		if target.is_hero() and Powers.dodges(self, source, target):
 			total = Rules.half(total)
 			data["dodged"] = true
+		var left := Powers.resist(self, target, total, HARM.get(source.kind, ""))
+		if left != total:
+			total = left
+			data["resisted"] = true
 		data["damage"] = total
 		if options.get("vex", false) and total > 0:
 			source.vex_target = target.id
@@ -1046,13 +1085,13 @@ func _land(actor: Actor) -> void:
 			actor.position = spot
 			break
 		actor.position = Map.ring_point(Map.SAFE_DEGREES)
-	var amount := Rules.total(dice.rolls(C.FALL_DICE[0], C.FALL_DICE[1]))
+	var amount := Powers.resist(self, actor, Rules.total(dice.rolls(C.FALL_DICE[0], C.FALL_DICE[1])), "bludgeoning")
 	emit("recover", {"actor": actor.id, "damage": amount})
 	hurt(actor, amount, false)
 
 
 func _start_cut(actor: Actor) -> String:
-	if actor.kind not in ["fighter", "rogue"]:
+	if actor.kind not in ["fighter", "rogue", "barbarian"]:
 		return "Нужен клинок в руке"
 	if cargo != "intact":
 		return "Верёвка уже порвана"
@@ -1168,6 +1207,7 @@ func _cargo_impact() -> void:
 			continue
 		var roll := Powers.save(self, actor, "dex", C.CARGO_SAVE_DC)
 		var amount := Rules.half(full) if roll["saved"] else full
+		amount = Powers.resist(self, actor, amount, "bludgeoning")
 		victims.append({"actor": actor.id, "face": roll["face"], "bonus": roll["bonus"] + roll["bless"], "saved": roll["saved"], "damage": amount})
 		hurt(actor, amount, false)
 	emit("cargo_hit", {"faces": rolled["faces"], "total": full, "dc": C.CARGO_SAVE_DC, "victims": victims})
@@ -1297,11 +1337,12 @@ func start_wave(body: Actor, direction: Vector3, target: int) -> void:
 
 
 ## One damage roll, separate saves. A column between keeper and hero protects.
-func _area(victims: Array, total: int, dc: int, half_on_save: bool, covers := {}) -> Array[Dictionary]:
+func _area(victims: Array, total: int, dc: int, half_on_save: bool, covers := {}, type := "") -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for actor: Actor in victims:
 		var roll := Powers.save(self, actor, "dex", dc, covers.get(actor.id, 0))
 		var amount := total if not roll["saved"] else (Rules.half(total) if half_on_save else 0)
+		amount = Powers.resist(self, actor, amount, type)
 		out.append({"actor": actor.id, "face": roll["face"], "bonus": roll["bonus"] + roll["bless"], "saved": roll["saved"], "damage": amount})
 		hurt(actor, amount, false)
 	return out
@@ -1322,7 +1363,7 @@ func _break_wave(body: Actor, hazard: Dictionary) -> void:
 	var covers := {}
 	for actor: Actor in caught:
 		covers[actor.id] = Cover.behind(get_world_3d().direct_space_state, body.eye(), actor.position)
-	var victims := _area(caught, total, C.WAVE_DC, true, covers)
+	var victims := _area(caught, total, C.WAVE_DC, true, covers, "bludgeoning")
 	for entry: Dictionary in victims:
 		var actor: Actor = actors[entry["actor"]]
 		if not entry["saved"] and not actor.dead:
@@ -1557,6 +1598,8 @@ func _strike_leaving(attacker: Actor, mover: Actor) -> void:
 				mover.sapped_until = tick + C.SAP_TICKS
 		"rogue":
 			_roll_attack(attacker, mover, "Короткий меч вдогонку", 1, 6, 4, false, {"sneak": true, "vex": true, "reaction": true})
+		"barbarian":
+			_roll_attack(attacker, mover, "Секира вдогонку", 1, 12, 4, false, {"reaction": true})
 		"priest":
 			_roll_attack(attacker, mover, "Булава вдогонку", 1, 6, 0, false)
 		_:

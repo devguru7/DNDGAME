@@ -818,6 +818,120 @@ def keeper(style):
         surface([[add(tip,p) for p in ((-.055,.06,-.02),(.055,.06,-.02),(.055,.06,.02),(-.055,.06,.02))],[add(tip,(s*.03+p[0],.17,p[1])) for p in ((-.004,-.004),(.004,-.004),(.004,.004),(-.004,.004))]],OXIDE)
     chain([at(-.3),at(-.42,.06,-.12),at(-.5,.08,-.3)],.024,BLUE)
 
+def plate(at,points,t,c,x=0):
+    """A flat convex piece in the plane of a haft: points are (along, across)."""
+    surface([[at(d,x+k*t,z) for d,z in points] for k in (-1,1)],c)
+def axe(grip,axis,length,style,butt=.34,haft=WOOD,wrap=HIDE):
+    """A two-handed axe; the edge looks down the stroke."""
+    at=frame(grip,axis)
+    rod(at(-butt),at(length),.021,haft)
+    for d in (-.05,-.27 if butt>.3 else -.05):rod(at(d-.07),at(d+.07),.027,wrap)
+    rod(at(-butt-.05),at(-butt+.01),.032,IRON,8,.026)
+    m=length-.12
+    rod(at(m-.08),at(m+.1),.036,IRON,8)
+    def bit(s,k):
+        plate(at,[(m-.055,s*.02),(m+.055,s*.02),(m+.15*k,s*.2*k),(m,s*.25*k),(m-.17*k,s*.2*k)][::int(s)],.015,STEEL)
+        plate(at,[(m+.15*k,s*.2*k),(m+.17*k,s*.235*k),(m,s*.295*k),(m-.2*k,s*.235*k),(m-.17*k,s*.2*k),(m,s*.25*k)][::int(s)],.007,LIGHT)
+    bit(-1,1.0 if style!=2 else 1.18)
+    if style==1:bit(1,1.0)
+    elif style==0: # a boat hook behind the blade
+        rod(at(m,0,.02),at(m+.02,0,.15),.02,STEEL,6,.014);rod(at(m+.02,0,.15),at(m-.09,0,.2),.014,LIGHT,6,.002)
+    else: # half of a small anchor
+        rod(at(m,0,.02),at(m+.02,0,.13),.026,IRON,8);rod(at(m+.02,0,.13),at(m+.14,0,.17),.026,IRON,8,.006)
+    if style!=1:rod(at(length),at(length+.09),.017,STEEL,6,.002)
+def hatchet(top,lean):
+    at=frame(top,(lean,.12,-1),(0,1,0))
+    rod(at(-.06),at(.34),.014,WOOD,6)
+    plate(at,[(-.03,.01),(.04,.01),(.075,.1),(.01,.125),(-.05,.1)],.01,STEEL)
+def tuft(x,y,z,w,d,h,c,n=9,lean=.02):
+    """A ragged row of fur: teeth all around, hanging down."""
+    for i in range(n):
+        a=TAU*(i+.5)/n
+        b=TAU/n*.62
+        top=[(x+w*sin(a+k*b),y-d*cos(a+k*b),z) for k in (-1,1)]
+        low=(x+(w+lean)*sin(a),y-(d+lean)*cos(a),z-h*(1 if i%2 else .72))
+        face([top[0],low,top[1]],c); face([top[0],low,top[1]],c,True)
+def barbarian(style):
+    skin=[SKIN,'e0b392','b97f58'][style]
+    c1,c2,edge,deep=[('5a4632','8b6b45','c9a26a','2b2018'),('b9c1bf','8c9aa3','6f8791','36414b'),('7c2b26','a8482f','d6a15a','2a1f22')][style]
+    ink=['27506a','3f6f8c','7c2b26'][style]
+    use('Hips')
+    stack(0,0,[(.7,.24,.175),(.85,.245,.178),(.97,.238,.17)],deep,12)
+    use('Torso') # broad and bare: no armour is the point of the class
+    stack(0,0,[(.92,.238,.172),(1.05,.25,.182),(1.2,.305,.205),(1.33,.345,.212),(1.42,.27,.17),(1.47,.14,.13)],skin,14)
+    for s in (-1,1):
+        front([(s*.03,1.31),(s*.2,1.33),(s*.215,1.24),(s*.13,1.19),(s*.03,1.21)],skin,-.222,.05)
+        strip([(s*.05,-.196,1.15),(s*.05,-.19,1.0)],.006,ROSY,4)
+        # sea signs in ink over the chest and shoulders
+        strip([(s*.08,-.226,1.3),(s*.15,-.226,1.27),(s*.1,-.226,1.235),(s*.19,-.224,1.225)],.009,ink,4)
+    for s in (-1,1):
+        legs(s,deep,HIDE if style!=1 else c2,SHOE,c1,None)
+        side(s,'Shin'); tuft(s*.14,-.004,.375,.114,.118,.11,c1 if style!=0 else c2,9)
+        sleeves(s,skin,HIDE if style!=2 else IRON,False,skin)
+        side(s,'Arm')
+        stack(.358*s,0,[(1.17,.112,.12,s*.022,0),(1.28,.126,.132,s*.008,0),(1.36,.128,.134),(1.44,.1,.11)],skin,10)
+        for j in range(2):
+            z=1.2+.045*j
+            stack(.358*s,0,[(z,.121,.128,s*.018,0),(z+.016,.123,.13,s*.016,0)],ink,10)
+    skirt([(.5,.3,.25),(.54,.302,.252),(.72,.274,.216),(.89,.248,.182)],[c1,c2 if style!=1 else c1,c1])
+    for name,a in (('SkirtFront',0),('SkirtBack',1)):
+        use(name)
+        for i in range(5):
+            t=(-1.3+.65*i)+(pi if a else 0)
+            top=[(.3*sin(t+k*.3),-.25*cos(t+k*.3),.52) for k in (-1,1)]
+            low=(.315*sin(t),-.265*cos(t),.41+.03*(i%2))
+            face([top[0],low,top[1]],c1);face([top[0],low,top[1]],c1,True)
+    belt(HIDE,edge)
+    use('Hips')
+    stack(0,-.004,[(.93,.262,.198),(.95,.27,.206),(1.0,.262,.196)],[c2],12)
+    if style==0: # the whaler: a coil of line over the shoulder, a bone hook, a shaved head and a braid
+        use('Torso')
+        for k in range(3):
+            y=.012*k
+            strip([(-.2-.012*k,-.235-y,1.0),(-.02,-.25-y,1.17+.02*k),(.2+.01*k,-.18-y,1.36+.015*k),(.24,.0,1.45+.015*k),(.16,.19+y,1.32),(-.06,.23+y,1.12+.02*k),(-.24-.01*k,.12,.99),(-.2-.012*k,-.235-y,1.0)],.017,[BONE,'d8c08c',BONE][k],6)
+        human(skin,None,"long",'8a5a2c')
+        use('Head')
+        stack(0,.0,[(1.74,.135,.15,0,.005),(1.8,.115,.13,0,.01),(1.83,.05,.06,0,.02)],'8a5a2c',12)
+        strip([(0,.09,1.83),(0,.2,1.8),(0,.25,1.66),(.02,.25,1.5),(.02,.24,1.36)],.034,'8a5a2c',7)
+        for z in (1.66,1.5):rod((.01,.25,z-.012),(.01,.25,z+.012),.041,edge,8)
+        strip([(.0,-.18,1.36),(.03,-.225,1.31),(-.02,-.24,1.27),(-.045,-.235,1.31)],.011,BONE,5)
+    elif style==1: # the ice drifter: white fur and a bear's head for a hood
+        use('Torso')
+        stack(0,.02,[(1.3,.37,.255),(1.36,.385,.27),(1.45,.27,.215),(1.5,.17,.16)],[c1,c1,c2],14)
+        tuft(0,.02,1.32,.37,.255,.13,c1,17,.035)
+        human(skin,'d9c08a',"short",'b89b62')
+        hood(c1,deep,.02)
+        use('Head')
+        for s in (-1,1):
+            stack(s*.135,.03,[(1.83,.05,.03),(1.89,.055,.032),(1.925,.03,.02)],[c2,c1],8)
+            box(s*.075,-.2,1.79,.03,.02,.02,INK)
+        stack(0,-.2,[(1.735,.07,.07),(1.77,.075,.075),(1.81,.045,.05,0,.02)],c1,10)
+        box(0,-.272,1.782,.045,.02,.03,INK)
+        for s in (-1,1):rod((s*.045,-.245,1.735),(s*.045,-.25,1.69),.011,BONE,5,.002)
+        cape(c1,c2,.5)
+    else: # the wavebreaker: a plank from a broken hull on the shoulder, chains and a crest of hair
+        use('LeftArm')
+        for i in range(3):
+            z=1.33+.06*i
+            stack(-.358,0,[(z,.17-.022*i,.175-.022*i),(z+.05,.155-.03*i,.16-.03*i)],[[WOOD,TAN,WOOD][i]],8)
+        for p in (-1,1):rod((-.358+p*.08,-.15,1.36),(-.358+p*.08,-.19,1.36),.014,IRON,6)
+        use('Torso')
+        chain([(-.24,-.16,1.37),(-.05,-.255,1.2),(.17,-.225,1.06),(.24,-.1,.98)],.026,IRON)
+        chain([(.24,-.1,.98),(.2,.14,1.05),(-.05,.225,1.2),(-.24,.13,1.38)],.026,IRON)
+        human(skin,None,"short",'9c3a1e')
+        use('Head')
+        rows=[(-.12,1.79,.10),(-.03,1.84,.145),(.07,1.83,.15),(.155,1.74,.13),(.19,1.62,.1),(.18,1.5,.07)]
+        for (y,z,h),(y2,z2,h2) in zip(rows,rows[1:]):
+            a=unit((0,y*1.1,z-1.62)); b=unit((0,y2*1.1,z2-1.62))
+            surface([[(-.026,y,z-.03),(.026,y,z-.03),(.026,y2,z2-.03),(-.026,y2,z2-.03)],
+                [(-.008,y+a[1]*h,z+a[2]*h),(.008,y+a[1]*h,z+a[2]*h),(.008,y2+b[1]*h2,z2+b[2]*h2),(-.008,y2+b[1]*h2,z2+b[2]*h2)]],'9c3a1e')
+        strip([(.06,-.176,1.7),(.075,-.178,1.62),(.07,-.165,1.55)],.008,'8f4a35',4)
+        for s in (-1,1):strip([(s*.17,.01+.02*cos(TAU*i/8),1.6+.02*sin(TAU*i/8)) for i in range(9)],.007,EDGE,4)
+    use('RightItem')
+    axe(HAND,(.1,-1,.12),.82,style)
+    use('Stowed')
+    hatchet((-.27,-.02,.9),-.12)
+
 def mechanic(style):
     c1,c2,edge,deep=('7a6448','a88a5c',BRASS,'3c3124')
     trunk(c2,c2,deep)
@@ -859,6 +973,7 @@ CAST={"fighter_channel":(warrior,0),"fighter_veteran":(warrior,1),"fighter_beaco
     "wizard_stars":(wizard,0),"wizard_storm":(wizard,1),"wizard_charts":(wizard,2),
     "rogue_shadow":(rogue,0),"rogue_smuggler":(rogue,1),"rogue_scout":(rogue,2),
     "priest_lantern":(priest,0),"priest_tide":(priest,1),"priest_pilgrim":(priest,2),
+    "barbarian_whaler":(barbarian,0),"barbarian_drifter":(barbarian,1),"barbarian_breaker":(barbarian,2),
     "guard":(guard,0),"lookout":(lookout,0),"keeper":(keeper,0),"mechanic":(mechanic,0)}
 
 def export(name):

@@ -8,7 +8,7 @@ const Look := preload("res://view/look.gd")
 const Motion := preload("res://view/motion.gd")
 
 const PAINT := {"fighter": Color(0.62, 0.20, 0.16), "wizard": Color(0.17, 0.30, 0.62), "guard": Color(0.33, 0.36, 0.34),
-	"rogue": Color(0.28, 0.20, 0.34), "priest": Color(0.82, 0.76, 0.60),
+	"rogue": Color(0.28, 0.20, 0.34), "barbarian": Color(0.55, 0.40, 0.28), "priest": Color(0.82, 0.76, 0.60),
 	"lookout": Color(0.24, 0.36, 0.22), "keeper": Color(0.10, 0.27, 0.30), "mechanic": Color(0.45, 0.33, 0.22)}
 const SIZE := {"guard": 1.12, "keeper": 1.75}
 const SKIN := Color(0.78, 0.60, 0.43)
@@ -133,6 +133,10 @@ func _plain() -> void:
 			_part(arm_left, Vector3(0.1, 0.78, 0.62), Vector3(-0.13, -0.42, -0.12), Arena.BRASS)
 			_part(arm_right, Vector3(0.07, 0.07, 0.95), Vector3(0, -0.56, -0.45), STEEL)
 			_part(trunk, Vector3(0.34, 0.14, 0.34), Vector3(0, 1.78, 0), STEEL)
+		"barbarian":
+			_part(trunk, Vector3(0.72, 0.18, 0.44), Vector3(0, 1.4, 0), paint.darkened(0.45))
+			_part(arm_right, Vector3(0.06, 0.06, 1.3), Vector3(0, -0.56, -0.4), Arena.WOOD)
+			_part(arm_right, Vector3(0.05, 0.46, 0.26), Vector3(0, -0.6, -0.9), STEEL)
 		"wizard":
 			_part(trunk, Vector3(0.62, 0.5, 0.44), Vector3(0, 0.62, 0), paint.darkened(0.15))
 			_part(trunk, Vector3(0.56, 0.05, 0.56), Vector3(0, 1.77, 0), paint.darkened(0.3))
@@ -214,6 +218,7 @@ func apply(state: Dictionary) -> void:
 		_show("RightItem", state.get("react", "") == "on")
 		_show("Stowed", state.get("react", "") != "on")
 	_fade(state.get("hidden", false))
+	_motion.angry = kind == "barbarian" and state.get("rage", 0) > 0
 	var status := ""
 	if state.get("captured", false):
 		status = " · взят живым"
@@ -229,6 +234,8 @@ func apply(state: Dictionary) -> void:
 		status = " · схвачен"
 	elif state.get("hidden", false):
 		status = " · скрыт"
+	elif state.get("rage", 0) > 0:
+		status = " · в ярости"
 	_label.text = "" if own else "%s\n%d/%d HP%s" % [state["name"], state["hp"], state["max_hp"], status]
 	_label.modulate = Color(1.0, 0.72, 0.5) if C.MONSTERS.has(kind) else Color(0.85, 0.95, 1.0)
 
@@ -299,7 +306,16 @@ func defend() -> void:
 
 ## The shield goes forward with the whole body behind it.
 func shove() -> void:
-	_motion.play("bash" if kind in ["fighter", "priest"] else "thrust")
+	_motion.play("bash" if kind in ["fighter", "priest"] else ("heave" if kind == "barbarian" else "thrust"))
+
+
+func roar() -> void:
+	_motion.play("roar")
+
+
+## A small axe from the belt, thrown with the free hand.
+func hurl() -> void:
+	_motion.play("hurl")
 
 
 ## A gesture of someone who speaks.
@@ -323,6 +339,8 @@ func swing() -> void:
 			clip = "smash"
 		"priest":
 			clip = "smash" if data.get("react", "") == "on" else "raise"
+		"barbarian":
+			clip = "chop" if _swings % 2 == 1 else "mow"
 	_motion.play(clip)
 
 
@@ -375,6 +393,8 @@ func _process(delta: float) -> void:
 		hold = "grip"
 	elif data.get("grip", "") == "two":
 		hold = "two"
+	elif kind == "barbarian" and not _first_person:
+		hold = "haft"
 	elif data.get("hidden", false) and kind == "rogue":
 		hold = "sneak"
 	_motion.on_map = on_map and not falling

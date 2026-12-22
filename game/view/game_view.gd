@@ -421,6 +421,10 @@ func _on_event(event: Dictionary) -> void:
 				extras += " · скрытая атака"
 			if data.get("dodged", false):
 				extras += " · уклонение: половина"
+			if data.has("frenzy"):
+				extras += " · исступление +%dd6" % data["frenzy"].size()
+			if data.get("resisted", false):
+				extras += " · ярость: половина"
 			_hud.add_log("%s » %s · %s · %s%s" % [_who(actor), target_name, data["weapon"], _dice(data), extras])
 			var target: int = 0 if rope or lock else data["target"]
 			var spot: Vector3 = Map.BRACES[data["brace"]]["point"] if lock else C.ROPE_POINT
@@ -585,6 +589,19 @@ func _on_event(event: Dictionary) -> void:
 		"surge":
 			_hud.add_log("%s: всплеск действий" % _who(actor))
 			_float_text(actor, "Всплеск!", Color(1.0, 0.8, 0.3))
+		"rage":
+			if figures.has(actor):
+				figures[actor].roar()
+			_hud.add_log("%s впадает в ярость: урон +2, удары оружия вполовину слабее" % _who(actor))
+			_float_text(actor, "Ярость!", Color(1.0, 0.35, 0.2))
+			_sfx.play("roar")
+		"rage_end":
+			_hud.add_log("%s остывает: ярость прошла" % _who(actor))
+		"hatchet":
+			if figures.has(actor):
+				figures[actor].hurl()
+			_bolt(data["from"], data["to"], Color(0.75, 0.8, 0.85), 0.6)
+			_sfx.play("swing")
 		"cunning":
 			_hud.add_log("%s: %s на 3 с" % [_who(actor), "рывок" if data["dash"] else "отход"])
 		"swap":
@@ -1076,7 +1093,7 @@ func _use(number: int, alt: bool, aim: Dictionary) -> void:
 	var target: int = aim["ally"] if kind == "priest" else aim["target"]
 	if kind == "priest" and number == 4 and target == 0:
 		target = aim["target"]
-	if kind == "fighter" and target == 0:
+	if (kind == "fighter" or kind == "barbarian" and number == 1) and target == 0:
 		target = _foe_near(figures[_my_id()].position, C.REACH)
 	client.send_command("skill", {"n": number, "alt": alt, "target": target, "aim": aim["aim"]})
 
@@ -1372,6 +1389,7 @@ func _sheet() -> String:
 	if master:
 		return "Мастер: камера WASD, поворот правой кнопкой, колесо — высота. %s — реплики и миссия, %s — импровизация, средняя кнопка — метка." % [Settings.key_name("director"), Settings.key_name("tools")] + journal
 	var text: String = {
+		"barbarian": "Варвар 5 уровня · HP 55 · КД 15 без доспеха, ходит на треть быстрее\nСекира +7, 1d12+4; раз в раунд задевает второго врага рядом. Толчок и сбивание: СЛ 15.\nЯрость (3 раза): урон +2, удары, стрелы и падения вполовину, преимущество Силы. Длится, пока вы атакуете: 12 с после удара.\nБезрассудно: преимущество вам и по вам; в ярости первый удар раунда ещё +2d6.\nТопорик +7, 1d6+4, до 6 м (до 18 с помехой). Чутьё опасности: преимущество спасбросков ЛОВ. Реакция: удар уходящему.",
 		"fighter": "Воин 5 уровня · HP 49 · КД 18\nМеч +7, 1d8+4. Толчок, сбивание и захват: СЛ 15. Атлетика +7.\nХват двумя руками: 1d10, КД 16 и свободная рука для захвата.\nТактический ум: +1d10 к проваленной проверке за счёт дыхания.\nВторое дыхание 1d10+5 (3 раза). Всплеск действий: два быстрых удара, один раз.\nРеакция: щит прикрывает соседа или удар по уходящему.",
 		"wizard": "Волшебник 5 уровня · HP 32 · КД 13\nОгненный снаряд +7, 2d10, до 36 м. Ячейки 4/3/2.\nОгненный шар (III) 8d6, радиус 6 м, СЛ 15 — задевает и своих.\nТуманный шаг (II) до 9 м. Лёд (II) 3×9 м, 12 с. Волшебная стрела (I): 3 снаряда 1d4+1 без промаха. Реакция: Щит (I), КД +5.",
 		"rogue": "Плут 5 уровня · HP 38 · КД 16\nЛук или меч +7, 1d6+4; скрытая атака +3d6: при преимуществе или союзнике рядом с целью.\nОтход или рывок на 3 с. Спрятаться: вне взгляда всех врагов, Скрытность +10.\nСкрытый удар может вместо одной d6 сбить с ног, отравить (СЛ 15) или дать отскочить.\nРеакция: вдвое уменьшить урон или ударить уходящего мечом.",
@@ -1464,7 +1482,7 @@ func _update_aim() -> void:
 				_aim["brace"] = id
 				goal = point
 	# A sword also finds the one reachable thing in front of the hero.
-	var blade: bool = me.data["kind"] == "fighter" or (me.data["kind"] == "rogue" and me.data["weapon"] == "sword")
+	var blade: bool = me.data["kind"] in ["fighter", "barbarian"] or (me.data["kind"] == "rogue" and me.data["weapon"] == "sword")
 	if blade and _aim["target"] == 0 and not _aim["rope"] and _aim["brace"] == "":
 		var foe := _foe_near(me.position, C.REACH)
 		if foe != 0:
@@ -1714,7 +1732,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 			prompt = "%s — первая помощь (Медицина СЛ %d)   ·   %s — влить зелье" % [Settings.key_name("use"), C.AID_DC, Settings.key_name("potion")]
 		elif _aim["blocked"]:
 			prompt = "Преграда на линии удара"
-		elif snap["cargo"] == "intact" and state["kind"] in ["fighter", "rogue"] and state["pos"].y < 1.0 and Vector2(state["pos"].x - C.ROPE_POINT.x, state["pos"].z - C.ROPE_POINT.z).length() <= C.REACH + 0.2:
+		elif snap["cargo"] == "intact" and state["kind"] in ["fighter", "rogue", "barbarian"] and state["pos"].y < 1.0 and Vector2(state["pos"].x - C.ROPE_POINT.x, state["pos"].z - C.ROPE_POINT.z).length() <= C.REACH + 0.2:
 			prompt = "%s — перерезать (1 с)   ·   %s — рвануть руками (Атлетика СЛ 20)" % [Settings.key_name("use"), Settings.key_name("force")]
 		elif _hand_prompt(state, mission) != "":
 			prompt = _hand_prompt(state, mission)
@@ -1789,6 +1807,10 @@ func _resources(state: Dictionary, tick: float) -> String:
 	var states := PackedStringArray()
 	if state["shield"] > tick:
 		states.append("Щит +5")
+	if state["rage"] > tick:
+		states.append("Ярость: %d с" % ceili((state["rage"] - tick) / C.TPS))
+	if state["reckless_until"] > tick:
+		states.append("Открыт: по вам бьют с преимуществом")
 	if state["grappling"] != 0:
 		states.append("Держит врага (%s — отпустить)" % Settings.key_name("skill4"))
 	if state["blessed"]:
@@ -1821,6 +1843,9 @@ func _abilities(state: Dictionary, tick: float) -> String:
 			var two: bool = state["grip"] == "two"
 			return "ЛКМ %s%s    %s Толкнуть (Shift — сбить)    %s Дыхание ×%d%s    %s Всплеск ×%d    %s    %s %s    %s" % ["Меч 1d10" if two else "Меч", main, k.call(1), k.call(2),
 				state["winds"], bonus, k.call(3), state["surges"], ("%s Захват" % k.call(4)) if two else "%s Захват: нужна рука" % k.call(4), Settings.key_name("grip"), "Взять щит" if two else "Двумя руками", dodge]
+		"barbarian":
+			return "ЛКМ Секира%s    %s Толкнуть (Shift — сбить)    %s Ярость ×%d%s    %s Безрассудно: %s    %s Топорик ×%d    %s" % [main, k.call(1), k.call(2), state["rages"], bonus,
+				k.call(3), "ДА" if state["reckless"] else "нет", k.call(4), state["hatchets"], dodge]
 		"wizard":
 			return "ЛКМ Снаряд%s    %s Огненный шар    %s Туманный шаг%s    %s Лёд    %s Волшебная стрела    %s" % [main, k.call(1), k.call(2), bonus, k.call(3), k.call(4), dodge]
 		"rogue":

@@ -30,6 +30,10 @@ const LESSONS := {
 		["Отмена: зажмите %m, скажите что-нибудь и нажмите Esc", "", "cancel", ""]],
 	"fighter": [["Подойдите к стражу и ударьте: ЛКМ", "", "attack", "guard"], ["Толкните его под груз: %1", "", "shove", ""],
 		["Подойдите к столбу с верёвкой и перережьте её: %e", "", "rope_cut", ""]],
+	"barbarian": [["Разозлитесь: %2. Ярость держит удар и бьёт сильнее, пока вы атакуете", "", "rage", ""],
+		["Подойдите к стражу и ударьте: ЛКМ", "", "attack", "guard"],
+		["%3 включает безрассудный удар: и вам, и по вам бьют точнее. Метните топорик в стража: %4", "", "hatchet", ""],
+		["Срежьте секирой верёвку под краном: ЛКМ или %e", "", "rope_cut", ""]],
 	"rogue": [["Наведите прицел на стража и выстрелите: ЛКМ", "", "attack", "guard"], ["Смените оружие: %1", "", "swap", ""],
 		["Попадите в светящуюся верёвку или перережьте её: %e", "", "rope_cut", ""]],
 }
@@ -65,7 +69,7 @@ func text() -> String:
 		return "Готово! Пробуйте что угодно: ячейки, груз и цель восстанавливаются. Esc — меню"
 	var lesson: Array = lessons()[step]
 	var line: String = lesson[0]
-	line = line.replace("%m", Settings.key_name("magic")).replace("%1", Settings.key_name("skill1")).replace("%e", Settings.key_name("use"))
+	line = line.replace("%m", Settings.key_name("magic")).replace("%1", Settings.key_name("skill1")).replace("%2", Settings.key_name("skill2")).replace("%3", Settings.key_name("skill3")).replace("%4", Settings.key_name("skill4")).replace("%e", Settings.key_name("use"))
 	if lesson[1] != "":
 		var by_key := SpellPage.key_of(lesson[1])
 		var ready: bool = view._spoken.voice != null and view._spoken.voice.state == "ready"

@@ -40,7 +40,9 @@ static func save(m: Node, actor: Actor, ability: String, dc: int, cover := 0) ->
 	if actor.hp <= 0 and ability in ["str", "dex"]:
 		return {"face": 0, "bonus": 0, "bless": 0, "saved": false}
 	var bonus := int(actor.stats[ability + "_save"]) + cover
-	var face: int = m.dice.roll(20)
+	# Danger Sense helps a barbarian who can act, a rage every barbarian's Strength.
+	var better := actor.kind == "barbarian" and ((ability == "dex" and actor.can_act()) or (ability == "str" and raging(m, actor)))
+	var face := Rules.d20(m.dice, better, false)
 	var extra := bless_die(m, actor)
 	face = inspire(m, actor, face, face + bonus + extra < dc)
 	return {"face": face, "bonus": bonus, "bless": extra, "saved": face + bonus + extra >= dc}
@@ -48,7 +50,11 @@ static func save(m: Node, actor: Actor, ability: String, dc: int, cover := 0) ->
 
 static func check(m: Node, actor: Actor, skill: String, dc: int) -> Dictionary:
 	var bonus := Skills.bonus(actor.stats, skill)
-	var face: int = m.dice.roll(20)
+	var strong: bool = Skills.LIST[skill][0] == "str"
+	if raging(m, actor) and skill in PRIMAL: # Primal Knowledge: these become Strength checks
+		bonus += Skills.modifier(int(actor.stats["abilities"]["str"])) - Skills.modifier(int(actor.stats["abilities"][Skills.LIST[skill][0]]))
+		strong = true
+	var face := Rules.d20(m.dice, strong and raging(m, actor), false)
 	face = inspire(m, actor, face, face + bonus < dc)
 	bonus += tactical(m, actor, face + bonus, dc)
 	return {"face": face, "bonus": bonus, "success": face + bonus >= dc}
@@ -65,6 +71,76 @@ static func tactical(m: Node, actor: Actor, total: int, dc: int) -> int:
 		actor.winds -= 1
 	m.emit("tactical", {"actor": actor.id, "extra": extra, "total": total + extra, "dc": dc, "success": turned})
 	return extra
+
+
+const PRIMAL := ["acrobatics", "intimidation", "perception", "stealth", "survival"]
+const HARD := ["bludgeoning", "piercing", "slashing"]
+
+
+static func raging(m: Node, actor: Actor) -> bool:
+	return actor.rage_until > m.tick
+
+
+## What is left of the damage after resistance; it comes last, after a saved half.
+static func resist(m: Node, target: Actor, amount: int, type: String) -> int:
+	return Rules.half(amount) if type in HARD and raging(m, target) else amount
+
+
+## Every attack on a foe carries the rage on for another round, up to ten minutes.
+static func prolong(m: Node, actor: Actor) -> void:
+	if raging(m, actor):
+		actor.rage_until = mini(m.tick + C.RAGE_TICKS, actor.rage_ends)
+
+
+static func _rage(m: Node, actor: Actor) -> String:
+	var reason := _bonus_ready(m, actor)
+	if reason != "":
+		return reason
+	if raging(m, actor): # the bonus action keeps it burning without a new use
+		prolong(m, actor)
+		actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+		return ""
+	if actor.rages <= 0:
+		return "Ярость иссякла: нужен отдых"
+	actor.rages -= 1
+	actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+	actor.rage_ends = m.tick + C.RAGE_LONGEST
+	actor.rage_until = m.tick + C.RAGE_TICKS
+	actor.hidden = 0
+	m.emit("rage", {"actor": actor.id})
+	return ""
+
+
+static func _reckless(m: Node, actor: Actor) -> String:
+	actor.reckless = not actor.reckless
+	return ""
+
+
+## Thrown with Strength: rage and recklessness count, the great axe stays in the other hand.
+static func _hatchet(m: Node, actor: Actor, target: Actor, aim: Vector3) -> String:
+	var reason := _main_ready(m, actor)
+	if reason != "":
+		return reason
+	if actor.hatchets <= 0:
+		return "Топорики кончились"
+	if target != null and (target.is_hero() or not target.can_act()):
+		target = null
+	var goal := target.eye() if target != null else aim
+	var distance := actor.eye().distance_to(goal)
+	if distance > C.HATCHET_LONG:
+		return "Слишком далеко: до 18 м"
+	actor.attack_ready_at = m.tick + C.AXE_INTERVAL
+	actor.hatchets -= 1
+	actor.channel_until = 0
+	var blocked: Dictionary = m.ray(actor.eye(), goal)
+	var end: Vector3 = goal if blocked.is_empty() else blocked["position"]
+	m.emit("hatchet", {"actor": actor.id, "from": actor.eye(), "to": end})
+	if not blocked.is_empty():
+		m.emit("wall", {"at": end})
+	elif target != null:
+		m.strike(actor, target, "Топорик", 1, 6, 4, true, {"dis": distance > C.HATCHET_RANGE, "vex": true})
+	actor.hidden = 0
+	return ""
 
 
 static func armor(m: Node, actor: Actor) -> int:
@@ -170,6 +246,9 @@ static func in_ice(m: Node, actor: Actor) -> bool:
 static func upkeep(m: Node, actor: Actor) -> void:
 	if not actor.conc.is_empty() and m.tick >= int(actor.conc["until"]):
 		end_concentration(m, actor, "time")
+	if actor.rage_until > 0 and m.tick >= actor.rage_until:
+		actor.rage_until = 0
+		m.emit("rage_end", {"actor": actor.id})
 	if actor.surge_swings > 0 and m.tick >= actor.surge_until:
 		actor.surge_swings = 0
 	actor.slowed = actor.slow_until > m.tick or in_ice(m, actor)
@@ -256,6 +335,14 @@ static func skill(m: Node, actor: Actor, number: int, alt: bool, target: Actor, 
 			return _choose_trick(m, actor)
 		["priest", 4]:
 			return _divine_spark(m, actor, target)
+		["barbarian", 1]:
+			return m.shove(actor, target.id if target != null else 0, alt)
+		["barbarian", 2]:
+			return _rage(m, actor)
+		["barbarian", 3]:
+			return _reckless(m, actor)
+		["barbarian", 4]:
+			return _hatchet(m, actor, target, aim)
 	if number == 5:
 		return _potion(m, actor, target)
 	return "Такого умения нет"
@@ -416,6 +503,9 @@ static func rest(m: Node) -> void:
 			"fighter":
 				hero.winds = mini(C.SECOND_WINDS, hero.winds + 1)
 				hero.surges = 1
+			"barbarian":
+				hero.rages = mini(C.RAGES, hero.rages + 1)
+				hero.hatchets = C.HATCHETS
 			"priest":
 				hero.sparks = mini(C.SPARKS, hero.sparks + 1)
 			"wizard":
@@ -737,6 +827,8 @@ static func guards_reach(m: Node, actor: Actor) -> bool:
 			return actor.react in ["all", "attack"] and actor.weapon == "sword"
 		"priest":
 			return actor.react == "on"
+		"barbarian":
+			return actor.react == "all"
 		"guard", "keeper":
 			return m.guard_attacks
 	return false

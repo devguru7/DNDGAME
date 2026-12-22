@@ -1,7 +1,7 @@
 extends RefCounted
 ## Shared constants. One world unit is one metre; the server runs 30 ticks per second.
 
-const VERSION := "0.7-a"
+const VERSION := "0.7-b"
 const PORT := 7777
 const TPS := 30
 const SNAPSHOT_EVERY := 2
@@ -102,12 +102,19 @@ const HEROES := {
 		"abilities": {"str": 10, "dex": 14, "con": 16, "int": 8, "wis": 18, "cha": 12},
 		"hit_die": 8, "skills": ["medicine", "persuasion"], "expertise": [],
 	},
+	"barbarian": {
+		"name": "Варвар", "max_hp": 55, "ac": 15, "str_save": 7, "dex_save": 2, "con_save": 6,
+		"athletics": 7, "attack": 7,
+		"abilities": {"str": 18, "dex": 14, "con": 16, "int": 8, "wis": 12, "cha": 10},
+		"hit_die": 12, "skills": ["athletics", "intimidation", "survival"], "expertise": [],
+	},
 }
 const CLASS_HINTS := {
 	"fighter": "держит строй мечом и щитом",
 	"wizard": "бьёт издалека, взрывает и замораживает",
 	"rogue": "лук, скрытность и точные удары",
 	"priest": "лечит, благословляет и жжёт светом",
+	"barbarian": "врывается с секирой, в ярости держит удар",
 }
 
 ## What R offers each class; the first entry is the default.
@@ -116,6 +123,7 @@ const REACTIONS := {
 	"wizard": [["save", "Щит, если спасёт"], ["first", "Щит при первом попадании"], ["off", "выключена"]],
 	"rogue": [["all", "уклониться или ударить уходящего"], ["dodge", "только уклоняться"], ["attack", "только бить уходящих"], ["off", "выключена"]],
 	"priest": [["off", "булава на поясе"], ["on", "булава в руке: бить уходящих"]],
+	"barbarian": [["all", "ударить уходящего"], ["off", "выключена"]],
 }
 
 const SPELL_DC := 15
@@ -166,6 +174,16 @@ const HIT_DICE := 5
 const KEY_TICKS := 30
 const TRICKS := [["", "обычный"], ["trip", "подсечка"], ["withdraw", "отскок"], ["poison", "яд"]]
 const FALL_DICE := [1, 6]
+const AXE_INTERVAL := 45 # heavier than a sword
+const RAGES := 3
+const RAGE_TICKS := 360 # to the end of the next round, prolonged by every attack on a foe
+const RAGE_LONGEST := 18000
+const RAGE_BONUS := 2 # to damage with Strength; Frenzy throws as many d6
+const RECKLESS_TICKS := 180
+const HATCHETS := 4
+const HATCHET_RANGE := 6.0
+const HATCHET_LONG := 18.0
+const LIGHT_FEET := 4.0 / 3.0 # Fast Movement: 40 feet instead of 30
 const MONSTER_LIMIT := 8
 
 ## radius and speed describe the body; dice is [count, sides, bonus] of the weapon.
@@ -195,6 +213,7 @@ const LOOKS := {
 	"wizard": [["stars", "Звездочёт"], ["storm", "Повелитель шторма"], ["charts", "Хранитель карт"]],
 	"rogue": [["shadow", "Ночной лаз"], ["smuggler", "Контрабандист"], ["scout", "Следопыт отмелей"]],
 	"priest": [["lantern", "Несущий свет"], ["tide", "Жрец прилива"], ["pilgrim", "Паломник"]],
+	"barbarian": [["whaler", "Китобой"], ["drifter", "Ледовый скиталец"], ["breaker", "Волнолом"]],
 }
 
 

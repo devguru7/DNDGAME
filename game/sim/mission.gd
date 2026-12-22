@@ -282,7 +282,8 @@ func _save_checkpoint(match_node: Node) -> void:
 			"name": actor.stats["name"], "kept": {"slots": actor.slots.duplicate(), "winds": actor.winds, "surges": actor.surges,
 				"arrows": actor.arrows, "inspiration": actor.inspiration, "weapon": actor.weapon, "react": actor.react,
 				"use_inspiration": actor.use_inspiration, "grip": actor.grip, "trick": actor.trick, "sparks": actor.sparks,
-				"potions": actor.potions, "hit_dice": actor.hit_dice, "recovered": actor.recovered}})
+				"potions": actor.potions, "hit_dice": actor.hit_dice, "recovered": actor.recovered, "rages": actor.rages,
+				"hatchets": actor.hatchets, "reckless": actor.reckless}})
 	checkpoint = {"bodies": bodies, "braces": braces.duplicate(), "turned": turned.duplicate(), "gate_open": gate_open,
 		"talk": talk, "stance": stance, "clues": clues.duplicate(), "lock_key": lock_key,
 		"cargo": "intact" if match_node.cargo == "intact" else "landed", "rope_hp": match_node.rope_hp}

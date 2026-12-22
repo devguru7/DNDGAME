@@ -20,6 +20,11 @@ const ALL := {
 	"cunning_action": {"class": "rogue", "key": 2, "name": "Отход или рывок", "aim": "self"},
 	"hide": {"class": "rogue", "key": 3, "name": "Спрятаться", "aim": "self"},
 	"cunning_strike": {"class": "rogue", "key": 4, "name": "Скрытый удар", "aim": "self"},
+	"great_axe": {"class": "barbarian", "key": 0, "name": "Удар секирой", "aim": "foe"},
+	"heave": {"class": "barbarian", "key": 1, "name": "Отбросить", "aim": "foe"},
+	"rage": {"class": "barbarian", "key": 2, "name": "Ярость", "aim": "self"},
+	"reckless": {"class": "barbarian", "key": 3, "name": "Безрассудная атака", "aim": "self"},
+	"hatchet": {"class": "barbarian", "key": 4, "name": "Метнуть топорик", "aim": "foe"},
 
 	"fire_bolt": {"class": "wizard", "key": 0, "name": "Огненный снаряд", "aim": "foe", "circle": 0, "word": "снаряд",
 		"voice": ["Огненный снаряд", "Искра, лети"], "heard": []},

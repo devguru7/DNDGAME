@@ -609,7 +609,7 @@ func _master_tools() -> void:
 
 ## Any three classes can finish the mission: locks open for everybody.
 func _any_party() -> void:
-	var all := ["fighter", "wizard", "rogue", "priest"]
+	var all := C.HEROES.keys()
 	for missing: String in all:
 		var classes := all.filter(func(kind: String) -> bool: return kind != missing)
 		var sim: Match = await _party(classes, "mission")

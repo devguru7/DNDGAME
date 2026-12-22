@@ -1,8 +1,12 @@
 extends SceneTree
 ## godot --headless --path game --script res://tests/run.gd
+##
+## Without arguments every suite runs in a process of its own, a few at a time: most of
+## them wait for the clock or the network. "-- only=test_sim,test_view" runs a part of the
+## suites here, "-- serial" all of them one after another in this process.
 
 ## Loaded at run time: a script that does not compile must fail the run, not hang it.
-const SUITES := ["test_sim", "test_mission", "test_heroes", "test_regressions", "test_save", "test_net", "test_view", "test_looks", "test_moves", "test_window", "test_voice", "test_processes"]
+const SUITES := ["test_sim", "test_mission", "test_heroes", "test_barbarian", "test_regressions", "test_save", "test_net", "test_view", "test_looks", "test_moves", "test_window", "test_practice", "test_processes", "test_voice"]
 
 ## A script error anywhere fails the run, even inside a signal handler.
 class Watch extends Logger:
@@ -17,7 +21,7 @@ var checks := 0
 var failures := 0
 # A script error silently aborts a test group, so every group has to report its end.
 var groups_done := 0
-const GROUPS := 58
+const GROUPS := 64
 
 
 func check(condition: bool, label: String) -> void:
@@ -44,20 +48,62 @@ func _run() -> void:
 			printerr("FAIL " + path + " does not compile")
 			quit(1)
 			return
-	# "-- only=test_sim,test_view" runs a part of the suite while working on it. A part
-	# never prints the PASS line: only the whole suite counts.
+	# A part never prints the PASS line: only the whole suite counts.
 	var only := PackedStringArray()
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("only="):
 			only = argument.trim_prefix("only=").split(",")
+	if only.is_empty() and "serial" not in OS.get_cmdline_user_args():
+		await _apart()
+		_verdict()
+		return
 	for suite: String in SUITES:
 		if not only.is_empty() and suite not in only:
 			continue
 		await (load("res://tests/%s.gd" % suite) as GDScript).new().run(self)
 	if not only.is_empty():
-		print("PART %s checks=%d failures=%d script_errors=%d" % [",".join(only), checks, failures, watch.script_errors])
+		print("PART %s checks=%d failures=%d script_errors=%d groups=%d" % [",".join(only), checks, failures, watch.script_errors, groups_done])
 		quit(1 if failures > 0 or watch.script_errors > 0 else 0)
 		return
+	_verdict()
+
+
+## Every suite in its own process; its output is repeated here and its counts are added up.
+func _apart() -> void:
+	var waiting := SUITES.duplicate() # a constant is read-only
+	waiting.reverse() # the longest are at the end of the list
+	var running := {} # process -> [suite, log file, started]
+	var seats := clampi(OS.get_processor_count(), 2, 6)
+	var line := RegEx.create_from_string("PART (\\S+) checks=(\\d+) failures=(\\d+) script_errors=(\\d+) groups=(\\d+)")
+	while not waiting.is_empty() or not running.is_empty():
+		while running.size() < seats and not waiting.is_empty():
+			var suite: String = waiting.pop_front()
+			var log_file := OS.get_user_data_dir().path_join("run-%d-%s.log" % [OS.get_process_id(), suite])
+			var id := OS.create_process(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"),
+				"--log-file", log_file, "--script", "res://tests/run.gd", "--", "only=" + suite])
+			running[id] = [suite, log_file, Time.get_ticks_msec()]
+		await create_timer(0.1).timeout
+		for id: int in running.keys():
+			if OS.is_process_running(id):
+				continue
+			var suite: String = running[id][0]
+			var text := FileAccess.get_file_as_string(running[id][1])
+			DirAccess.remove_absolute(running[id][1])
+			var found := line.search(text)
+			var clean: bool = found != null and found.get_string(1) == suite and OS.get_process_exit_code(id) == 0
+			print("%s: %.1f s" % [suite, (Time.get_ticks_msec() - running[id][2]) / 1000.0])
+			if not clean:
+				print(text.strip_edges()) # where a child has no console of its own
+			check(clean, "%s ran to the end without failures" % suite)
+			if found != null:
+				checks += int(found.get_string(2))
+				failures += int(found.get_string(3))
+				watch.script_errors += int(found.get_string(4))
+				groups_done += int(found.get_string(5))
+			running.erase(id)
+
+
+func _verdict() -> void:
 	check(groups_done == GROUPS, "only %d of %d test groups ran to the end" % [groups_done, GROUPS])
 	check(watch.script_errors == 0, "%d script errors during the run" % watch.script_errors)
 	if failures == 0:
