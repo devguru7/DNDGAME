@@ -204,6 +204,18 @@ func _lobby_and_return() -> void:
 	await _close([gm, gm_again, sixth, second, twin, revived, stranger, imitator, newcomer, wrong, back] + heroes)
 
 
+## The master's first card in the wanted state. The snapshot that carries it may be
+## late on a busy machine, so wait for it instead of counting on a fixed pause.
+func _card(gm: Node, state: String = "open") -> Dictionary:
+	var there := func() -> bool:
+		var cards: Array = gm.snap.get("proposals", [])
+		return not cards.is_empty() and cards[0]["state"] == state
+	if not await _until(there):
+		t.check(false, "the master got no %s proposal" % state)
+		return {"id": -1, "state": "", "face": 0, "bonus": 0, "success": false, "text": ""}
+	return gm.snap["proposals"][0]
+
+
 func _proposals() -> void:
 	_start()
 	var gm: Node = await _join("master-code")
@@ -211,11 +223,12 @@ func _proposals() -> void:
 	var wizard: Node = await _join("hero-code", "wizard", "Аня")
 	await _send(gm, "start")
 	await _send(wizard, "propose", {"about": "rope", "text": "Ослаблю узел\tмагией\n"})
-	t.check(gm.snap["proposals"].size() == 1 and gm.snap["proposals"][0]["text"] == "Ослаблю узелмагией", "the master sees the cleaned proposal")
+	var first: Dictionary = await _card(gm)
+	t.check(gm.snap["proposals"].size() == 1 and first["text"] == "Ослаблю узелмагией", "the master sees the cleaned proposal")
 	t.check(wizard.snap["mine"]["state"] == "open" and not fighter.snap.has("mine") and _seen(fighter, "proposal").is_empty(), "other heroes do not see it")
 	await _send(wizard, "propose", {"about": "rope", "text": "и ещё"})
 	t.check(_answers[wizard].size() == 1, "one open proposal per hero")
-	var pid: int = gm.snap["proposals"][0]["id"]
+	var pid: int = first["id"]
 	await _send(fighter, "check", {"pid": pid, "skill": "arcana", "dc": 5, "mode": 0, "hidden": false, "win": "none", "lose": "none", "note": ""})
 	t.check(_answers[fighter].has("Это решает мастер"), "a hero cannot rule on a proposal")
 
@@ -223,7 +236,7 @@ func _proposals() -> void:
 	await _send(gm, "pause")
 	server.sim.dice.script_faces([8])
 	await _send(gm, "check", order)
-	var rolled: Dictionary = gm.snap["proposals"][0]
+	var rolled: Dictionary = await _card(gm, "rolled")
 	t.check(rolled["state"] == "rolled" and rolled["face"] == 8 and rolled["bonus"] == 10 and rolled["success"], "8+10 against DC 14, rolled on pause")
 	await _send(gm, "check", order)
 	t.check(_answers[gm].has("Бросок уже сделан") and gm.snap["proposals"][0]["face"] == 8, "a double click does not reroll")
@@ -241,7 +254,7 @@ func _proposals() -> void:
 	t.check(_answers[gm].has("Это предложение уже обработано"), "applied once")
 
 	await _send(fighter, "propose", {"about": "rope", "text": "Перегрызу верёвку"})
-	var second: int = gm.snap["proposals"][0]["id"]
+	var second: int = (await _card(gm))["id"]
 	await _send(gm, "allow", {"pid": second, "win": "release_cargo", "note": ""})
 	t.check(_answers[gm].has("Верёвка уже порвана") and gm.snap["proposals"].size() == 1, "the object is checked again")
 	await _send(gm, "reject", {"pid": second, "note": "Уже поздно"})
@@ -249,7 +262,7 @@ func _proposals() -> void:
 	t.check(_seen(fighter, "proposal_done")[-1]["data"]["note"] == "Уже поздно" and _seen(wizard, "proposal_done").size() == 1, "a refusal goes to its author with the reason")
 
 	await _send(fighter, "propose", {"about": "guard", "text": "Уговорю сдаться"})
-	var third: int = gm.snap["proposals"][0]["id"]
+	var third: int = (await _card(gm))["id"]
 	server.sim.dice.script_faces([18])
 	await _send(gm, "check", {"pid": third, "skill": "persuasion", "dc": 15, "mode": 0, "hidden": false, "win": "surrender", "lose": "none", "note": ""})
 	t.check(_seen(wizard, "proposal_roll").size() == 1, "an open roll is seen by everyone")
