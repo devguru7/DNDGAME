@@ -233,6 +233,10 @@ func _first_part() -> void:
 	var place := 0
 	for name: String in heroes:
 		var arrived := await _walk(name, TO_GALLERY.slice(2) + [Map.ring_point(150.0 + place * 15.0, 9.6)], 60.0)
+		if not (arrived and _me(name)["pos"].y > 3.5):
+			var me := _me(name)
+			print("PARTY note %s: pos %s hp %d dead %s dying %s prone %s, left %s, others %s" % [name, me["pos"], me["hp"], me["dead"], me.get("dying"),
+				me["prone"], routes.get(name, []), _actors().map(func(a: Dictionary) -> Array: return [a["name"], a["pos"], a["hp"], a["dead"]])])
 		step("%s climbs to the gallery" % name, arrived and _me(name)["pos"].y > 3.5)
 		place += 1
 
