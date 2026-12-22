@@ -84,7 +84,7 @@ func choose_target(match_node: Node, body: Actor, tick: int) -> void:
 	var best_score := -INF
 	var current_score := -INF
 	for actor: Actor in match_node.actors.values():
-		if not actor.is_hero() or not actor.in_fight() or actor.hidden > 0 or Ailments.charmed_by(body, actor):
+		if not actor.is_hero() or not actor.in_fight() or actor.hidden > 0 or actor.stray or Ailments.charmed_by(body, actor):
 			continue
 		if body.flat_distance(actor.position) > _senses(body, actor) or not match_node.line_clear(body.eye(), actor.eye()):
 			continue
@@ -139,7 +139,7 @@ func think(match_node: Node, body: Actor, tick: int) -> void:
 		notice(match_node, body, tick)
 		choose_target(match_node, body, tick)
 	var target: Actor = match_node.actors.get(target_id)
-	if target != null and (not target.in_fight() or target.hidden > 0 or Ailments.charmed_by(body, target) or not match_node.line_clear(body.eye(), target.eye())):
+	if target != null and (not target.in_fight() or target.hidden > 0 or target.stray or Ailments.charmed_by(body, target) or not match_node.line_clear(body.eye(), target.eye())):
 		target = null
 		target_id = 0
 	if body.prone:
@@ -198,6 +198,8 @@ func _walk(match_node: Node, body: Actor, goal: Vector3, tick: int, idle_there: 
 		return
 	if body.under("still"):
 		intent = "не может сойти с места"
+		if match_node.Druid.struggle(match_node, body) == "":
+			intent = "рвёт корни"
 		return
 	for point in body.fears:
 		if body.position.distance_to(goal) > 0.6 and Vector2(goal.x - point.x, goal.z - point.z).length() < body.flat_distance(point) - 0.3:

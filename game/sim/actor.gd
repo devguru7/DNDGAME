@@ -5,6 +5,7 @@ const C := preload("res://core/config.gd")
 const Rules := preload("res://core/rules.gd")
 const Map := preload("res://core/map.gd")
 const Conditions := preload("res://core/conditions.gd")
+const Forms := preload("res://core/forms.gd")
 
 var id := 0
 var kind := "fighter"
@@ -17,6 +18,7 @@ var yaw := 0.0
 var moving := false
 var radius := C.ACTOR_RADIUS
 var base_speed := C.WALK_SPEED
+var tall := Forms.TALL
 
 # Every deadline is an absolute simulation tick: ready when tick >= value.
 var attack_ready_at := 0
@@ -89,10 +91,19 @@ var cleave_at := 0
 var hatchets := 0
 var verses := 0 # bard: Bardic Inspiration left to give
 var bardic_until := 0 # anybody: holds a die given by a bard
+var shapes := 0 # druid: Wild Shape
+var shape := "" # the beast chosen for the next change
+var form := "" # the beast worn now
+var form_until := 0
+var claw_at := 0 # until when the second blow of a pair still belongs to the first
+var trip_at := 0
+var stray := false # a cat nobody saw changing: no foe pays it any mind
+var lit_until := 0 # anybody: glows with a starry wisp and cannot be invisible
 var flee_until := 0 # driven off, no will of its own
 var flee_to := Vector3.ZERO
 var clock := 0 # the last tick this body moved, for the timed speed changes
 
+var _capsule := CollisionShape3D.new()
 var fears: Array[Vector3] = [] # where the sources of fear stand, renewed every tick
 
 # Intent for this tick, filled by a player, the game master or the AI.
@@ -120,14 +131,32 @@ func setup(actor_id: int, actor_kind: String, data: Dictionary, at: Vector3) -> 
 		react = C.REACTIONS[kind][0][0]
 		if kind == "rogue":
 			weapon = "bow"
+		if kind == "druid":
+			shape = Forms.ORDER[0]
 		refill()
-	var shape := CollisionShape3D.new()
-	var capsule := CapsuleShape3D.new()
+	_capsule.shape = CapsuleShape3D.new()
+	add_child(_capsule)
+	_resize()
+
+
+## Puts on a beast's body, or the own one for "". Health, clocks and spells stay.
+func wear(beast: String) -> void:
+	form = beast if Forms.ALL.has(beast) else ""
+	var own: Dictionary = stats.get("own", stats)
+	var body: Dictionary = Forms.ALL.get(form, {})
+	stats = own if form == "" else Forms.worn(own, form)
+	radius = body.get("radius", C.ACTOR_RADIUS)
+	tall = body.get("height", Forms.TALL)
+	base_speed = C.WALK_SPEED * float(body.get("speed", 1.0))
+	_resize()
+
+
+func _resize() -> void:
+	var capsule := _capsule.shape as CapsuleShape3D
+	capsule.radius = minf(capsule.radius, tall / 2) # the engine keeps the height above two radii
+	capsule.height = tall
 	capsule.radius = radius
-	capsule.height = 1.8
-	shape.shape = capsule
-	shape.position = Vector3(0, 0.9, 0)
-	add_child(shape)
+	_capsule.position = Vector3(0, tall / 2, 0)
 
 
 ## Everything a class spends, as after a long rest.
@@ -146,6 +175,8 @@ func refill() -> void:
 			arrows = C.ARROWS
 		"bard":
 			verses = C.VERSES
+		"druid":
+			shapes = C.SHAPES
 		"barbarian":
 			rages = C.RAGES
 			hatchets = C.HATCHETS
@@ -179,6 +210,9 @@ func has(condition: String) -> bool:
 		"poisoned":
 			if has("petrified"):
 				return false
+		"invisible":
+			if lit_until > clock:
+				return false
 	for entry: Dictionary in ailments:
 		if entry["kind"] == condition:
 			return true
@@ -197,7 +231,12 @@ func under(rule: String) -> bool:
 
 
 func eye() -> Vector3:
-	return position + Vector3(0, 1.5, 0)
+	return position + Vector3(0, Forms.EYES if form == "" else float(Forms.ALL[form]["eyes"]), 0)
+
+
+## A point of the body given by its height on a standing hero.
+func at_height(height: float) -> Vector3:
+	return position + Vector3(0, height * tall / Forms.TALL, 0)
 
 
 func forward() -> Vector3:
@@ -333,4 +372,5 @@ func state() -> Dictionary:
 		"exhaustion": exhaustion, "temp_hp": temp_hp, "fears": fears.duplicate(), "sparks": sparks, "potions": potions, "hit_dice": hit_dice,
 		"rages": rages, "rage": rage_until, "reckless": reckless, "reckless_until": reckless_until, "hatchets": hatchets,
 		"verses": verses, "bardic": bardic_until, "flees": flee_until, "sapped": sapped_until,
+		"shapes": shapes, "shape": shape, "form": form, "stray": stray, "lit": lit_until,
 	}

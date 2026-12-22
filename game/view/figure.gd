@@ -7,10 +7,14 @@ const Conditions := preload("res://core/conditions.gd")
 const Arena := preload("res://sim/arena.gd")
 const Look := preload("res://view/look.gd")
 const Motion := preload("res://view/motion.gd")
+const BeastMotion := preload("res://view/beast_motion.gd")
+const Forms := preload("res://core/forms.gd")
+const Wild := preload("res://view/wild.gd")
 
 const PAINT := {"fighter": Color(0.62, 0.20, 0.16), "wizard": Color(0.17, 0.30, 0.62), "guard": Color(0.33, 0.36, 0.34),
-	"rogue": Color(0.28, 0.20, 0.34), "barbarian": Color(0.55, 0.40, 0.28), "bard": Color(0.18, 0.44, 0.37), "priest": Color(0.82, 0.76, 0.60),
+	"rogue": Color(0.28, 0.20, 0.34), "barbarian": Color(0.55, 0.40, 0.28), "bard": Color(0.18, 0.44, 0.37), "priest": Color(0.82, 0.76, 0.60), "druid": Color(0.26, 0.40, 0.24),
 	"lookout": Color(0.24, 0.36, 0.22), "keeper": Color(0.10, 0.27, 0.30), "mechanic": Color(0.45, 0.33, 0.22)}
+const MUZZLE := {"wolf": Vector3(0, -0.2, -0.12), "bear": Vector3(0, -0.2, -0.16), "cat": Vector3(0, -0.09, -0.12)} # out of the crosshair
 const SIZE := {"guard": 1.12, "keeper": 1.75}
 const SKIN := Color(0.78, 0.60, 0.43)
 const STEEL := Color(0.62, 0.66, 0.70)
@@ -24,14 +28,16 @@ var predicted := false # the local predictor places this figure instead
 var solid := true # the server has a body here
 
 var look := "" # the outfit, chosen by the player and stored by the server
+var form := "" # the beast a druid is now; a change of it needs a new figure
 var on_map := true # false on the turntable of the wardrobe
 var focus := false # aiming or preparing a spell
 var busy := false # hands at a lock, a mirror or a rope
+var glowing := false # marked by a starry wisp
 
 var _collider: CollisionShape3D
 
 var _body := Node3D.new()
-var _motion := Motion.new()
+var _motion: RefCounted = Motion.new() # or BeastMotion, which answers to the same calls
 var _joints: Dictionary = {}
 var _label := Label3D.new()
 var _flinch := 0.0
@@ -47,6 +53,8 @@ var _faint := 0.0
 var _back_shield: Node3D # where the shield hangs while both hands hold the sword
 var _die: MeshInstance3D # the bard's gift floats by the shoulder until it is thrown
 var _dream: Node3D # splinters of the hypnotic pattern before the eyes
+var _fetters: Node3D # roots around the shins
+var _wisp: MeshInstance3D # the little star that shows where a marked one is
 
 
 func _part(parent: Node3D, size: Vector3, at: Vector3, color: Color, emission := 0.0) -> MeshInstance3D:
@@ -55,8 +63,10 @@ func _part(parent: Node3D, size: Vector3, at: Vector3, color: Color, emission :=
 	return node
 
 
-func build(actor_kind: String, outfit := "") -> void:
+func build(actor_kind: String, outfit := "", beast := "") -> void:
 	kind = actor_kind
+	form = beast if Forms.ALL.has(beast) else ""
+	var shape: Dictionary = Forms.ALL.get(form, {"height": Forms.TALL, "radius": C.ACTOR_RADIUS})
 	look = C.look_or_default(kind, outfit)
 	if not own and solid:
 		# Others block the predicted body here the way they do on the server.
@@ -65,23 +75,27 @@ func build(actor_kind: String, outfit := "") -> void:
 		body.collision_mask = 0
 		_collider = CollisionShape3D.new()
 		var capsule := CapsuleShape3D.new()
-		capsule.radius = float(C.MONSTERS.get(kind, {}).get("radius", C.ACTOR_RADIUS))
-		capsule.height = 1.8
+		capsule.radius = float(C.MONSTERS.get(kind, shape).get("radius", C.ACTOR_RADIUS))
+		capsule.height = shape["height"]
 		_collider.shape = capsule
-		_collider.position = Vector3(0, 0.9, 0)
+		_collider.position = Vector3(0, float(shape["height"]) / 2, 0)
 		body.add_child(_collider)
 		add_child(body)
 	var scale_up: float = SIZE.get(kind, 1.0)
 	add_child(_body)
 	_body.scale = Vector3.ONE * scale_up
-	_joints = Look.make(kind, look)
+	_joints = Look.make(kind if form == "" else form, look)
 	var carved := not _joints.is_empty()
 	if carved:
 		_body.add_child(_joints["root"])
 		_lens = _joints.get("Lens")
+	elif form != "":
+		_plain_beast(shape)
 	else:
 		_plain()
-	_motion.setup(kind, _joints, carved)
+	if form != "":
+		_motion = BeastMotion.new()
+	_motion.setup(kind if form == "" else form, _joints, carved)
 	if kind == "fighter":
 		_back_shield = Node3D.new()
 		for part: Node in (_joints["LeftItem"].get_children() if carved else []):
@@ -91,7 +105,7 @@ func build(actor_kind: String, outfit := "") -> void:
 		_back_shield.visible = false
 		_joints["Torso"].add_child(_back_shield)
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_label.position = Vector3(0, (2.4 if kind != "keeper" else 2.3) * scale_up, 0)
+	_label.position = Vector3(0, (float(shape["height"]) + 0.6 if kind != "keeper" else 2.3) * scale_up, 0)
 	_label.font_size = 28
 	_label.outline_size = 10
 	_label.fixed_size = true # readable at any distance
@@ -207,6 +221,27 @@ func _plain() -> void:
 			_part(arm_right, Vector3(0.22, 0.22, 0.06), Vector3(0, -0.56, -0.12), Arena.BRASS)
 
 
+## Four legs, a trunk and a head of boxes, with the joints the motion asks for.
+func _plain_beast(shape: Dictionary) -> void:
+	var tall: float = shape["height"]
+	var fur := Color(0.40, 0.34, 0.28)
+	var hips := _joint("Hips", _body, Vector3(0, tall * 0.62, 0))
+	var torso := _joint("Torso", hips, Vector3.ZERO)
+	_part(hips, Vector3(tall * 0.28, tall * 0.34, tall * 0.55), Vector3(0, 0, tall * 0.26), fur)
+	_part(torso, Vector3(tall * 0.32, tall * 0.4, tall * 0.55), Vector3(0, 0, -tall * 0.24), fur.darkened(0.15))
+	var head := _joint("Head", torso, Vector3(0, tall * 0.12, -tall * 0.45))
+	_part(head, Vector3(tall * 0.24, tall * 0.22, tall * 0.4), Vector3(0, tall * 0.08, -tall * 0.2), fur.lightened(0.1))
+	_part(_joint("Jaw", head, Vector3(0, 0, -tall * 0.2)), Vector3(tall * 0.14, tall * 0.05, tall * 0.2), Vector3(0, -tall * 0.05, -tall * 0.08), fur.darkened(0.3))
+	_part(_joint("Tail", hips, Vector3(0, tall * 0.08, tall * 0.5)), Vector3(tall * 0.08, tall * 0.08, tall * 0.4), Vector3(0, 0, tall * 0.18), fur)
+	for side: Array in [["Left", -1.0], ["Right", 1.0]]:
+		for leg: Array in [["Arm", "Forearm", "Hand", torso, -0.4, 0.05], ["Leg", "Shin", "Foot", hips, 0.4, -0.05]]:
+			var upper := _joint(side[0] + leg[0], leg[3], Vector3(tall * 0.13 * side[1], -tall * 0.06, tall * leg[4]))
+			_part(upper, Vector3(tall * 0.1, tall * 0.28, tall * 0.12), Vector3(0, -tall * 0.13, 0), fur)
+			var lower := _joint(side[0] + leg[1], upper, Vector3(0, -tall * 0.26, tall * leg[5]))
+			_part(lower, Vector3(tall * 0.08, tall * 0.24, tall * 0.09), Vector3(0, -tall * 0.12, 0), fur.darkened(0.1))
+			_part(_joint(side[0] + leg[2], lower, Vector3(0, -tall * 0.24, 0)), Vector3(tall * 0.1, tall * 0.06, tall * 0.16), Vector3(0, -tall * 0.03, -tall * 0.04), fur.darkened(0.3))
+
+
 func apply(state: Dictionary) -> void:
 	data = state
 	target_pos = state["pos"]
@@ -247,6 +282,8 @@ func apply(state: Dictionary) -> void:
 		status = " · " + ", ".join(Array(Conditions.present(state)).slice(0, 2).map(func(ailment: String) -> String: return Conditions.title(state, ailment)))
 	elif state.get("hidden", false):
 		status = " · скрыт"
+	elif form != "":
+		status = " · " + str(Forms.ALL[form]["name"]).to_lower()
 	elif state.get("rage", 0) > 0:
 		status = " · в ярости"
 	_label.text = "" if own else "%s\n%d/%d HP%s" % [state["name"], state["hp"], state["max_hp"], status]
@@ -283,6 +320,11 @@ static func _gem(size: float, color: Color) -> MeshInstance3D:
 	return node
 
 
+## Where the things that float around a head are.
+func _crown() -> float:
+	return 1.72 if form == "" else float(Forms.ALL[form]["height"]) + 0.12
+
+
 func dreaming() -> bool:
 	return _dream != null and _dream.visible
 
@@ -291,7 +333,7 @@ func _show_gifts(state: Dictionary) -> void:
 	var holds: bool = state.get("bardic", 0) > 0 and state["hp"] > 0
 	if holds and _die == null:
 		_die = _gem(0.085, Color(1.0, 0.78, 0.25))
-		_die.position = Vector3(-0.5 if own else 0.44, 1.72, 0.05) # the own one keeps clear of the crosshair
+		_die.position = Vector3(-0.5 if own else 0.44, _crown(), 0.05) # the own one keeps clear of the crosshair
 		_body.add_child(_die)
 	if _die != null:
 		_die.visible = holds and not _first_person
@@ -302,10 +344,23 @@ func _show_gifts(state: Dictionary) -> void:
 			var splinter := _gem(0.06, [Color(0.95, 0.4, 0.75), Color(0.35, 0.75, 1.0), Color(1.0, 0.85, 0.35)][i])
 			splinter.position = Vector3(0.36, 0, 0).rotated(Vector3.UP, TAU * i / 3.0)
 			_dream.add_child(splinter)
-		_dream.position = Vector3(0, 1.72, 0)
+		_dream.position = Vector3(0, _crown(), 0)
 		_body.add_child(_dream)
 	if _dream != null:
 		_dream.visible = dreams
+	var held: bool = Conditions.spellbound(state, "entangle") and not state["dead"]
+	if held and _fetters == null:
+		_fetters = Wild.fetters(float(C.MONSTERS.get(kind, Forms.ALL.get(form, {})).get("radius", C.ACTOR_RADIUS)))
+		add_child(_fetters)
+	if _fetters != null:
+		_fetters.visible = held
+	if glowing and _wisp == null:
+		_wisp = _gem(0.07, Color(0.85, 0.93, 1.0))
+		(_wisp.material_override as StandardMaterial3D).emission_energy_multiplier = 2.5
+		_wisp.position = Vector3(0.3, _crown() + 0.2, 0)
+		_body.add_child(_wisp)
+	if _wisp != null:
+		_wisp.visible = glowing and not state["dead"]
 
 
 ## A hidden hero is drawn faintly: the team sees them, the monsters do not. So is anyone
@@ -342,7 +397,7 @@ func set_first_person(on: bool) -> void:
 	_first_person = on
 	_motion.first_person = on
 	for name: String in _joints:
-		if name == "root" or name.ends_with("Forearm") or name.ends_with("Item") and name != "BackItem" or name in ["Leaf", "Page", "Rune"]:
+		if name == "root" or name.ends_with("Forearm") or name.ends_with("Item") and name != "BackItem" or name in ["Leaf", "Page", "Rune", "Snout", "Jaw", "LeftHand", "RightHand"]:
 			continue
 		for child: Node in _joints[name].get_children():
 			if child is VisualInstance3D or str(child.name).ends_with("Shape"):
@@ -350,10 +405,16 @@ func set_first_person(on: bool) -> void:
 					continue # the plain figure has no separate forearms
 				(child as Node3D).visible = not on
 	_label.visible = not on
+	if form != "": # the end of the own muzzle low in the view and whatever paw is lifted
+		if _joints.has("Snout"):
+			var snout: Node3D = _joints["Snout"]
+			snout.position += MUZZLE[form] * (1.0 if on else -1.0)
+			snout.scale = Vector3.ONE * (0.75 if on else 1.0)
+		return
 	# Smaller and farther from the eyes: hands at the edges, the view in the middle.
 	for side: Array in [["Left", -1.0], ["Right", 1.0]]:
 		var arm: Node3D = _joints[side[0] + "Arm"]
-		var out := 0.46 if side[1] > 0 or kind not in ["fighter", "priest"] else 0.62
+		var out := 0.46 if side[1] > 0 or kind not in ["fighter", "priest", "druid"] else 0.62
 		var high := 0.36 if side[1] > 0 else 0.30
 		if side[1] < 0 and kind == "wizard": # the open pages stay above the lines of the interface
 			out = 0.35
@@ -366,27 +427,39 @@ func set_first_person(on: bool) -> void:
 
 
 ## Both hands come forward to shape a spell; a priest lifts the open hand.
-func cast() -> void:
+func cast(clip := "") -> void:
+	if form != "":
+		_motion.play("howl")
+		return
+	if clip != "":
+		_motion.play(clip)
+		return
 	_motion.play({"priest": "raise", "bard": "sweep"}.get(kind, "cast"))
 
 
 ## A short tune: for a friend, or under a whispered word.
 func strum() -> void:
-	_motion.play("strum")
+	_motion.play("strum" if form == "" else "howl")
 
 
 ## The shield or the empty hand comes up: a reaction.
 func defend() -> void:
-	_motion.play("guard" if kind in ["fighter", "priest"] else "ward")
+	_motion.play("flinch" if form != "" else "guard" if kind in ["fighter", "priest", "druid"] else "ward")
 
 
 ## The shield goes forward with the whole body behind it.
 func shove() -> void:
-	_motion.play("bash" if kind in ["fighter", "priest"] else ("heave" if kind == "barbarian" else "thrust"))
+	_motion.play("nod" if form != "" else "bash" if kind in ["fighter", "priest"] else ("heave" if kind == "barbarian" else "thrust"))
 
 
 func roar() -> void:
-	_motion.play("roar")
+	_motion.play("roar" if form == "" else "howl")
+
+
+## A new body shakes itself.
+func arrive() -> void:
+	if form != "":
+		_motion.play("arrive")
 
 
 ## A small axe from the belt, thrown with the free hand.
@@ -397,15 +470,18 @@ func hurl() -> void:
 ## A gesture of someone who speaks.
 func answer() -> void:
 	if _motion.playing() == "" and _windup <= 0.0:
-		_motion.play("nod" if kind in ["fighter", "priest"] else "answer") # a shield would hide the face
+		_motion.play("nod" if kind in ["fighter", "priest"] or form != "" else "answer") # a shield would hide the face
 
 
 func swing() -> void:
 	_windup = 0.0
 	_swings += 1
+	if form != "":
+		_motion.play({"wolf": "bite", "cat": "scratch"}.get(form, "claw" if _swings % 2 == 1 else "claw_left"))
+		return
 	var clip := "slash" if _swings % 2 == 1 else "backslash"
 	match kind:
-		"wizard":
+		"wizard", "druid":
 			clip = "staff"
 		"rogue":
 			clip = "shoot" if data.get("weapon", "") == "bow" else ("thrust" if _swings % 2 == 1 else "backslash")
@@ -454,12 +530,19 @@ func _process(delta: float) -> void:
 		position = position.lerp(target_pos, 1.0 - exp(-delta * 20.0) if not falling else 0.0)
 		rotation.y = lerp_angle(rotation.y, target_yaw, 1.0 - exp(-delta * 20.0))
 	var down: bool = data["dead"] or data["prone"] or data.get("captured", false)
-	_body.rotation.x = lerp_angle(_body.rotation.x, PI / 2 if down and not _first_person else 0.0, 1.0 - exp(-delta * 12.0))
-	_body.rotation.z = _body.rotation.z + delta * 6.0 if falling and not _first_person else 0.0
-	_body.position.y = lerpf(_body.position.y, 0.27 * _body.scale.x if down else 0.0, 1.0 - exp(-delta * 12.0))
+	var lies := down and not _first_person
+	if form == "":
+		_body.rotation.x = lerp_angle(_body.rotation.x, PI / 2 if lies else 0.0, 1.0 - exp(-delta * 12.0))
+		_body.rotation.z = _body.rotation.z + delta * 6.0 if falling and not _first_person else 0.0
+		_body.position.y = lerpf(_body.position.y, 0.27 * _body.scale.x if down else 0.0, 1.0 - exp(-delta * 12.0))
+	else: # a beast lies on its side
+		_body.rotation.z = _body.rotation.z + delta * 6.0 if falling and not _first_person else lerp_angle(_body.rotation.z, PI / 2 if lies else 0.0, 1.0 - exp(-delta * 12.0))
+		var height: float = Forms.ALL[form]["height"]
+		_body.position.x = lerpf(_body.position.x, height * 0.6 if lies else 0.0, 1.0 - exp(-delta * 12.0))
+		_body.position.y = lerpf(_body.position.y, height * 0.19 if lies else 0.0, 1.0 - exp(-delta * 12.0))
 	if _die != null and _die.visible:
 		_die.rotation.y += delta * 2.0
-		_die.position.y = 1.72 + 0.03 * sin(Time.get_ticks_msec() * 0.003)
+		_die.position.y = _crown() + 0.03 * sin(Time.get_ticks_msec() * 0.003)
 	if dreaming():
 		_dream.rotation.y += delta * 2.6
 		for splinter: Node3D in _dream.get_children():
@@ -480,7 +563,7 @@ func _process(delta: float) -> void:
 		hold = "two"
 	elif kind == "barbarian" and not _first_person:
 		hold = "haft"
-	elif data.get("hidden", false) and kind == "rogue":
+	elif data.get("hidden", false) and (kind == "rogue" or form != ""):
 		hold = "sneak"
 	if _frozen and not down:
 		return # not a muscle moves

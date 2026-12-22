@@ -14,6 +14,7 @@ const Brain := preload("res://sim/brain.gd")
 const Mission := preload("res://sim/mission.gd")
 const Proposals := preload("res://sim/proposals.gd")
 const Bard := preload("res://sim/bard.gd")
+const Druid := preload("res://sim/druid.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Conditions := preload("res://core/conditions.gd")
 const Powers := preload("res://sim/powers.gd")
@@ -189,6 +190,8 @@ func rename_hero(seat: int, hero_name: String) -> void:
 	if hero_name != "" and actors.has(seat):
 		_seats[seat]["name"] = hero_name
 		actors[seat].stats["name"] = hero_name
+		if actors[seat].stats.has("own"): # under a beast's skin
+			actors[seat].stats["own"]["name"] = hero_name
 
 
 ## Clothes only, and only before the fight.
@@ -304,6 +307,8 @@ func load_state(data: Dictionary) -> void:
 			actor = _spawn_monster(id, body["kind"], body["pos"], C.SPAWN_FIGHTER,
 				{"name": body["name"], "max_hp": body["fields"]["max_hp"]})
 		Save._give(actor, Save.ACTOR_FIELDS, body["fields"])
+		if actor.form != "":
+			actor.wear(actor.form)
 		actor.position = body["pos"]
 		if actor.dead or actor.captured:
 			actor.collision_layer = 0
@@ -382,7 +387,7 @@ func ray(from: Vector3, to: Vector3) -> Dictionary:
 
 
 func room_at(actor: Actor, at: Vector3) -> bool:
-	return Landing.room(get_world_3d().direct_space_state, at, actor.radius, [actor.get_rid()])
+	return Landing.room(get_world_3d().direct_space_state, at, actor.radius, [actor.get_rid()], C.LAYER_WORLD | C.LAYER_ACTOR, actor.tall)
 
 
 func in_reach(source: Actor, point: Vector3, radius: float) -> bool:
@@ -662,6 +667,9 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 		"skill":
 			var chosen: Actor = actors.get(int(data.get("target", 0)))
 			var aim: Variant = data.get("aim", Vector3.ZERO)
+			var facing: Variant = data.get("yaw")
+			if facing is float and is_finite(facing): # the square lies as it was shown, wherever the hero has turned since
+				actor.yaw = wrapf(facing, -PI, PI)
 			return Powers.skill(self, actor, int(data.get("n", 0)), bool(data.get("alt", false)), chosen,
 				aim if aim is Vector3 and (aim as Vector3).is_finite() else actor.position)
 		"drop":
@@ -674,6 +682,8 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 		"cut":
 			return _start_cut(actor)
 		"use":
+			if Ailments.spellbound(actor, "entangle"):
+				return Druid.struggle(self, actor)
 			if not actor.is_hero():
 				return "Это могут герои"
 			# A dying companion comes first, then the rope for whoever has a blade at it.
@@ -683,7 +693,7 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 			var dreamer := Bard.dreamer_beside(self, actor)
 			if dreamer != null:
 				return Bard.shake(self, actor, dreamer)
-			if actor.kind in ["fighter", "rogue", "barbarian", "bard"] and cargo == "intact" and in_reach(actor, C.ROPE_POINT, 0.2) and _level(actor, 0.0):
+			if actor.kind in C.BLADES and cargo == "intact" and in_reach(actor, C.ROPE_POINT, 0.2) and _level(actor, 0.0):
 				return _start_cut(actor)
 			return mission.use(self, actor)
 		"break":
@@ -764,6 +774,8 @@ func _attack_command(actor: Actor, data: Dictionary) -> String:
 			return _melee(actor, target, to_rope, brace, "Секира", 12, 4)
 		"bard": # words for the living, the dagger for a lock
 			return _melee(actor, null, false, brace, "Кинжал", 4, 2) if brace != "" else Bard.mock(self, actor, target)
+		"druid":
+			return _wisp(actor, target, to_rope, brace, aim_point) if actor.form == "" else Druid.maul(self, actor, target, to_rope, brace)
 	if actor.weapon == "sword":
 		return _melee(actor, target, false, brace, "Короткий меч", 6, 4)
 	return _bow(actor, target, to_rope, brace, aim_point)
@@ -796,6 +808,23 @@ func _melee(actor: Actor, target: Actor, to_rope: bool, brace: String, weapon: S
 		return ""
 	emit("whiff", {"actor": actor.id})
 	return ""
+
+
+## One natural blow in reach. 1: a foe was hit, 0: missed, struck a thing or the air.
+func beast_blow(actor: Actor, target: Actor, to_rope: bool, brace: String, weapon: String, dice_set: Array, options: Dictionary) -> int:
+	actor.channel_until = 0
+	if to_rope and cargo == "intact" and in_reach(actor, C.ROPE_POINT, 0.2) and _level(actor, 0.0) and line_clear(actor.eye(), C.ROPE_POINT):
+		_hit_rope(actor, weapon, dice_set[0], dice_set[1], dice_set[2])
+		return 0
+	if brace != "":
+		var point: Vector3 = Map.BRACES[brace]["point"]
+		if in_reach(actor, point, 0.2) and _level(actor, point.y - 1.0) and line_clear(actor.eye(), point):
+			_hit_brace(actor, brace, weapon, dice_set[0], dice_set[1], dice_set[2])
+			return 0
+	if target != null and in_reach(actor, target.position, target.radius) and _level(actor, target.position.y) and _in_front(actor, target.position, 75.0) and line_clear(actor.eye(), target.eye()):
+		return int(_roll_attack(actor, target, weapon, dice_set[0], dice_set[1], dice_set[2], false, options))
+	emit("whiff", {"actor": actor.id})
+	return 0
 
 
 ## The great axe goes on into a second foe beside the first, without the arm's strength.
@@ -840,6 +869,34 @@ func _firebolt(actor: Actor, target: Actor, to_rope: bool, brace: String, aim_po
 		_hit_brace(actor, brace, "Огненный снаряд", 2, 10, 0)
 	elif target != null:
 		_roll_attack(actor, target, "Огненный снаряд", 2, 10, 0, true)
+	actor.hidden = 0
+	return ""
+
+
+## Starry Wisp: light that sticks to a living target and gives away the unseen.
+func _wisp(actor: Actor, target: Actor, to_rope: bool, brace: String, aim_point: Vector3) -> String:
+	var goal := aim_point
+	if to_rope:
+		goal = C.ROPE_POINT
+	elif brace != "":
+		goal = Map.BRACES[brace]["point"]
+	elif target != null:
+		goal = target.eye()
+	if actor.eye().distance_to(goal) > C.WISP_RANGE:
+		return "Слишком далеко: до 18 м"
+	actor.attack_ready_at = tick + C.DRUID_INTERVAL
+	actor.channel_until = 0
+	var blocked := ray(actor.eye(), goal)
+	var end: Vector3 = goal if blocked.is_empty() else blocked["position"]
+	emit("wisp", {"actor": actor.id, "from": actor.eye(), "to": end})
+	if not blocked.is_empty():
+		emit("wall", {"at": end})
+	elif to_rope and cargo == "intact":
+		_hit_rope(actor, "Звёздный огонёк", 2, 8, 0)
+	elif brace != "":
+		_hit_brace(actor, brace, "Звёздный огонёк", 2, 8, 0)
+	elif target != null and _roll_attack(actor, target, "Звёздный огонёк", 2, 8, 0, true, {"type": "radiant"}) and target.in_fight():
+		target.lit_until = tick + C.WISP_TICKS
 	actor.hidden = 0
 	return ""
 
@@ -936,6 +993,8 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 	var advantage := states[0] or (target.prone and near) or source.hidden > 0 or source.reckless_until > tick or target.reckless_until > tick
 	var disadvantage: bool = states[1] or (target.prone and not near) or (ranged and _hostile_adjacent(source)) \
 		or target.hidden > 0 or bool(options.get("dis", false))
+	if source.form == "wolf" and _ally_beside(source, target): # Pack Tactics
+		advantage = true
 	if source.sapped_until > tick:
 		disadvantage = true
 		source.sapped_until = 0
@@ -946,7 +1005,7 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 		disadvantage = true
 	var face := Rules.d20(dice, advantage, disadvantage)
 	var bless := Powers.bless_die(self, source)
-	var to_hit := int(source.stats["attack"]) + bless - Ailments.burden(source)
+	var to_hit := int(options.get("to_hit", source.stats["attack"])) + bless - Ailments.burden(source)
 	var cover := cover_of(source, target, ranged)
 	var armor := Powers.armor(self, target) + cover
 	var last := Powers.rescue(self, source, face, to_hit, armor, true)
@@ -999,7 +1058,7 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 		if target.is_hero() and Powers.dodges(self, source, target):
 			total = Rules.half(total)
 			data["dodged"] = true
-		var left := Powers.soak(self, target, total, HARM.get(source.kind, ""))
+		var left := Powers.soak(self, target, total, options.get("type", HARM.get(source.kind, "")))
 		if left != total:
 			data["resisted" if left < total else "exposed"] = true
 			total = left
@@ -1014,6 +1073,7 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 			Powers.end_concentration(self, target, "down")
 			target.capture()
 	source.hidden = 0
+	source.stray = false
 	Ailments.broke_cover(self, source)
 	emit("attack", data)
 	if spared:
@@ -1027,13 +1087,13 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 
 ## Partial cover from walls and, for shots, from whoever stands in between.
 func cover_of(source: Actor, target: Actor, ranged: bool) -> int:
-	var value := Cover.behind(get_world_3d().direct_space_state, source.eye(), target.position, 1.5 if target.kind == "keeper" else 1.0)
+	var value := Cover.behind(get_world_3d().direct_space_state, source.eye(), target.position, 1.5 if target.kind == "keeper" else target.tall / 1.8)
 	if value == 0 and ranged:
 		var others: Array = []
 		for other: Actor in actors.values():
 			if other != source and other != target and other.in_fight() and not other.prone:
-				others.append([other.position, other.radius])
-		if Cover.between(source.eye(), target.position + Vector3(0, 1.2, 0), others):
+				others.append([other.position, other.radius, other.tall])
+		if Cover.between(source.eye(), target.at_height(1.2), others):
 			value = Cover.HALF
 	return value
 
@@ -1043,6 +1103,7 @@ func hurt(target: Actor, amount: int, critical: bool) -> void:
 		return
 	target.channel_until = 0
 	target.hidden = 0
+	target.stray = false
 	Ailments.struck(self, target)
 	var taken := amount
 	if target.hp > 0: # temporary hit points go first; the blow still shakes concentration
@@ -1085,12 +1146,16 @@ func _wound(target: Actor, amount: int, critical: bool) -> void:
 			target.next_death_save = tick + C.DEATH_SAVE_TICKS
 			target.fall_out()
 			emit("down", {"actor": target.id})
+			if target.form != "":
+				Druid.leave(self, target, true)
 
 
 func _die(actor: Actor) -> void:
 	Powers.end_concentration(self, actor, "down")
 	actor.set_dead()
 	emit("death", {"actor": actor.id})
+	if actor.form != "":
+		Druid.leave(self, actor, true)
 
 
 ## Killed outright, whatever is left: the sixth level of exhaustion.
@@ -1182,7 +1247,7 @@ func _land(actor: Actor) -> void:
 
 
 func _start_cut(actor: Actor) -> String:
-	if actor.kind not in ["fighter", "rogue", "barbarian", "bard"]:
+	if actor.kind not in C.BLADES:
 		return "Нужен клинок в руке"
 	if cargo != "intact":
 		return "Верёвка уже порвана"
@@ -1244,7 +1309,7 @@ func _hit_rope(actor: Actor, weapon: String, count: int, sides: int, bonus: int)
 
 
 func _shoots(actor: Actor) -> bool:
-	return actor.kind == "wizard" or (actor.kind == "rogue" and actor.weapon == "bow")
+	return actor.kind == "wizard" or (actor.kind == "rogue" and actor.weapon == "bow") or (actor.kind == "druid" and actor.form == "")
 
 
 ## Fire takes hold of the rope; it then loses 1d4 every few seconds.
@@ -1309,7 +1374,7 @@ func _cargo_impact() -> void:
 func _hero_ahead(body: Actor, reach: float, degrees: float) -> Actor:
 	var best: Actor = null
 	for actor: Actor in _heroes():
-		if actor.in_fight() and actor.hidden == 0 and body.flat_distance(actor.position) <= reach and _in_front(body, actor.position, degrees):
+		if actor.in_fight() and actor.hidden == 0 and not actor.stray and body.flat_distance(actor.position) <= reach and _in_front(body, actor.position, degrees):
 			if best == null or body.flat_distance(actor.position) < body.flat_distance(best.position):
 				best = actor
 	return best
@@ -1453,7 +1518,7 @@ func _break_wave(body: Actor, hazard: Dictionary) -> void:
 		caught = []
 	var covers := {}
 	for actor: Actor in caught:
-		covers[actor.id] = Cover.behind(get_world_3d().direct_space_state, body.eye(), actor.position)
+		covers[actor.id] = Cover.behind(get_world_3d().direct_space_state, body.eye(), actor.position, actor.tall / 1.8)
 	var victims := _area(caught, total, C.WAVE_DC, true, covers, "bludgeoning")
 	for entry: Dictionary in victims:
 		var actor: Actor = actors[entry["actor"]]
@@ -1668,7 +1733,7 @@ func _opportunity_attacks(before: Dictionary) -> void:
 		for mover_id: int in before:
 			var mover: Actor = actors.get(mover_id)
 			if mover == null or mover.is_hero() == attacker.is_hero() or not mover.moving or not mover.in_fight() \
-					or not Ailments.sees(attacker, mover) or Ailments.charmed_by(attacker, mover) or mover.hidden > 0 or mover.disengage_until > tick:
+					or not Ailments.sees(attacker, mover) or Ailments.charmed_by(attacker, mover) or mover.hidden > 0 or mover.stray or mover.disengage_until > tick:
 				continue
 			var from: Vector3 = before[mover_id]
 			var reach := C.REACH + mover.radius
@@ -1700,6 +1765,12 @@ func _strike_leaving(attacker: Actor, mover: Actor) -> void:
 			_roll_attack(attacker, mover, "Булава вдогонку", 1, 6, 0, false)
 		"bard":
 			_roll_attack(attacker, mover, "Кинжал вдогонку", 1, 4, 2, false)
+		"druid":
+			if attacker.form == "":
+				_roll_attack(attacker, mover, "Посох вдогонку", 1, 6, 0, false, {"to_hit": 3, "type": "bludgeoning"})
+			else:
+				var beast: Dictionary = Druid.Forms.ALL[attacker.form]
+				_roll_attack(attacker, mover, beast["weapon"] + " вдогонку", beast["dice"][0], beast["dice"][1], beast["dice"][2], false, {"type": beast["harm"]})
 		_:
 			var dice_set: Array = attacker.stats["dice"]
 			_roll_attack(attacker, mover, "Удар вдогонку", dice_set[0], dice_set[1], dice_set[2], false)
@@ -1881,6 +1952,13 @@ func snapshot(for_master: bool, seat: int = -1) -> Dictionary:
 			var zone: Dictionary = caster.conc["zone"]
 			warnings.append({"id": -actor_id, "kind": "ice", "from": zone["from"], "dir": zone["dir"], "length": zone["length"],
 				"width": C.ICE_WIDTH, "until": caster.conc["until"], "rise": 0.0, "locked": true})
+		elif caster.conc.get("kind", "") == "entangle":
+			var zone: Dictionary = caster.conc["zone"]
+			warnings.append({"id": -actor_id, "kind": "roots", "from": zone["at"] - zone["dir"] * C.ENTANGLE_SIZE / 2, "dir": zone["dir"], "length": C.ENTANGLE_SIZE,
+				"width": C.ENTANGLE_SIZE, "until": caster.conc["until"], "rise": 0.0, "locked": true})
+		elif caster.conc.get("kind", "") == "storm":
+			warnings.append({"id": -actor_id, "kind": "cloud", "from": caster.conc["zone"]["at"], "dir": Vector3.FORWARD, "length": C.STORM_RADIUS,
+				"width": C.STORM_RADIUS, "until": caster.conc["until"], "rise": 0.0, "locked": true})
 	var snap := {
 		"epoch": epoch, "ctl": ctl_for(for_master), "tick": tick, "phase": phase, "paused": paused, "result": result,
 		"cargo": cargo, "cargo_hit_at": cargo_hit_at, "actors": list, "friendly": friendly_fire,

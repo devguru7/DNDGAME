@@ -4,6 +4,7 @@ extends RefCounted
 ## builds the plain wooden figure instead and the reason goes to the log.
 
 const C := preload("res://core/config.gd")
+const Forms := preload("res://core/forms.gd")
 
 const FOLDER := "res://assets/figures/"
 ## Without these joints the model cannot be moved; everything else is optional.
@@ -15,6 +16,8 @@ static var _scenes: Dictionary = {} # path -> PackedScene, or null after a failu
 
 
 static func path_of(kind: String, look: String) -> String:
+	if Forms.ALL.has(kind): # a beast wears the colours of the druid inside
+		return folder + kind + "_" + C.look_or_default("druid", look) + ".glb"
 	return folder + (kind if not C.LOOKS.has(kind) else kind + "_" + C.look_or_default(kind, look)) + ".glb"
 
 

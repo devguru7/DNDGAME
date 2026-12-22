@@ -25,7 +25,7 @@ const MASTER_KINDS := ["start", "pause", "take", "release", "order", "release_ca
 	"rest", "inspire", "roll", "adjust", "spawn", "clear", "friendly", "save", "load"]
 const SCHEMA := {
 	"attack": {"target": TYPE_INT, "rope": TYPE_BOOL, "brace": TYPE_STRING, "aim": TYPE_VECTOR3},
-	"skill": {"n": TYPE_INT, "alt": TYPE_BOOL, "target": TYPE_INT, "aim": TYPE_VECTOR3},
+	"skill": {"n": TYPE_INT, "alt": TYPE_BOOL, "target": TYPE_INT, "aim": TYPE_VECTOR3, "yaw": TYPE_FLOAT},
 	"react": {"mode": TYPE_STRING}, "insp": {"value": TYPE_BOOL}, "drop": {},
 	"inspire": {"seat": TYPE_INT}, "roll": {"seat": TYPE_INT}, "friendly": {"value": TYPE_BOOL},
 	"adjust": {"id": TYPE_INT, "delta": TYPE_INT, "reason": TYPE_STRING}, "spawn": {"what": TYPE_STRING, "place": TYPE_INT, "at": TYPE_VECTOR3},

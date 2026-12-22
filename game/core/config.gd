@@ -1,7 +1,7 @@
 extends RefCounted
 ## Shared constants. One world unit is one metre; the server runs 30 ticks per second.
 
-const VERSION := "0.7-d"
+const VERSION := "0.7-e"
 const PORT := 7777
 const TPS := 30
 const SNAPSHOT_EVERY := 2
@@ -114,6 +114,12 @@ const HEROES := {
 		"abilities": {"str": 8, "dex": 15, "con": 14, "int": 10, "wis": 12, "cha": 18},
 		"hit_die": 8, "skills": ["deception", "insight", "arcana", "history", "investigation"], "expertise": ["performance", "persuasion"], "jack": true, "tools": ["performance"],
 	},
+	"druid": {
+		"name": "Друид", "max_hp": 38, "ac": 15, "str_save": 0, "dex_save": 2, "con_save": 2, "int_save": 4, "wis_save": 7, "cha_save": -1,
+		"athletics": 0, "attack": 7,
+		"abilities": {"str": 10, "dex": 14, "con": 14, "int": 12, "wis": 18, "cha": 8},
+		"hit_die": 8, "skills": ["nature", "animals", "perception", "survival"], "expertise": [], "lore": ["arcana", "nature"],
+	},
 }
 const CLASS_HINTS := {
 	"fighter": "держит строй мечом и щитом",
@@ -122,6 +128,7 @@ const CLASS_HINTS := {
 	"priest": "лечит, благословляет и жжёт светом",
 	"barbarian": "врывается с секирой, в ярости держит удар",
 	"bard": "вдохновляет, сбивает врагов с толку, лечит",
+	"druid": "оборачивается зверем, опутывает и зовёт молнию",
 }
 
 ## What R offers each class; the first entry is the default.
@@ -132,11 +139,13 @@ const REACTIONS := {
 	"priest": [["off", "булава на поясе"], ["on", "булава в руке: бить уходящих"]],
 	"barbarian": [["all", "ударить уходящего"], ["off", "выключена"]],
 	"bard": [["save", "острое слово, если отведёт удар"], ["damage", "острое слово против урона"], ["attack", "кинжал: бить уходящих"], ["off", "выключена"]],
+	"druid": [["all", "ударить уходящего посохом или зубами"], ["off", "выключена"]],
 }
 
 const SPELL_DC := 15
 const SLOTS := [4, 3, 2] # circles I, II, III
-const CASTERS := ["wizard", "priest", "bard"]
+const BLADES := ["fighter", "rogue", "barbarian", "bard", "druid"] # who can cut a rope: a sickle or teeth count too
+const CASTERS := ["wizard", "priest", "bard", "druid"]
 const BONUS_TICKS := 180
 const REACTION_TICKS := 180
 const SLOT_LOCK_TICKS := 180
@@ -203,6 +212,23 @@ const FLEE_RANGE := 9.0
 const PATTERN_RANGE := 36.0
 const PATTERN_SIZE := 9.0
 const PATTERN_TICKS := 1800
+const DRUID_INTERVAL := 45
+const WISP_RANGE := 18.0
+const WISP_TICKS := 360 # to the end of the druid's next turn
+const SHAPES := 2 # Wild Shape
+const SHAPE_LASTS := 216000 # two hours, half the level
+const SHAPE_TEMP_HP := 5
+const CLAW_GAP := 12 # between the two blows of a pair
+const TRIP_TICKS := 180 # a bite fells once a round
+const ENTANGLE_RANGE := 27.0
+const ENTANGLE_SIZE := 6.0
+const ENTANGLE_TICKS := 1800
+const STORM_RANGE := 36.0
+const STORM_RADIUS := 18.0 # the cloud
+const BOLT_RADIUS := 1.5 # one lightning
+const STORM_TICKS := 18000
+const LAND_RANGE := 18.0
+const LAND_RADIUS := 3.0
 const MONSTER_LIMIT := 8
 
 ## radius and speed describe the body; dice is [count, sides, bonus] of the weapon.
@@ -234,6 +260,7 @@ const LOOKS := {
 	"priest": [["lantern", "Несущий свет"], ["tide", "Жрец прилива"], ["pilgrim", "Паломник"]],
 	"barbarian": [["whaler", "Китобой"], ["drifter", "Ледовый скиталец"], ["breaker", "Волнолом"]],
 	"bard": [["minstrel", "Портовый менестрель"], ["herald", "Глашатай гильдии"], ["skald", "Морской скальд"]],
+	"druid": [["kelp", "Хранитель водорослей"], ["antler", "Рогатый отшельник"], ["thorn", "Терновый знахарь"]],
 }
 
 

@@ -8,6 +8,8 @@ const Server := preload("res://net/server.gd")
 const Client := preload("res://net/client.gd")
 const View := preload("res://view/game_view.gd")
 const Main := preload("res://main.gd")
+const Forms := preload("res://core/forms.gd")
+const SpellPage := preload("res://view/spell_page.gd")
 
 var t: SceneTree
 var _server: Server
@@ -20,6 +22,7 @@ func run(tree: SceneTree) -> void:
 	t = tree
 	_names()
 	await _classes()
+	await _beast()
 
 
 func _frames(count: int) -> void:
@@ -76,7 +79,7 @@ func _press(code: Key) -> void:
 ## Whatever the server reports reaches the player, and one name never means two things.
 func _names() -> void:
 	const QUIET := ["settled"] # for the bots only
-	const SHARED := ["afflicted", "found", "stage", "wall", "check"] # one story told from two files
+	const SHARED := ["afflicted", "found", "stage", "wall", "check", "blast", "heal"] # one story told from two files
 	var sent := {}
 	var call_of := RegEx.create_from_string("\\bemit\\(\"(\\w+)\"")
 	for folder: String in ["res://sim", "res://net"]:
@@ -147,8 +150,14 @@ func _classes() -> void:
 			await _frames(8)
 		_press(KEY_TAB)
 		var actor: Node = _server.sim.actors[seat]
+		actor.attack_ready_at = _server.sim.tick + 300
+		actor.bonus_ready_at = _server.sim.tick + 300
+		actor.dodge_ready_at = _server.sim.tick + 300
+		var bar: Label = _view._hud._abilities
+		await _until(func() -> bool: return bar.text.contains("("), 60)
+		t.check(bar.text.contains("(") and bar.get_combined_minimum_size().x <= 1330, "%s: the ability line fits the smallest window (%d: %s)" % [cls, bar.get_combined_minimum_size().x, bar.text.get_slice("\n", 0)])
 		var spent: int = 9 - int(actor.slots[0]) - int(actor.slots[1]) - int(actor.slots[2])
-		var used: bool = {"fighter": actor.winds < C.SECOND_WINDS, "rogue": actor.weapon == "sword", "barbarian": actor.rages < C.RAGES and actor.hatchets < C.HATCHETS}.get(cls, spent > 0)
+		var used: bool = {"fighter": actor.winds < C.SECOND_WINDS, "rogue": actor.weapon == "sword", "barbarian": actor.rages < C.RAGES and actor.hatchets < C.HATCHETS, "druid": actor.shapes < C.SHAPES and actor.form == "wolf"}.get(cls, spent > 0)
 		t.check(used and actor.react != C.REACTIONS[cls][0][0], "%s: the class keys change the hero on the server" % cls)
 		actor.attack_ready_at = 0
 		var arrows: int = actor.arrows
@@ -206,3 +215,139 @@ func _classes() -> void:
 	_main.free()
 	await _frames(5)
 	t.groups_done += 1
+
+
+## A druid in the window: the camera, the aim and the hints follow the body, and every
+## place shown before a spell is the place the server will use.
+func _beast() -> void:
+	_main = Main.new()
+	_server = Server.new()
+	t.root.add_child(_server)
+	var port := 24000 + randi() % 8000
+	t.check(_server.start(port, {"gm": "mastercode", "hero": "herocode"}) == OK, "beast test server starts")
+	await _join("druid", "herocode", port)
+	var sim: Node = _server.sim
+	var seat: int = _client.seat
+	sim.game_master("start", {"scene": "yard"})
+	sim.brains.clear()
+	sim.add_hero(7, "fighter", "Ася")
+	sim.add_hero(8, "wizard", "Лев")
+	for id: int in [110, 111]:
+		sim.game_master("spawn", {"what": "lookout", "place": id - 110})
+	sim.brains.clear()
+	var hero: Node = sim.actors[seat]
+	for actor: Node in sim.actors.values():
+		if actor != hero:
+			actor.max_hp = 9999
+			actor.hp = 9000 if actor.is_hero() else 9999
+	var guard: Node = sim.actors[100]
+	for form: String in Forms.ORDER:
+		_put(seat, Vector3(-1, 0, 6), Vector3(5, 0, 6))
+		_put(100, Vector3(0.6, 0, 6), Vector3(-1, 0, 6))
+		await _frames(4)
+		hero.refill()
+		hero.shape = form
+		hero.bonus_ready_at = 0
+		_view._first = false
+		_press(KEY_1)
+		await _until(func() -> bool: return _view.figures[seat].form == form and _view._predictor.active() and _view._predictor.body.form == form, 90)
+		await _frames(8)
+		var figure: Node = _view.figures[seat]
+		t.check(hero.form == form and figure.form == form and _view._predictor.body.form == form, "%s: the key changes the body, the figure and the predicted body" % form)
+		await _point_at(guard.position + Vector3(0, 1.0, 0))
+		var over: int = _view._aim["target"]
+		var behind: float = _view._head
+		_view._first = true
+		await _point_at(guard.position + Vector3(0, 1.0, 0))
+		await _frames(4)
+		t.check(over == 100 and _view._aim["target"] == 100, "%s: both cameras still aim at the foe" % form)
+		t.check(absf(_view._camera.global_position.y - hero.position.y - Forms.eyes(hero.state()) - 0.05) < 0.03, "%s: the eyes are at the beast's height" % form)
+		t.check(behind < 1.75 and behind >= 1.0, "%s: the camera behind sinks with the body (%.2f)" % [form, behind])
+		t.check(not _view._placed_ability("druid", 2) and not _view._placed_ability("druid", 3), "%s: no places for spells a beast cannot cast" % form)
+		hero.attack_ready_at = 0
+		var before: int = hero.attack_ready_at
+		_view._attack(_view._aim)
+		await _frames(8)
+		t.check(hero.attack_ready_at > before, "%s: the left button is its own weapon" % form)
+		t.check(_view._abilities(_view._my_state(), 0.0).contains(Forms.ALL[form]["weapon"]), "%s: the line names it" % form)
+		hero.bonus_ready_at = 0
+		_press(KEY_1)
+		await _until(func() -> bool: return _view.figures[seat].form == "", 90)
+		t.check(hero.form == "" and _view.figures[seat].form == "", "%s: the same key brings the druid back" % form)
+	_view._first = false
+	hero.shapes = 0
+	hero.slots = [0, 0, 0]
+	for pair: Array in [["wild_shape", false], ["lands_aid", false], ["entangle", false], ["call_lightning", false], ["starry_wisp", true]]:
+		t.check(SpellPage.can_pay(pair[0], hero.state()) == pair[1], "the page knows what is spent: %s" % pair[0])
+
+	await _hints("druid", [[2, false], [2, true], [3, false]], 75)
+	sim.remove_hero(seat)
+	await _leave()
+	_server._seats.erase(seat)
+	for way: Array in [["wizard", 1], ["bard", 3]]:
+		await _join(way[0], "herocode", port)
+		await _hints(way[0], [[way[1], false]], 30)
+		sim.remove_hero(_client.seat)
+		var gone: int = _client.seat
+		await _leave()
+		_server._seats.erase(gone)
+	_server.queue_free()
+	_main.free()
+	await _frames(5)
+	t.groups_done += 1
+
+
+## The hint and the server, point by point: who is touched, what is refused.
+func _hints(kind: String, ways: Array, rounds: int) -> void:
+	var sim: Node = _server.sim
+	var seat: int = _client.seat
+	var hero: Node = sim.actors[seat]
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 5
+	_put(seat, Vector3(-4.5, 0, 5.5), Vector3(5, 0, 3))
+	_put(100, Vector3(1.0, 0, 4.0), Vector3(-1, 0, 6))
+	_put(110, Vector3(3.2, 0, 5.6), Vector3(-1, 0, 6))
+	_put(111, Vector3(-1.4, 0, 3.0), Vector3(-1, 0, 6))
+	_put(7, Vector3(1.8, 0, 5.4), Vector3(5, 0, 6))
+	_put(8, Vector3(-2.2, 0, 6.2), Vector3(5, 0, 6))
+	var heard: Array = []
+	_client.event_received.connect(func(event: Dictionary) -> void: heard.append(event))
+	var agreed := 0
+	var touched := 0
+	var refused := 0
+	for round_number in rounds:
+		var way: Array = ways[round_number % ways.size()]
+		for actor: Node in sim.actors.values():
+			actor.ailments.clear()
+			actor.hp = 9000 if actor.is_hero() and actor != hero else actor.max_hp
+		hero.hp = hero.max_hp - (dice.randi() % 2) * 20
+		hero.conc = {}
+		hero.refill()
+		await _frames(5)
+		var at := Vector3(dice.randf_range(-7, 7) if round_number % 5 else 60.0, dice.randf_range(0.0, 2.5) if round_number % 4 == 0 else 0.05, dice.randf_range(-3, 9))
+		var yaw := dice.randf_range(-PI, PI)
+		var shown: Dictionary = _view._place(way[0], way[1], {"aim": at, "target": 0, "ally": 0}, yaw)
+		hero.yaw = dice.randf_range(-PI, PI) # the player has turned since
+		hero.attack_ready_at = 0
+		hero.slot_lock_until = 0
+		heard.clear()
+		var why: String = sim.command(seat, "skill", {"n": way[0], "alt": way[1], "target": 0, "aim": shown["aim"], "yaw": yaw})
+		await _frames(4)
+		var touched_now: Array = []
+		for event: Dictionary in heard:
+			if event["kind"] in ["entangle", "blast", "pattern"]:
+				for victim: Dictionary in event["data"]["victims"]:
+					touched_now.append(victim["actor"])
+			elif event["kind"] == "heal":
+				touched_now.append(event["data"]["target"])
+		touched_now.sort()
+		var ids: Array = shown["ids"].duplicate()
+		ids.sort()
+		if (why == "") == (shown["reason"] == "") and (why != "" or ids == touched_now):
+			agreed += 1
+		else:
+			print("  hint and server differ: %s at %s: '%s' %s / '%s' %s" % ["%s %d" % [kind, way[0]], at, shown["reason"], ids, why, touched_now])
+		touched += touched_now.size()
+		refused += int(why != "")
+	t.check(agreed == rounds, "%s: the place shown is the place used: %d of %d" % [kind, agreed, rounds])
+	t.check(touched > rounds / 2 and refused > rounds / 15, "%s: and the points were worth trying: %d caught, %d refused" % [kind, touched, refused])

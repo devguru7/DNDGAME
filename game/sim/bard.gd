@@ -215,10 +215,10 @@ static func middle(hit: Dictionary, aim: Vector3) -> Vector3:
 	return aim if hit.is_empty() else (hit["position"] as Vector3) + (hit["normal"] as Vector3) * 0.1
 
 
-static func in_square(center: Vector3, dir: Vector3, point: Vector3) -> bool:
+static func in_square(center: Vector3, dir: Vector3, point: Vector3, size := C.PATTERN_SIZE) -> bool:
 	var to := point - center
 	var side := Vector3(dir.z, 0, -dir.x)
-	return absf(to.dot(dir)) <= C.PATTERN_SIZE / 2 and absf(to.dot(side)) <= C.PATTERN_SIZE / 2 and to.y > -C.PATTERN_SIZE / 2 and to.y < C.PATTERN_SIZE / 2
+	return absf(to.dot(dir)) <= size / 2 and absf(to.dot(side)) <= size / 2 and absf(to.y) < size / 2
 
 
 ## Somebody else's action wakes a dreamer. Used by the E key and by the foes themselves.

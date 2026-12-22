@@ -6,6 +6,7 @@ const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
 const Arena := preload("res://sim/arena.gd")
 const Figure := preload("res://view/figure.gd")
+const Wild := preload("res://view/wild.gd")
 
 const SHIP_FAR := Vector3(52, -0.8, 52)
 const SHIP_ROCKS := Vector3(52, -0.8, 27)
@@ -147,11 +148,16 @@ func _fan(radius: float, degrees: float) -> ArrayMesh:
 func _draw_hazards(list: Array) -> void:
 	var seen: Array = []
 	for hazard: Dictionary in list:
-		var id: int = hazard["id"]
-		seen.append(id)
 		var kind: String = hazard["kind"]
+		var id: String = "%s %d" % [kind, hazard["id"]] # one druid may change roots for a storm
+		seen.append(id)
 		var from: Vector3 = hazard["from"]
 		var dir: Vector3 = hazard["dir"]
+		if kind in ["roots", "cloud"]:
+			if not _hazards.has(id):
+				_hazards[id] = Wild.roots(from + dir * float(hazard["length"]) / 2, dir) if kind == "roots" else Wild.cloud(from)
+				add_child(_hazards[id])
+			continue
 		if not _hazards.has(id):
 			var node := MeshInstance3D.new()
 			if kind == "sector":
@@ -182,7 +188,7 @@ func _draw_hazards(list: Array) -> void:
 			mark.rotation.z = atan2(float(hazard["rise"]), maxf(length, 1.0))
 		(mark.mesh as BoxMesh).size = Vector3(length, 0.03, width)
 		mark.position = from + dir * (length / 2) + Vector3(0, 0.08 + (float(hazard["rise"]) / 2 if kind == "aim" else 0.0), 0)
-	for id: int in _hazards.keys():
+	for id: String in _hazards.keys():
 		if id not in seen:
 			_hazards[id].queue_free()
 			_hazards.erase(id)

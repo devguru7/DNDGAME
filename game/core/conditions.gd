@@ -41,6 +41,8 @@ const ALL := {
 const SPELLS := {
 	"hypnotic": {"name": "заворожён", "rules": ["no_act", "still"], "breaks": "damage",
 		"text": "смотрит на узор и не действует; очнётся от любого урона или если его растолкают"},
+	"entangle": {"name": "опутан корнями", "rules": [],
+		"text": "корни держат на месте: бьёт и уворачивается с помехой; вырваться — Атлетика СЛ 15"},
 }
 const WORST := 6 # exhaustion at this level kills
 const PER_LEVEL := 2 # off every d20

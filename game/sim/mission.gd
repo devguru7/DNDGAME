@@ -186,16 +186,26 @@ func _persuade(match_node: Node, seat: int, skill: String, mode: int) -> String:
 
 ## The E key. Returns "" when something started, otherwise why nothing did.
 func use(match_node: Node, actor: Actor) -> String:
+	var paws := actor.form != "" # a beast looks and carries, but does not turn handles
+	if braces["wicket"] > 0 and _reaches(match_node, actor, Map.WICKET_BACK):
+		if paws:
+			return match_node.Druid.PAWS
+		_channel(match_node, actor, "bolt:wicket", C.KEY_TICKS)
+		return ""
 	for id: String in Map.BRACES:
 		var point: Vector3 = Map.BRACES[id]["point"]
 		if braces[id] <= 0 or not _reaches(match_node, actor, point):
 			continue
+		if paws:
+			return match_node.Druid.PAWS
 		_channel(match_node, actor, ("key:" if lock_key else "pick:") + id, C.KEY_TICKS if lock_key else C.LOCK_TICKS)
 		return ""
 	for id: String in Map.MIRRORS:
 		var handle: Vector3 = Map.MIRRORS[id]["handle"]
 		if turned.has(id) or not _reaches(match_node, actor, handle + Vector3(0, 1.0, 0)):
 			continue
+		if paws:
+			return match_node.Druid.PAWS
 		_channel(match_node, actor, "turn:" + id, C.TURN_TICKS)
 		return ""
 	if active() and actor.flat_distance(Map.MECHANIC) <= 2.2 and actor.position.y < 1.0:
@@ -237,7 +247,9 @@ func _channel(match_node: Node, actor: Actor, kind: String, ticks: int) -> void:
 func finish_channel(match_node: Node, actor: Actor) -> void:
 	var kind := actor.channel_kind.get_slice(":", 0)
 	var id := actor.channel_kind.get_slice(":", 1)
-	if kind == "key" and lock_key and braces.get(id, 0) > 0 and _reaches(match_node, actor, Map.BRACES[id]["point"]):
+	if kind == "bolt" and braces.get(id, 0) > 0 and _reaches(match_node, actor, Map.WICKET_BACK):
+		break_brace(match_node, id, str(actor.stats["name"]))
+	elif kind == "key" and lock_key and braces.get(id, 0) > 0 and _reaches(match_node, actor, Map.BRACES[id]["point"]):
 		break_brace(match_node, id, str(actor.stats["name"]))
 	elif kind == "pick" and braces.get(id, 0) > 0 and _reaches(match_node, actor, Map.BRACES[id]["point"]):
 		var roll: Dictionary = match_node.Powers.check(match_node, actor, "sleight", C.LOCK_DC, 1 if Skills.handy(actor.stats, "sleight") else 0) # thieves' tools
@@ -280,7 +292,8 @@ func _save_checkpoint(match_node: Node) -> void:
 				"arrows": actor.arrows, "inspiration": actor.inspiration, "weapon": actor.weapon, "react": actor.react,
 				"use_inspiration": actor.use_inspiration, "grip": actor.grip, "trick": actor.trick, "sparks": actor.sparks,
 				"potions": actor.potions, "hit_dice": actor.hit_dice, "recovered": actor.recovered, "rages": actor.rages, "exhaustion": actor.exhaustion,
-				"hatchets": actor.hatchets, "reckless": actor.reckless, "verses": actor.verses, "bardic_until": actor.bardic_until}})
+				"hatchets": actor.hatchets, "reckless": actor.reckless, "verses": actor.verses, "bardic_until": actor.bardic_until,
+				"shapes": actor.shapes, "shape": actor.shape}})
 	checkpoint = {"bodies": bodies, "braces": braces.duplicate(), "turned": turned.duplicate(), "gate_open": gate_open,
 		"talk": talk, "stance": stance, "clues": clues.duplicate(), "lock_key": lock_key,
 		"cargo": "intact" if match_node.cargo == "intact" else "landed", "rope_hp": match_node.rope_hp}

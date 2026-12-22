@@ -11,6 +11,7 @@ const Skills := preload("res://core/skills.gd")
 const Actor := preload("res://sim/actor.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Bard := preload("res://sim/bard.gd")
+const Druid := preload("res://sim/druid.gd")
 
 
 # --- dice ------------------------------------------------------------------
@@ -273,8 +274,11 @@ static func concentration_damage(m: Node, caster: Actor, amount: int) -> void:
 		end_concentration(m, caster, "damage")
 
 
-static func in_ice(m: Node, actor: Actor) -> bool:
+## Difficult ground: ice for everybody, roots for everybody as well, their caster included.
+static func rough_ground(m: Node, actor: Actor) -> bool:
 	for caster: Actor in m.actors.values():
+		if caster.conc.get("kind", "") == "entangle" and Druid.rooted_ground(caster.conc["zone"]["at"], caster.conc["zone"]["dir"], actor.position):
+			return true
 		if caster.conc.get("kind", "") != "ice":
 			continue
 		var zone: Dictionary = caster.conc["zone"]
@@ -293,9 +297,10 @@ static func upkeep(m: Node, actor: Actor) -> void:
 		end_rage(m, actor)
 	if actor.bardic_until <= m.tick:
 		actor.bardic_until = 0
+	Druid.upkeep(m, actor)
 	if actor.surge_swings > 0 and m.tick >= actor.surge_until:
 		actor.surge_swings = 0
-	actor.slowed = actor.slow_until > m.tick or in_ice(m, actor)
+	actor.slowed = actor.slow_until > m.tick or rough_ground(m, actor)
 	if actor.grappled_by != 0:
 		_held(m, actor)
 	Ailments.upkeep(m, actor)
@@ -392,8 +397,10 @@ static func skill(m: Node, actor: Actor, number: int, alt: bool, target: Actor, 
 			return Bard.pattern(m, actor, aim)
 		["bard", 4]:
 			return _healing_word(m, actor, target, alt)
+	if actor.kind == "druid" and number >= 1 and number <= 4:
+		return Druid.skill(m, actor, number, alt, target, aim)
 	if number == 5:
-		return _potion(m, actor, target)
+		return _potion(m, actor, target) if actor.form == "" else Druid.PAWS
 	return "Такого умения нет"
 
 
@@ -567,6 +574,8 @@ static func rest(m: Node) -> void:
 				hero.hatchets = C.HATCHETS
 			"bard":
 				hero.verses = C.VERSES
+			"druid":
+				hero.shapes = mini(C.SHAPES, hero.shapes + 1)
 			"priest":
 				hero.sparks = mini(C.SPARKS, hero.sparks + 1)
 			"wizard":
@@ -629,15 +638,15 @@ static func _fireball(m: Node, actor: Actor, aim: Vector3) -> String:
 	for other: Actor in _all(m):
 		if other.dead or other.falling_until > 0 or (other.is_hero() and other != actor and not m.friendly_fire):
 			continue
-		var middle: Vector3 = other.position + Vector3(0, 0.9, 0)
+		var middle: Vector3 = other.at_height(0.9)
 		if center.distance_to(middle) > C.FIREBALL_RADIUS + other.radius:
 			continue
-		if m.line_clear(center, other.eye()) or m.line_clear(center, other.position + Vector3(0, 0.4, 0)):
+		if m.line_clear(center, other.eye()) or m.line_clear(center, other.at_height(0.4)):
 			caught.append(other)
 	m.emit("fireball", {"actor": actor.id, "from": actor.eye(), "at": center, "total": total, "dc": C.SPELL_DC})
 	var victims: Array[Dictionary] = []
 	for other: Actor in caught:
-		var roll := save(m, other, "dex", C.SPELL_DC, Cover.behind(m.get_world_3d().direct_space_state, center, other.position))
+		var roll := save(m, other, "dex", C.SPELL_DC, Cover.behind(m.get_world_3d().direct_space_state, center, other.position, other.tall / 1.8))
 		var amount := soak(m, other, Rules.half(total) if roll["saved"] else total, "fire")
 		roll.merge({"actor": other.id, "damage": amount})
 		victims.append(roll)
@@ -718,20 +727,23 @@ static func seen_by_foe(m: Node, actor: Actor) -> bool:
 	for other: Actor in m.actors.values():
 		if other.is_hero() or not other.can_act() or not Ailments.sees(other, actor):
 			continue
-		if m.line_clear(other.eye(), actor.eye()) or m.line_clear(other.eye(), actor.position + Vector3(0, 0.8, 0)):
+		if m.line_clear(other.eye(), actor.eye()) or m.line_clear(other.eye(), actor.at_height(0.8)):
 			return true
 	return false
 
 
-static func _hide(m: Node, actor: Actor) -> String:
-	var reason := _bonus_ready(m, actor)
+static func _hide(m: Node, actor: Actor, with_action := false) -> String:
+	var reason := "" if with_action else _bonus_ready(m, actor)
 	if reason != "":
 		return reason
 	if actor.hidden > 0:
 		return "Вы уже скрыты"
 	if seen_by_foe(m, actor):
 		return "Вас видят: уйдите за полное укрытие"
-	actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+	if with_action:
+		actor.attack_ready_at = m.tick + C.DRUID_INTERVAL
+	else:
+		actor.bonus_ready_at = m.tick + C.BONUS_TICKS
 	var roll := check(m, actor, "stealth", C.HIDE_DC)
 	if roll["success"]:
 		actor.hidden = roll["face"] + roll["bonus"]
@@ -818,6 +830,8 @@ static func dying_beside(m: Node, actor: Actor) -> Actor:
 
 
 static func first_aid(m: Node, actor: Actor, ally: Actor) -> String:
+	if actor.form != "":
+		return Druid.PAWS
 	var reason := _main_ready(m, actor)
 	if reason != "":
 		return reason
@@ -895,7 +909,7 @@ static func guards_reach(m: Node, actor: Actor) -> bool:
 			return actor.react in ["all", "attack"] and actor.weapon == "sword"
 		"priest":
 			return actor.react == "on"
-		"barbarian":
+		"barbarian", "druid":
 			return actor.react == "all"
 		"bard":
 			return actor.react == "attack"

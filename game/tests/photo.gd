@@ -191,6 +191,69 @@ func _run() -> void:
 		await _snap(shot)
 		if shot == "whispers":
 			await _wait(2.5) # it runs and is put back
+	for shot: String in ["wisp", "rootsaim", "roots", "boltaim", "bolt", "gift", "wolf", "wolfeyes", "wolfbite", "bear", "beareyes", "bearclaw", "cat", "cateyes", "wolfbiteeyes", "bearclaweyes", "catclaweyes", "hatch", "sky"]: # the druid
+		if shot not in shots:
+			continue
+		var sim: Node = server.sim
+		var hero: Node = sim.actors[1]
+		var beast: String = {"w": "wolf", "b": "bear", "c": "cat"}.get(shot.left(1), "") if shot.begins_with("wolf") or shot.begins_with("bear") or shot.begins_with("cat") else ("cat" if shot == "hatch" else "")
+		if hero.form != beast:
+			if hero.form != "":
+				sim.Druid.leave(sim, hero, true)
+			if beast != "":
+				hero.refill()
+				hero.shape = beast
+				hero.bonus_ready_at = 0
+				sim.Druid.shift(sim, hero)
+				await _wait(0.25)
+				await _snap(shot + "-turn")
+				await _wait(1.0)
+		view._drop_held()
+		view._first = shot.ends_with("eyes")
+		var near := shot.contains("bite") or shot.contains("claw")
+		_put(1, Vector3(1.4, 0, 3.7) if near else Vector3(-3, 0, 4.5), Vector3(4, 0, 3))
+		_put(100, Vector3(2.8, 0, 3.4) if near else Vector3(3.4, 0, 3.4), Vector3(-3, 0, 4))
+		_put(5, Vector3(0.6, 0, 6.2), Vector3(4, 0, 3))
+		sim.actors[5].hp = 12
+		hero.attack_ready_at = 0
+		hero.bonus_ready_at = 0
+		hero.slot_lock_until = 0
+		if shot == "hatch": # before the hole under the wicket
+			_put(1, Map.WICKET_BACK + Vector3(0, 0, 2.6), Map.WICKET_BACK)
+			await _wait(0.3)
+			await _look_at(Map.WICKET_BACK + Vector3(0, -0.4, 0))
+			await _wait(0.4)
+			await _snap(shot)
+			continue
+		await _look_at(sim.actors[100].position + Vector3(0, 0.9, 0))
+		sim.dice.script_faces([15, 4, 5, 5, 5, 5])
+		match shot:
+			"wisp":
+				view._attack(view._aim)
+				await _wait(0.3)
+			"rootsaim", "boltaim":
+				view._held = 2 if shot == "rootsaim" else 3
+				await _wait(0.5)
+			"roots", "bolt":
+				sim.dice.script_faces([3, 3, 3, 3, 3])
+				var key := 2 if shot == "roots" else 3
+				view._use_place(key, false, view._aim, view._place(key, false, view._aim, view._yaw))
+				await _wait(1.0 if shot == "roots" else 0.3)
+			"sky":
+				view._use_place(3, false, view._aim, view._place(3, false, view._aim, view._yaw))
+				await _wait(1.2)
+				await _look_at(sim.actors[100].position + Vector3(0, 9.0, 0))
+			"gift":
+				await _look_at(sim.actors[5].position + Vector3(0, 0.9, 0))
+				view._use_place(2, true, view._aim, view._place(2, true, view._aim, view._yaw))
+				await _wait(0.6)
+			"wolfbite", "bearclaw", "wolfbiteeyes", "bearclaweyes", "catclaweyes":
+				view._attack(view._aim)
+				await _wait(0.22)
+			_:
+				await _wait(0.4)
+		await _snap(shot)
+	view._drop_held()
 	for shot: String in ["spell", "spelleyes", "book", "bookback", "run"]: # the open book and the raised page
 		if shot not in shots:
 			continue

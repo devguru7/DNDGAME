@@ -13,7 +13,8 @@ const NOISE := "0" # how a sound that is no known word is written down
 const GUESSED := 0.5 # below this the open recogniser itself does not believe the word
 const NOT := ["не", "нет", "без"]
 ## Everyday phrases that sound like a formula: known to the recogniser so as not to be one.
-const DECOYS := {"wizard": ["пламя свечи"], "priest": ["раны затянулись", "раны затянутся"], "bard": ["раны затянулись", "раны затянутся", "шаг назад"]}
+const DECOYS := {"wizard": ["пламя свечи"], "priest": ["раны затянулись", "раны затянутся"], "bard": ["раны затянулись", "раны затянутся", "шаг назад"],
+	"druid": ["раны затянулись", "раны затянутся", "зверь проснулся", "зверь спит", "корни держат", "небо чистое", "земля близко", "включи микрофон"]}
 const CANCEL := ["отмена", "отменить"]
 ## Everyday words give ordinary speech somewhere to go instead of a formula.
 const COMMON := "не ни нет как где кто что это мне меня у на в и а ну да он она мы ты я его если или уже был была было надо сейчас потом может давай скажи сказать говорю говорить кидай хочу дай с из за по под сюда там тут еще какой почему когда когда-нибудь пожалуйста будет вот вчера кончились нас мой моя твой только очень бы же"

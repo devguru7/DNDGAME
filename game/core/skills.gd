@@ -30,7 +30,9 @@ static func bonus(hero: Dictionary, skill: String) -> int:
 		result += PROFICIENCY
 	elif hero.get("jack", false): # Jack of All Trades: half the bonus, rounded down
 		result += PROFICIENCY / 2
-	return result
+	if skill in hero.get("lore", []): # Primal Order, Magician: Wisdom helps the memory
+		result += maxi(1, modifier(int(hero["abilities"]["wis"])))
+	return maxi(result, int(hero.get("beast", {}).get(skill, result))) # the better of the two in a beast's skin
 
 
 ## A tool the hero is trained with, used in a skill the hero is trained in: advantage.

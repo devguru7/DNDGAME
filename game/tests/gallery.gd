@@ -25,7 +25,9 @@ func _figure(entry: String) -> Figure:
 	figure.own = true
 	figure.on_map = false
 	figure.predicted = true
-	figure.build(entry.get_slice(":", 0), entry.get_slice(":", 1) if ":" in entry else "")
+	var kind := entry.get_slice(":", 0)
+	var beast := kind if Figure.Forms.ALL.has(kind) else ""
+	figure.build(kind if beast == "" else "druid", entry.get_slice(":", 1) if ":" in entry else "", beast)
 	figure.apply({"pos": Vector3.ZERO, "yaw": 0.0, "dead": false, "prone": false, "captured": false, "moving": false, "hp": 1, "max_hp": 1,
 		"name": "", "dying": false, "stable": false, "weapon": options["weapon"], "react": options["react"], "hidden": false})
 	return figure
@@ -52,7 +54,7 @@ func _advance(figure: Figure, pose: String, moment: float) -> void:
 		figure.windup(9.0)
 	for i in 60:
 		figure._process(step)
-	if Motion.CLIPS.has(pose):
+	if figure._motion.CLIPS.has(pose):
 		if pose == "flinch":
 			figure.flinch()
 		else:
@@ -79,9 +81,10 @@ func _run() -> void:
 				cast.append(kind + ":" + str(entry[0]))
 	var pose: String = options["pose"]
 	var moments: Array = [0.0]
-	if cast.size() == 1 and (Motion.CLIPS.has(pose) or pose in ["walk", "run", "back", "strafe"]):
-		moments = [0.03, 0.08, 0.13, 0.2, 0.3, 0.42] if Motion.CLIPS.has(pose) else [0.0, 0.07, 0.14, 0.21, 0.28, 0.35]
-		if pose in ["answer", "cast", "guard"]:
+	var clip := Motion.CLIPS.has(pose) or preload("res://view/beast_motion.gd").CLIPS.has(pose)
+	if cast.size() == 1 and (clip or pose in ["walk", "run", "back", "strafe"]):
+		moments = [0.03, 0.08, 0.13, 0.2, 0.3, 0.42] if clip else [0.0, 0.07, 0.14, 0.21, 0.28, 0.35]
+		if pose in ["answer", "cast", "guard", "howl", "plant", "summon", "sow"]:
 			moments = [0.05, 0.15, 0.3, 0.45, 0.65, 0.9]
 	var turn: float = {"front": PI, "side": PI / 2, "back": 0.0, "quarter": PI * 0.82}[options["view"]]
 	var count := cast.size() * moments.size()

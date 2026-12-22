@@ -9,8 +9,8 @@ const Map := preload("res://core/map.gd")
 const Match := preload("res://sim/match.gd")
 const Actor := preload("res://sim/actor.gd")
 
-const REACH := {"fighter": 1.5, "barbarian": 1.5, "rogue": 14.0, "wizard": 14.0, "priest": 13.0, "bard": 13.0}
-const HEALS := {"priest": 1, "bard": 4} # the key of the healing word
+const REACH := {"fighter": 1.5, "barbarian": 1.5, "rogue": 14.0, "wizard": 14.0, "priest": 13.0, "bard": 13.0, "druid": 13.0}
+const HEALS := {"priest": 1, "bard": 4, "druid": 4} # the key of the healing word or touch
 const FASTER := 20
 const LIMIT := 30 * 60 * 9 # nine minutes of play
 
@@ -178,6 +178,13 @@ func _play(hero: Actor) -> void:
 	var now := sim.tick % 15 == hero.id
 	# Someone on the floor: words from afar, hands when close.
 	for other: Actor in _heroes():
+		if other.dying and hero.kind == "druid" and hero.slots.max() > 0 and hero.flat_distance(other.position) < 9.0: # a touch: come up, on two feet
+			if hero.form != "":
+				if now:
+					sim.command(hero.id, "skill", {"n": 1, "alt": false, "target": 0, "aim": Vector3.ZERO})
+			elif hero.flat_distance(other.position) > C.REACH - 0.2:
+				_go(hero, other.position)
+				return
 		if other.dying and now:
 			if HEALS.has(hero.kind) and sim.command(hero.id, "skill", {"n": HEALS[hero.kind], "alt": false, "target": other.id, "aim": other.position}) == "":
 				return
@@ -202,13 +209,15 @@ func _play(hero: Actor) -> void:
 				sim.command(hero.id, "skill", {"n": 2, "alt": false, "target": 0, "aim": Vector3.ZERO})
 			if not hero.reckless:
 				sim.command(hero.id, "skill", {"n": 3, "alt": false, "target": 0, "aim": Vector3.ZERO})
-		if hero.flat_distance(foe.position) <= REACH[hero.kind] + foe.radius * 0.5 and sim.line_clear(hero.eye(), foe.eye()):
+		if hero.flat_distance(foe.position) <= (REACH[hero.kind] if hero.form == "" else 1.5) + foe.radius * 0.5 and sim.line_clear(hero.eye(), foe.eye()):
 			_face(hero, foe.position)
 			var ready := sim.tick >= hero.attack_ready_at
 			if ready and hero.kind == "wizard" and hero.flat_distance(foe.position) > 7.0:
 				sim.command(hero.id, "skill", {"n": 1, "alt": false, "target": foe.id, "aim": foe.position + Vector3(0, 0.9, 0)})
 			elif ready and hero.kind == "bard":
 				_sing(hero, foe)
+			elif ready and hero.kind == "druid":
+				_wild(hero, foe)
 			elif now and hero.kind == "fighter":
 				sim.command(hero.id, "skill", {"n": 3, "alt": false, "target": foe.id, "aim": foe.position})
 			if ready or hero.kind not in C.CASTERS: # an attack asked for early waits in a queue and would always come before the spells
@@ -238,6 +247,25 @@ func _sing(hero: Actor, foe: Actor) -> void:
 		sim.command(hero.id, "skill", {"n": 2, "alt": false, "target": foe.id, "aim": foe.position})
 
 
+## Lightning while nobody of the party is near the spot, roots before the foe comes, and
+## teeth when it has come. The next beast is a different one, so all three get their turn.
+func _wild(hero: Actor, foe: Actor) -> void:
+	var away := hero.flat_distance(foe.position)
+	var alone := _standing().all(func(one: Actor) -> bool: return one.flat_distance(foe.position) > 2.6)
+	if hero.conc.get("kind", "") == "storm" or hero.form == "" and hero.slots[2] > 0 and hero.conc.is_empty():
+		if alone and sim.command(hero.id, "skill", {"n": 3, "alt": false, "target": foe.id, "aim": foe.position + Vector3(0, 0.05, 0)}) == "":
+			return
+	if hero.form != "":
+		return
+	if away < 3.5 and hero.shapes > 0:
+		if sim.command(hero.id, "skill", {"n": 1, "alt": false, "target": 0, "aim": Vector3.ZERO}) == "":
+			sim.command(hero.id, "skill", {"n": 1, "alt": true, "target": 0, "aim": Vector3.ZERO})
+	elif hero.conc.is_empty() and _standing().all(func(one: Actor) -> bool: return one.flat_distance(foe.position) > 4.8):
+		sim.command(hero.id, "skill", {"n": 2, "alt": false, "target": foe.id, "aim": foe.position + Vector3(0, 0.05, 0)})
+	elif hero.shapes > 0 and _heroes().any(func(one: Actor) -> bool: return one.hp > 0 and one.hp * 2 < one.max_hp and one.flat_distance(foe.position) < 3.0):
+		sim.command(hero.id, "skill", {"n": 2, "alt": true, "target": 0, "aim": foe.position + Vector3(0, 0.9, 0)})
+
+
 ## The first two still standing work at the mirrors, one each; a lone hero does both.
 func _mirror(hero: Actor, now: bool) -> bool:
 	var left: Array = ["mirror_south", "mirror_north"].filter(func(id: String) -> bool: return not sim.mission.turned.has(id))
@@ -252,6 +280,10 @@ func _mirror(hero: Actor, now: bool) -> bool:
 		return true
 	var point: Vector3 = Map.BRACES[id]["point"]
 	_face(hero, point)
+	if hero.form != "": # paws turn no handles
+		if now:
+			sim.command(hero.id, "skill", {"n": 1, "alt": false, "target": 0, "aim": Vector3.ZERO})
+		return true
 	if sim.mission.braces[id] > 0:
 		if HEALS.has(hero.kind) and now: # neither light nor laughter breaks iron: work the lock
 			sim.command(hero.id, "use", {})

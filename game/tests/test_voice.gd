@@ -296,6 +296,15 @@ func _yard() -> void:
 				goal = hero.position + Vector3(2, 0, 1)
 			if lesson[2] == "ask":
 				goal = sim.actors[4].position + Vector3(0, 1.1, 0)
+			if lesson[1] == "cure_wounds": # a touch: the hero has to walk up
+				hero.position = sim.actors[4].position + Vector3(-1.2, 0, 0)
+				await _frames(8)
+			elif lesson[1] == "" and lesson[2] == "attack":
+				hero.position = sim.actors[100].position + Vector3(-1.2, 0, 0)
+				await _frames(8)
+			elif lesson[1] == "call_lightning": # at arm's length it would strike the druid too
+				hero.position = yard.HERE
+				await _frames(8)
 			if lesson[2] == "pattern": # past the guard: the square must not touch Ася
 				goal = Vector3(6.4, 0, 2.0)
 			await _point_at(goal)
@@ -305,6 +314,12 @@ func _yard() -> void:
 				_down(KEY_ESCAPE)
 				_down(KEY_CTRL, false)
 				await _frames(5)
+			elif lesson[1] == "": # by hand
+				if lesson[2] == "attack":
+					_view._strike() # a window without a mouse cannot capture it
+				else:
+					_down(KEY_1)
+					_down(KEY_1, false)
 			else:
 				await _say(Abilities.normal(Abilities.ALL[lesson[1]]["voice"][0]))
 				if lesson[2] == "ask":

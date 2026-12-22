@@ -41,6 +41,8 @@ func _create(state: Dictionary) -> void:
 
 
 func _copy(state: Dictionary) -> void:
+	if body.form != state["form"]: # another size and another pace from this tick on
+		body.wear(state["form"])
 	body.position = state["pos"]
 	body.hp = state["hp"]
 	body.dead = state["dead"]

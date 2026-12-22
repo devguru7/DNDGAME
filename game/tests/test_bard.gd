@@ -30,7 +30,7 @@ func run(tree: SceneTree) -> void:
 
 
 func _sheet() -> void:
-	const SAVES := {"fighter": ["str", "con"], "wizard": ["int", "wis"], "rogue": ["dex", "int"], "priest": ["wis", "cha"], "barbarian": ["str", "con"], "bard": ["dex", "cha"]}
+	const SAVES := {"fighter": ["str", "con"], "wizard": ["int", "wis"], "rogue": ["dex", "int"], "priest": ["wis", "cha"], "barbarian": ["str", "con"], "bard": ["dex", "cha"], "druid": ["int", "wis"]}
 	for kind: String in C.HEROES:
 		var sheet: Dictionary = C.HEROES[kind]
 		for ability: String in ["str", "dex", "con", "int", "wis", "cha"]:

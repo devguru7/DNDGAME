@@ -13,13 +13,13 @@ static func clear(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3) 
 
 
 ## Whether a body of this radius fits without overlapping walls or anyone.
-static func room(space: PhysicsDirectSpaceState3D, at: Vector3, radius: float, exclude: Array[RID], mask := C.LAYER_WORLD | C.LAYER_ACTOR) -> bool:
+static func room(space: PhysicsDirectSpaceState3D, at: Vector3, radius: float, exclude: Array[RID], mask := C.LAYER_WORLD | C.LAYER_ACTOR, tall := 1.8) -> bool:
 	var shape := CapsuleShape3D.new()
 	shape.radius = radius * 0.95
-	shape.height = 1.7
+	shape.height = maxf(tall - 0.1, shape.radius * 2.0)
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = shape
-	query.transform = Transform3D(Basis.IDENTITY, at + Vector3(0, 0.95, 0))
+	query.transform = Transform3D(Basis.IDENTITY, at + Vector3(0, tall / 2 + 0.05, 0))
 	query.collision_mask = mask
 	query.exclude = exclude
 	return space.intersect_shape(query, 1).is_empty()

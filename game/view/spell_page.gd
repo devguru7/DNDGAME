@@ -74,7 +74,7 @@ func _write(kind: String) -> void:
 
 static func key_of(id: String) -> String:
 	var key: int = Abilities.ALL[id]["key"]
-	return "ЛКМ" if key == 0 else Settings.key_name("skill%d" % key if key > 0 else "react")
+	return "ЛКМ" if key == 0 else ("Shift+" if Abilities.ALL[id].has("alt") else "") + Settings.key_name("skill%d" % key if key > 0 else "react")
 
 
 func refresh(state: Dictionary, spoken: Node) -> void:
@@ -84,7 +84,7 @@ func refresh(state: Dictionary, spoken: Node) -> void:
 		return
 	if kind != _kind:
 		_write(kind)
-	_title.text = {"priest": "Молитвенник", "bard": "Песенник"}.get(kind, "Книга заклинаний")
+	_title.text = {"priest": "Молитвенник", "bard": "Песенник", "druid": "Травник"}.get(kind, "Книга заклинаний")
 	var offered: Array = spoken.ids if spoken.stage == "choose" else []
 	for id: String in _names:
 		var entry: Dictionary = Abilities.ALL[id]
@@ -104,6 +104,14 @@ func refresh(state: Dictionary, spoken: Node) -> void:
 
 ## Slots of the spell's own circle or a higher one, or charges.
 static func can_pay(id: String, state: Dictionary) -> bool:
+	if id == "wild_shape":
+		return state.get("form", "") != "" or state.get("shapes", 0) > 0 or Array(state.get("slots", [])).any(func(left: int) -> bool: return left > 0)
+	if state.get("form", "") != "": # no words for spells in a beast's throat; a called storm obeys without them
+		return id == "call_lightning" and state.get("conc", "") == "storm"
+	if id == "lands_aid":
+		return state.get("shapes", 0) > 0
+	if id == "call_lightning" and state.get("conc", "") == "storm":
+		return true
 	if id == "divine_spark":
 		return state.get("sparks", 0) > 0
 	if id == "bardic_inspiration":

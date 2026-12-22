@@ -20,6 +20,7 @@ const REST := {
 	"priest": {"LeftArm": Vector3(0.22, 0, -0.05), "LeftForearm": Vector3(0.5, 0, 0), "RightArm": Vector3(0.1, 0, 0.1), "RightForearm": Vector3(0.5, 0, 0)},
 	"barbarian": {"LeftArm": Vector3(0.45, 0, 0.35), "LeftForearm": Vector3(0.95, 0, 0), "RightArm": Vector3(0.3, 0, 0.05), "RightForearm": Vector3(0.75, 0, 0), "RightItem": Vector3(0.35, 0, 0), "Torso": Vector3(-0.1, 0, 0), "Head": Vector3(0.08, 0, 0)},
 	"bard": {"LeftArm": Vector3(0.4, 0, -0.1), "LeftForearm": Vector3(1.35, 0, 0), "RightArm": Vector3(0.3, 0, -0.35), "RightForearm": Vector3(1.05, 0.75, 0)},
+	"druid": {"LeftArm": Vector3(0.22, 0, -0.05), "LeftForearm": Vector3(0.5, 0, 0), "RightArm": Vector3(0.35, 0, 0.12), "RightForearm": Vector3(0.75, 0, 0)},
 	"guard": {"LeftArm": Vector3(0.0, 0, -0.18), "LeftForearm": Vector3(0.45, 0, 0), "RightArm": Vector3(0.0, 0, 0.18), "RightForearm": Vector3(0.5, 0, 0), "RightItem": Vector3(0.1, 0, 0), "Torso": Vector3(-0.08, 0, 0), "Head": Vector3(0.06, 0, 0)},
 	"lookout": {"LeftArm": Vector3(0.2, 0, -0.1), "LeftForearm": Vector3(0.5, 0, 0), "RightArm": Vector3(0.0, 0, 0.12), "RightForearm": Vector3(0.6, 0, 0), "Torso": Vector3(-0.08, 0, 0)},
 	"keeper": {"LeftArm": Vector3(0.05, 0, -0.2), "LeftForearm": Vector3(0.5, 0, 0), "RightArm": Vector3(-0.05, 0, 0.2), "RightForearm": Vector3(0.45, 0, 0), "Torso": Vector3(-0.1, 0, 0), "Head": Vector3(0.08, 0, 0)},
@@ -117,6 +118,19 @@ const CLIPS := {
 		[0.22, {"RightArm": Vector3(1.6, 0, 0.12), "RightForearm": Vector3(0.35, 0, 0), "Torso": Vector3(-0.12, 0.3, 0), "Head": Vector3(0.12, -0.2, -0.1)}],
 		[0.34, {"RightArm": Vector3(1.5, 0, 0.0), "RightForearm": Vector3(0.1, 0, 0), "Torso": Vector3(-0.18, 0.3, 0), "Head": Vector3(-0.08, -0.2, 0.08)}],
 		[0.62, {}]],
+	# The druid: the staff goes into the ground, calls the sky, and an open hand sows.
+	"plant": [[0.0, {"RightArm": Vector3(1.9, 0, 0.1), "RightForearm": Vector3(1.1, 0, 0), "LeftArm": Vector3(0.9, 0, -0.35), "Torso": Vector3(0.16, 0, 0), "Head": Vector3(0.1, 0, 0)}],
+		[0.13, {"RightArm": Vector3(0.75, 0, 0.0), "RightForearm": Vector3(0.7, 0, 0), "LeftArm": Vector3(0.5, 0, -0.5), "Torso": Vector3(-0.38, 0.1, 0), "Head": Vector3(-0.15, 0, 0)}],
+		[0.5, {"RightArm": Vector3(0.78, 0, 0.0), "RightForearm": Vector3(0.75, 0, 0), "LeftArm": Vector3(0.6, 0, -0.55), "Torso": Vector3(-0.33, 0.1, 0), "Head": Vector3(0.05, 0, 0)}],
+		[0.85, {}]],
+	"summon": [[0.0, {"RightArm": Vector3(2.6, 0, 0.3), "RightForearm": Vector3(0.45, 0, 0), "LeftArm": Vector3(1.0, 0, -0.6), "LeftForearm": Vector3(0.6, 0, 0), "Torso": Vector3(0.24, -0.1, 0), "Head": Vector3(0.4, 0, 0)}],
+		[0.28, {"RightArm": Vector3(2.75, 0, 0.25), "RightForearm": Vector3(0.25, 0, 0), "LeftArm": Vector3(1.1, 0, -0.7), "LeftForearm": Vector3(0.5, 0, 0), "Torso": Vector3(0.26, -0.1, 0), "Head": Vector3(0.42, 0, 0)}],
+		[0.4, {"RightArm": Vector3(1.5, 0, 0.0), "RightForearm": Vector3(0.3, 0, 0), "LeftArm": Vector3(0.4, 0, -0.3), "Torso": Vector3(-0.25, 0.25, 0), "Head": Vector3(-0.1, -0.1, 0)}],
+		[0.8, {}]],
+	"sow": [[0.0, {"LeftArm": Vector3(0.6, 0, 0.5), "LeftForearm": Vector3(1.4, 0, 0), "Torso": Vector3(-0.05, -0.45, 0)}],
+		[0.18, {"LeftArm": Vector3(1.25, 0, 0.0), "LeftForearm": Vector3(0.3, 0, 0), "Torso": Vector3(-0.2, 0.05, 0)}],
+		[0.36, {"LeftArm": Vector3(1.2, 0, -0.75), "LeftForearm": Vector3(0.2, 0, 0), "Torso": Vector3(-0.15, 0.45, 0), "Head": Vector3(0, -0.25, 0)}],
+		[0.75, {}]],
 	"flinch": [[0.0, {"Torso": Vector3(0.38, 0.2, 0), "Head": Vector3(-0.3, 0, 0.1)}], [0.12, {"Torso": Vector3(0.25, 0.15, 0), "Head": Vector3(-0.2, 0, 0.05)}], [0.34, {}]],
 }
 
@@ -233,7 +247,7 @@ func step(delta: float, at: Vector3, yaw: float, hold: String, scale_up: float) 
 	var sway := sin(_phase * TAU) * _going
 	_add(pose, "Torso", Vector3(0.012 * breath - 0.05 * _going * clampf(_speed / 4.5, 0.0, 1.4) * (-1.0 if back else 1.0), -0.13 * sway, 0))
 	_add(pose, "Head", Vector3(0.012 * breath, 0.13 * sway, 0))
-	_add(pose, "LeftArm", Vector3((-0.15 if kind in ["fighter", "priest"] else -0.42 if kind != "bard" else -0.08) * sway + 0.015 * breath, 0, 0))
+	_add(pose, "LeftArm", Vector3((-0.15 if kind in ["fighter", "priest", "druid"] else -0.42 if kind != "bard" else -0.08) * sway + 0.015 * breath, 0, 0))
 	_add(pose, "RightArm", Vector3((0.42 if kind != "bard" else 0.2) * sway - 0.015 * breath, 0, 0))
 	_add(pose, "LeftForearm", Vector3(0.3 * _going if kind != "bard" else 0.0, 0, 0))
 	_add(pose, "RightForearm", Vector3(0.3 * _going, 0, 0))
@@ -269,7 +283,7 @@ func step(delta: float, at: Vector3, yaw: float, hold: String, scale_up: float) 
 	var chest: Vector3 = pose.get("Torso", Vector3.ZERO)
 	pose["Torso"] = chest + Vector3(0, -hips_yaw, 0)
 	pose["Hips"] = Vector3(0, hips_yaw, 0)
-	if kind == "wizard" and not lying: # the staff stays upright unless a clip points it
+	if kind in ["wizard", "druid"] and not lying: # the staff stays upright unless a clip points it
 		var tilt := 0.0 if _clip in ["staff", "cast"] else 1.0
 		pose["RightItem"] = Vector3(-(chest.x + pose["RightArm"].x + pose["RightForearm"].x) - (1.0 - tilt) * 1.15, 0, 0)
 	if joints.has("Leaf") and not lying: # the pages face the reader however the arm bends
@@ -278,7 +292,7 @@ func step(delta: float, at: Vector3, yaw: float, hold: String, scale_up: float) 
 	if kind == "bard" and not lying: # the neck of the instrument stays level in the hand
 		var held: Vector3 = pose.get("LeftItem", Vector3.ZERO)
 		pose["LeftItem"] = Vector3(-(chest.x + pose["LeftArm"].x + pose["LeftForearm"].x) + held.x, held.y, held.z)
-	if kind in ["fighter", "priest"] and not lying: # a shield hangs upright however the arm bends
+	if kind in ["fighter", "priest", "druid"] and not lying: # a shield hangs upright however the arm bends
 		var turn: float = (pose.get("LeftItem", Vector3.ZERO) as Vector3).y
 		pose["LeftItem"] = Vector3(-(chest.x + pose["LeftArm"].x + pose["LeftForearm"].x) * 0.9, turn, 0)
 	var ease := 1.0 - exp(-delta * (42.0 if fast else 14.0))
@@ -321,7 +335,7 @@ func _legs(delta: float, at: Vector3, yaw: float, hips_yaw: float, stride: float
 	var duty := clampf(2.0 * PACE / stride, 0.25, 0.6) # the share of a step the foot carries the body
 	var stepping := maxf(_going, clampf((spin - 1.0) * 0.4, 0.0, 0.7) if not lying else 0.0)
 	var skew := angle_difference(hips_yaw, _heading if absf(_heading) <= 1.75 else angle_difference(PI, _heading)) * _going
-	var robed: bool = kind in ["wizard", "priest", "keeper"] # low, short steps under a long hem
+	var robed: bool = kind in ["wizard", "priest", "druid", "keeper"] # low, short steps under a long hem
 	var feet := {}
 	var lowest := 0.0
 	for side: String in ["Left", "Right"]:

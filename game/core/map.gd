@@ -13,6 +13,9 @@ const STAIRS_HALF := 2.25
 # Side route: a wicket in the north wall, then a corridor with a long ramp.
 const WICKET_X := 5.5
 const WICKET_HALF := 1.0
+const WICKET_BACK := Vector3(5.5, 1.0, -9.75) # the bolt on the inner side needs no key
+const HATCH_HALF := 0.35 # the cat's hole at the foot of the wicket
+const HATCH_TOP := 0.5
 const CORRIDOR_NEAR := -10.5
 const CORRIDOR_FAR := -13.5
 const CORRIDOR_WEST := 4.0

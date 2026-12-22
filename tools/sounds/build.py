@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Plays the bard's phrases on a plucked string and writes them to game/assets/sounds.
+"""Plays the bard's phrases on a plucked string, gives the druid's beasts and spells their
+voices and writes all of it to game/assets/sounds.
 
     python3 tools/sounds/build.py
 
@@ -87,16 +88,17 @@ def echo(track, late, share):
         track[i] += track[i - shift] * share
 
 
-def write(name, seconds, play, loud=0.6):
+def write(name, seconds, play, loud=0.6, box=True):
     track = [0.0] * int(seconds * RATE)
     play(track)
-    track = body(track)
+    if box:
+        track = body(track)
     top = max(abs(x) for x in track) / 1.8
     track = [math.tanh(x / top) for x in track]  # the first snap of a string must not hide its tone
     top = max(abs(x) for x in track)
     fade = int(0.12 * RATE)
     data = array.array('h', (int(32767 * loud * x / top * min(1.0, (len(track) - i) / fade)) for i, x in enumerate(track)))
-    path = os.path.join(OUT, 'song_%s.wav' % name)
+    path = os.path.join(OUT, ('song_%s.wav' if box else 'wild_%s.wav') % name)
     with wave.open(path, 'wb') as out:
         out.setnchannels(1); out.setsampwidth(2); out.setframerate(RATE)
         out.writeframes(data.tobytes())
@@ -143,6 +145,86 @@ def retort(track):  # a snapped string and a slammed chord
         pluck(track, 0.1 + i * 0.006, note, 0.9, 0.975, 0.85)
 
 
+# --- the druid ---
+
+def curve(points, t):
+    for (t0, v0), (t1, v1) in zip(points, points[1:]):
+        if t0 <= t < t1:
+            return v0 + (v1 - v0) * (t - t0) / (t1 - t0)
+    return points[-1][1]
+
+
+def throat(track, pitch_line, level_line, formants, rough=0.0, at=0.0):
+    """A voice: a buzzing string of air pulses answered by the hollows of a muzzle."""
+    dice = random.Random(11)
+    raw, phase, jitter = [], 0.0, 1.0
+    for i in range(int((level_line[-1][0]) * RATE)):
+        t = i / RATE
+        phase += curve(pitch_line, t) * jitter / RATE
+        if phase >= 1.0:
+            phase -= 1.0
+            jitter = 1.0 + rough * dice.uniform(-1, 1)
+        raw.append((phase ** 2 * 2 - 0.7 + 0.1 * dice.uniform(-1, 1)) * curve(level_line, t))
+    start = int(at * RATE)
+    for hz, width, share in formants:
+        r, w = math.exp(-math.pi * width / RATE), TAU * hz / RATE
+        c1, c2 = 2 * r * math.cos(w), -r * r
+        gain = share * (1 - r) * math.sqrt(1 - 2 * r * math.cos(2 * w) + r * r)
+        y1 = y2 = 0.0
+        for i, x in enumerate(raw):
+            y = gain * x + c1 * y1 + c2 * y2
+            y1, y2 = y, y1
+            if start + i < len(track):
+                track[start + i] += y
+
+
+def howl(track):  # up, held with a slow tremble, and down
+    line = [(0.0, 230.0), (0.35, 430.0), (0.6, 505.0)] + [(0.6 + 0.09 * i, 505.0 + (9.0 if i % 2 else -9.0) - 2.0 * i) for i in range(1, 9)] + [(1.75, 300.0)]
+    throat(track, line, [(0.0, 0.0), (0.2, 0.8), (1.2, 1.0), (1.75, 0.0)], ((480.0, 120.0, 1.0), (1000.0, 200.0, 0.35), (1500.0, 300.0, 0.12)))
+    echo(track, 0.23, 0.25)
+
+
+def growl(track):
+    throat(track, [(0.0, 62.0), (0.3, 78.0), (0.9, 48.0)], [(0.0, 0.0), (0.12, 1.0), (0.5, 0.9), (0.95, 0.0)], ((260.0, 120.0, 1.0), (620.0, 180.0, 0.8), (1250.0, 300.0, 0.3)), 0.28)
+    breath(track, [(0.0, 0.0), (0.15, 0.6), (0.9, 0.0)], 300.0, 1600.0, 0.5)
+
+
+def meow(track):
+    throat(track, [(0.0, 520.0), (0.18, 720.0), (0.42, 640.0), (0.7, 430.0)], [(0.0, 0.0), (0.08, 0.7), (0.3, 1.0), (0.7, 0.0)], ((850.0, 150.0, 1.0), (1750.0, 250.0, 0.7), (3000.0, 400.0, 0.25)), 0.01)
+
+
+def shape(track):  # a gust that turns into something breathing
+    breath(track, [(0.0, 0.0), (0.22, 1.0), (0.45, 0.25), (0.75, 0.0)], 250.0, 2600.0, 1.6)
+    throat(track, [(0.0, 180.0), (0.45, 62.0)], [(0.0, 0.0), (0.2, 0.6), (0.45, 0.0)], ((320.0, 150.0, 1.0), (800.0, 200.0, 0.4)), 0.2, 0.2)
+
+
+def roots(track):  # wood that creaks from below, one stem after another
+    for at, low, high, loud in ((0.0, 38.0, 70.0, 0.9), (0.18, 52.0, 96.0, 0.8), (0.34, 45.0, 120.0, 1.0), (0.55, 70.0, 60.0, 0.7)):
+        throat(track, [(0.0, low), (0.4, high)], [(0.0, 0.0), (0.05, loud), (0.4, 0.0)], ((420.0, 90.0, 1.0), (980.0, 120.0, 0.7), (2100.0, 200.0, 0.4)), 0.35, at)
+    breath(track, [(0.0, 0.0), (0.1, 0.8), (0.5, 0.4), (1.0, 0.0)], 1500.0, 6000.0, 0.35)
+
+
+def thunder(track):
+    dice = random.Random(5)
+    low = mid = 0.0
+    for i in range(len(track)):
+        t = i / RATE
+        noise = dice.uniform(-1, 1)
+        low += 0.022 * (noise - low)
+        mid += 0.2 * (noise - mid)
+        crack = math.exp(-t * 24.0) + 0.7 * math.exp(-abs(t - 0.07) * 60.0) + 0.5 * math.exp(-abs(t - 0.15) * 45.0)
+        roll = math.exp(-t * 1.9) * (0.65 + 0.35 * math.sin(t * 17.0 + 2.0 * math.sin(t * 5.0)))
+        track[i] += 1.1 * crack * (noise * 0.5 + mid) + 30.0 * low * roll
+
+
+def wisp(track):  # a small star that rings on
+    for at, hz, loud in ((0.0, 1318.5, 0.7), (0.06, 1975.5, 0.5), (0.13, 2637.0, 0.45)):
+        for part, share, fade in ((1.0, 1.0, 5.0), (2.76, 0.35, 9.0), (5.4, 0.12, 14.0)):
+            for i in range(int(at * RATE), len(track)):
+                t = i / RATE - at
+                track[i] += loud * share * math.sin(TAU * hz * part * t) * math.exp(-fade * t)
+
+
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     write('inspire', 1.9, inspire)
@@ -151,3 +233,10 @@ if __name__ == '__main__':
     write('pattern', 2.5, pattern)
     write('heal', 2.1, heal)
     write('retort', 0.55, retort)
+    write('howl', 2.0, howl, 0.5, False)
+    write('growl', 1.0, growl, 0.6, False)
+    write('meow', 0.75, meow, 0.35, False)
+    write('shape', 0.9, shape, 0.5, False)
+    write('roots', 1.1, roots, 0.55, False)
+    write('thunder', 2.4, thunder, 0.8, False)
+    write('wisp', 0.9, wisp, 0.35, False)

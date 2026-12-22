@@ -3,7 +3,7 @@ extends RefCounted
 ## and the checks read this table; the rules themselves stay in sim/powers.gd, and every
 ## number shown to the player comes from config.gd, where the server takes it too.
 ##
-## key: 0 is the left button, 1-4 the ability keys. voice: the game name and the short
+## key: 0 is the left button, 1-4 the ability keys; alt: together with Shift. voice: the game name and the short
 ## formula of a spell; both mean the same action. heard: how the recogniser writes the same
 ## words, because its dictionary lacks some of them. aim: what has to be pointed at; "ally"
 ## falls back to the hero, "friend" is somebody else.
@@ -64,6 +64,19 @@ const ALL := {
 	"bard_healing": {"class": "bard", "key": 4, "name": "Лечащее слово", "aim": "ally", "circle": 1,
 		"voice": ["Лечащее слово", "Раны, затянитесь"],
 		"heard": ["лечащий слово", "лечащего слово", "раны затяните с", "раны затяните"]},
+
+	"starry_wisp": {"class": "druid", "key": 0, "name": "Звёздный огонёк", "aim": "foe", "circle": 0,
+		"voice": ["Звёздный огонёк", "Звезда, сияй"], "heard": []},
+	"wild_shape": {"class": "druid", "key": 1, "name": "Звериный облик", "aim": "self",
+		"voice": ["Звериный облик", "Зверь, проснись"], "heard": []},
+	"entangle": {"class": "druid", "key": 2, "name": "Цепкие корни", "aim": "place", "circle": 1,
+		"voice": ["Цепкие корни", "Корни, держите"], "heard": []},
+	"lands_aid": {"class": "druid", "key": 2, "alt": true, "name": "Дары земли", "aim": "place",
+		"voice": ["Дары земли", "Земля, исцели"], "heard": []},
+	"call_lightning": {"class": "druid", "key": 3, "name": "Призыв молнии", "aim": "place", "circle": 3,
+		"voice": ["Призыв молнии", "Небо, ударь"], "heard": []},
+	"cure_wounds": {"class": "druid", "key": 4, "name": "Лечение ран", "aim": "ally", "circle": 1,
+		"voice": ["Лечение ран", "Раны, затянитесь"], "heard": ["раны затяните с", "раны затяните"]},
 }
 
 
@@ -75,9 +88,9 @@ static func spoken(kind: String) -> Array:
 	return of(kind).filter(func(id: String) -> bool: return ALL[id].has("voice"))
 
 
-static func by_key(kind: String, key: int) -> String:
+static func by_key(kind: String, key: int, alt := false) -> String:
 	for id: String in ALL:
-		if ALL[id]["class"] == kind and ALL[id]["key"] == key:
+		if ALL[id]["class"] == kind and ALL[id]["key"] == key and ALL[id].has("alt") == alt:
 			return id
 	return ""
 
@@ -115,6 +128,18 @@ static func about(id: String) -> String:
 			return "враг, до %d м, спасбросок МУД или бежит прочь" % C.BARD_RANGE
 		"hypnotic_pattern":
 			return "квадрат %d × %d м, до %d м, завораживает" % [C.PATTERN_SIZE, C.PATTERN_SIZE, C.PATTERN_RANGE]
+		"starry_wisp":
+			return "враг, скоба или верёвка, до %d м; невидимка светится" % C.WISP_RANGE
+		"wild_shape":
+			return "выбранный зверь и обратно; в нём не колдуют"
+		"entangle":
+			return "квадрат %d × %d м, до %d м, спасбросок СИЛ или держат" % [C.ENTANGLE_SIZE, C.ENTANGLE_SIZE, C.ENTANGLE_RANGE]
+		"lands_aid":
+			return "круг %d м: врагам 2d6, самому раненому своему +2d6; тратит облик" % C.LAND_RADIUS
+		"call_lightning":
+			return "3d10, до %d м; пока держите тучу, ячейка нужна только на первую" % C.STORM_RANGE
+		"cure_wounds":
+			return "касанием: союзник или вы, 2d8+4"
 	return ""
 
 
@@ -127,7 +152,7 @@ static func faults(table: Dictionary = ALL) -> PackedStringArray:
 		var entry: Dictionary = table[id]
 		if not C.HEROES.has(entry["class"]):
 			out.append("%s: нет класса %s" % [id, entry["class"]])
-		var place := "%s %d" % [entry["class"], entry["key"]]
+		var place := "%s %d%s" % [entry["class"], entry["key"], " Shift" if entry.has("alt") else ""]
 		if keys.has(place):
 			out.append("%s и %s делят клавишу" % [id, keys[place]])
 		keys[place] = id

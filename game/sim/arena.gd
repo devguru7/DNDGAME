@@ -139,7 +139,34 @@ func _courtyard() -> void:
 	var beam_length := C.CARGO_CENTER.z - post.z + 0.4
 	_decor(Vector3(0.3, 0.3, beam_length), Vector3(post.x, C.CARGO_HEIGHT + 1.2, post.z + beam_length / 2), WOOD)
 	_decor(Vector3(0.7, 0.7, 0.25), post + Vector3(0, 0.9, 0.3), BRASS)
-	_door = _span(Map.WICKET_X - Map.WICKET_HALF, Map.WICKET_X + Map.WICKET_HALF, -hz - 0.4, -hz - 0.1, 0.0, 2.2, WOOD.darkened(0.25))
+	_door = _wicket(-hz - 0.4, -hz - 0.1)
+
+
+## The wicket with a hole at its foot: a cat gets through, a person does not.
+func _wicket(z0: float, z1: float) -> StaticBody3D:
+	var left := Map.WICKET_X - Map.WICKET_HALF
+	var right := Map.WICKET_X + Map.WICKET_HALF
+	var middle := Vector3(Map.WICKET_X, 1.1, (z0 + z1) / 2)
+	var body := StaticBody3D.new()
+	body.collision_layer = C.LAYER_WORLD
+	body.collision_mask = 0
+	body.position = middle
+	add_child(body)
+	for part: Array in [[left, right, Map.HATCH_TOP, 2.2], [left, Map.WICKET_X - Map.HATCH_HALF, 0.0, Map.HATCH_TOP], [Map.WICKET_X + Map.HATCH_HALF, right, 0.0, Map.HATCH_TOP]]:
+		var size := Vector3(part[1] - part[0], part[3] - part[2], z1 - z0)
+		var at := Vector3((part[0] + part[1]) / 2, (part[2] + part[3]) / 2, middle.z) - middle
+		var shape := CollisionShape3D.new()
+		shape.shape = BoxShape3D.new()
+		(shape.shape as BoxShape3D).size = size
+		shape.position = at
+		body.add_child(shape)
+		var mesh := box_mesh(size, WOOD, at)
+		mesh.material_override = surface(WOOD.darkened(0.25), PLANKS)
+		body.add_child(mesh)
+	for side: float in [-1.0, 1.0]: # worn boards around the hole
+		body.add_child(box_mesh(Vector3(0.06, Map.HATCH_TOP, 0.34), WOOD.darkened(0.5), Vector3(side * Map.HATCH_HALF, Map.HATCH_TOP / 2 - 1.1, 0)))
+	body.add_child(box_mesh(Vector3(Map.HATCH_HALF * 2 + 0.06, 0.06, 0.34), WOOD.darkened(0.5), Vector3(0, Map.HATCH_TOP - 1.1, 0)))
+	return body
 
 
 func _pier() -> void:

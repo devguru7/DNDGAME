@@ -23,6 +23,7 @@ func run(tree: SceneTree) -> void:
 	await _lobby_and_return()
 	await _proposals()
 	await _one_die()
+	await _one_shape()
 	await _prediction()
 	await _mission()
 	t.groups_done += 1
@@ -283,6 +284,42 @@ func _one_die() -> void:
 	var back: Node = await _join("", "fighter", "Борис", key)
 	t.check(back.seat == fighter.seat and _body(back, back.seat).get("bardic", 0) > 0, "a returning holder still has the die")
 	await _close([gm, bard, other, fighter, back])
+
+
+## Another body through real sockets: one use for however many packets, the same beast for
+## everybody, and it waits for a druid who lost the connection.
+func _one_shape() -> void:
+	_start()
+	var gm: Node = await _join("master-code")
+	var druid: Node = await _join("hero-code", "druid", "Веда")
+	var friend: Node = await _join("hero-code", "fighter", "Борис")
+	await _send(gm, "start")
+	server.sim.brains.clear()
+	var body: Node = server.sim.actors[druid.seat]
+	body.position = Vector3(-4, 0, 6)
+	druid.send_command("skill", {"n": 1, "alt": false, "target": 0, "aim": Vector3.ZERO})
+	for i in 5:
+		druid.repeat_last_command()
+	t.check(await _until(func() -> bool: return _body(friend, druid.seat).get("form", "") == "wolf" and _body(gm, druid.seat).get("form", "") == "wolf"), "the wolf is seen by the friend and by the master")
+	await _wait(0.3)
+	t.check(body.shapes == C.SHAPES - 1 and _seen(druid, "wild_shape").size() == 1 and _answers[druid].is_empty(), "six copies of one command spend one shape")
+	body.bonus_ready_at = 0
+	druid.repeat_last_command()
+	await _wait(0.3)
+	t.check(body.form == "wolf", "a stray copy does not turn the wolf back")
+	await _send(druid, "skill", {"n": 3, "alt": false, "target": 100, "aim": server.sim.actors[100].position})
+	t.check(str(_answers[druid]).contains("не колдуют") and body.slots == Array(C.SLOTS), "a wolf casts nothing, whatever the packet says: %s" % [_answers[druid]])
+	await _send(druid, "use")
+	var key: String = druid.resume_key
+	druid.leave()
+	await _wait(0.3)
+	t.check(body.form == "wolf" and body.in_fight(), "the wolf stays in the yard without its player")
+	var back: Node = await _join("", "druid", "Веда", key)
+	t.check(back.seat == druid.seat and _body(back, back.seat).get("form", "") == "wolf", "and is there when the player comes back")
+	body.bonus_ready_at = 0
+	await _send(back, "skill", {"n": 1, "alt": false, "target": 0, "aim": Vector3.ZERO})
+	t.check(body.form == "" and body.shapes == C.SHAPES - 1, "who can stand up again")
+	await _close([gm, druid, friend, back])
 
 
 func _proposals() -> void:
