@@ -240,7 +240,7 @@ func _autonomy() -> void:
 	sim.actors[2].position = Vector3(-11, 0, -8)
 	sim.actors[100].position = Vector3(10, 0, 0)
 	_steps(sim, 30)
-	t.check(sim.guard_ai.target_id == 0, "heroes beyond sight are not tracked")
+	t.check(sim.brains[100].target_id == 0, "heroes beyond sight are not tracked")
 	_done(sim)
 	t.groups_done += 1
 

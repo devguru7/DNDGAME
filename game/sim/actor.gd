@@ -3,6 +3,7 @@ extends CharacterBody3D
 
 const C := preload("res://core/config.gd")
 const Rules := preload("res://core/rules.gd")
+const Map := preload("res://core/map.gd")
 
 var id := 0
 var kind := "fighter"
@@ -12,6 +13,8 @@ var hp := 1
 var max_hp := 1
 var yaw := 0.0
 var moving := false
+var radius := C.ACTOR_RADIUS
+var base_speed := C.WALK_SPEED
 
 # Every deadline is an absolute simulation tick: ready when tick >= value.
 var attack_ready_at := 0
@@ -21,6 +24,10 @@ var dodge_dir := Vector3.ZERO
 var windup_until := 0
 var windup_target := 0
 var channel_until := 0
+var channel_kind := "" # "cut", "pick:<brace>" or "turn:<mirror>"
+var captured := false # taken alive: out of the fight but not dead
+var mercy := false # this hero's melee hits spare instead of killing
+var order := "" # the game master's standing order to a monster
 var prone := false
 var stands_at := 0
 var sapped_until := 0
@@ -44,12 +51,15 @@ func setup(actor_id: int, actor_kind: String, data: Dictionary, at: Vector3) -> 
 	max_hp = int(data["max_hp"])
 	hp = max_hp
 	position = at
+	var body: Dictionary = C.MONSTERS.get(kind, {})
+	radius = float(body.get("radius", C.ACTOR_RADIUS))
+	base_speed = float(body.get("speed", C.WALK_SPEED))
 	collision_layer = C.LAYER_ACTOR
 	collision_mask = C.LAYER_WORLD | C.LAYER_ACTOR
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 	var shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
-	capsule.radius = C.ACTOR_RADIUS
+	capsule.radius = radius
 	capsule.height = 1.8
 	shape.shape = capsule
 	shape.position = Vector3(0, 0.9, 0)
@@ -57,11 +67,11 @@ func setup(actor_id: int, actor_kind: String, data: Dictionary, at: Vector3) -> 
 
 
 func is_hero() -> bool:
-	return kind != "guard"
+	return C.HEROES.has(kind)
 
 
 func can_act() -> bool:
-	return not dead and hp > 0
+	return not dead and not captured and hp > 0
 
 
 func eye() -> Vector3:
@@ -92,6 +102,15 @@ func fall_out() -> void:
 	buffered = {}
 
 
+## Alive, unconscious and no longer a party to the fight.
+func capture() -> void:
+	captured = true
+	hp = 1
+	fall_out()
+	collision_layer = 0
+	collision_mask = C.LAYER_WORLD
+
+
 ## Dead bodies stop blocking the living.
 func set_dead() -> void:
 	dead = true
@@ -107,10 +126,10 @@ func move_tick(tick: int) -> void:
 	moving = false
 	if not can_act():
 		return
-	var speed := C.RUN_SPEED if running else C.WALK_SPEED
+	var speed := base_speed * (C.RUN_SPEED / C.WALK_SPEED if running else 1.0)
 	var direction := wish
 	if prone:
-		speed = C.WALK_SPEED * 0.5 if stands_at == 0 else 0.0
+		speed = base_speed * 0.5 if stands_at == 0 else 0.0
 	if windup_until > tick:
 		speed = 0.0
 	if dodge_until >= tick: # exactly DODGE_TICKS steps after the press
@@ -131,7 +150,7 @@ func slide(motion: Vector3) -> void:
 			break
 		motion = collision.get_remainder().slide(collision.get_normal())
 		motion.y = 0.0
-	position.y = 0.0
+	position.y = Map.height_at(position.x, position.z)
 
 
 func state() -> Dictionary:
@@ -141,4 +160,5 @@ func state() -> Dictionary:
 		"stable": stable, "dead": dead, "windup": windup_until, "attack_ready": attack_ready_at,
 		"dodge_ready": dodge_ready_at, "channel": channel_until, "title": stats.get("title", stats["name"]),
 		"dodge_until": dodge_until, "dodge_dir": dodge_dir, "stands_at": stands_at,
+		"captured": captured, "channel_kind": channel_kind if channel_until > 0 else "", "mercy": mercy,
 	}

@@ -8,9 +8,10 @@ const Hud := preload("res://view/hud.gd")
 const Sfx := preload("res://view/sfx.gd")
 const Predictor := preload("res://view/predictor.gd")
 const Skills := preload("res://core/skills.gd")
+const Map := preload("res://core/map.gd")
+const Scenery := preload("res://view/scenery.gd")
 const Proposals := preload("res://sim/proposals.gd")
 
-const GUARD_ID := 100
 const MOUSE_SPEED := 0.0028
 
 var main: Node
@@ -21,6 +22,8 @@ var figures: Dictionary = {}
 var _hud := Hud.new()
 var _sfx := Sfx.new()
 var _predictor := Predictor.new()
+var _scenery := Scenery.new()
+var _arena := Arena.new()
 var _camera := Camera3D.new()
 var _spring := SpringArm3D.new()
 var _pivot := Node3D.new()
@@ -37,9 +40,10 @@ var _gm_yaw := 0.0
 var _gm_height := 15.0
 var _epoch := -1
 var _snap_age := 0.0
-var _aim := {"target": 0, "rope": false, "aim": Vector3.ZERO, "blocked": false}
+var _aim := {"target": 0, "rope": false, "brace": "", "aim": Vector3.ZERO, "blocked": false}
 var _host_info: Dictionary = {}
-var _possessing := false
+var _body_id := 0 # the monster the master controls
+var _summary: Dictionary = {} # data of the last result event
 var _about := "" # object of the proposal being typed
 
 
@@ -79,9 +83,9 @@ func _on_proposed(text: String) -> void:
 
 
 func _build_world() -> void:
-	var arena := Arena.new()
-	add_child(arena)
-	arena.build() # static colliders also serve the camera and aiming rays
+	add_child(_arena)
+	_arena.build() # static colliders also serve the camera and aiming rays
+	add_child(_scenery)
 	var sun := DirectionalLight3D.new()
 	sun.rotation = Vector3(-0.95, 0.55, 0)
 	sun.light_energy = 1.15
@@ -115,7 +119,7 @@ func _build_world() -> void:
 	add_child(_ring)
 
 	add_child(_pivot)
-	_spring.collision_mask = C.LAYER_WORLD
+	_spring.collision_mask = C.SOLID
 	_spring.margin = 0.2
 	var sphere := SphereShape3D.new()
 	sphere.radius = 0.15
@@ -131,7 +135,26 @@ func _capture(on: bool) -> void:
 
 
 func _my_id() -> int:
-	return GUARD_ID if master else int(client.seat)
+	return _body_id if master else int(client.seat)
+
+
+func _is_foe(figure: Node) -> bool:
+	return C.MONSTERS.has(figure.data.get("kind", "")) and not figure.data["dead"] and not figure.data["captured"]
+
+
+## Living enemy closest to a point, within reach plus its body.
+func _foe_near(at: Vector3, reach: float) -> int:
+	var best := 0
+	var nearest := INF
+	for id: int in figures:
+		var figure: Node = figures[id]
+		if not _is_foe(figure) or absf(figure.position.y - at.y) > 1.2:
+			continue
+		var distance := Vector2(figure.position.x - at.x, figure.position.z - at.z).length() - float(C.MONSTERS[figure.data["kind"]]["radius"])
+		if distance <= reach and distance < nearest:
+			best = id
+			nearest = distance
+	return best
 
 
 func _my_state() -> Dictionary:
@@ -150,6 +173,7 @@ func _on_snapshot(snap: Dictionary) -> void:
 		figures.clear()
 		_hud.clear_log()
 		_hud.set_result("")
+		_summary = {}
 	var seen: Array = []
 	for state: Dictionary in snap["actors"]:
 		var id: int = state["id"]
@@ -169,18 +193,63 @@ func _on_snapshot(snap: Dictionary) -> void:
 		if id not in seen:
 			figures[id].queue_free()
 			figures.erase(id)
-	var owns: bool = master and snap.get("gm", {}).get("owner", "ai") == "gm"
-	if owns != _possessing:
-		_possessing = owns
+	var mission: Dictionary = snap.get("mission", {})
+	_arena.set_door(mission.get("gate", false))
+	if figures.has(102):
+		figures[102].set_cracked(mission.get("phase2", false))
+	var body: int = snap.get("gm", {}).get("body", 0) if master else 0
+	if body != _body_id:
+		if figures.has(_body_id):
+			figures[_body_id].predicted = false
+		_body_id = body
 		_predictor.clear()
-		if figures.has(GUARD_ID):
-			figures[GUARD_ID].predicted = false
-			if owns:
-				_yaw = figures[GUARD_ID].data["yaw"]
-		_capture(owns)
+		if figures.has(body):
+			_yaw = figures[body].data["yaw"]
+		_capture(body != 0)
 	_reconcile(snap)
 	if master:
 		_hud.show_proposals(snap.get("proposals", []))
+		_show_master(snap)
+
+
+func _show_master(snap: Dictionary) -> void:
+	var info: Dictionary = snap.get("gm", {})
+	var foes: Array = []
+	var heroes: Array = []
+	var ids := figures.keys()
+	ids.sort()
+	for id: int in ids:
+		var state: Dictionary = figures[id].data
+		if not C.MONSTERS.has(state["kind"]):
+			heroes.append([id, state["name"]])
+			continue
+		var out: bool = state["dead"] or state["captured"]
+		var line := "%s %d/%d" % [state["name"], state["hp"], state["max_hp"]]
+		if id == _body_id:
+			line = "▶ " + line + " · вы"
+		elif out:
+			line += " · выбыл"
+		else:
+			line = "Управлять: " + line
+		foes.append([id, line, id != _body_id and not out])
+	_hud.show_foes(foes)
+	_hud.show_mission_controls(snap, heroes)
+	var shown := _body_id if _body_id != 0 else 100
+	var notes := PackedStringArray()
+	for id: int in ids:
+		var state: Dictionary = figures[id].data
+		if C.MONSTERS.has(state["kind"]) and not state["dead"] and not state["captured"]:
+			var doing: String = "вы" if id == _body_id else info.get("intents", {}).get(id, "")
+			if info.get("orders", {}).get(id, "") == "hold":
+				doing += " · приказ «стоять»"
+			notes.append("%s: %s" % [state["name"], doing])
+	_hud.set_gm_info("\n".join(notes))
+	var phase: String = snap["phase"]
+	_hud.gm_buttons["start"].disabled = phase != "lobby"
+	_hud.gm_buttons["start_mission"].disabled = phase != "lobby"
+	_hud.gm_buttons["pause"].disabled = phase != "running"
+	_hud.gm_buttons["release"].disabled = _body_id == 0 or not figures.has(shown)
+	_hud.gm_buttons["release_cargo"].disabled = phase != "running" or snap["cargo"] != "intact"
 
 
 ## Predict only while the body can actually move; otherwise simply follow the server.
@@ -257,25 +326,29 @@ func _on_event(event: Dictionary) -> void:
 			_hud.add_log("Сцена началась" if data["phase"] == "running" else "Комната ожидания")
 		"pause":
 			_hud.add_log("Пауза" if data["paused"] else "Игра продолжается")
-		"windup":
+		"windup", "aim", "wave_warning":
 			if figures.has(actor):
-				figures[actor].windup(float(C.GUARD_WINDUP) / C.TPS)
+				figures[actor].windup(maxf(0.2, (float(data["until"]) - float(event["tick"])) / C.TPS))
 				_float_text(actor, "!", Color(1.0, 0.4, 0.2))
-			_sfx.play("swing")
+			_sfx.play("wave" if event["kind"] == "wave_warning" else "swing")
+			if event["kind"] == "wave_warning":
+				_hud.add_log("Смотритель поднимает волну — уйдите с полосы или встаньте за колонну")
 		"attack":
 			_swing(actor)
 			var rope: bool = str(data["target"]) == "rope"
-			var target_name := "верёвка" if rope else _who(data["target"])
+			var lock: bool = str(data["target"]) == "brace"
+			var target_name := "верёвка" if rope else (str(Map.BRACES[data["brace"]]["name"]) if lock else _who(data["target"]))
 			_hud.add_log("%s → %s · %s · %s" % [_who(actor), target_name, data["weapon"], _dice(data)])
-			var target: int = 0 if rope else data["target"]
+			var target: int = 0 if rope or lock else data["target"]
+			var spot: Vector3 = Map.BRACES[data["brace"]]["point"] if lock else C.ROPE_POINT
 			if data["hit"]:
 				_sfx.play("hit")
 				if figures.has(target):
 					figures[target].flinch()
-				_float_text(target, "-%d" % data["damage"], Color(1.0, 0.35, 0.3), C.ROPE_POINT + Vector3(0, 0.6, 0))
+				_float_text(target, "-%d" % data["damage"], Color(1.0, 0.35, 0.3), spot + Vector3(0, 0.6, 0))
 			else:
 				_sfx.play("block")
-				_float_text(target, "блок" if data["face"] + data["bonus"] > 9 else "мимо", Color(0.8, 0.85, 0.9), C.ROPE_POINT)
+				_float_text(target, "блок" if data["face"] + data["bonus"] > 9 else "мимо", Color(0.8, 0.85, 0.9), spot)
 		"whiff":
 			_swing(actor)
 			_sfx.play("swing")
@@ -317,15 +390,82 @@ func _on_event(event: Dictionary) -> void:
 			_hud.add_log("%s · спасбросок от смерти: %d · успехи %d, провалы %d" % [_who(actor), data["face"], data["successes"], data["failures"]])
 		"gm_take":
 			if master:
-				_hud.add_log("Вы управляете стражем")
+				_hud.add_log("Вы управляете: %s" % _who(actor))
 		"ai_resume":
 			if master:
-				_hud.add_log("Страж снова сам по себе")
+				_hud.add_log("%s снова сам по себе" % _who(actor))
 		"order":
 			if master:
 				_hud.add_log("Приказ: " + ("стоять" if data["order"] == "hold" else "снят"))
 		"result":
+			_summary = data
 			_sfx.play("bell")
+		"say":
+			_hud.subtitle(data["who"], data["text"])
+			_hud.add_log("%s: «%s»" % [data["who"], data["text"]])
+		"clue":
+			_hud.add_log("В журнале: " + data["text"])
+			_hud.toast("Новая запись в журнале (Tab)")
+		"examine":
+			_hud.add_log("%s осматривает оправу линзы" % _who(actor))
+		"stage":
+			var place: String = data["stage"]
+			if master:
+				_gm_focus = {"pier": Vector3(-18, 0, 0), "yard": Vector3(0, 0, 1)}.get(place, Map.GALLERY)
+			_hud.add_log({"pier": "Причал. Механик ждёт с находкой", "yard": "Двор маяка: дозор не спит"}.get(place, "Галерея маяка"))
+		"working":
+			var what: String = str(data["what"]).get_slice(":", 0)
+			_hud.add_log("%s %s" % [_who(actor), "возится с замком…" if what == "pick" else "разворачивает зеркало…"])
+		"brace":
+			var lock_name: String = Map.BRACES[data["id"]]["name"]
+			_hud.add_log("Сорвана %s (%s)" % [lock_name, data["by"]])
+			_sfx.play("snap")
+		"locked":
+			_hud.add_log("Рукоять держит железная скоба")
+		"mirror":
+			_hud.add_log("%s развернул зеркало: %d из 2" % [_who(actor), data["count"]])
+			_sfx.play("bell")
+		"alert":
+			_hud.add_log("Дозор насторожился")
+			_sfx.play("warning")
+		"finale":
+			_hud.add_log("Удар колокола: до третьего звона 90 секунд")
+			_sfx.play("toll")
+		"bell":
+			var number: int = data["number"]
+			_hud.toast("Звон %d из 3" % number)
+			_hud.add_log("Колокол: звон %d из 3" % number)
+			_sfx.play("toll")
+		"beam_warning":
+			_hud.add_log("Фонарь скрипит — сейчас ударит луч")
+			_sfx.play("creak")
+		"beam", "wave":
+			var light: bool = event["kind"] == "beam"
+			_hud.add_log("%s: урон %d, спасбросок ЛОВ СЛ %d" % ["Луч" if light else "Волна", data["total"], data["dc"]])
+			_sfx.play("fire" if light else "crash")
+			for victim: Dictionary in data["victims"]:
+				var verdict := "полный урон" if not victim["saved"] else ("уклонение" if light else "половина")
+				_hud.add_log("  %s: %d + %d · %s · -%d" % [_who(victim["actor"]), victim["face"], victim["bonus"], verdict, victim["damage"]])
+				if victim["damage"] > 0:
+					_float_text(victim["actor"], "-%d" % victim["damage"], Color(1.0, 0.35, 0.3))
+					if figures.has(victim["actor"]):
+						figures[victim["actor"]].flinch()
+		"arrow":
+			_bolt(data["from"], data["to"], Color(0.8, 0.75, 0.6), 0.6)
+			_swing(actor)
+			_sfx.play("snap")
+		"phase2":
+			_hud.add_log("Линза смотрителя треснула. Гремит цепь!")
+			_hud.toast("Смотритель меняет тактику")
+			_sfx.play("chain")
+		"reinforcement":
+			_hud.add_log("На зов смотрителя прибежал дозорный")
+		"captured":
+			_hud.add_log("%s взят живым" % _who(actor))
+		"surrender":
+			_hud.add_log("%s сдаётся" % _who(actor))
+		"restored":
+			_hud.add_log("Возврат к контрольной точке перед финалом")
 		"link":
 			_hud.add_log("%s: связь потеряна, герой остаётся в мире" % _who(actor) if data["lost"] else "%s снова в игре" % _who(actor))
 		"harm":
@@ -348,8 +488,8 @@ func _on_event(event: Dictionary) -> void:
 			_hud.toast(line)
 
 
-func _bolt(from: Vector3, to: Vector3) -> void:
-	var bolt := Arena.box_mesh(Vector3(0.18, 0.18, 0.45), Color(1.0, 0.55, 0.15), from, 3.0)
+func _bolt(from: Vector3, to: Vector3, color := Color(1.0, 0.55, 0.15), glow := 3.0) -> void:
+	var bolt := Arena.box_mesh(Vector3(0.18, 0.18, 0.45) if glow > 1.0 else Vector3(0.06, 0.06, 0.8), color, from, glow)
 	add_child(bolt)
 	if from.distance_to(to) > 0.1:
 		bolt.look_at_from_position(from, to)
@@ -361,7 +501,7 @@ func _bolt(from: Vector3, to: Vector3) -> void:
 # --- input ------------------------------------------------------------------
 
 func _controls_body() -> bool:
-	return not master or _possessing
+	return not master or _body_id != 0
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -395,7 +535,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if not captured:
 					_capture(true) # the first click only takes the mouse
 				else:
-					client.send_command("attack", {"target": _aim["target"], "rope": _aim["rope"], "aim": _aim["aim"]})
+					client.send_command("attack", {"target": _aim["target"], "rope": _aim["rope"], "brace": _aim["brace"], "aim": _aim["aim"]})
 					if _predictor.active() and _my_state().get("attack_ready", 0) <= _estimated_tick():
 						figures[_my_id()].swing()
 
@@ -413,7 +553,7 @@ func _key(event: InputEventKey) -> void:
 		KEY_TAB:
 			_hud.toggle_sheet(_sheet())
 		KEY_X:
-			if _possessing:
+			if master and _body_id != 0:
 				client.send_command("release")
 		KEY_Q:
 			_shoulder = -_shoulder
@@ -432,19 +572,50 @@ func _key(event: InputEventKey) -> void:
 				client.send_command("ready", {"value": not _mine_in_roster().get("ready", false)})
 		KEY_F:
 			if playing and client.snap.get("phase", "") == "running" and _my_state().get("hp", 0) > 0:
-				_about = "rope" if _aim["rope"] else ("guard" if _aim["target"] == GUARD_ID else "")
+				_about = _subject()
 				_capture(false)
 				_hud.open_ask(Proposals.ABOUT[_about])
 				get_viewport().set_input_as_handled()
 		KEY_1:
-			if not master and _my_state().get("kind", "") == "fighter" and not _hud.menu_open():
-				client.send_command("shove", {"target": GUARD_ID, "knock": event.shift_pressed})
+			if _hud.menu_open():
+				return
+			if master:
+				if _my_state().get("kind", "") == "keeper":
+					client.send_command("wave")
+			elif _my_state().get("kind", "") == "fighter":
+				var foe: int = _aim["target"] if _aim["target"] != 0 else _foe_near(figures[_my_id()].position, C.REACH)
+				client.send_command("shove", {"target": foe, "knock": event.shift_pressed})
 		KEY_E:
 			if not master and not _hud.menu_open():
-				client.send_command("cut")
+				client.send_command("use")
+		KEY_C:
+			if not master and not _hud.menu_open():
+				client.send_command("mercy", {"value": not _my_state().get("mercy", false)})
 		KEY_G:
 			if not master and not _hud.menu_open():
 				client.send_command("break")
+		KEY_M:
+			if master:
+				_hud.toggle_director()
+
+
+## What the player is most likely talking about when proposing an action.
+func _subject() -> String:
+	if _aim["rope"]:
+		return "rope"
+	if _aim["target"] != 0:
+		return "guard"
+	if _aim["brace"] != "":
+		return "brace"
+	var me: Node = figures.get(_my_id())
+	if me == null:
+		return ""
+	for id: String in Map.MIRRORS:
+		if me.position.distance_to(Map.MIRRORS[id]["handle"]) <= 3.0:
+			return "mirror"
+	if client.snap.get("mission", {}).get("scene", "") == "mission" and me.position.distance_to(Map.MECHANIC) <= 3.5:
+		return "mechanic"
+	return ""
 
 
 func _on_action(name: String) -> void:
@@ -454,20 +625,26 @@ func _on_action(name: String) -> void:
 			_capture(_controls_body())
 		"leave":
 			main.show_menu.call_deferred("")
-		"hold":
-			client.send_command("order", {"order": "hold"})
-		"unhold":
-			client.send_command("order", {"order": ""})
+		"hold", "unhold":
+			for id: int in figures:
+				if _is_foe(figures[id]):
+					client.send_command("order", {"id": id, "order": "hold" if name == "hold" else ""})
+		"director":
+			_hud.toggle_director()
+		"start", "start_mission":
+			client.send_command("start", {"scene": "mission" if name == "start_mission" else "yard"})
 		_:
 			client.send_command(name)
 
 
 func _sheet() -> String:
+	var clues: Array = client.snap.get("mission", {}).get("clues", [])
+	var journal := "" if clues.is_empty() else "\n\nУлики\n• " + "\n• ".join(PackedStringArray(clues))
 	if master:
-		return "Мастер: камера WASD, поворот правой кнопкой, колесо — высота."
+		return "Мастер: камера WASD, поворот правой кнопкой, колесо — высота. M — реплики и миссия." + journal
 	if _my_state().get("kind", "") == "fighter":
-		return "Воин 5 уровня · HP 49 · КД 18\nМеч +7, 1d8+4. Толчок: СЛ 15.\nАтлетика +7."
-	return "Волшебник 5 уровня · HP 32 · КД 13\nОгненный снаряд +7, 2d10, до 36 м."
+		return "Воин 5 уровня · HP 49 · КД 18\nМеч +7, 1d8+4. Толчок: СЛ 15.\nАтлетика +7." + journal
+	return "Волшебник 5 уровня · HP 32 · КД 13\nОгненный снаряд +7, 2d10, до 36 м." + journal
 
 
 func _mine_in_roster() -> Dictionary:
@@ -501,39 +678,63 @@ func _physics_process(_delta: float) -> void:
 
 ## What the crosshair points at. The server checks reach and line of fire again.
 func _update_aim() -> void:
-	_aim = {"target": 0, "rope": false, "aim": Vector3.ZERO, "blocked": false}
+	_aim = {"target": 0, "rope": false, "brace": "", "aim": Vector3.ZERO, "blocked": false}
 	var me: Node = figures.get(_my_id())
 	if me == null or master:
 		return
 	var origin := _camera.global_position
 	var direction := -_camera.global_basis.z
 	var space := get_world_3d().direct_space_state
-	var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(origin, origin + direction * 60.0, C.LAYER_WORLD))
+	var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(origin, origin + direction * 60.0, C.SOLID))
 	_aim["aim"] = origin + direction * 40.0 if wall.is_empty() else wall["position"]
-	var limit := origin.distance_to(_aim["aim"]) + 0.3
+	var end := origin + direction * (origin.distance_to(_aim["aim"]) + 0.3)
 	var goal := Vector3.ZERO
-	var guard: Node = figures.get(GUARD_ID)
-	if guard != null and not guard.data["dead"]:
-		var near := Geometry3D.get_closest_points_between_segments(origin, origin + direction * limit, guard.position + Vector3(0, 0.3, 0), guard.position + Vector3(0, 1.8, 0))
-		if near[0].distance_to(near[1]) < 0.55:
-			_aim["target"] = GUARD_ID
-			goal = guard.position + Vector3(0, 1.5, 0)
-	if _aim["target"] == 0 and client.snap.get("cargo", "") == "intact":
-		var closest := Geometry3D.get_closest_point_to_segment(C.ROPE_POINT, origin, origin + direction * limit)
-		if closest.distance_to(C.ROPE_POINT) < 0.55:
-			_aim["rope"] = true
-			goal = C.ROPE_POINT
+	var nearest := INF
+	for id: int in figures:
+		var figure: Node = figures[id]
+		if not _is_foe(figure):
+			continue
+		var body: Dictionary = C.MONSTERS[figure.data["kind"]]
+		var top: float = 3.0 if figure.data["kind"] == "keeper" else 1.8
+		var near := Geometry3D.get_closest_points_between_segments(origin, end, figure.position + Vector3(0, 0.3, 0), figure.position + Vector3(0, top, 0))
+		if near[0].distance_to(near[1]) < float(body["radius"]) + 0.15 and origin.distance_to(near[0]) < nearest:
+			nearest = origin.distance_to(near[0])
+			_aim["target"] = id
+			goal = figure.position + Vector3(0, 1.5, 0)
+	var mission: Dictionary = client.snap.get("mission", {})
+	var braces: Dictionary = mission.get("braces", {})
+	var rope_there: bool = client.snap.get("cargo", "") == "intact"
+	if _aim["target"] == 0 and rope_there and Geometry3D.get_closest_point_to_segment(C.ROPE_POINT, origin, end).distance_to(C.ROPE_POINT) < 0.55:
+		_aim["rope"] = true
+		goal = C.ROPE_POINT
+	if _aim["target"] == 0 and not _aim["rope"]:
+		for id: String in braces:
+			var point: Vector3 = Map.BRACES[id]["point"]
+			if braces[id] > 0 and Geometry3D.get_closest_point_to_segment(point, origin, end).distance_to(point) < 0.45:
+				_aim["brace"] = id
+				goal = point
 	# A sword also finds the one reachable thing in front of the hero.
-	if me.data["kind"] == "fighter" and _aim["target"] == 0 and not _aim["rope"]:
-		if guard != null and not guard.data["dead"] and me.position.distance_to(guard.position) <= C.REACH + C.ACTOR_RADIUS:
-			_aim["target"] = GUARD_ID
-			goal = guard.position + Vector3(0, 1.5, 0)
-		elif client.snap.get("cargo", "") == "intact" and Vector2(me.position.x - C.ROPE_POINT.x, me.position.z - C.ROPE_POINT.z).length() <= C.REACH + 0.2:
+	if me.data["kind"] == "fighter" and _aim["target"] == 0 and not _aim["rope"] and _aim["brace"] == "":
+		var foe := _foe_near(me.position, C.REACH)
+		if foe != 0:
+			_aim["target"] = foe
+			goal = figures[foe].position + Vector3(0, 1.5, 0)
+		elif rope_there and me.position.y < 1.0 and Vector2(me.position.x - C.ROPE_POINT.x, me.position.z - C.ROPE_POINT.z).length() <= C.REACH + 0.2:
 			_aim["rope"] = true
 			goal = C.ROPE_POINT
+		else:
+			for id: String in braces:
+				var point: Vector3 = Map.BRACES[id]["point"]
+				if braces[id] > 0 and _beside(me.position, point):
+					_aim["brace"] = id
+					goal = point
 	if goal != Vector3.ZERO:
 		var eye: Vector3 = me.position + Vector3(0, 1.5, 0)
-		_aim["blocked"] = not space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, goal, C.LAYER_WORLD)).is_empty()
+		_aim["blocked"] = not space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, goal, C.SOLID)).is_empty()
+
+
+func _beside(at: Vector3, point: Vector3) -> bool:
+	return Vector2(at.x - point.x, at.z - point.z).length() <= C.REACH + 0.2 and absf(point.y - 1.0 - at.y) < 1.2
 
 
 func _process(delta: float) -> void:
@@ -549,6 +750,7 @@ func _process(delta: float) -> void:
 		if mine.data["windup"] <= tick:
 			mine.rotation.y = _yaw # the look follows the mouse without waiting for the server
 	_update_cargo(snap, tick)
+	_scenery.apply(snap.get("mission", {}), snap["phase"], snap["result"], delta)
 	_update_camera(delta)
 	_update_aim()
 	_update_hud(snap, tick)
@@ -577,7 +779,8 @@ func _update_camera(delta: float) -> void:
 	if not _controls_body():
 		var move := _move_vector()
 		_gm_focus += Vector3(move.x, 0, move.y) * delta * 9.0
-		_gm_focus = _gm_focus.clamp(Vector3(-12, 0, -9), Vector3(12, 0, 9))
+		_gm_focus = _gm_focus.clamp(Map.BOUNDS_MIN, Map.BOUNDS_MAX)
+		_gm_focus.y = lerpf(_gm_focus.y, Map.height_at(_gm_focus.x, _gm_focus.z), 1.0 - exp(-delta * 6.0))
 		var back := Vector3(sin(_gm_yaw), 0, cos(_gm_yaw))
 		_camera.global_position = _gm_focus + Vector3(0, _gm_height, 0) + back * _gm_height * 0.65
 		_camera.look_at(_gm_focus)
@@ -585,23 +788,73 @@ func _update_camera(delta: float) -> void:
 	var me: Node = figures.get(_my_id())
 	if me == null:
 		return
-	var head: Vector3 = me.position + Vector3(0, 1.75, 0)
+	var tall: bool = me.data.get("kind", "") == "keeper" # look over its shoulders, not into its back
+	var head: Vector3 = me.position + Vector3(0, 3.5 if tall else 1.75, 0)
 	var right := Vector3(cos(_yaw), 0, -sin(_yaw))
 	# The shoulder offset must not push the camera through a wall.
-	var side := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(head, head + right * _shoulder * 1.3, C.LAYER_WORLD))
+	var side := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(head, head + right * _shoulder * 1.3, C.SOLID))
 	_pivot.global_position = head + right * (_shoulder if side.is_empty() else 0.0)
 	_pivot.rotation = Vector3(_pitch, _yaw, 0)
-	_spring.spring_length = _distance
+	_spring.spring_length = _distance + (2.0 if tall else 0.0)
 	var back_dir := _pivot.global_basis.z
 	_camera.global_position = _pivot.global_position + back_dir * _spring.get_hit_length()
 	_camera.global_rotation = _pivot.rotation
 
 
+## One line telling the group what there is to do now.
+func _objective(mission: Dictionary) -> String:
+	if mission.get("scene", "yard") != "mission":
+		return "Одолейте стража цепи"
+	match str(mission.get("stage", "")):
+		"pier":
+			return "Расспросите механика или идите во двор"
+		"yard":
+			return "Пройдите двор: лестница или калитка ведут на галерею. Отсчёт начнёт мастер"
+		"gallery":
+			return "Соберитесь: мастер начнёт отсчёт"
+	var turned: int = mission.get("turned", []).size()
+	return "Разверните зеркала (%d из 2) или остановите смотрителя" % turned
+
+
+## The epilogue: what happened to the ship and what the group learned.
+func _epilogue(snap: Dictionary) -> String:
+	var mission_scene: bool = snap.get("mission", {}).get("scene", "yard") == "mission"
+	var result: String = snap["result"]
+	var texts := {
+		"victory": "Победа: страж повержен",
+		"surrender": "Смотритель сдался. Ложный свет погашен, корабль уходит от отмелей." if mission_scene else "Победа: страж сдался",
+		"mirrors": "Зеркала развёрнуты. Смотритель узнал старый сигнал и опустил якорь. Корабль проходит мимо отмелей.",
+		"slain": "Смотритель повержен, ложный свет погас. Корабль спасён, но расспросить смотрителя уже не выйдет.",
+		"captured": "Смотритель взят живым. Корабль спасён, а пленник ещё заговорит.",
+		"lens": "Линза с клеймом предъявлена, и ложный маяк разоблачён. Корабль уходит в безопасную воду.",
+		"wreck": "Третий звон. Корабль сел на отмель — теперь нужно спасать экипаж.",
+		"defeat": "Все герои выбыли. Поражение.",
+	}
+	var text: String = texts.get(result, result)
+	if mission_scene:
+		var clues: Array = snap["mission"].get("clues", [])
+		text += "\n\nУлик в журнале: %d · время: %d:%02d" % [clues.size(), int(_summary.get("seconds", 0)) / 60, int(_summary.get("seconds", 0)) % 60]
+		if clues.any(func(clue: String) -> bool: return clue.contains("Солт")):
+			text += "\nСлед ведёт к откупщику отмелей Эдмару Солту."
+	var down: Array = _summary.get("down", [])
+	if not down.is_empty():
+		text += "\nНе на ногах: " + ", ".join(PackedStringArray(down))
+	return text
+
+
 func _update_hud(snap: Dictionary, tick: float) -> void:
 	var phase: String = snap["phase"]
-	var top := {"lobby": "Комната ожидания · мастер начинает сцену", "running": "Двор маяка", "ended": "Сцена завершена"}[phase] as String
+	var mission: Dictionary = snap.get("mission", {})
+	var place: String = {"": "Двор маяка · свободный бой", "pier": "Причал", "yard": "Двор маяка",
+		"gallery": "Галерея маяка", "finale": "Галерея маяка · финал"}[mission.get("stage", "")]
+	var top := {"lobby": "Комната ожидания · мастер начинает сцену", "running": place, "ended": "Сцена завершена"}[phase] as String
 	if snap["paused"]:
 		top += " · ПАУЗА"
+	var countdown := ""
+	if phase == "running" and mission.get("stage", "") == "finale":
+		var left := int(ceil(float(mission.get("time_left", 0)) / C.TPS))
+		countdown = "До третьего звона %d:%02d" % [left / 60, left % 60]
+	_hud.set_mission(_objective(mission) if phase == "running" else "", countdown)
 	var group := PackedStringArray()
 	var ready := 0
 	var heroes := 0
@@ -628,21 +881,19 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 	var prompt := ""
 	var state := _my_state()
 	var falling: bool = snap["cargo"] == "released" or snap["cargo"] == "falling"
-	_hud.set_alarm("ГРУЗ ПАДАЕТ!  Уйдите из круга" if falling else "")
+	var alarm := "ГРУЗ ПАДАЕТ!  Уйдите из круга" if falling else ""
+	for hazard: Dictionary in mission.get("hazards", []):
+		if hazard["kind"] == "wave":
+			alarm = "ВОЛНА!  Прочь с полосы"
+		elif hazard["kind"] == "beam":
+			alarm = "ЛУЧ!  Прочь с полосы"
+	_hud.set_alarm(alarm)
 	_hud.set_invite_visible(phase == "lobby")
 	if master:
-		var info: Dictionary = snap.get("gm", {})
-		var guard: Dictionary = figures[GUARD_ID].data if figures.has(GUARD_ID) else {}
-		_hud.set_gm_info("Страж: %d/%d HP\nУправляет: %s\nПриказ: %s\nНамерение: %s" % [
-			guard.get("hp", 0), guard.get("max_hp", 0), "вы" if info.get("owner") == "gm" else "ИИ",
-			"стоять" if info.get("order") == "hold" else "нет", info.get("intent", "")])
-		_hud.gm_buttons["start"].disabled = phase != "lobby"
-		_hud.gm_buttons["pause"].disabled = phase != "running"
-		_hud.gm_buttons["take"].disabled = _possessing or guard.get("dead", true)
-		_hud.gm_buttons["release"].disabled = not _possessing
-		_hud.gm_buttons["release_cargo"].disabled = phase != "running" or snap["cargo"] != "intact"
-		if _possessing:
+		if _body_id != 0:
 			abilities = "ЛКМ удар · WASD · X вернуть ИИ · Esc курсор"
+			if state.get("kind", "") == "keeper":
+				abilities = "ЛКМ якорь · 1 волна · WASD · X вернуть ИИ"
 	elif not state.is_empty():
 		mine = "%s · КД %d\n%d / %d HP" % [state["title"], C.HEROES[state["kind"]]["ac"], state["hp"], state["max_hp"]]
 		_hud.set_health(state["hp"], state["max_hp"])
@@ -661,17 +912,22 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 		elif state["prone"]:
 			prompt = "Пробел — встать"
 		elif state["channel"] > tick:
-			prompt = "Режете верёвку…"
+			var what: String = str(state["channel_kind"]).get_slice(":", 0)
+			prompt = {"cut": "Режете верёвку…", "pick": "Возитесь с замком… не двигайтесь", "turn": "Разворачиваете зеркало… не двигайтесь"}.get(what, "")
 		elif _aim["blocked"]:
 			prompt = "Преграда на линии удара"
-		elif snap["cargo"] == "intact" and state["kind"] == "fighter" and Vector2(state["pos"].x - C.ROPE_POINT.x, state["pos"].z - C.ROPE_POINT.z).length() <= C.REACH + 0.2:
+		elif snap["cargo"] == "intact" and state["kind"] == "fighter" and state["pos"].y < 1.0 and Vector2(state["pos"].x - C.ROPE_POINT.x, state["pos"].z - C.ROPE_POINT.z).length() <= C.REACH + 0.2:
 			prompt = "E — перерезать (1 с)   ·   G — рвануть руками (Атлетика СЛ 20)"
+		elif _hand_prompt(state, mission) != "":
+			prompt = _hand_prompt(state, mission)
 		elif _aim["rope"]:
 			prompt = "Слабое место верёвки · КД 11, 2 HP"
-		elif _aim["target"] == GUARD_ID:
-			prompt = "Страж цепи"
+		elif _aim["brace"] != "":
+			prompt = "%s · КД %d, %d HP" % [str(Map.BRACES[_aim["brace"]]["name"]).capitalize(), C.BRACE_AC, mission["braces"][_aim["brace"]]]
+		elif figures.has(_aim["target"]):
+			prompt = figures[_aim["target"]].data["name"]
 		if phase == "running":
-			abilities += "    F Своё действие"
+			abilities += "    E Действие    C Брать живым: %s    F Своё действие" % ("ДА" if state["mercy"] else "нет")
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not _hud.menu_open() and not _hud.asking():
 			prompt = "Щёлкните, чтобы управлять мышью"
 	var status := ""
@@ -680,13 +936,30 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 		status = "Мастер рассматривает: «%s»" % proposal["text"]
 	_hud.set_status(status)
 	_hud.set_texts(top, "\n".join(group), mine, abilities, prompt)
-	var color := Color(1.0, 0.3, 0.2) if _aim["blocked"] else (Color(1.0, 0.75, 0.35) if _aim["target"] != 0 or _aim["rope"] else Color.WHITE)
+	var marked: bool = _aim["target"] != 0 or _aim["rope"] or _aim["brace"] != ""
+	var color := Color(1.0, 0.3, 0.2) if _aim["blocked"] else (Color(1.0, 0.75, 0.35) if marked else Color.WHITE)
 	_hud.set_crosshair(not master, color)
 	var outcome := ""
 	if phase == "ended":
-		outcome = {"victory": "Победа: страж повержен", "surrender": "Победа: страж сдался"}.get(snap["result"], "Поражение")
+		outcome = _epilogue(snap)
 		if not master:
 			outcome += "\nЖдём мастера"
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			_capture(false)
-	_hud.set_result(outcome)
+	_hud.set_result(outcome, mission.get("checkpoint", false))
+
+
+## What the E key would do where the hero stands.
+func _hand_prompt(state: Dictionary, mission: Dictionary) -> String:
+	var at: Vector3 = state["pos"]
+	var braces: Dictionary = mission.get("braces", {})
+	for id: String in braces:
+		if braces[id] > 0 and _beside(at, Map.BRACES[id]["point"]):
+			return "E — открыть замок (Ловкость рук СЛ %d, 4 с) · или разбить" % C.LOCK_DC
+	for id: String in Map.MIRRORS:
+		var handle: Vector3 = Map.MIRRORS[id]["handle"]
+		if id not in mission.get("turned", []) and braces.get(id, 0) <= 0 and _beside(at, handle + Vector3(0, 1.0, 0)):
+			return "E — развернуть зеркало (2 с)"
+	if mission.get("scene", "") == "mission" and at.y < 1.0 and Vector2(at.x - Map.MECHANIC.x, at.z - Map.MECHANIC.z).length() <= 2.2:
+		return "E — осмотреть оправу линзы"
+	return ""

@@ -17,15 +17,20 @@ const BAD_CODE_MSEC := 60000
 const INPUT_QUEUE := 4
 const SILENT_MSEC := 2000
 const MASTER_KINDS := ["start", "pause", "take", "release", "order", "release_cargo", "replay", "lobby",
-	"allow", "reject", "check", "apply", "cancel"]
+	"allow", "reject", "check", "apply", "cancel",
+	"say", "stance", "persuade", "retry_talk", "skip", "countdown", "checkpoint", "lens"]
 const SCHEMA := {
-	"attack": {"target": TYPE_INT, "rope": TYPE_BOOL, "aim": TYPE_VECTOR3},
+	"attack": {"target": TYPE_INT, "rope": TYPE_BOOL, "brace": TYPE_STRING, "aim": TYPE_VECTOR3},
+	"use": {}, "wave": {}, "mercy": {"value": TYPE_BOOL},
 	"shove": {"target": TYPE_INT, "knock": TYPE_BOOL},
 	"dodge": {"dir": TYPE_VECTOR2}, "cut": {}, "break": {}, "stand": {},
 	"propose": {"about": TYPE_STRING, "text": TYPE_STRING},
 	"ready": {"value": TYPE_BOOL},
-	"start": {}, "pause": {}, "take": {}, "release": {}, "release_cargo": {}, "replay": {}, "lobby": {},
-	"order": {"order": TYPE_STRING},
+	"start": {"scene": TYPE_STRING}, "pause": {}, "take": {"id": TYPE_INT}, "release": {}, "release_cargo": {}, "replay": {}, "lobby": {},
+	"order": {"order": TYPE_STRING, "id": TYPE_INT},
+	"say": {"who": TYPE_STRING, "text": TYPE_STRING}, "stance": {"value": TYPE_STRING},
+	"persuade": {"seat": TYPE_INT, "skill": TYPE_STRING, "mode": TYPE_INT}, "retry_talk": {},
+	"skip": {}, "countdown": {}, "checkpoint": {}, "lens": {},
 	"allow": {"pid": TYPE_INT, "win": TYPE_STRING, "note": TYPE_STRING},
 	"reject": {"pid": TYPE_INT, "note": TYPE_STRING},
 	"check": {"pid": TYPE_INT, "skill": TYPE_STRING, "dc": TYPE_INT, "mode": TYPE_INT, "hidden": TYPE_BOOL,
@@ -128,7 +133,7 @@ func _lose(peer: ENetPacketPeer) -> void:
 	record["ready"] = false
 	record["inputs"] = []
 	if seat == GM_SEAT:
-		if sim.guard_owner == "gm":
+		if sim.gm_body != 0:
 			sim.game_master("release", {})
 		if sim.phase == "running" and not sim.paused:
 			sim.game_master("pause", {})
@@ -191,11 +196,13 @@ func _hello(peer: ENetPacketPeer, message: Dictionary) -> void:
 		_refuse(peer, "Слишком много неверных кодов. Подождите минуту")
 		return
 	var resume := str(message.get("resume", ""))
+	# A return key brings back a seat of the same role only: the invitation decides the role.
+	var as_master: bool = str(message.get("token", "")) == _tokens.get("gm")
 	var seat := -1
 	if resume != "":
 		for candidate: int in _seats.keys():
 			var record: Dictionary = _seats[candidate]
-			if record["key"] != resume:
+			if record["key"] != resume or (candidate == GM_SEAT) != as_master:
 				continue
 			# A crashed game is often back before ENet gives up on its old connection.
 			# A connection that still talks is a second window, not a return.
@@ -310,8 +317,8 @@ func _feed_inputs() -> void:
 		var record: Dictionary = _seats[seat]
 		if record["peer"] == null:
 			continue
-		var actor := Match.GUARD_ID if seat == GM_SEAT else seat
-		if seat == GM_SEAT and sim.guard_owner != "gm":
+		var actor: int = sim.gm_body if seat == GM_SEAT else seat
+		if seat == GM_SEAT and sim.gm_body == 0:
 			record["inputs"] = []
 			continue
 		if record["inputs"].is_empty():
@@ -370,7 +377,7 @@ func _perform(seat: int, kind: String, data: Variant, ctl: int) -> String:
 	if kind in MASTER_KINDS:
 		if seat != GM_SEAT:
 			return "Это решает мастер"
-		if kind in ["replay", "lobby"]:
+		if kind in ["replay", "lobby", "checkpoint"]:
 			_purge_expired()
 			for record: Dictionary in _seats.values():
 				record["ready"] = false
@@ -384,7 +391,7 @@ func _perform(seat: int, kind: String, data: Variant, ctl: int) -> String:
 		return "Предложения присылают герои" if seat == GM_SEAT else sim.command(seat, kind, data)
 	if ctl != sim.ctl_for(seat == GM_SEAT):
 		return "Команда устарела"
-	return sim.command(Match.GUARD_ID if seat == GM_SEAT else seat, kind, data)
+	return sim.command(sim.gm_body if seat == GM_SEAT else seat, kind, data)
 
 
 # --- output ------------------------------------------------------------------

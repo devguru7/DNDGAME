@@ -6,6 +6,7 @@ signal proposed(text: String)
 signal ruling(kind: String, data: Dictionary)
 
 const Judge := preload("res://view/judge_panel.gd")
+const Director := preload("res://view/director_panel.gd")
 
 var _root := Control.new()
 var _group := Label.new()
@@ -35,6 +36,14 @@ var _ask := PanelContainer.new()
 var _ask_title := Label.new()
 var _ask_text := LineEdit.new()
 var _status := Label.new()
+var _countdown := Label.new()
+var _objective := Label.new()
+var _subtitle := Label.new()
+var _subtitle_left := 0.0
+var _foes := VBoxContainer.new()
+var _foe_buttons: Dictionary = {}
+var _restore: Button
+var _director := Director.new()
 
 
 func _label(node: Label, preset: Control.LayoutPreset, size: int = 17) -> Label:
@@ -63,10 +72,25 @@ func setup(master: bool) -> void:
 	add_child(_root)
 	_label(_group, Control.PRESET_TOP_LEFT)
 	_label(_top, Control.PRESET_CENTER_TOP, 20)
-	_label(_alarm, Control.PRESET_CENTER_TOP, 34)
-	_alarm.offset_top += 60
-	_alarm.offset_bottom += 60
+	_label(_alarm, Control.PRESET_CENTER_TOP, 30)
+	_alarm.offset_top += 104
+	_alarm.offset_bottom += 104
 	_alarm.add_theme_color_override("font_color", Color(1.0, 0.45, 0.25))
+	_label(_objective, Control.PRESET_CENTER_TOP, 16)
+	_objective.offset_top += 30
+	_objective.offset_bottom += 30
+	_objective.add_theme_color_override("font_color", Color(0.85, 0.9, 1.0))
+	_label(_countdown, Control.PRESET_CENTER_TOP, 30)
+	_countdown.offset_top += 58
+	_countdown.offset_bottom += 58
+	_label(_subtitle, Control.PRESET_CENTER_BOTTOM, 20)
+	_subtitle.offset_top -= 130
+	_subtitle.offset_bottom -= 130
+	_subtitle.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_subtitle.custom_minimum_size = Vector2(540, 0)
+	_subtitle.add_theme_color_override("font_color", Color(1.0, 0.92, 0.7))
 	_label(_self, Control.PRESET_BOTTOM_LEFT, 20)
 	_self.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_self.offset_bottom -= 30
@@ -94,8 +118,14 @@ func setup(master: bool) -> void:
 	_log.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_log.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_log.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_log.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_log.custom_minimum_size = Vector2(370, 0)
+	_log.offset_left = _log.offset_right - 370
 	_log.offset_bottom -= 70
 	_log.offset_top -= 70
+	if master: # the right edge belongs to the master's panel
+		_log.offset_left -= 300
+		_log.offset_right -= 300
 	_label(_status, Control.PRESET_CENTER_BOTTOM, 15)
 	_status.offset_top -= 42
 	_status.offset_bottom -= 42
@@ -144,12 +174,22 @@ func setup(master: bool) -> void:
 	var column := VBoxContainer.new()
 	column.custom_minimum_size = Vector2(250, 0)
 	_gm_panel.add_child(column)
-	for entry: Array in [["start", "Начать сцену"], ["pause", "Пауза / продолжить"], ["take", "Управлять стражем"],
-			["release", "Вернуть ИИ  (X)"], ["hold", "Приказ: стоять"], ["unhold", "Снять приказ"],
-			["release_cargo", "Освободить груз"], ["replay", "Повторить"], ["lobby", "В лобби"]]:
+	for entry: Array in [["start_mission", "Начать: миссия «Маяк»"], ["start", "Начать: свободный бой"], ["pause", "Пауза / продолжить"]]:
+		gm_buttons[entry[0]] = _button(column, entry[1], entry[0])
+	column.add_child(_foes)
+	for entry: Array in [["release", "Вернуть ИИ  (X)"], ["hold", "Приказ: всем стоять"], ["unhold", "Снять приказы"],
+			["release_cargo", "Освободить груз"], ["director", "Реплики и миссия ▸"], ["replay", "Повторить"], ["lobby", "В комнату"]]:
 		gm_buttons[entry[0]] = _button(column, entry[1], entry[0])
 	_gm_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_gm_info.add_theme_font_size_override("font_size", 14)
 	column.add_child(_gm_info)
+	_root.add_child(_director)
+	_director.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
+	_director.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_director.offset_right -= 300
+	_director.offset_left -= 300
+	_director.offset_top += 150
+	_director.ruling.connect(func(kind: String, data: Dictionary) -> void: ruling.emit(kind, data))
 
 	_root.add_child(_result)
 	var result_box := VBoxContainer.new()
@@ -158,9 +198,14 @@ func setup(master: bool) -> void:
 	_result_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	result_box.add_child(_result_title)
 	result_box.add_child(_result_buttons)
+	_result_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	_result_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_result_title.custom_minimum_size = Vector2(620, 0)
+	_result_title.add_theme_font_size_override("font_size", 22)
 	if master:
 		_button(_result_buttons, "Повторить", "replay")
-		_button(_result_buttons, "В лобби", "lobby")
+		_button(_result_buttons, "В комнату", "lobby")
+		_restore = _button(_result_buttons, "С контрольной точки", "checkpoint")
 	_result.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 	_result.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_result.grow_vertical = Control.GROW_DIRECTION_BOTH
@@ -186,6 +231,17 @@ func setup(master: bool) -> void:
 	_sheet.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_sheet.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_sheet.visible = false
+	for panel: PanelContainer in [_result, _director, _menu, _sheet, _ask]:
+		_opaque(panel)
+
+
+## Panels that cover the game are opaque enough to read over anything.
+func _opaque(panel: PanelContainer) -> void:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.07, 0.10, 0.13, 0.94)
+	style.set_corner_radius_all(6)
+	style.set_content_margin_all(10)
+	panel.add_theme_stylebox_override("panel", style)
 
 
 func show_invite(line: String, code: String, addresses: PackedStringArray, port: int) -> void:
@@ -270,11 +326,58 @@ func add_log(line: String) -> void:
 func clear_log() -> void:
 	_lines.clear()
 	_log.text = ""
+	_subtitle.text = ""
 
 
-func set_result(text: String) -> void:
+func set_result(text: String, checkpoint: bool = false) -> void:
 	_result.visible = text != ""
+	if _result.visible:
+		_toast.text = ""
 	_result_title.text = text
+	if _restore != null:
+		_restore.visible = checkpoint
+	if text == "":
+		_result.reset_size()
+
+
+func set_mission(objective: String, countdown: String) -> void:
+	_objective.text = objective
+	_countdown.text = countdown
+
+
+func subtitle(who: String, text: String) -> void:
+	_subtitle.text = "%s: «%s»" % [who, text]
+	_subtitle_left = 6.0
+
+
+func toggle_director() -> void:
+	_director.visible = not _director.visible
+
+
+func show_mission_controls(snap: Dictionary, heroes: Array) -> void:
+	if _director.visible:
+		_director.refresh(snap, heroes)
+
+
+## One button per enemy: press to take over its body. list: [[id, text, enabled], ...]
+func show_foes(list: Array) -> void:
+	var seen: Array = []
+	for entry: Array in list:
+		var id: int = entry[0]
+		seen.append(id)
+		if not _foe_buttons.has(id):
+			var button := Button.new()
+			button.focus_mode = Control.FOCUS_NONE
+			button.add_theme_font_size_override("font_size", 14)
+			button.pressed.connect(func() -> void: ruling.emit("take", {"id": id}))
+			_foes.add_child(button)
+			_foe_buttons[id] = button
+		_foe_buttons[id].text = entry[1]
+		_foe_buttons[id].disabled = not entry[2]
+	for id: int in _foe_buttons.keys():
+		if id not in seen:
+			_foe_buttons[id].queue_free()
+			_foe_buttons.erase(id)
 
 
 func set_menu(open: bool) -> void:
@@ -291,6 +394,9 @@ func toggle_sheet(text: String) -> void:
 
 
 func _process(delta: float) -> void:
+	_subtitle_left -= delta
+	if _subtitle_left <= 0.0:
+		_subtitle.text = ""
 	_toast_left -= delta
 	if _toast_left <= 0.0:
 		_toast.text = ""

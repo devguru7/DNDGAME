@@ -8,13 +8,13 @@ const Rules := preload("res://core/rules.gd")
 const CONSEQUENCES := {
 	"none": "Без изменений",
 	"release_cargo": "Порвать подвес",
-	"prone_guard": "Страж сбит с ног",
+	"prone_foe": "Ближайший враг сбит с ног",
 	"prone_hero": "Герой сбит с ног",
-	"damage_guard": "1d6 урона стражу",
+	"damage_foe": "1d6 урона ближайшему врагу",
 	"damage_hero": "1d6 урона герою",
-	"surrender": "Страж сдаётся",
+	"surrender": "Ближайший враг сдаётся",
 }
-const ABOUT := {"": "обстановка", "guard": "страж", "rope": "верёвка"}
+const ABOUT := {"": "обстановка", "guard": "враг", "rope": "верёвка", "brace": "замок", "mirror": "зеркало", "mechanic": "механик"}
 const TEXT_LIMIT := 200
 
 var items: Dictionary = {} # id -> proposal
@@ -141,11 +141,11 @@ func _perform(match_node: Node, item: Dictionary, effect: String) -> String:
 		return ""
 	if match_node.phase != "running":
 		return "Сцена не запущена"
-	var guard: Node = match_node.actors.get(match_node.GUARD_ID)
 	if effect == "release_cargo" and (match_node.cargo != "intact" or match_node.queued_effect("release_cargo")):
 		return "Верёвка уже порвана"
-	if effect in ["prone_guard", "damage_guard", "surrender"] and guard.dead:
-		return "Страж уже выбыл"
+	var author: Node = match_node.actors.get(item["seat"])
+	if effect in ["prone_foe", "damage_foe", "surrender"] and (author == null or match_node.nearest_foe(author) == null):
+		return "Врагов не осталось"
 	if effect in ["prone_hero", "damage_hero"]:
 		var hero: Node = match_node.actors.get(item["seat"])
 		if hero == null or hero.dead:

@@ -130,7 +130,7 @@ func _master(snap: Dictionary) -> void:
 				_stage = 2
 				set_meta("at", _snaps)
 		2:
-			if _snaps > int(get_meta("at")) + 6 and snap["gm"]["owner"] == "gm":
+			if _snaps > int(get_meta("at")) + 6 and snap["gm"]["body"] == 100:
 				var away: bool = (guard["pos"] as Vector3).distance_to(C.CARGO_CENTER) > C.CARGO_RADIUS + 0.8
 				if _options.has("escape") and not away:
 					_walking = true

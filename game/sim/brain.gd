@@ -1,0 +1,193 @@
+extends RefCounted
+## Autonomous monster. Sees only what a clear line of sight gives it and never reads
+## future dice, key presses or hidden positions.
+
+const C := preload("res://core/config.gd")
+const Map := preload("res://core/map.gd")
+const Actor := preload("res://sim/actor.gd")
+
+var target_id := 0
+var held_since := 0
+var intent := "ждёт"
+var last_seen := Vector3.ZERO
+var search_until := 0
+var home := Vector3.ZERO
+var post := Vector3.INF # the lookout's claimed firing spot
+var wave_at := 0
+
+var _path := PackedVector3Array()
+var _path_goal := Vector3.INF
+var _path_index := 0
+var _repath_at := 0
+
+
+func _score(match_node: Node, body: Actor, actor: Actor) -> float:
+	var score := -body.flat_distance(actor.position) - absf(body.position.y - actor.position.y) * 2.0
+	# In its second phase the keeper goes after whoever works at a mirror.
+	if body.kind == "keeper" and match_node.mission.phase2 and match_node.mission.near_mirror(actor):
+		score += 12.0
+	return score
+
+
+## Choose a visible hero; keep the current one unless another is clearly better.
+func choose_target(match_node: Node, body: Actor, tick: int) -> void:
+	var best: Actor = null
+	var best_score := -INF
+	var current_score := -INF
+	for actor: Actor in match_node.actors.values():
+		if not actor.is_hero() or not actor.can_act():
+			continue
+		if body.flat_distance(actor.position) > float(body.stats["sight"]) or not match_node.line_clear(body.eye(), actor.eye()):
+			continue
+		var score := _score(match_node, body, actor)
+		if actor.id == target_id:
+			current_score = score
+		if score > best_score:
+			best_score = score
+			best = actor
+	if best == null:
+		target_id = 0
+		return
+	if current_score != -INF:
+		if tick - held_since < C.GUARD_KEEP_TARGET or best_score < current_score + maxf(0.3, absf(current_score) * 0.2):
+			return
+	if best.id != target_id:
+		target_id = best.id
+		held_since = tick
+
+
+## Follows the navigation mesh. Height is ignored: the body finds its own floor.
+func steer(match_node: Node, body: Actor, goal: Vector3, tick: int) -> void:
+	if goal.distance_to(_path_goal) > 0.5 or tick >= _repath_at:
+		_path = NavigationServer3D.map_get_path(match_node.get_world_3d().navigation_map, body.position, goal, true)
+		_path_goal = goal
+		_path_index = 0
+		_repath_at = tick + 45
+	while _path_index < _path.size() and body.flat_distance(_path[_path_index]) < 0.45:
+		_path_index += 1
+	var next := goal if _path_index >= _path.size() else _path[_path_index]
+	var step := Vector3(next.x - body.position.x, 0, next.z - body.position.z)
+	if step.length() > 0.05:
+		body.wish = step.normalized()
+		if target_id == 0:
+			body.face_towards(next)
+
+
+func think(match_node: Node, body: Actor, tick: int) -> void:
+	body.wish = Vector3.ZERO
+	body.running = false
+	if not body.can_act() or body.windup_until > tick:
+		return
+	if tick % 6 == body.id % 6:
+		choose_target(match_node, body, tick)
+	var target: Actor = match_node.actors.get(target_id)
+	if target != null and (not target.can_act() or not match_node.line_clear(body.eye(), target.eye())):
+		target = null
+		target_id = 0
+	if body.prone:
+		intent = "поднимается"
+		match_node.stand_up(body)
+		return
+	if target != null:
+		last_seen = target.position
+		search_until = tick + 4 * C.TPS
+		body.face_towards(target.position)
+	match body.kind:
+		"lookout":
+			_lookout(match_node, body, target, tick)
+		"keeper":
+			_keeper(match_node, body, target, tick)
+		_:
+			_guard(match_node, body, target, tick)
+
+
+func _guard(match_node: Node, body: Actor, target: Actor, tick: int) -> void:
+	var goal := home
+	if target != null:
+		if match_node.in_reach(body, target.position, target.radius):
+			intent = "бьёт: %s" % target.stats["name"]
+			if tick >= body.attack_ready_at:
+				match_node.start_swing(body, target)
+			return
+		goal = target.position
+		intent = "идёт к цели: %s" % target.stats["name"]
+	elif tick < search_until:
+		goal = last_seen
+		intent = "проверяет, где видел героя"
+	else:
+		intent = "возвращается на пост"
+	_walk(match_node, body, goal, tick, target == null)
+
+
+func _walk(match_node: Node, body: Actor, goal: Vector3, tick: int, idle_there: bool) -> void:
+	if body.order == "hold":
+		intent = "стоит по приказу"
+		return
+	if body.flat_distance(goal) < 0.4:
+		if idle_there:
+			intent = "ждёт"
+		return
+	steer(match_node, body, goal, tick)
+
+
+## A spot with a view of the focus, 8–16 m away, not already taken by a colleague.
+func choose_post(match_node: Node, body: Actor, focus: Vector3) -> Vector3:
+	var best := body.position
+	var best_score := -INF
+	for spot: Vector3 in Map.posts(body.position.y > 2.0):
+		if not match_node.line_clear(spot + Vector3(0, 1.5, 0), focus + Vector3(0, 1.5, 0)) or match_node.post_taken(body.id, spot):
+			continue
+		var distance := Vector2(spot.x - focus.x, spot.z - focus.z).length()
+		var score := -absf(distance - 11.0) - body.flat_distance(spot) * 0.3
+		if score > best_score:
+			best_score = score
+			best = spot
+	return best
+
+
+func _lookout(match_node: Node, body: Actor, target: Actor, tick: int) -> void:
+	if target != null:
+		var distance := body.flat_distance(target.position)
+		if distance >= 5.0 and distance <= 18.0 and tick >= body.attack_ready_at:
+			intent = "целится: %s" % target.stats["name"]
+			post = body.position
+			match_node.start_aim(body, target)
+			return
+		if distance < 5.0 or distance > 16.0:
+			if not post.is_finite() or body.flat_distance(post) < 0.5 or tick % 30 == 0:
+				post = choose_post(match_node, body, target.position)
+			intent = "меняет позицию"
+			_walk(match_node, body, post, tick, false)
+			return
+		intent = "выжидает выстрел"
+	elif tick < search_until:
+		if not post.is_finite() or tick % 30 == 0:
+			post = choose_post(match_node, body, last_seen)
+		intent = "ищет прострел"
+		_walk(match_node, body, post, tick, false)
+	else:
+		post = Vector3.INF
+		intent = "возвращается на пост"
+		_walk(match_node, body, home, tick, true)
+
+
+func _keeper(match_node: Node, body: Actor, target: Actor, tick: int) -> void:
+	if match_node.hazard_of(body.id, "wave"):
+		intent = "поднимает волну"
+		return
+	if target == null:
+		intent = "ищет героев"
+		_walk(match_node, body, last_seen if tick < search_until else home, tick, true)
+		return
+	if tick >= wave_at and match_node.mission.wave_allowed(tick):
+		wave_at = tick + C.WAVE_EVERY
+		intent = "поднимает волну"
+		match_node.start_wave(body, target.position - body.position, target.id)
+		return
+	if body.flat_distance(target.position) <= 2.3 and absf(body.position.y - target.position.y) < 1.2:
+		intent = "замахивается якорем: %s" % target.stats["name"]
+		if tick >= body.attack_ready_at:
+			match_node.start_swing(body, target)
+		return
+	intent = "идёт к цели: %s" % target.stats["name"]
+	_walk(match_node, body, target.position, tick, false)

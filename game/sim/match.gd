@@ -1,28 +1,35 @@
 extends Node3D
-## Authoritative simulation: time, movement, rules, dice, cargo and monster control.
+## Authoritative simulation: time, movement, rules, dice, cargo, hazards and monsters.
 ## It knows nothing about sockets or screens; it takes commands and emits events.
 
 const C := preload("res://core/config.gd")
+const Map := preload("res://core/map.gd")
 const Rules := preload("res://core/rules.gd")
 const Dice := preload("res://core/dice.gd")
 const Arena := preload("res://sim/arena.gd")
 const Actor := preload("res://sim/actor.gd")
-const GuardAI := preload("res://sim/guard_ai.gd")
+const Brain := preload("res://sim/brain.gd")
+const Mission := preload("res://sim/mission.gd")
 const Proposals := preload("res://sim/proposals.gd")
 
 const GUARD_ID := 100
+const LOOKOUT_ID := 101
+const KEEPER_ID := 102
+const EXTRA_ID := 103
 
 var dice := Dice.new()
 var actors: Dictionary = {}
-var guard_ai := GuardAI.new()
+var brains: Dictionary = {} # monster id -> Brain
+var mission := Mission.new()
 var proposals := Proposals.new()
-var agent: NavigationAgent3D
+var arena: Arena
 var events: Array[Dictionary] = []
+var hazards: Array[Dictionary] = [] # warned attacks on their way: aim, sector, wave, beam
 
 var tick := 0
 var epoch := 1
 var ctrl_ver := 1 # pause and new epoch: stale input of everyone is void
-var guard_ver := 0 # the guard's body changed hands: only the master's input is void
+var guard_ver := 0 # a monster's body changed hands: only the master's input is void
 var phase := "lobby"
 var paused := false
 var result := ""
@@ -30,45 +37,74 @@ var cargo := "intact"
 var rope_hp := C.ROPE_HP
 var cargo_hit_at := 0
 var settle_at := 0
-var guard_owner := "ai"
-var guard_order := ""
+var gm_body := 0 # the monster the game master controls, 0 for none
 
 # Scenario knobs used by automated checks.
 var guard_spawn := C.SPAWN_GUARD
-var guard_attacks := true
+var guard_attacks := true # whether monsters' attacks do anything
 
 var _next_event := 1
+var _next_hazard := 1
 var _seats: Dictionary = {} # seat -> {"cls", "name"}
 var _effects: Array[Dictionary] = [] # approved consequences, applied at the next unpaused tick
 
 
 func _ready() -> void:
-	var arena := Arena.new()
+	mission.reset()
+	arena = Arena.new()
 	add_child(arena)
 	arena.build()
 	arena.build_navigation()
-	_spawn_guard()
+	_spawn_scene()
 
 
 # --- session -------------------------------------------------------------
 
-func _spawn_guard() -> void:
-	var guard := Actor.new()
-	guard.setup(GUARD_ID, "guard", C.GUARD, guard_spawn)
-	guard.face_towards(C.SPAWN_FIGHTER)
-	actors[GUARD_ID] = guard
-	add_child(guard)
-	agent = NavigationAgent3D.new()
-	agent.path_desired_distance = 0.6
-	agent.target_desired_distance = 0.4
-	agent.path_height_offset = 0.5 # the baked surface sits above the soles
-	guard.add_child(agent)
+func _spawn_monster(actor_id: int, actor_kind: String, at: Vector3, towards: Vector3, data: Dictionary = {}) -> Actor:
+	var body := Actor.new()
+	var stats: Dictionary = C.MONSTERS[actor_kind].duplicate()
+	stats.merge(data, true)
+	body.setup(actor_id, actor_kind, stats, at)
+	body.face_towards(towards)
+	actors[actor_id] = body
+	add_child(body)
+	var brain := Brain.new()
+	brain.home = at
+	brains[actor_id] = brain
+	return body
+
+
+func _spawn_scene() -> void:
+	_spawn_monster(GUARD_ID, "guard", guard_spawn, C.SPAWN_FIGHTER)
+	if mission.active():
+		_spawn_monster(LOOKOUT_ID, "lookout", Map.LOOKOUT_SPAWN, C.SPAWN_FIGHTER)
+
+
+func spawn_keeper(max_hp: int) -> void:
+	_remove(KEEPER_ID)
+	var keeper := _spawn_monster(KEEPER_ID, "keeper", Map.KEEPER_SPAWN, Map.ring_point(180.0), {"max_hp": max_hp})
+	brains[keeper.id].wave_at = tick + 240
+
+
+func spawn_reinforcement() -> void:
+	if actors.has(EXTRA_ID):
+		return
+	_spawn_monster(EXTRA_ID, "lookout", Map.REINFORCEMENT, Map.ring_point(180.0), {"name": "Второй дозорный"})
+	emit("reinforcement", {"actor": EXTRA_ID})
+
+
+func _spawn_point(hero_class: String, same_class: int, place: int) -> Vector3:
+	if mission.stage in ["gallery", "finale"]:
+		return Vector3(19.8, Map.GALLERY.y, (place - 3) * 0.8)
+	if mission.active():
+		return Map.PIER_SPAWN + Vector3(0, 0, (place - 3) * 1.2)
+	var base: Vector3 = C.SPAWN_WIZARD if hero_class == "wizard" else C.SPAWN_FIGHTER
+	return base + Vector3(0, 0, same_class * 1.1)
 
 
 func add_hero(seat: int, hero_class: String, hero_name: String = "") -> Actor:
 	_seats[seat] = {"cls": hero_class, "name": hero_name}
 	var hero := Actor.new()
-	var base: Vector3 = C.SPAWN_WIZARD if hero_class == "wizard" else C.SPAWN_FIGHTER
 	var same := 0
 	for other: Actor in actors.values():
 		if other.kind == hero_class:
@@ -77,30 +113,33 @@ func add_hero(seat: int, hero_class: String, hero_name: String = "") -> Actor:
 	data["title"] = data["name"]
 	if hero_name != "":
 		data["name"] = hero_name
-	hero.setup(seat, hero_class, data, base + Vector3(0, 0, same * 1.1))
+	hero.setup(seat, hero_class, data, _spawn_point(hero_class, same, seat))
 	hero.seat = seat
-	hero.face_towards(C.CARGO_CENTER)
+	hero.face_towards(Map.GALLERY if mission.stage in ["gallery", "finale"] else C.CARGO_CENTER)
 	actors[seat] = hero
 	add_child(hero)
 	emit("join", {"actor": seat, "name": hero.stats["name"]})
 	return hero
 
 
-func remove_hero(seat: int) -> void:
-	_seats.erase(seat)
-	var hero: Actor = actors.get(seat)
-	if hero != null:
-		actors.erase(seat)
-		remove_child(hero)
-		hero.queue_free()
-
-
-## A new epoch: fresh bodies, intact rope, no leftover timers or commands.
-func reset(next_phase: String) -> void:
-	for actor: Actor in actors.values():
+func _remove(actor_id: int) -> void:
+	var actor: Actor = actors.get(actor_id)
+	if actor != null:
+		actors.erase(actor_id)
+		brains.erase(actor_id)
 		remove_child(actor)
 		actor.queue_free()
-	actors.clear()
+
+
+func remove_hero(seat: int) -> void:
+	_seats.erase(seat)
+	_remove(seat)
+
+
+## Fresh bodies and an empty slate; no leftover timers, hazards or commands.
+func _clear_world(next_phase: String) -> void:
+	for actor_id: int in actors.keys():
+		_remove(actor_id)
 	epoch += 1
 	ctrl_ver += 1
 	tick = 0
@@ -111,17 +150,94 @@ func reset(next_phase: String) -> void:
 	rope_hp = C.ROPE_HP
 	cargo_hit_at = 0
 	settle_at = 0
-	guard_owner = "ai"
-	guard_order = ""
-	guard_ai.reset()
+	gm_body = 0
+	hazards.clear()
 	proposals.clear()
 	_effects.clear()
-	_spawn_guard()
+
+
+func _seat_heroes() -> void:
 	var seats := _seats.keys()
 	seats.sort()
 	for seat: int in seats:
 		add_hero(seat, _seats[seat]["cls"], _seats[seat]["name"])
+
+
+## A new epoch: the whole scene from its beginning.
+func reset(next_phase: String) -> void:
+	_clear_world(next_phase)
+	if next_phase == "lobby":
+		mission.scene = "yard"
+	mission.checkpoint = {}
+	mission.reset()
+	arena.set_door(false)
+	_spawn_scene()
+	_seat_heroes()
 	emit("phase", {"phase": phase})
+
+
+## Back to the moment the finale began, heroes at the top of the stairs.
+func restore(saved: Dictionary) -> void:
+	_clear_world("running")
+	mission.apply_checkpoint(saved)
+	arena.set_door(mission.gate_open)
+	cargo = saved["cargo"]
+	rope_hp = saved["rope_hp"]
+	var bodies: Array = saved["bodies"]
+	for body: Dictionary in bodies:
+		if body["kind"] in ["guard", "lookout"] and body["id"] != EXTRA_ID:
+			var at := guard_spawn if body["id"] == GUARD_ID else Map.LOOKOUT_SPAWN
+			_spawn_monster(body["id"], body["kind"], at, C.SPAWN_FIGHTER)
+	_seat_heroes()
+	for body: Dictionary in bodies:
+		var actor: Actor = actors.get(body["id"])
+		if actor == null:
+			continue
+		actor.hp = body["hp"]
+		actor.dying = body["dying"]
+		actor.stable = body["stable"]
+		actor.tally = (body["tally"] as Dictionary).duplicate()
+		if body["dead"]:
+			actor.set_dead()
+		elif body["captured"]:
+			actor.capture()
+		elif actor.hp <= 0:
+			actor.fall_out()
+			actor.next_death_save = C.DEATH_SAVE_TICKS
+	emit("phase", {"phase": phase})
+	emit("restored", {})
+
+
+func enter_courtyard() -> void:
+	var place := 0
+	for actor: Actor in _heroes():
+		actor.position = Vector3(Map.YARD_LINE + 1.5, 0, (place - 2) * 1.0)
+		actor.face_towards(Vector3.ZERO)
+		place += 1
+	ctrl_ver += 1
+	mission.stage = "yard"
+	emit("stage", {"stage": mission.stage})
+
+
+func _start_scene(scene: String) -> String:
+	if scene not in ["yard", "mission"]:
+		return "Неизвестная сцена"
+	mission.scene = scene
+	mission.checkpoint = {}
+	mission.reset()
+	if scene == "mission":
+		if not actors.has(LOOKOUT_ID):
+			_spawn_monster(LOOKOUT_ID, "lookout", Map.LOOKOUT_SPAWN, C.SPAWN_FIGHTER)
+		for actor: Actor in actors.values():
+			if actor.is_hero():
+				actor.position = _spawn_point(actor.kind, 0, actor.id)
+				actor.face_towards(Map.MECHANIC)
+		ctrl_ver += 1
+	phase = "running"
+	emit("phase", {"phase": phase})
+	if scene == "mission":
+		emit("stage", {"stage": mission.stage})
+	return ""
 
 
 ## "only" limits an event to the listed seats; the game master always receives it.
@@ -144,7 +260,7 @@ func take_events() -> Array[Dictionary]:
 # --- geometry ------------------------------------------------------------
 
 func line_clear(from: Vector3, to: Vector3) -> bool:
-	var query := PhysicsRayQueryParameters3D.create(from, to, C.LAYER_WORLD)
+	var query := PhysicsRayQueryParameters3D.create(from, to, C.SOLID)
 	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 
@@ -152,16 +268,37 @@ func in_reach(source: Actor, point: Vector3, radius: float) -> bool:
 	return source.flat_distance(point) <= C.REACH + radius
 
 
+func _level(source: Actor, height: float) -> bool:
+	return absf(source.position.y - height) < 1.2
+
+
 func _in_front(source: Actor, point: Vector3, degrees: float) -> bool:
 	var to := Vector3(point.x - source.position.x, 0, point.z - source.position.z)
 	return to.length() < 0.05 or rad_to_deg(source.forward().angle_to(to.normalized())) <= degrees
+
+
+## Distance along and across a ray on the floor plan.
+func _along(from: Vector3, dir: Vector3, point: Vector3) -> Vector2:
+	var to := Vector3(point.x - from.x, 0, point.z - from.z)
+	var along := to.dot(dir)
+	return Vector2(along, (to - dir * along).length())
+
+
+func _heroes() -> Array:
+	var out: Array = []
+	var ids := actors.keys()
+	ids.sort()
+	for actor_id: int in ids:
+		if (actors[actor_id] as Actor).is_hero():
+			out.append(actors[actor_id])
+	return out
 
 
 # --- commands --------------------------------------------------------------
 
 func set_input(actor_id: int, move: Vector2, yaw: float, running: bool) -> void:
 	var actor: Actor = actors.get(actor_id)
-	if actor == null or paused or phase == "ended" or (actor_id == GUARD_ID and guard_owner != "gm"):
+	if actor == null or paused or phase == "ended" or (not actor.is_hero() and actor_id != gm_body):
 		return
 	move = move.limit_length(1.0)
 	actor.wish = Vector3(move.x, 0, move.y)
@@ -171,15 +308,24 @@ func set_input(actor_id: int, move: Vector2, yaw: float, running: bool) -> void:
 	actor.input_until = tick + 8
 
 
+func _release() -> void:
+	var body: Actor = actors.get(gm_body)
+	if body != null:
+		body.wish = Vector3.ZERO
+		if brains.has(gm_body) and not mission.active():
+			brains[gm_body].home = body.position # in the free fight it stays where it was left
+	guard_ver += 1
+	emit("ai_resume", {"actor": gm_body, "order": body.order if body != null else ""})
+	gm_body = 0
+
+
 ## Returns "" when accepted, otherwise the reason shown to the sender.
 func game_master(kind: String, data: Dictionary) -> String:
-	var guard: Actor = actors[GUARD_ID]
 	match kind:
 		"start":
 			if phase != "lobby":
 				return "Сцена уже идёт"
-			phase = "running"
-			emit("phase", {"phase": phase})
+			return _start_scene(str(data.get("scene", "yard")))
 		"pause":
 			if phase != "running":
 				return "Сцена не запущена"
@@ -190,27 +336,31 @@ func game_master(kind: String, data: Dictionary) -> String:
 				actor.buffered = {}
 			emit("pause", {"paused": paused})
 		"take":
-			if guard.dead:
-				return "Страж выбыл"
-			if guard_owner == "gm":
+			var id := int(data.get("id", GUARD_ID))
+			var body: Actor = actors.get(id)
+			if body == null or body.is_hero() or not body.can_act():
+				return "Этот враг выбыл"
+			if gm_body == id:
 				return "Вы уже управляете"
-			guard_owner = "gm"
+			if gm_body != 0:
+				_release()
+			gm_body = id
 			guard_ver += 1
-			guard.wish = Vector3.ZERO
-			emit("gm_take", {})
+			body.wish = Vector3.ZERO
+			emit("gm_take", {"actor": id})
 		"release":
-			if guard_owner != "gm":
-				return "Страж и так у ИИ"
-			guard_owner = "ai"
-			guard_ver += 1
-			guard.wish = Vector3.ZERO
-			emit("ai_resume", {"order": guard_order})
+			if gm_body == 0:
+				return "Все враги и так у ИИ"
+			_release()
 		"order":
 			var order := str(data.get("order", ""))
 			if order != "" and order != "hold":
 				return "Неизвестный приказ"
-			guard_order = order
-			emit("order", {"order": order}, [])
+			var body: Actor = actors.get(int(data.get("id", gm_body if gm_body != 0 else GUARD_ID)))
+			if body == null or body.is_hero():
+				return "Выберите врага"
+			body.order = order
+			emit("order", {"actor": body.id, "order": order}, [])
 		"release_cargo":
 			if phase != "running":
 				return "Сцена не запущена"
@@ -220,6 +370,8 @@ func game_master(kind: String, data: Dictionary) -> String:
 				return "Груз уже освобождён"
 		"allow", "reject", "check", "apply", "cancel":
 			return proposals.judge(self, kind, data)
+		"say", "stance", "persuade", "retry_talk", "skip", "countdown", "checkpoint", "lens":
+			return mission.game_master(self, kind, data)
 		"replay":
 			reset("running")
 		"lobby":
@@ -232,17 +384,20 @@ func game_master(kind: String, data: Dictionary) -> String:
 func command(actor_id: int, kind: String, data: Dictionary) -> String:
 	var actor: Actor = actors.get(actor_id)
 	if actor == null or not actor.can_act():
-		return "Герой не может действовать"
+		return "Герой не может действовать" if actor_id != 0 else "Вы никем не управляете"
 	if kind == "propose": # talking to the master is fine on pause
 		if phase != "running" or not actor.is_hero():
 			return "Сцена не запущена"
 		return proposals.add(self, actor_id, str(data.get("about", "")), str(data.get("text", "")))
+	if kind == "mercy" and actor.is_hero():
+		actor.mercy = bool(data.get("value", false))
+		return ""
 	if paused:
 		return "Пауза"
 	if phase != "running":
 		return "Сцена не запущена"
-	if actor_id == GUARD_ID and guard_owner != "gm":
-		return "Стражем управляет ИИ"
+	if not actor.is_hero() and actor_id != gm_body:
+		return "Этим врагом управляет ИИ"
 	match kind:
 		"attack":
 			return _attack_command(actor, data)
@@ -252,12 +407,27 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 			return _dodge(actor, data.get("dir", Vector2.ZERO))
 		"cut":
 			return _start_cut(actor)
+		"use":
+			if not actor.is_hero():
+				return "Это могут герои"
+			# The rope comes first for whoever has a blade at it.
+			if actor.kind == "fighter" and cargo == "intact" and in_reach(actor, C.ROPE_POINT, 0.2) and _level(actor, 0.0):
+				return _start_cut(actor)
+			return mission.use(self, actor)
 		"break":
 			return _break_by_force(actor)
 		"stand":
 			if not actor.prone:
 				return "Вы и так на ногах"
 			stand_up(actor)
+			return ""
+		"wave":
+			if actor.kind != "keeper":
+				return "Это умение смотрителя"
+			if tick < brains[actor_id].wave_at or hazard_of(actor_id, "wave") or actor.windup_until > tick:
+				return "Волна ещё не готова"
+			brains[actor_id].wave_at = tick + C.WAVE_EVERY
+			start_wave(actor, actor.forward(), 0)
 			return ""
 	return "Неизвестная команда"
 
@@ -281,11 +451,13 @@ func _dodge(actor: Actor, dir: Variant) -> String:
 
 
 func _attack_command(actor: Actor, data: Dictionary) -> String:
-	if actor.id == GUARD_ID:
-		var victim := _nearest_hero_in_front(actor)
-		if tick < actor.attack_ready_at or actor.windup_until > tick:
+	if not actor.is_hero():
+		if tick < actor.attack_ready_at or actor.windup_until > tick or actor.prone:
 			return "Атака ещё не восстановилась"
-		start_swing(actor, victim)
+		if actor.kind == "lookout":
+			start_aim(actor, _hero_ahead(actor, 25.0, 15.0))
+		else:
+			start_swing(actor, _hero_ahead(actor, C.REACH + 1.0, 75.0))
 		return ""
 	if tick < actor.attack_ready_at:
 		# One press shortly before recovery is remembered.
@@ -294,41 +466,51 @@ func _attack_command(actor: Actor, data: Dictionary) -> String:
 			return ""
 		return "Атака ещё не восстановилась"
 	var to_rope := bool(data.get("rope", false))
+	var brace := str(data.get("brace", ""))
+	if mission.braces.get(brace, 0) <= 0:
+		brace = ""
 	var target: Actor = actors.get(int(data.get("target", 0)))
-	if target != null and (target.is_hero() or target.dead):
+	if target != null and (target.is_hero() or not target.can_act()):
 		target = null
 	var aim: Variant = data.get("aim", Vector3.ZERO)
 	var aim_point: Vector3 = aim if aim is Vector3 and (aim as Vector3).is_finite() else actor.eye() + actor.forward() * 5.0
 	if actor.kind == "fighter":
-		return _sword(actor, target, to_rope)
-	return _firebolt(actor, target, to_rope, aim_point)
+		return _sword(actor, target, to_rope, brace)
+	return _firebolt(actor, target, to_rope, brace, aim_point)
 
 
-func _sword(actor: Actor, target: Actor, to_rope: bool) -> String:
+func _sword(actor: Actor, target: Actor, to_rope: bool, brace: String) -> String:
 	actor.attack_ready_at = tick + C.SWORD_INTERVAL
 	actor.channel_until = 0
-	if to_rope and cargo == "intact" and in_reach(actor, C.ROPE_POINT, 0.2) and line_clear(actor.eye(), C.ROPE_POINT):
+	if to_rope and cargo == "intact" and in_reach(actor, C.ROPE_POINT, 0.2) and _level(actor, 0.0) and line_clear(actor.eye(), C.ROPE_POINT):
 		_hit_rope(actor, "Меч", 1, 8, 4)
 		return ""
-	if target != null and in_reach(actor, target.position, C.ACTOR_RADIUS) and _in_front(actor, target.position, 75.0) and line_clear(actor.eye(), target.eye()):
+	if brace != "":
+		var point: Vector3 = Map.BRACES[brace]["point"]
+		if in_reach(actor, point, 0.2) and _level(actor, point.y - 1.0) and line_clear(actor.eye(), point):
+			_hit_brace(actor, brace, "Меч", 1, 8, 4)
+			return ""
+	if target != null and in_reach(actor, target.position, target.radius) and _level(actor, target.position.y) and _in_front(actor, target.position, 75.0) and line_clear(actor.eye(), target.eye()):
 		var outcome := _roll_attack(actor, target, "Меч", 1, 8, 4, false)
-		if outcome and not target.dead:
+		if outcome and target.can_act():
 			target.sapped_until = tick + C.SAP_TICKS
 		return ""
 	emit("whiff", {"actor": actor.id})
 	return ""
 
 
-func _firebolt(actor: Actor, target: Actor, to_rope: bool, aim_point: Vector3) -> String:
+func _firebolt(actor: Actor, target: Actor, to_rope: bool, brace: String, aim_point: Vector3) -> String:
 	var goal := aim_point
 	if to_rope:
 		goal = C.ROPE_POINT
+	elif brace != "":
+		goal = Map.BRACES[brace]["point"]
 	elif target != null:
 		goal = target.eye()
 	if actor.eye().distance_to(goal) > C.FIREBOLT_RANGE:
 		return "Слишком далеко"
 	actor.attack_ready_at = tick + C.FIREBOLT_INTERVAL
-	var query := PhysicsRayQueryParameters3D.create(actor.eye(), goal, C.LAYER_WORLD)
+	var query := PhysicsRayQueryParameters3D.create(actor.eye(), goal, C.SOLID)
 	var blocked := get_world_3d().direct_space_state.intersect_ray(query)
 	var end: Vector3 = goal if blocked.is_empty() else blocked["position"]
 	emit("bolt", {"actor": actor.id, "from": actor.eye(), "to": end})
@@ -337,6 +519,8 @@ func _firebolt(actor: Actor, target: Actor, to_rope: bool, aim_point: Vector3) -
 		return ""
 	if to_rope and cargo == "intact":
 		_hit_rope(actor, "Огненный снаряд", 2, 10, 0)
+	elif brace != "":
+		_hit_brace(actor, brace, "Огненный снаряд", 2, 10, 0)
 	elif target != null:
 		_roll_attack(actor, target, "Огненный снаряд", 2, 10, 0, true)
 	return ""
@@ -346,13 +530,13 @@ func _hostile_adjacent(actor: Actor) -> bool:
 	for other: Actor in actors.values():
 		if other.is_hero() == actor.is_hero() or not other.can_act():
 			continue
-		if actor.flat_distance(other.position) <= C.REACH + C.ACTOR_RADIUS and line_clear(other.eye(), actor.eye()):
+		if actor.flat_distance(other.position) <= C.REACH + other.radius and _level(actor, other.position.y) and line_clear(other.eye(), actor.eye()):
 			return true
 	return false
 
 
 func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, sides: int, bonus: int, ranged: bool) -> bool:
-	var near := source.flat_distance(target.position) <= C.REACH + C.ACTOR_RADIUS
+	var near := source.flat_distance(target.position) <= C.REACH + target.radius
 	var advantage := target.hp <= 0 or (target.prone and near)
 	var disadvantage := source.prone or (target.prone and not near) or (ranged and _hostile_adjacent(source))
 	if source.sapped_until > tick:
@@ -367,14 +551,23 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 		"actor": source.id, "target": target.id, "weapon": weapon, "face": face, "bonus": to_hit,
 		"ac": armor, "hit": hit, "crit": critical, "adv": advantage, "dis": disadvantage,
 	}
+	var spared := false
 	if hit:
 		var rolled := Rules.damage(dice, count, sides, bonus, critical)
 		data["faces"] = rolled["faces"]
 		data["damage_bonus"] = bonus
 		data["sides"] = sides
 		data["damage"] = rolled["total"]
-		hurt(target, int(rolled["total"]), critical)
+		# A melee blow chosen in advance can take a monster alive.
+		spared = source.mercy and not ranged and not target.is_hero() and int(rolled["total"]) >= target.hp
+		if spared:
+			target.channel_until = 0
+			target.capture()
+		else:
+			hurt(target, int(rolled["total"]), critical)
 	emit("attack", data)
+	if spared:
+		emit("captured", {"actor": target.id, "by": source.id})
 	return hit
 
 
@@ -425,7 +618,7 @@ func _shove(actor: Actor, target_id: int, knock: bool) -> String:
 	if tick < actor.attack_ready_at:
 		return "Атака ещё не восстановилась"
 	var target: Actor = actors.get(target_id)
-	if target == null or target.is_hero() or not target.can_act() or not in_reach(actor, target.position, C.ACTOR_RADIUS) or not line_clear(actor.eye(), target.eye()):
+	if target == null or target.is_hero() or not target.can_act() or not in_reach(actor, target.position, target.radius) or not _level(actor, target.position.y) or not line_clear(actor.eye(), target.eye()):
 		return "Нет цели рядом"
 	actor.attack_ready_at = tick + C.SWORD_INTERVAL
 	actor.channel_until = 0
@@ -448,7 +641,7 @@ func _shove(actor: Actor, target_id: int, knock: bool) -> String:
 		if away.length() < 0.01:
 			away = actor.forward()
 		target.move_and_collide(away.normalized() * C.REACH) # stops at the first obstacle
-		target.position.y = 0.0
+		target.position.y = Map.height_at(target.position.x, target.position.z)
 	return ""
 
 
@@ -459,7 +652,8 @@ func _start_cut(actor: Actor) -> String:
 		return "Верёвка уже порвана"
 	if not in_reach(actor, C.ROPE_POINT, 0.2) or not line_clear(actor.eye(), C.ROPE_POINT):
 		return "Подойдите к верёвке"
-	if actor.channel_until <= tick:
+	if actor.channel_until <= tick or actor.channel_kind != "cut":
+		actor.channel_kind = "cut"
 		actor.channel_until = tick + C.CUT_TICKS
 		actor.wish = Vector3.ZERO
 		emit("cutting", {"actor": actor.id})
@@ -500,6 +694,23 @@ func _hit_rope(actor: Actor, weapon: String, count: int, sides: int, bonus: int)
 		break_rope(str(actor.stats["name"]))
 
 
+func _hit_brace(actor: Actor, id: String, weapon: String, count: int, sides: int, bonus: int) -> void:
+	var face := Rules.d20(dice, false, actor.kind == "wizard" and _hostile_adjacent(actor))
+	var to_hit := int(actor.stats["attack"])
+	var hit := Rules.attack_hits(face, to_hit, C.BRACE_AC)
+	var data := {"actor": actor.id, "target": "brace", "brace": id, "weapon": weapon, "face": face, "bonus": to_hit, "ac": C.BRACE_AC, "hit": hit, "crit": face == 20}
+	var amount := 0
+	if hit:
+		var rolled := Rules.damage(dice, count, sides, bonus, face == 20)
+		data["faces"] = rolled["faces"]
+		data["damage_bonus"] = bonus
+		data["sides"] = sides
+		data["damage"] = rolled["total"]
+		amount = int(rolled["total"])
+	emit("attack", data)
+	mission.damage_brace(self, id, amount, str(actor.stats["name"]))
+
+
 ## The single way the cargo starts falling, whoever caused it.
 func break_rope(by: String) -> bool:
 	if cargo != "intact":
@@ -521,7 +732,7 @@ func _cargo_impact() -> void:
 	ids.sort()
 	for actor_id: int in ids:
 		var actor: Actor = actors[actor_id]
-		if actor.dead or actor.flat_distance(C.CARGO_CENTER) > C.CARGO_RADIUS:
+		if actor.dead or actor.captured or actor.position.y > 2.0 or actor.flat_distance(C.CARGO_CENTER) > C.CARGO_RADIUS:
 			continue
 		var bonus := int(actor.stats["dex_save"])
 		var face := 0
@@ -537,34 +748,220 @@ func _cargo_impact() -> void:
 
 # --- monsters ----------------------------------------------------------------
 
-func _nearest_hero_in_front(guard: Actor) -> Actor:
+func _hero_ahead(body: Actor, reach: float, degrees: float) -> Actor:
 	var best: Actor = null
-	for actor: Actor in actors.values():
-		if actor.is_hero() and actor.can_act() and in_reach(guard, actor.position, C.ACTOR_RADIUS) and _in_front(guard, actor.position, 75.0):
-			if best == null or guard.flat_distance(actor.position) < guard.flat_distance(best.position):
+	for actor: Actor in _heroes():
+		if actor.can_act() and body.flat_distance(actor.position) <= reach and _in_front(body, actor.position, degrees):
+			if best == null or body.flat_distance(actor.position) < body.flat_distance(best.position):
 				best = actor
 	return best
 
 
-func start_swing(guard: Actor, target: Actor) -> void:
-	if tick < guard.attack_ready_at or guard.windup_until > tick or guard.prone:
+func _warn(hazard: Dictionary) -> void:
+	hazard["id"] = _next_hazard
+	_next_hazard += 1
+	hazards.append(hazard)
+
+
+func hazard_of(owner: int, kind: String) -> bool:
+	return hazards.any(func(hazard: Dictionary) -> bool: return hazard["owner"] == owner and hazard["kind"] == kind)
+
+
+func post_taken(id: int, spot: Vector3) -> bool:
+	for other: int in brains:
+		if other != id and actors[other].kind == "lookout" and actors[other].can_act() and brains[other].post.distance_to(spot) < 1.0:
+			return true
+	return false
+
+
+## Something loud happened there: the free monsters come to look.
+func alert(point: Vector3) -> void:
+	for id: int in brains:
+		if id != gm_body:
+			brains[id].last_seen = point
+			brains[id].search_until = tick + 8 * C.TPS
+	emit("alert", {"at": point})
+
+
+func open_door() -> void:
+	arena.set_door(true)
+
+
+## A melee wind-up. The keeper's anchor sweeps a whole marked sector.
+func start_swing(body: Actor, target: Actor) -> void:
+	if tick < body.attack_ready_at or body.windup_until > tick or body.prone:
 		return
 	if target != null:
-		guard.face_towards(target.position)
-	guard.attack_ready_at = tick + C.GUARD_INTERVAL
-	guard.windup_until = tick + C.GUARD_WINDUP
-	guard.windup_target = target.id if target != null else 0
-	emit("windup", {"actor": guard.id, "until": guard.windup_until})
+		body.face_towards(target.position)
+	body.attack_ready_at = tick + int(body.stats["interval"])
+	body.windup_until = tick + int(body.stats["windup"])
+	body.windup_target = target.id if target != null else 0
+	if body.kind == "keeper":
+		_warn({"kind": "sector", "owner": body.id, "from": body.position, "dir": body.forward(), "length": 2.6, "width": 100.0, "until": body.windup_until})
+	emit("windup", {"actor": body.id, "until": body.windup_until})
 
 
-func _resolve_swing(guard: Actor) -> void:
-	guard.windup_until = 0
-	var target: Actor = actors.get(guard.windup_target)
-	if target == null or target.dead or not in_reach(guard, target.position, C.ACTOR_RADIUS) or not _in_front(guard, target.position, 60.0) or not line_clear(guard.eye(), target.eye()):
-		emit("whiff", {"actor": guard.id})
+func _resolve_swing(body: Actor) -> void:
+	body.windup_until = 0
+	_drop_hazards(body.id, "sector")
+	var dice_set: Array = body.stats["dice"]
+	var victims: Array = []
+	if body.kind == "keeper":
+		for actor: Actor in _heroes():
+			if not actor.dead and body.flat_distance(actor.position) <= 2.6 + actor.radius and _level(body, actor.position.y) and _in_front(body, actor.position, 50.0) and line_clear(body.eye(), actor.eye()):
+				victims.append(actor)
+	else:
+		var target: Actor = actors.get(body.windup_target)
+		if target != null and not target.dead and in_reach(body, target.position, target.radius) and _level(body, target.position.y) and _in_front(body, target.position, 60.0) and line_clear(body.eye(), target.eye()):
+			victims.append(target)
+	if victims.is_empty():
+		emit("whiff", {"actor": body.id})
+	for victim: Actor in victims:
+		if guard_attacks:
+			_roll_attack(body, victim, "Якорь" if body.kind == "keeper" else "Удар стража", dice_set[0], dice_set[1], dice_set[2], false)
+	# A heavy blow tears an iron brace off at once.
+	for id: String in Map.BRACES:
+		var point: Vector3 = Map.BRACES[id]["point"]
+		if mission.braces[id] > 0 and body.flat_distance(point) <= C.REACH + 0.6 and _level(body, point.y - 1.0) and _in_front(body, point, 55.0) and line_clear(body.eye(), point):
+			mission.break_brace(self, id, str(body.stats["name"]))
+
+
+## The lookout leans out and shows where the arrow will go.
+func start_aim(body: Actor, target: Actor) -> void:
+	if tick < body.attack_ready_at or body.windup_until > tick or body.prone:
 		return
-	if guard_attacks:
-		_roll_attack(guard, target, "Удар стража", 1, 8, 3, false)
+	if target != null:
+		body.face_towards(target.position)
+	body.attack_ready_at = tick + int(body.stats["interval"])
+	body.windup_until = tick + int(body.stats["windup"])
+	_warn({"kind": "aim", "owner": body.id, "from": body.position, "dir": body.forward(), "length": 30.0, "width": 1.4,
+		"until": body.windup_until, "lock_at": body.windup_until - 12, "target": target.id if target != null else 0,
+		"rise": (target.position.y - body.position.y) if target != null else 0.0})
+	emit("aim", {"actor": body.id, "until": body.windup_until})
+
+
+func _loose(body: Actor, hazard: Dictionary) -> void:
+	body.windup_until = 0
+	var from: Vector3 = body.position
+	var dir: Vector3 = hazard["dir"]
+	var victim: Actor = null
+	var nearest := 30.0
+	for actor: Actor in _heroes():
+		var at := _along(from, dir, actor.position)
+		if actor.can_act() and at.x > 0.0 and at.x < nearest and at.y <= 0.7 and line_clear(body.eye(), actor.eye()):
+			victim = actor
+			nearest = at.x
+	var to: Vector3 = victim.eye() if victim != null else body.eye() + dir * 30.0
+	var query := PhysicsRayQueryParameters3D.create(body.eye(), to, C.SOLID)
+	var wall := get_world_3d().direct_space_state.intersect_ray(query)
+	emit("arrow", {"actor": body.id, "from": body.eye(), "to": to if wall.is_empty() else wall["position"]})
+	if victim != null and guard_attacks:
+		var dice_set: Array = body.stats["dice"]
+		_roll_attack(body, victim, "Стрела", dice_set[0], dice_set[1], dice_set[2], true)
+
+
+func start_wave(body: Actor, direction: Vector3, target: int) -> void:
+	var dir := Vector3(direction.x, 0, direction.z).normalized()
+	body.windup_until = tick + C.WAVE_WARNING
+	body.windup_target = 0
+	_warn({"kind": "wave", "owner": body.id, "from": body.position, "dir": dir, "length": C.WAVE_LENGTH, "width": C.WAVE_WIDTH,
+		"until": body.windup_until, "lock_at": body.windup_until - C.WAVE_LOCK, "target": target})
+	emit("wave_warning", {"actor": body.id, "until": body.windup_until})
+
+
+## One damage roll, separate saves. A column between keeper and hero protects.
+func _area(victims: Array, total: int, dc: int, half_on_save: bool) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for actor: Actor in victims:
+		var bonus := int(actor.stats["dex_save"])
+		var face := 0
+		var saved := false
+		if actor.hp > 0:
+			face = dice.roll(20)
+			saved = face + bonus >= dc
+		var amount := total if not saved else (Rules.half(total) if half_on_save else 0)
+		hurt(actor, amount, false)
+		out.append({"actor": actor.id, "face": face, "bonus": bonus, "saved": saved, "damage": amount})
+	return out
+
+
+func _break_wave(body: Actor, hazard: Dictionary) -> void:
+	body.windup_until = 0
+	var from: Vector3 = hazard["from"]
+	var dir: Vector3 = hazard["dir"]
+	var caught: Array = []
+	for actor: Actor in _heroes():
+		var at := _along(from, dir, actor.position)
+		if not actor.dead and at.x >= 0.0 and at.x <= C.WAVE_LENGTH and at.y <= C.WAVE_WIDTH / 2 + actor.radius * 0.5 and absf(actor.position.y - from.y) < 1.2 and line_clear(body.eye(), actor.eye()):
+			caught.append(actor)
+	var total := Rules.total(dice.rolls(3, 6))
+	if not guard_attacks:
+		caught = []
+	var victims := _area(caught, total, C.WAVE_DC, true)
+	for entry: Dictionary in victims:
+		var actor: Actor = actors[entry["actor"]]
+		if not entry["saved"] and not actor.dead:
+			actor.move_and_collide(dir * C.WAVE_PUSH) # as far as the first obstacle
+			actor.position.y = Map.height_at(actor.position.x, actor.position.z)
+	emit("wave", {"total": total, "dc": C.WAVE_DC, "victims": victims, "from": from, "dir": dir})
+
+
+## The lantern turns towards one of the heroes and will flash along the floor.
+func start_beam(number: int) -> void:
+	var able := _heroes().filter(func(actor: Actor) -> bool: return actor.can_act())
+	var dir := Vector3(-1, 0, 0)
+	if not able.is_empty():
+		var chosen: Actor = able[number % able.size()]
+		var to := Vector3(chosen.position.x - Map.GALLERY.x, 0, chosen.position.z - Map.GALLERY.z)
+		if to.length() > 0.1:
+			dir = to.normalized()
+	_warn({"kind": "beam", "owner": 0, "from": Map.GALLERY + dir * Map.GALLERY_INNER, "dir": dir,
+		"length": Map.GALLERY_OUTER - Map.GALLERY_INNER, "width": C.BEAM_WIDTH, "until": tick + C.BEAM_WARNING})
+	emit("beam_warning", {})
+
+
+func _flash(hazard: Dictionary) -> void:
+	var from: Vector3 = hazard["from"]
+	var caught: Array = []
+	for actor: Actor in _heroes():
+		var at := _along(from, hazard["dir"], actor.position)
+		if not actor.dead and at.x >= -0.5 and at.x <= float(hazard["length"]) + 0.5 and at.y <= C.BEAM_WIDTH / 2 and absf(actor.position.y - from.y) < 1.2:
+			caught.append(actor)
+	var total := Rules.total(dice.rolls(2, 6))
+	if not guard_attacks:
+		caught = []
+	emit("beam", {"total": total, "dc": C.BEAM_DC, "victims": _area(caught, total, C.BEAM_DC, false)})
+
+
+func _drop_hazards(owner: int, kind: String) -> void:
+	hazards = hazards.filter(func(hazard: Dictionary) -> bool: return hazard["owner"] != owner or hazard["kind"] != kind)
+
+
+func _advance_hazards() -> void:
+	var waiting: Array[Dictionary] = []
+	var due: Array[Dictionary] = []
+	for hazard: Dictionary in hazards:
+		var body: Actor = actors.get(hazard["owner"])
+		if hazard["owner"] != 0 and (body == null or not body.can_act() or body.windup_until == 0):
+			continue # knocked out or interrupted: the attack is gone
+		if hazard.has("lock_at") and tick < hazard["lock_at"]:
+			var target: Actor = actors.get(hazard["target"])
+			if target != null and target.can_act():
+				body.face_towards(target.position)
+				hazard["dir"] = body.forward()
+		if tick >= hazard["until"] and hazard["kind"] != "sector":
+			due.append(hazard)
+		else:
+			waiting.append(hazard)
+	hazards = waiting
+	for hazard: Dictionary in due:
+		match hazard["kind"]:
+			"aim":
+				_loose(actors[hazard["owner"]], hazard)
+			"wave":
+				_break_wave(actors[hazard["owner"]], hazard)
+			"beam":
+				_flash(hazard)
 
 
 ## An input gap: stand still until the next one arrives.
@@ -582,30 +979,48 @@ func queued_effect(kind: String) -> bool:
 	return _effects.any(func(effect: Dictionary) -> bool: return effect["effect"] == kind)
 
 
+func nearest_foe(hero: Actor) -> Actor:
+	var best: Actor = null
+	for actor: Actor in actors.values():
+		if actor.is_hero() or not actor.can_act():
+			continue
+		if best == null or hero.position.distance_to(actor.position) < hero.position.distance_to(best.position):
+			best = actor
+	return best
+
+
 func _apply_effects() -> void:
 	var queued := _effects
 	_effects = []
 	for effect in queued:
-		var guard: Actor = actors[GUARD_ID]
 		var hero: Actor = actors.get(effect["seat"])
+		var foe: Actor = nearest_foe(hero) if hero != null else null
 		match effect["effect"]:
 			"release_cargo":
 				break_rope(str(effect["by"]))
-			"prone_guard":
-				guard.fall_out()
-				guard.stands_at = 0
+			"prone_foe":
+				if foe != null:
+					foe.fall_out()
+					foe.stands_at = 0
 			"prone_hero":
 				if hero != null and hero.can_act():
 					hero.fall_out()
 					hero.stands_at = 0
-			"damage_guard":
-				_effect_damage(guard)
+			"damage_foe":
+				if foe != null:
+					_effect_damage(foe)
 			"damage_hero":
 				if hero != null:
 					_effect_damage(hero)
 			"surrender":
-				if not guard.dead:
-					_finish("surrender")
+				if foe == null:
+					continue
+				emit("surrender", {"actor": foe.id})
+				# The keeper giving up ends the story; so does the guard in the courtyard.
+				if foe.kind == "keeper" or not mission.active():
+					finish("surrender")
+				else:
+					foe.capture()
 
 
 func _effect_damage(target: Actor) -> void:
@@ -627,7 +1042,7 @@ func step() -> void:
 		if actor.stands_at > 0 and tick >= actor.stands_at and actor.can_act():
 			actor.prone = false
 			actor.stands_at = 0
-		if actor.input_until < tick and (actor.is_hero() or guard_owner == "gm"):
+		if actor.input_until < tick and (actor.is_hero() or actor_id == gm_body):
 			actor.wish = Vector3.ZERO
 		if actor.channel_until > tick and actor.wish.length() > 0.1:
 			actor.channel_until = 0
@@ -638,9 +1053,11 @@ func step() -> void:
 	if phase != "running":
 		return
 
-	var guard: Actor = actors[GUARD_ID]
-	if guard.windup_until > 0 and tick >= guard.windup_until and guard.can_act():
-		_resolve_swing(guard)
+	for actor_id: int in ids:
+		var actor: Actor = actors.get(actor_id)
+		if actor != null and actor.kind in ["guard", "keeper"] and actor.windup_until > 0 and tick >= actor.windup_until and actor.can_act() and not hazard_of(actor_id, "wave"):
+			_resolve_swing(actor)
+	_advance_hazards()
 	for actor_id: int in ids:
 		var actor: Actor = actors[actor_id]
 		if not actor.buffered.is_empty() and tick >= actor.attack_ready_at and actor.can_act():
@@ -660,14 +1077,22 @@ func step() -> void:
 		var actor: Actor = actors[actor_id]
 		if actor.channel_until > 0 and tick >= actor.channel_until:
 			actor.channel_until = 0
-			if actor.can_act() and in_reach(actor, C.ROPE_POINT, 0.2):
-				break_rope(str(actor.stats["name"]))
+			if actor.can_act():
+				if actor.channel_kind == "cut":
+					if in_reach(actor, C.ROPE_POINT, 0.2):
+						break_rope(str(actor.stats["name"]))
+				else:
+					mission.finish_channel(self, actor)
 		if actor.dying and tick >= actor.next_death_save:
 			_death_save(actor)
 
+	mission.step(self)
 	_check_outcome()
-	if phase == "running" and guard_owner == "ai":
-		guard_ai.think(self, guard, tick, guard_order == "hold", agent)
+	if phase != "running":
+		return
+	for actor_id: int in brains.keys():
+		if actor_id != gm_body and actors.has(actor_id):
+			brains[actor_id].think(self, actors[actor_id], tick)
 
 
 func _death_save(actor: Actor) -> void:
@@ -689,9 +1114,12 @@ func _death_save(actor: Actor) -> void:
 
 
 func _check_outcome() -> void:
-	var guard: Actor = actors[GUARD_ID]
-	if guard.dead and settle_at == 0 and cargo != "falling" and cargo != "released":
-		_finish("victory")
+	mission.check_outcome(self)
+	if phase != "running":
+		return
+	var guard: Actor = actors.get(GUARD_ID)
+	if not mission.active() and guard != null and (guard.dead or guard.captured) and settle_at == 0 and cargo != "falling" and cargo != "released":
+		finish("victory")
 		return
 	var heroes := 0
 	var hopeful := 0
@@ -701,13 +1129,21 @@ func _check_outcome() -> void:
 			if actor.can_act() or actor.dying:
 				hopeful += 1
 	if heroes > 0 and hopeful == 0:
-		_finish("defeat")
+		finish("defeat")
 
 
-func _finish(outcome: String) -> void:
+## Exactly one result per run.
+func finish(outcome: String) -> void:
+	if phase == "ended":
+		return
 	phase = "ended"
 	result = outcome
-	emit("result", {"result": outcome})
+	hazards.clear()
+	var down: Array = []
+	for actor: Actor in _heroes():
+		if not actor.can_act():
+			down.append(actor.stats["name"])
+	emit("result", {"result": outcome, "mission": mission.active(), "seconds": tick / C.TPS, "down": down, "clues": mission.clues.duplicate()})
 
 
 # --- views -------------------------------------------------------------------
@@ -716,18 +1152,33 @@ func _finish(outcome: String) -> void:
 func ctl_for(for_master: bool) -> int:
 	return ctrl_ver * 1000 + guard_ver if for_master else ctrl_ver
 
+
 func snapshot(for_master: bool, seat: int = -1) -> Dictionary:
 	var list: Array[Dictionary] = []
 	var ids := actors.keys()
 	ids.sort()
 	for actor_id: int in ids:
 		list.append((actors[actor_id] as Actor).state())
+	var warnings: Array[Dictionary] = []
+	for hazard: Dictionary in hazards:
+		warnings.append({"id": hazard["id"], "kind": hazard["kind"], "from": hazard["from"], "dir": hazard["dir"],
+			"length": hazard["length"], "width": hazard["width"], "until": hazard["until"], "rise": hazard.get("rise", 0.0),
+			"locked": tick >= int(hazard.get("lock_at", 0))})
 	var snap := {
 		"epoch": epoch, "ctl": ctl_for(for_master), "tick": tick, "phase": phase, "paused": paused, "result": result,
 		"cargo": cargo, "cargo_hit_at": cargo_hit_at, "actors": list,
+		"mission": {"scene": mission.scene, "stage": mission.stage, "time_left": mission.time_left(tick),
+			"gate": mission.gate_open, "braces": mission.braces.duplicate(), "turned": mission.turned.keys(),
+			"clues": mission.clues.duplicate(), "phase2": mission.phase2, "checkpoint": not mission.checkpoint.is_empty(),
+			"hazards": warnings},
 	}
 	if for_master: # secrets are filtered on the server, not hidden on the client
-		snap["gm"] = {"owner": guard_owner, "order": guard_order, "intent": guard_ai.intent}
+		var intents := {}
+		var orders := {}
+		for id: int in brains:
+			intents[id] = brains[id].intent
+			orders[id] = actors[id].order
+		snap["gm"] = {"body": gm_body, "intents": intents, "orders": orders, "stance": mission.stance, "talk": mission.talk}
 		snap["proposals"] = proposals.pending()
 	elif seat > 0:
 		var mine := proposals.latest_of(seat)

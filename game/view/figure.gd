@@ -4,7 +4,9 @@ extends Node3D
 const C := preload("res://core/config.gd")
 const Arena := preload("res://sim/arena.gd")
 
-const PAINT := {"fighter": Color(0.62, 0.20, 0.16), "wizard": Color(0.17, 0.30, 0.62), "guard": Color(0.33, 0.36, 0.34)}
+const PAINT := {"fighter": Color(0.62, 0.20, 0.16), "wizard": Color(0.17, 0.30, 0.62), "guard": Color(0.33, 0.36, 0.34),
+	"lookout": Color(0.24, 0.36, 0.22), "keeper": Color(0.10, 0.27, 0.30), "mechanic": Color(0.45, 0.33, 0.22)}
+const SIZE := {"guard": 1.12, "keeper": 1.75}
 const SKIN := Color(0.78, 0.60, 0.43)
 const STEEL := Color(0.62, 0.66, 0.70)
 
@@ -14,6 +16,7 @@ var target_yaw := 0.0
 var data: Dictionary = {}
 var own := false
 var predicted := false # the local predictor places this figure instead
+var solid := true # the server has a body here
 
 var _collider: CollisionShape3D
 
@@ -27,6 +30,7 @@ var _walk := 0.0
 var _swing := 0.0
 var _flinch := 0.0
 var _windup := 0.0
+var _lens: MeshInstance3D
 
 
 func _part(parent: Node3D, size: Vector3, at: Vector3, color: Color, emission := 0.0) -> MeshInstance3D:
@@ -43,21 +47,21 @@ func _joint(node: Node3D, at: Vector3) -> Node3D:
 
 func build(actor_kind: String) -> void:
 	kind = actor_kind
-	if not own:
+	if not own and solid:
 		# Others block the predicted body here the way they do on the server.
 		var body := StaticBody3D.new()
 		body.collision_layer = C.LAYER_ACTOR
 		body.collision_mask = 0
 		_collider = CollisionShape3D.new()
 		var capsule := CapsuleShape3D.new()
-		capsule.radius = C.ACTOR_RADIUS
+		capsule.radius = float(C.MONSTERS.get(kind, {}).get("radius", C.ACTOR_RADIUS))
 		capsule.height = 1.8
 		_collider.shape = capsule
 		_collider.position = Vector3(0, 0.9, 0)
 		body.add_child(_collider)
 		add_child(body)
 	var paint: Color = PAINT[kind]
-	var scale_up := 1.12 if kind == "guard" else 1.0
+	var scale_up: float = SIZE.get(kind, 1.0)
 	add_child(_body)
 	_body.scale = Vector3.ONE * scale_up
 	for pair: Array in [[_leg_left, -0.14], [_leg_right, 0.14]]:
@@ -86,6 +90,25 @@ func build(actor_kind: String) -> void:
 			_part(_body, Vector3(0.18, 0.04, 0.02), Vector3(0, 1.62, -0.16), Color(1.0, 0.55, 0.2), 2.0)
 			_part(_arm_right, Vector3(0.08, 0.08, 1.15), Vector3(0, -0.56, -0.5), Arena.WOOD)
 			_part(_arm_right, Vector3(0.28, 0.28, 0.28), Vector3(0, -0.56, -1.08), STEEL.darkened(0.2))
+		"lookout":
+			_part(_body, Vector3(0.38, 0.22, 0.4), Vector3(0, 1.78, 0.03), paint.darkened(0.35))
+			_part(_body, Vector3(0.14, 0.55, 0.12), Vector3(0.16, 1.3, 0.24), Arena.WOOD.darkened(0.3))
+			for limb: Array in [[0.32, 0.35], [-0.32, -0.35]]:
+				var piece := _part(_arm_left, Vector3(0.05, 0.62, 0.05), Vector3(0, -0.56 + limb[0] * 0.9, -0.2), Arena.WOOD)
+				piece.rotation.x = limb[1]
+		"keeper":
+			_part(_body, Vector3(0.72, 0.2, 0.48), Vector3(0, 1.4, 0), Arena.BRASS.darkened(0.3))
+			_part(_body, Vector3(0.36, 0.36, 0.36), Vector3(0, 1.66, 0), STEEL.darkened(0.45))
+			_lens = _part(_body, Vector3(0.24, 0.24, 0.06), Vector3(0, 1.66, -0.2), Color(0.75, 0.95, 1.0), 2.5)
+			_part(_body, Vector3(0.2, 0.24, 0.1), Vector3(0, 1.1, -0.22), Color(1.0, 0.8, 0.4), 1.5)
+			_part(_arm_right, Vector3(0.1, 0.1, 1.2), Vector3(0, -0.56, -0.55), STEEL.darkened(0.3))
+			_part(_arm_right, Vector3(0.75, 0.12, 0.12), Vector3(0, -0.56, -1.12), STEEL.darkened(0.3))
+			for side: float in [-0.33, 0.33]:
+				_part(_arm_right, Vector3(0.12, 0.12, 0.3), Vector3(side, -0.56, -0.98), STEEL.darkened(0.3))
+		"mechanic":
+			_part(_body, Vector3(0.44, 0.7, 0.05), Vector3(0, 0.95, -0.2), Arena.WOOD.darkened(0.4))
+			_part(_body, Vector3(0.36, 0.12, 0.36), Vector3(0, 1.78, 0), paint.darkened(0.4))
+			_part(_arm_right, Vector3(0.22, 0.22, 0.06), Vector3(0, -0.56, -0.12), Arena.BRASS)
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_label.position = Vector3(0, 2.4 * scale_up, 0)
 	_label.font_size = 28
@@ -100,9 +123,11 @@ func apply(state: Dictionary) -> void:
 	target_pos = state["pos"]
 	target_yaw = state["yaw"]
 	if _collider != null:
-		_collider.disabled = state["dead"]
+		_collider.disabled = state["dead"] or state.get("captured", false) or predicted
 	var status := ""
-	if state["dead"]:
+	if state.get("captured", false):
+		status = " · взят живым"
+	elif state["dead"]:
 		status = " · пал"
 	elif state["dying"]:
 		status = " · умирает"
@@ -111,7 +136,7 @@ func apply(state: Dictionary) -> void:
 	elif state["prone"]:
 		status = " · лежит"
 	_label.text = "" if own else "%s\n%d/%d HP%s" % [state["name"], state["hp"], state["max_hp"], status]
-	_label.modulate = Color(1.0, 0.72, 0.5) if kind == "guard" else Color(0.85, 0.95, 1.0)
+	_label.modulate = Color(1.0, 0.72, 0.5) if C.MONSTERS.has(kind) else Color(0.85, 0.95, 1.0)
 
 
 func swing() -> void:
@@ -120,6 +145,13 @@ func swing() -> void:
 
 func flinch() -> void:
 	_flinch = 0.25
+
+
+## The keeper's second phase is read off its cracked lens.
+func set_cracked(cracked: bool) -> void:
+	if _lens != null:
+		_lens.material_override = Arena.material(Color(1.0, 0.35, 0.15) if cracked else Color(0.75, 0.95, 1.0), 2.5)
+		_lens.rotation.z = 0.6 if cracked else 0.0
 
 
 func windup(seconds: float) -> void:
@@ -134,7 +166,7 @@ func _process(delta: float) -> void:
 			position = target_pos # teleports and new epochs are not interpolated
 		position = position.lerp(target_pos, 1.0 - exp(-delta * 20.0))
 		rotation.y = lerp_angle(rotation.y, target_yaw, 1.0 - exp(-delta * 20.0))
-	var down: bool = data["dead"] or data["prone"]
+	var down: bool = data["dead"] or data["prone"] or data.get("captured", false)
 	_body.rotation.x = lerp_angle(_body.rotation.x, -PI / 2 if down else 0.0, 1.0 - exp(-delta * 12.0))
 	_body.position.y = lerpf(_body.position.y, 0.2 if down else 0.0, 1.0 - exp(-delta * 12.0))
 	_walk = _walk + delta * 10.0 if data["moving"] else 0.0

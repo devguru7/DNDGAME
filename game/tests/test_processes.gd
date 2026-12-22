@@ -19,6 +19,9 @@ func run(tree: SceneTree) -> void:
 
 
 func _spawn(dir: String, name: String, token_env: Dictionary, arguments: PackedStringArray) -> int:
+	token_env = token_env.duplicate()
+	if name == "server":
+		token_env["TB_LIFETIME"] = "200" # a run that is killed must not leave a server behind
 	for key: String in token_env:
 		OS.set_environment(key, token_env[key])
 	var full := PackedStringArray(["--headless", "--no-header", "--log-file", dir.path_join(name + ".log"),

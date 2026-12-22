@@ -44,6 +44,7 @@ func _copy(state: Dictionary) -> void:
 	body.position = state["pos"]
 	body.hp = state["hp"]
 	body.dead = state["dead"]
+	body.captured = state.get("captured", false)
 	body.prone = state["prone"]
 	body.stands_at = state["stands_at"]
 	body.windup_until = state["windup"]

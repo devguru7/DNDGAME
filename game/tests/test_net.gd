@@ -23,6 +23,7 @@ func run(tree: SceneTree) -> void:
 	await _lobby_and_return()
 	await _proposals()
 	await _prediction()
+	await _mission()
 	t.groups_done += 1
 
 
@@ -169,7 +170,7 @@ func _lobby_and_return() -> void:
 	await _send(gm, "take")
 	gm.leave()
 	await _until(func() -> bool: return server.sim.paused)
-	t.check(server.sim.paused and server.sim.guard_owner == "ai", "without the master the scene pauses, the guard returns to the AI")
+	t.check(server.sim.paused and server.sim.gm_body == 0, "without the master the scene pauses, the guard returns to the AI")
 	var tick: int = server.sim.tick
 	var gm_again: Node = await _join("master-code")
 	t.check(gm_again.seat == 0 and server.sim.paused and server.sim.tick == tick, "the returning master decides when to continue")
@@ -295,3 +296,62 @@ func _prediction() -> void:
 		"prediction matches the server after walking into the crate: %.3f m" % predictor.body.position.distance_to(authoritative))
 	world.queue_free()
 	await _close([hero])
+
+
+## The mission from the room to the epilogue through real sockets, then once more.
+func _mission() -> void:
+	_start()
+	var gm: Node = await _join("master-code")
+	var fighter: Node = await _join("hero-code", "fighter", "Борис")
+	var wizard: Node = await _join("hero-code", "wizard", "Аня")
+	await _send(gm, "start", {"scene": "mission"})
+	var mission: Dictionary = wizard.snap["mission"]
+	t.check(mission["scene"] == "mission" and mission["stage"] == "pier" and wizard.snap["actors"].size() == 4, "everyone sees the pier")
+	t.check(not wizard.snap.has("gm") and gm.snap["gm"]["intents"].size() == 2, "monsters' plans reach only the master")
+	for order: Array in [["countdown", {}], ["skip", {}], ["say", {"who": "Страж", "text": "Стой!"}], ["lens", {}], ["take", {"id": 101}]]:
+		await _send(fighter, order[0], order[1])
+		t.check(_answers[fighter].has("Это решает мастер"), "a hero cannot " + str(order[0]))
+		_answers[fighter].clear()
+	t.check(server.sim.mission.stage == "pier" and server.sim.phase == "running" and server.sim.gm_body == 0, "and nothing changed")
+	await _send(gm, "say", {"who": "Механик", "text": "Стекло\tцелое\n"})
+	t.check(_seen(wizard, "say").size() == 1 and _seen(wizard, "say")[0]["data"]["text"] == "Стеклоцелое", "the master speaks for a character, cleaned")
+	await _send(gm, "stance", {"value": "agree"})
+	t.check(wizard.snap["mission"]["clues"].size() == 2 and not wizard.snap["mission"].has("stance"), "the journal is shared, his mood is not")
+	await _send(gm, "skip")
+	t.check(fighter.snap["mission"]["stage"] == "yard", "skipped to the courtyard")
+	await _send(gm, "take", {"id": 101})
+	t.check(server.sim.gm_body == 101 and gm.snap["gm"]["body"] == 101, "the master takes the lookout")
+	await _send(gm, "release")
+	server.sim.brains.clear()
+	await _send(gm, "countdown")
+	server.sim.brains.clear()
+	await _until(func() -> bool: return wizard.snap["mission"]["stage"] == "finale")
+	t.check(wizard.snap["mission"]["time_left"] > 2000 and wizard.snap["actors"].size() == 5, "the countdown and the keeper are visible")
+	var keeper: Node = server.sim.actors[server.sim.KEEPER_ID]
+	t.check(keeper.max_hp == 260, "HP fixed by the party at the start")
+	server.sim.start_wave(keeper, Vector3(-1, 0, 0), 0)
+	await _until(func() -> bool: return not fighter.snap["mission"]["hazards"].is_empty(), 1.0)
+	t.check(not fighter.snap["mission"]["hazards"].is_empty(), "the warning reaches a hero's screen")
+	await _send(gm, "pause")
+	var left: int = wizard.snap["mission"]["time_left"]
+	await _wait(0.5)
+	t.check(wizard.snap["mission"]["time_left"] == left, "pause holds the countdown for everyone")
+	await _send(gm, "pause")
+	server.sim.mission.turned = {"mirror_south": true, "mirror_north": true}
+	# Events are reliable, snapshots are not: wait for both before comparing.
+	await _until(func() -> bool: return [gm, wizard, fighter].all(func(client: Node) -> bool: return _seen(client, "result").size() == 1 and client.snap["result"] != ""))
+	t.check(wizard.snap["result"] == "mirrors" and fighter.snap["result"] == "mirrors" and _seen(gm, "result").size() == 1, "one result for all three")
+	await _send(gm, "checkpoint")
+	await _until(func() -> bool: return wizard.snap["phase"] == "running")
+	t.check(wizard.snap["mission"]["stage"] == "gallery" and wizard.snap["result"] == "", "the checkpoint restores everyone")
+	await _send(gm, "lobby")
+	await _until(func() -> bool: return wizard.snap["phase"] == "lobby")
+	t.check(wizard.snap["mission"]["scene"] == "yard" and wizard.snap["actors"].size() == 3, "back to the room clean")
+	# Someone who played a hero takes the master's chair with the master's invitation.
+	var key: String = fighter.resume_key
+	fighter.leave()
+	gm.leave()
+	await _wait(0.4)
+	var promoted: Node = await _join("master-code", "fighter", "Борис", key)
+	t.check(promoted.seat == 0, "the invitation, not the old key, decides the role: seat %d" % promoted.seat)
+	await _close([gm, fighter, wizard, promoted])

@@ -5,6 +5,9 @@ const C := preload("res://core/config.gd")
 
 
 func configure(sim: Node) -> void:
+	if OS.has_environment("TB_LIFETIME"):
+		var tree := Engine.get_main_loop() as SceneTree
+		tree.create_timer(float(OS.get_environment("TB_LIFETIME"))).timeout.connect(func() -> void: tree.quit(3))
 	# The DTLS check provokes handshake failures on purpose; they are not test errors.
 	if OS.has_environment("TB_EXPECT_ERRORS"):
 		Engine.print_error_messages = false
