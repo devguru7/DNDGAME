@@ -1,0 +1,143 @@
+extends CharacterBody3D
+## Authoritative body of a hero or a monster. Only the server changes it.
+
+const C := preload("res://core/config.gd")
+const Rules := preload("res://core/rules.gd")
+
+var id := 0
+var kind := "fighter"
+var seat := -1
+var stats: Dictionary = {}
+var hp := 1
+var max_hp := 1
+var yaw := 0.0
+var moving := false
+
+# Every deadline is an absolute simulation tick: ready when tick >= value.
+var attack_ready_at := 0
+var dodge_ready_at := 0
+var dodge_until := 0
+var dodge_dir := Vector3.ZERO
+var windup_until := 0
+var windup_target := 0
+var channel_until := 0
+var prone := false
+var stands_at := 0
+var sapped_until := 0
+var dying := false
+var stable := false
+var dead := false
+var next_death_save := 0
+var tally := {"successes": 0, "failures": 0}
+var buffered: Dictionary = {}
+
+# Intent for this tick, filled by a player, the game master or the AI.
+var wish := Vector3.ZERO
+var running := false
+var input_until := 0
+
+
+func setup(actor_id: int, actor_kind: String, data: Dictionary, at: Vector3) -> void:
+	id = actor_id
+	kind = actor_kind
+	stats = data
+	max_hp = int(data["max_hp"])
+	hp = max_hp
+	position = at
+	collision_layer = C.LAYER_ACTOR
+	collision_mask = C.LAYER_WORLD | C.LAYER_ACTOR
+	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+	var shape := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = C.ACTOR_RADIUS
+	capsule.height = 1.8
+	shape.shape = capsule
+	shape.position = Vector3(0, 0.9, 0)
+	add_child(shape)
+
+
+func is_hero() -> bool:
+	return kind != "guard"
+
+
+func can_act() -> bool:
+	return not dead and hp > 0
+
+
+func eye() -> Vector3:
+	return position + Vector3(0, 1.5, 0)
+
+
+func forward() -> Vector3:
+	return Vector3(-sin(yaw), 0, -cos(yaw))
+
+
+func flat_distance(point: Vector3) -> float:
+	return Vector2(position.x - point.x, position.z - point.z).length()
+
+
+func face_towards(point: Vector3) -> void:
+	var to := point - position
+	if Vector2(to.x, to.z).length() > 0.01:
+		yaw = atan2(-to.x, -to.z)
+
+
+func fall_out() -> void:
+	prone = true
+	wish = Vector3.ZERO
+	moving = false
+	windup_until = 0
+	channel_until = 0
+	dodge_until = 0
+	buffered = {}
+
+
+## Dead bodies stop blocking the living.
+func set_dead() -> void:
+	dead = true
+	dying = false
+	stable = false
+	hp = 0
+	fall_out()
+	collision_layer = 0
+	collision_mask = C.LAYER_WORLD
+
+
+func move_tick(tick: int) -> void:
+	moving = false
+	if not can_act():
+		return
+	var speed := C.RUN_SPEED if running else C.WALK_SPEED
+	var direction := wish
+	if prone:
+		speed = C.WALK_SPEED * 0.5 if stands_at == 0 else 0.0
+	if windup_until > tick:
+		speed = 0.0
+	if dodge_until > tick:
+		direction = dodge_dir
+		speed = C.DODGE_DISTANCE / (float(C.DODGE_TICKS) / C.TPS)
+	velocity = direction * speed
+	if velocity.length() < 0.01:
+		return
+	moving = true
+	slide(velocity / C.TPS)
+
+
+## Fixed-step sliding, independent of the frame rate of the process.
+func slide(motion: Vector3) -> void:
+	for i in 3:
+		var collision := move_and_collide(motion)
+		if collision == null:
+			break
+		motion = collision.get_remainder().slide(collision.get_normal())
+		motion.y = 0.0
+	position.y = 0.0
+
+
+func state() -> Dictionary:
+	return {
+		"id": id, "kind": kind, "seat": seat, "name": stats["name"], "pos": position, "yaw": yaw,
+		"hp": hp, "max_hp": max_hp, "moving": moving, "prone": prone, "dying": dying,
+		"stable": stable, "dead": dead, "windup": windup_until, "attack_ready": attack_ready_at,
+		"dodge_ready": dodge_ready_at, "channel": channel_until,
+	}

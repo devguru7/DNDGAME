@@ -1,0 +1,11 @@
+extends RefCounted
+## Reproducible cargo regression from the design, section 3. Excluded from exports.
+
+const C := preload("res://core/config.gd")
+
+
+func configure(sim: Node) -> void:
+	sim.guard_spawn = C.CARGO_CENTER
+	sim.guard_attacks = false
+	# Fire Bolt d20=4 (+7 = AC 11), 1+1 on the rope, cargo 3+4+5, guard save 7.
+	sim.dice.script_faces([4, 1, 1, 3, 4, 5, 7])
