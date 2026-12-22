@@ -1,0 +1,297 @@
+extends RefCounted
+## Lobby, return after a lost connection, proposals and prediction over real ENet sockets.
+
+const C := preload("res://core/config.gd")
+const Server := preload("res://net/server.gd")
+const Client := preload("res://net/client.gd")
+const Invite := preload("res://net/invite.gd")
+const Skills := preload("res://core/skills.gd")
+const Arena := preload("res://sim/arena.gd")
+const Predictor := preload("res://view/predictor.gd")
+
+var t: SceneTree
+var server: Node
+var port := 0
+var _events: Dictionary = {} # client -> received events
+var _answers: Dictionary = {} # client -> reasons of refused commands
+var _failures: Dictionary = {} # client -> failure text
+
+
+func run(tree: SceneTree) -> void:
+	t = tree
+	_pure()
+	await _lobby_and_return()
+	await _proposals()
+	await _prediction()
+	t.groups_done += 1
+
+
+func _pure() -> void:
+	t.check(Skills.bonus(C.HEROES["fighter"], "athletics") == 7, "fighter Athletics +7")
+	t.check(Skills.bonus(C.HEROES["wizard"], "arcana") == 10, "wizard Arcana +10 with expertise")
+	t.check(Skills.bonus(C.HEROES["wizard"], "sleight") == 3, "no proficiency, ability only")
+	var line := Invite.encode("192.168.1.20", 7777, "abc123")
+	var parsed := Invite.decode("  " + line.left(12) + "\n" + line.substr(12) + " ")
+	t.check(parsed.get("address") == "192.168.1.20" and parsed.get("port") == 7777 and parsed.get("code") == "abc123", "invitation survives wrapping")
+	for junk in ["", "TB1:", "TB1:!!!!", "hello", "TB1:" + Marshalls.utf8_to_base64("[1]"), "TB1:" + Marshalls.utf8_to_base64('{"a":"x","p":0,"c":"y"}')]:
+		t.check(Invite.decode(junk).is_empty(), "junk invitation rejected: " + junk.left(20))
+	t.check(Server.clean_name("  Очень\nдлинное имя героя!!! ").length() <= C.NAME_LIMIT, "names are trimmed")
+
+
+# --- helpers ----------------------------------------------------------------
+
+func _until(condition: Callable, seconds: float = 6.0) -> bool:
+	var deadline := Time.get_ticks_msec() + int(seconds * 1000)
+	while Time.get_ticks_msec() < deadline:
+		if condition.call():
+			return true
+		await t.process_frame
+	return condition.call()
+
+
+func _wait(seconds: float) -> void:
+	await t.create_timer(seconds).timeout
+
+
+func _start() -> void:
+	server = Server.new()
+	t.root.add_child(server)
+	port = 0
+	for attempt in 20:
+		var candidate := 20000 + randi() % 20000
+		if server.start(candidate, {"gm": "master-code", "hero": "hero-code"}) == OK:
+			port = candidate
+			break
+	server.sim.guard_attacks = false
+
+
+func _join(code: String, cls: String = "fighter", hero_name: String = "", resume: String = "") -> Node:
+	var client := Client.new()
+	t.root.add_child(client)
+	var events: Array = []
+	var answers: Array = []
+	_events[client] = events
+	_answers[client] = answers
+	client.event_received.connect(func(event: Dictionary) -> void: events.append(event))
+	client.command_answered.connect(func(ok: bool, reason: String) -> void:
+		if not ok:
+			answers.append(reason))
+	client.failed.connect(func(reason: String) -> void: _failures[client] = reason)
+	client.start("127.0.0.1", port, code, cls, hero_name, null, resume)
+	await _until(func() -> bool: return (client.seat != -1 and not client.snap.is_empty()) or _failures.has(client))
+	return client
+
+
+func _close(clients: Array) -> void:
+	for client: Node in clients:
+		client.queue_free()
+	server.queue_free()
+	_events.clear()
+	_answers.clear()
+	_failures.clear()
+	await _wait(0.1)
+
+
+func _send(client: Node, kind: String, data: Dictionary = {}) -> void:
+	client.send_command(kind, data)
+	await _wait(0.15)
+
+
+func _seen(client: Node, kind: String) -> Array:
+	return _events[client].filter(func(event: Dictionary) -> bool: return event["kind"] == kind)
+
+
+func _person(client: Node, seat: int) -> Dictionary:
+	for person: Dictionary in client.snap.get("roster", []):
+		if person["seat"] == seat:
+			return person
+	return {}
+
+
+func _lobby_and_return() -> void:
+	_start()
+	var gm: Node = await _join("master-code")
+	var heroes: Array = []
+	for i in 5:
+		heroes.append(await _join("hero-code", "wizard" if i == 1 else "fighter", "Герой%d" % (i + 1)))
+	t.check(gm.seat == 0 and heroes.map(func(c: Node) -> int: return c.seat) == [1, 2, 3, 4, 5], "master and five heroes are seated")
+	var sixth: Node = await _join("hero-code")
+	t.check(str(_failures.get(sixth, "")).contains("заняты"), "a sixth hero does not fit")
+	var second: Node = await _join("master-code")
+	t.check(str(_failures.get(second, "")).contains("Мастер уже"), "a second master does not fit")
+	await _send(heroes[0], "ready", {"value": true})
+	t.check(_person(gm, 1).get("ready", false) and not _person(gm, 2).get("ready", true), "lobby shows readiness")
+	t.check(_person(gm, 2).get("cls") == "wizard" and _person(gm, 2).get("name") == "Герой2" and _person(gm, 2).has("ping"), "lobby shows class, name and ping")
+	await _send(heroes[0], "start")
+	t.check(_answers[heroes[0]].has("Это решает мастер") and server.sim.phase == "lobby", "a hero cannot start the scene")
+	await _send(gm, "start")
+	t.check(server.sim.phase == "running", "one button starts the scene")
+
+	var wizard: Node = heroes[1]
+	var actor: Node = server.sim.actors[2]
+	server.sim.hurt(actor, 9, false)
+	var place: Vector3 = actor.position
+	var key: String = wizard.resume_key
+	await _send(wizard, "attack", {"rope": false, "aim": Vector3(0, 1, 0)})
+	var casts := _seen(gm, "bolt").size()
+	var old_packet: Dictionary = wizard._last_message
+	wizard.leave()
+	await _until(func() -> bool: return not _person(gm, 2).get("connected", true))
+	t.check(server.sim.actors.has(2) and server.sim.actors[2].hp == 23, "the body stays in the world, not healed")
+	t.check(int(_person(gm, 2).get("left", 0)) > 80, "the seat is held for 90 real seconds")
+
+	var stranger: Node = await _join("hero-code", "wizard")
+	t.check(str(_failures.get(stranger, "")).contains("заняты"), "a reserved seat is not handed out")
+	var back: Node = await _join("", "fighter", "", key)
+	t.check(back.seat == 2 and back.hero_class == "wizard", "the return key restores the same hero")
+	t.check(server.sim.actors[2] == actor and actor.hp == 23 and actor.position.distance_to(place) < 0.05, "same body, same wounds, same place")
+	t.check(back.resume_key != key, "a return key is used once")
+	var imitator: Node = await _join("", "wizard", "", key)
+	t.check(imitator.seat == -1, "the old key is dead")
+	back._net.send(back._peer, old_packet) # a packet sent before the drop arrives late
+	await _wait(0.3)
+	t.check(_seen(gm, "bolt").size() == casts, "an old command is not executed again")
+	await _wait(1.6)
+	await _send(back, "attack", {"rope": false, "aim": Vector3(0, 1, 0)})
+	t.check(_seen(gm, "bolt").size() == casts + 1, "new commands work after the return")
+
+	# A crashed game returns before the server has noticed; a second window does not steal a seat.
+	var third: Node = heroes[2]
+	var third_key: String = third.resume_key
+	var twin: Node = await _join("hero-code", "fighter", "", third_key)
+	t.check(twin.seat != 3 and _person(gm, 3).get("connected", false), "a live seat is not taken over by a copy of its key")
+	third.set_process(false) # no packets, no disconnect: what a frozen or unplugged game looks like
+	await _wait(2.3)
+	var revived: Node = await _join("hero-code", "fighter", "", third_key)
+	t.check(revived.seat == 3 and server.sim.actors.size() == 6, "a silent connection gives the seat back to the key holder")
+
+	# The master drops during the fight: the AI keeps the body, the world stops.
+	await _send(gm, "take")
+	gm.leave()
+	await _until(func() -> bool: return server.sim.paused)
+	t.check(server.sim.paused and server.sim.guard_owner == "ai", "without the master the scene pauses, the guard returns to the AI")
+	var tick: int = server.sim.tick
+	var gm_again: Node = await _join("master-code")
+	t.check(gm_again.seat == 0 and server.sim.paused and server.sim.tick == tick, "the returning master decides when to continue")
+	await _send(gm_again, "pause")
+	t.check(not server.sim.paused, "the master resumes")
+
+	# After the reservation lapses a newcomer of the same class takes the wounded body.
+	server.reserve_seconds = 0.4
+	back.leave()
+	await _wait(0.9)
+	var newcomer: Node = await _join("hero-code", "wizard", "Новый")
+	t.check(newcomer.seat == 2 and server.sim.actors[2].hp == 23, "an abandoned body keeps its wounds")
+
+	var wrong: Node = null
+	for i in 5:
+		wrong = await _join("guess-%d" % i)
+	wrong = await _join("guess-again")
+	t.check(str(_failures.get(wrong, "")).contains("Слишком много"), "guessing codes is throttled")
+	var raw := preload("res://net/transport.gd").new()
+	var peer: ENetPacketPeer = raw.connect_to("127.0.0.1", port)
+	var replies: Array = []
+	await _until(func() -> bool:
+		for entry: Array in raw.poll():
+			if entry[0] == "connect":
+				raw.send(peer, {"t": "hello", "version": "0.0", "token": "hero-code"})
+			elif entry[0] == "data":
+				replies.append(entry[2])
+		return not replies.is_empty())
+	t.check(not replies.is_empty() and str(replies[0].get("reason", "")).contains("Разные версии"), "another version is told why")
+	raw.close()
+	await _close([gm, gm_again, sixth, second, twin, revived, stranger, imitator, newcomer, wrong, back] + heroes)
+
+
+func _proposals() -> void:
+	_start()
+	var gm: Node = await _join("master-code")
+	var fighter: Node = await _join("hero-code", "fighter", "Борис")
+	var wizard: Node = await _join("hero-code", "wizard", "Аня")
+	await _send(gm, "start")
+	await _send(wizard, "propose", {"about": "rope", "text": "Ослаблю узел\tмагией\n"})
+	t.check(gm.snap["proposals"].size() == 1 and gm.snap["proposals"][0]["text"] == "Ослаблю узелмагией", "the master sees the cleaned proposal")
+	t.check(wizard.snap["mine"]["state"] == "open" and not fighter.snap.has("mine") and _seen(fighter, "proposal").is_empty(), "other heroes do not see it")
+	await _send(wizard, "propose", {"about": "rope", "text": "и ещё"})
+	t.check(_answers[wizard].size() == 1, "one open proposal per hero")
+	var pid: int = gm.snap["proposals"][0]["id"]
+	await _send(fighter, "check", {"pid": pid, "skill": "arcana", "dc": 5, "mode": 0, "hidden": false, "win": "none", "lose": "none", "note": ""})
+	t.check(_answers[fighter].has("Это решает мастер"), "a hero cannot rule on a proposal")
+
+	var order := {"pid": pid, "skill": "arcana", "dc": 14, "mode": 0, "hidden": true, "win": "release_cargo", "lose": "damage_hero", "note": "Узел поддаётся"}
+	await _send(gm, "pause")
+	server.sim.dice.script_faces([8])
+	await _send(gm, "check", order)
+	var rolled: Dictionary = gm.snap["proposals"][0]
+	t.check(rolled["state"] == "rolled" and rolled["face"] == 8 and rolled["bonus"] == 10 and rolled["success"], "8+10 against DC 14, rolled on pause")
+	await _send(gm, "check", order)
+	t.check(_answers[gm].has("Бросок уже сделан") and gm.snap["proposals"][0]["face"] == 8, "a double click does not reroll")
+	t.check(_seen(wizard, "proposal_roll").is_empty() and _seen(fighter, "proposal_roll").is_empty() and _seen(gm, "proposal_roll").size() == 1, "a hidden roll never leaves the server")
+	t.check(wizard.snap["mine"]["state"] == "open", "the player only knows the master is deciding")
+	await _send(gm, "apply", {"pid": pid})
+	await _wait(1.3)
+	t.check(server.sim.cargo == "intact", "no physical consequences during pause")
+	await _send(gm, "pause")
+	await _until(func() -> bool: return server.sim.cargo != "intact", 1.0)
+	t.check(server.sim.cargo_hit_at - server.sim.tick > C.CARGO_FALL_TICKS - 8, "the full warning follows the resume")
+	await _until(func() -> bool: return _seen(wizard, "proposal_done").size() == 1)
+	t.check(_seen(wizard, "proposal_done")[0]["data"]["verdict"] == "resolved", "a hidden outcome is not announced")
+	await _send(gm, "apply", {"pid": pid})
+	t.check(_answers[gm].has("Это предложение уже обработано"), "applied once")
+
+	await _send(fighter, "propose", {"about": "rope", "text": "Перегрызу верёвку"})
+	var second: int = gm.snap["proposals"][0]["id"]
+	await _send(gm, "allow", {"pid": second, "win": "release_cargo", "note": ""})
+	t.check(_answers[gm].has("Верёвка уже порвана") and gm.snap["proposals"].size() == 1, "the object is checked again")
+	await _send(gm, "reject", {"pid": second, "note": "Уже поздно"})
+	await _until(func() -> bool: return _seen(fighter, "proposal_done").size() == 2)
+	t.check(_seen(fighter, "proposal_done")[-1]["data"]["note"] == "Уже поздно" and _seen(wizard, "proposal_done").size() == 1, "a refusal goes to its author with the reason")
+
+	await _send(fighter, "propose", {"about": "guard", "text": "Уговорю сдаться"})
+	var third: int = gm.snap["proposals"][0]["id"]
+	server.sim.dice.script_faces([18])
+	await _send(gm, "check", {"pid": third, "skill": "persuasion", "dc": 15, "mode": 0, "hidden": false, "win": "surrender", "lose": "none", "note": ""})
+	t.check(_seen(wizard, "proposal_roll").size() == 1, "an open roll is seen by everyone")
+	await _send(gm, "apply", {"pid": third})
+	await _until(func() -> bool: return server.sim.phase == "ended")
+	t.check(server.sim.result == "surrender", "a guard can be talked into surrender")
+	await _close([gm, fighter, wizard])
+
+
+## The own body moves at once, and ends up exactly where the server says.
+func _prediction() -> void:
+	_start()
+	var world := SubViewport.new()
+	world.own_world_3d = true
+	world.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	t.root.add_child(world)
+	var arena := Arena.new()
+	world.add_child(arena)
+	arena.build()
+	var predictor := Predictor.new()
+	world.add_child(predictor)
+	var hero: Node = await _join("hero-code", "fighter")
+	var apply := func(snap: Dictionary) -> void:
+		for state: Dictionary in snap["actors"]:
+			if state["id"] == hero.seat:
+				predictor.reconcile(state, snap["tick"], snap["you"]["seq"])
+	apply.call(hero.snap)
+	hero.snapshot_received.connect(apply)
+	await t.physics_frame
+	var start: Vector3 = predictor.body.position
+	var yaw: float = server.sim.actors[hero.seat].yaw
+	var drive := func(frames: int, move: Vector2) -> void:
+		for i in frames:
+			await t.physics_frame
+			predictor.push(hero.send_input(move, yaw, false), move, yaw, false)
+	await drive.call(1, Vector2(1, 0))
+	t.check(predictor.body.position.x > start.x + 0.1, "the first press moves the body before any reply")
+	await drive.call(60, Vector2(1, 0)) # walks into the crate and stops against it
+	await drive.call(20, Vector2(0.6, 0.8)) # slides along it
+	await drive.call(10, Vector2.ZERO)
+	await _wait(0.4)
+	var authoritative: Vector3 = server.sim.actors[hero.seat].position
+	t.check(authoritative.distance_to(start) > 3.0 and predictor.body.position.distance_to(authoritative) < 0.02,
+		"prediction matches the server after walking into the crate: %.3f m" % predictor.body.position.distance_to(authoritative))
+	world.queue_free()
+	await _close([hero])

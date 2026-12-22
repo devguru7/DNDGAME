@@ -2,6 +2,7 @@ extends Node
 ## Scripted participant for multi-process checks. Excluded from exports.
 
 const C := preload("res://core/config.gd")
+const Invite := preload("res://net/invite.gd")
 
 const STEPS := ["gm_take", "ai_resume", "rope_cut", "cargo_hit", "settled"]
 
@@ -39,15 +40,24 @@ func observe_server(server: Node, options: Dictionary) -> void:
 	server.event_published.connect(func(event: Dictionary) -> void: _record(event, "server"))
 
 
-func drive(client: Node, options: Dictionary) -> void:
+func drive(client: Node, options: Dictionary, target: Dictionary) -> void:
 	_client = client
+	if OS.has_environment("TB_EXPECT_ERRORS"):
+		Engine.print_error_messages = false
 	_options = options
 	_role = str(options.get("bot", ""))
-	_open_trace(_role)
+	_open_trace(str(options.get("trace-name", _role)))
 	client.event_received.connect(_on_event)
 	client.snapshot_received.connect(_on_snapshot)
 	client.command_answered.connect(_on_answer)
 	client.failed.connect(_on_failed)
+	var tls: TLSOptions = null
+	if target["certificate"] != "":
+		var expected := str(options.get("tls-name", C.TLS_NAME))
+		tls = Invite.client_options(target["certificate"], expected)
+	if options.has("no-tls"):
+		tls = null
+	client.start(target["address"], target["port"], target["code"], target["cls"], target["name"], tls)
 
 
 func _on_failed(reason: String) -> void:
@@ -109,7 +119,7 @@ func _master(snap: Dictionary) -> void:
 	var guard := _actor(snap, 100)
 	match _stage:
 		0:
-			if snap["actors"].size() >= 3:
+			if snap["actors"].size() > int(_options.get("party", 2)):
 				_client.send_command("order", {"order": "hold"})
 				_client.send_command("start")
 				_stage = 1

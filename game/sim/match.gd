@@ -8,12 +8,14 @@ const Dice := preload("res://core/dice.gd")
 const Arena := preload("res://sim/arena.gd")
 const Actor := preload("res://sim/actor.gd")
 const GuardAI := preload("res://sim/guard_ai.gd")
+const Proposals := preload("res://sim/proposals.gd")
 
 const GUARD_ID := 100
 
 var dice := Dice.new()
 var actors: Dictionary = {}
 var guard_ai := GuardAI.new()
+var proposals := Proposals.new()
 var agent: NavigationAgent3D
 var events: Array[Dictionary] = []
 
@@ -36,7 +38,8 @@ var guard_spawn := C.SPAWN_GUARD
 var guard_attacks := true
 
 var _next_event := 1
-var _seats: Dictionary = {} # seat -> hero class
+var _seats: Dictionary = {} # seat -> {"cls", "name"}
+var _effects: Array[Dictionary] = [] # approved consequences, applied at the next unpaused tick
 
 
 func _ready() -> void:
@@ -62,15 +65,19 @@ func _spawn_guard() -> void:
 	guard.add_child(agent)
 
 
-func add_hero(seat: int, hero_class: String) -> Actor:
-	_seats[seat] = hero_class
+func add_hero(seat: int, hero_class: String, hero_name: String = "") -> Actor:
+	_seats[seat] = {"cls": hero_class, "name": hero_name}
 	var hero := Actor.new()
 	var base: Vector3 = C.SPAWN_WIZARD if hero_class == "wizard" else C.SPAWN_FIGHTER
 	var same := 0
 	for other: Actor in actors.values():
 		if other.kind == hero_class:
 			same += 1
-	hero.setup(seat, hero_class, C.HEROES[hero_class], base + Vector3(0, 0, same * 1.1))
+	var data: Dictionary = C.HEROES[hero_class].duplicate()
+	data["title"] = data["name"]
+	if hero_name != "":
+		data["name"] = hero_name
+	hero.setup(seat, hero_class, data, base + Vector3(0, 0, same * 1.1))
 	hero.seat = seat
 	hero.face_towards(C.CARGO_CENTER)
 	actors[seat] = hero
@@ -107,18 +114,24 @@ func reset(next_phase: String) -> void:
 	guard_owner = "ai"
 	guard_order = ""
 	guard_ai.reset()
+	proposals.clear()
+	_effects.clear()
 	_spawn_guard()
 	var seats := _seats.keys()
 	seats.sort()
 	for seat: int in seats:
-		add_hero(seat, _seats[seat])
+		add_hero(seat, _seats[seat]["cls"], _seats[seat]["name"])
 	emit("phase", {"phase": phase})
 
 
-func emit(kind: String, data: Dictionary = {}) -> void:
+## "only" limits an event to the listed seats; the game master always receives it.
+func emit(kind: String, data: Dictionary = {}, only: Variant = null) -> void:
 	var guard: Actor = actors.get(GUARD_ID)
 	data["guard_hp"] = guard.hp if guard != null else 0
-	events.append({"id": _next_event, "tick": tick, "epoch": epoch, "kind": kind, "data": data})
+	var event := {"id": _next_event, "tick": tick, "epoch": epoch, "kind": kind, "data": data}
+	if only != null:
+		event["only"] = only
+	events.append(event)
 	_next_event += 1
 
 
@@ -197,7 +210,7 @@ func game_master(kind: String, data: Dictionary) -> String:
 			if order != "" and order != "hold":
 				return "Неизвестный приказ"
 			guard_order = order
-			emit("order", {"order": order})
+			emit("order", {"order": order}, [])
 		"release_cargo":
 			if phase != "running":
 				return "Сцена не запущена"
@@ -205,6 +218,8 @@ func game_master(kind: String, data: Dictionary) -> String:
 				return "Сначала снимите паузу"
 			if not break_rope("мастер"):
 				return "Груз уже освобождён"
+		"allow", "reject", "check", "apply", "cancel":
+			return proposals.judge(self, kind, data)
 		"replay":
 			reset("running")
 		"lobby":
@@ -218,6 +233,10 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 	var actor: Actor = actors.get(actor_id)
 	if actor == null or not actor.can_act():
 		return "Герой не может действовать"
+	if kind == "propose": # talking to the master is fine on pause
+		if phase != "running" or not actor.is_hero():
+			return "Сцена не запущена"
+		return proposals.add(self, actor_id, str(data.get("about", "")), str(data.get("text", "")))
 	if paused:
 		return "Пауза"
 	if phase != "running":
@@ -548,6 +567,53 @@ func _resolve_swing(guard: Actor) -> void:
 		_roll_attack(guard, target, "Удар стража", 1, 8, 3, false)
 
 
+## An input gap: stand still until the next one arrives.
+func idle(actor_id: int) -> void:
+	var actor: Actor = actors.get(actor_id)
+	if actor != null:
+		actor.wish = Vector3.ZERO
+
+
+func queue_effect(effect: Dictionary) -> void:
+	_effects.append(effect)
+
+
+func queued_effect(kind: String) -> bool:
+	return _effects.any(func(effect: Dictionary) -> bool: return effect["effect"] == kind)
+
+
+func _apply_effects() -> void:
+	var queued := _effects
+	_effects = []
+	for effect in queued:
+		var guard: Actor = actors[GUARD_ID]
+		var hero: Actor = actors.get(effect["seat"])
+		match effect["effect"]:
+			"release_cargo":
+				break_rope(str(effect["by"]))
+			"prone_guard":
+				guard.fall_out()
+				guard.stands_at = 0
+			"prone_hero":
+				if hero != null and hero.can_act():
+					hero.fall_out()
+					hero.stands_at = 0
+			"damage_guard":
+				_effect_damage(guard)
+			"damage_hero":
+				if hero != null:
+					_effect_damage(hero)
+			"surrender":
+				if not guard.dead:
+					_finish("surrender")
+
+
+func _effect_damage(target: Actor) -> void:
+	var amount := dice.roll(6)
+	emit("harm", {"actor": target.id, "damage": amount})
+	hurt(target, amount, false)
+
+
 # --- clock -------------------------------------------------------------------
 
 func step() -> void:
@@ -566,6 +632,9 @@ func step() -> void:
 		if actor.channel_until > tick and actor.wish.length() > 0.1:
 			actor.channel_until = 0
 		actor.move_tick(tick)
+	if phase != "running":
+		return
+	_apply_effects()
 	if phase != "running":
 		return
 
@@ -647,7 +716,7 @@ func _finish(outcome: String) -> void:
 func ctl_for(for_master: bool) -> int:
 	return ctrl_ver * 1000 + guard_ver if for_master else ctrl_ver
 
-func snapshot(for_master: bool) -> Dictionary:
+func snapshot(for_master: bool, seat: int = -1) -> Dictionary:
 	var list: Array[Dictionary] = []
 	var ids := actors.keys()
 	ids.sort()
@@ -659,4 +728,9 @@ func snapshot(for_master: bool) -> Dictionary:
 	}
 	if for_master: # secrets are filtered on the server, not hidden on the client
 		snap["gm"] = {"owner": guard_owner, "order": guard_order, "intent": guard_ai.intent}
+		snap["proposals"] = proposals.pending()
+	elif seat > 0:
+		var mine := proposals.latest_of(seat)
+		if not mine.is_empty():
+			snap["mine"] = {"text": mine["text"], "state": "open" if mine["state"] == "rolled" else mine["state"]}
 	return snap

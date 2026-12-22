@@ -3,6 +3,7 @@ extends Node
 
 const C := preload("res://core/config.gd")
 const Match := preload("res://sim/match.gd")
+const Proposals := preload("res://sim/proposals.gd")
 const Transport := preload("res://net/transport.gd")
 
 signal event_published(event: Dictionary)
@@ -10,18 +11,42 @@ signal event_published(event: Dictionary)
 const GM_SEAT := 0
 const MAX_HEROES := 5
 const COMMANDS_PER_SECOND := 40
+const HELLO_MSEC := 6000
+const BAD_CODES := 5
+const BAD_CODE_MSEC := 60000
+const INPUT_QUEUE := 4
+const SILENT_MSEC := 2000
+const MASTER_KINDS := ["start", "pause", "take", "release", "order", "release_cargo", "replay", "lobby",
+	"allow", "reject", "check", "apply", "cancel"]
+const SCHEMA := {
+	"attack": {"target": TYPE_INT, "rope": TYPE_BOOL, "aim": TYPE_VECTOR3},
+	"shove": {"target": TYPE_INT, "knock": TYPE_BOOL},
+	"dodge": {"dir": TYPE_VECTOR2}, "cut": {}, "break": {}, "stand": {},
+	"propose": {"about": TYPE_STRING, "text": TYPE_STRING},
+	"ready": {"value": TYPE_BOOL},
+	"start": {}, "pause": {}, "take": {}, "release": {}, "release_cargo": {}, "replay": {}, "lobby": {},
+	"order": {"order": TYPE_STRING},
+	"allow": {"pid": TYPE_INT, "win": TYPE_STRING, "note": TYPE_STRING},
+	"reject": {"pid": TYPE_INT, "note": TYPE_STRING},
+	"check": {"pid": TYPE_INT, "skill": TYPE_STRING, "dc": TYPE_INT, "mode": TYPE_INT, "hidden": TYPE_BOOL,
+		"win": TYPE_STRING, "lose": TYPE_STRING, "note": TYPE_STRING},
+	"apply": {"pid": TYPE_INT}, "cancel": {"pid": TYPE_INT},
+}
 
 var sim: Match
+var reserve_seconds := C.RESERVE_SECONDS
 var _net := Transport.new()
-var _peers: Dictionary = {} # peer -> session
+var _peers: Dictionary = {} # peer -> {"seat", "since", "budget", "address"}
+var _seats: Dictionary = {} # seat -> what survives a lost connection
 var _tokens: Dictionary = {} # role -> secret
+var _bad: Dictionary = {} # address -> times of wrong codes
 var _queue: Array = []
 var _clock := 0
 
 
-func start(port: int, tokens: Dictionary, scenario: Object = null) -> Error:
+func start(port: int, tokens: Dictionary, scenario: Object = null, tls: TLSOptions = null) -> Error:
 	_tokens = tokens
-	var error := _net.host(port, MAX_HEROES + 3)
+	var error := _net.host(port, MAX_HEROES + 11, tls) # spare slots for refusals
 	if error != OK:
 		return error
 	var world := SubViewport.new() # separate physics space from any local client view
@@ -31,6 +56,8 @@ func start(port: int, tokens: Dictionary, scenario: Object = null) -> Error:
 	sim = Match.new()
 	if scenario != null:
 		scenario.call("configure", sim)
+		if scenario.has_method("configure_server"):
+			scenario.call("configure_server", self)
 	world.add_child(sim)
 	return OK
 
@@ -47,42 +74,92 @@ func _physics_process(_delta: float) -> void:
 	if sim == null:
 		return
 	_clock += 1
-	for entry: Array in _net.poll():
-		var peer: ENetPacketPeer = entry[1]
-		match entry[0]:
-			"connect":
-				_peers[peer] = {"seat": -1, "last": 0, "acks": {}, "budget": COMMANDS_PER_SECOND, "seq": 0, "epoch": 0}
-				peer.set_timeout(32, 3000, 8000)
-			"disconnect":
-				_drop(peer)
-			"data":
-				if _peers.has(peer):
-					_handle(peer, entry[2])
-	if _clock % C.TPS == 0:
-		for session: Dictionary in _peers.values():
+	_receive()
+	var now := Time.get_ticks_msec()
+	for peer: ENetPacketPeer in _peers.keys():
+		var session: Dictionary = _peers[peer]
+		if _clock % C.TPS == 0:
 			session["budget"] = COMMANDS_PER_SECOND
+		if session["seat"] == -1 and now - int(session["since"]) > HELLO_MSEC:
+			peer.peer_disconnect_now()
+			_peers.erase(peer)
+	_expire(now)
 	for item: Array in _queue:
 		_execute(item[0], item[1])
 	_queue.clear()
+	_feed_inputs()
 	sim.step()
 	_broadcast()
 	_net.flush()
 
 
-func _drop(peer: ENetPacketPeer) -> void:
+func _receive() -> void:
+	for entry: Array in _net.poll():
+		var peer: ENetPacketPeer = entry[1]
+		match entry[0]:
+			"connect":
+				_peers[peer] = {"seat": -1, "since": Time.get_ticks_msec(), "budget": COMMANDS_PER_SECOND, "address": peer.get_remote_address()}
+				peer.set_timeout(32, 3000, 8000)
+			"disconnect":
+				_lose(peer)
+			"data":
+				if _peers.has(peer):
+					_handle(peer, entry[2])
+
+
+# --- seats -----------------------------------------------------------------
+
+func _record(hero_class: String, hero_name: String) -> Dictionary:
+	return {"cls": hero_class, "name": hero_name, "key": "", "peer": null, "lost": 0, "expired": false,
+		"ready": false, "heard": 0, "epoch": 0, "last": 0, "acks": {}, "inputs": [], "seq": 0, "applied": 0}
+
+
+## The body stays in the world; the seat waits for its owner.
+func _lose(peer: ENetPacketPeer) -> void:
 	if not _peers.has(peer):
 		return
 	var seat: int = _peers[peer]["seat"]
 	_peers.erase(peer)
+	if seat == -1 or not _seats.has(seat):
+		return
+	var record: Dictionary = _seats[seat]
+	record["peer"] = null
+	record["lost"] = Time.get_ticks_msec()
+	record["ready"] = false
+	record["inputs"] = []
 	if seat == GM_SEAT:
 		if sim.guard_owner == "gm":
 			sim.game_master("release", {})
 		if sim.phase == "running" and not sim.paused:
 			sim.game_master("pause", {})
-	elif seat > 0:
-		# Keeping a disconnected hero in the world with a return key is stage B.
+		return
+	var actor: Node = sim.actors.get(seat)
+	if actor != null:
+		actor.wish = Vector3.ZERO
+		actor.buffered = {}
+		actor.channel_until = 0
+		sim.emit("link", {"actor": seat, "lost": true})
+
+
+func _expire(now: int) -> void:
+	for seat: int in _seats.keys():
+		var record: Dictionary = _seats[seat]
+		if seat == GM_SEAT or record["peer"] != null or record["expired"]:
+			continue
+		if now - int(record["lost"]) < reserve_seconds * 1000.0:
+			continue
 		if sim.phase == "lobby":
 			sim.remove_hero(seat)
+			_seats.erase(seat)
+		else:
+			record["expired"] = true # the body stays; a newcomer of this class may take it over
+
+
+func _purge_expired() -> void:
+	for seat: int in _seats.keys():
+		if seat != GM_SEAT and _seats[seat]["expired"]:
+			sim.remove_hero(seat)
+			_seats.erase(seat)
 
 
 func _refuse(peer: ENetPacketPeer, reason: String) -> void:
@@ -90,52 +167,106 @@ func _refuse(peer: ENetPacketPeer, reason: String) -> void:
 	peer.peer_disconnect_later()
 
 
-func _taken(seat: int) -> bool:
-	if sim.actors.has(seat) and seat != GM_SEAT:
-		return true
-	for session: Dictionary in _peers.values():
-		if session["seat"] == seat:
-			return true
-	return false
+func _too_many_bad(address: String) -> bool:
+	var now := Time.get_ticks_msec()
+	var times: Array = _bad.get(address, []).filter(func(at: int) -> bool: return now - at < BAD_CODE_MSEC)
+	_bad[address] = times
+	return times.size() >= BAD_CODES
+
+
+static func clean_name(text: String) -> String:
+	return Proposals.clean(text).left(C.NAME_LIMIT)
 
 
 func _hello(peer: ENetPacketPeer, message: Dictionary) -> void:
 	var session: Dictionary = _peers[peer]
 	if session["seat"] != -1:
 		return
-	if str(message.get("version", "")) != C.VERSION:
-		_refuse(peer, "Версия игры не совпадает с сервером")
+	var version := str(message.get("version", "")).left(20)
+	if version != C.VERSION:
+		_refuse(peer, "Разные версии игры: у вас %s, на сервере %s" % [version, C.VERSION])
 		return
-	var token := str(message.get("token", ""))
+	var address: String = session["address"]
+	if _too_many_bad(address):
+		_refuse(peer, "Слишком много неверных кодов. Подождите минуту")
+		return
+	var resume := str(message.get("resume", ""))
 	var seat := -1
-	var hero_class := str(message.get("cls", "fighter"))
-	if token == _tokens.get("gm", "?"):
-		if _taken(GM_SEAT):
-			_refuse(peer, "Мастер уже за столом")
-			return
-		seat = GM_SEAT
-	elif token == _tokens.get("hero", "?"):
-		if not C.HEROES.has(hero_class):
-			_refuse(peer, "Неизвестный класс")
-			return
-		for candidate in range(1, MAX_HEROES + 1):
-			if not _taken(candidate):
+	if resume != "":
+		for candidate: int in _seats.keys():
+			var record: Dictionary = _seats[candidate]
+			if record["key"] != resume:
+				continue
+			# A crashed game is often back before ENet gives up on its old connection.
+			# A connection that still talks is a second window, not a return.
+			var old: ENetPacketPeer = record["peer"]
+			if old != null and Time.get_ticks_msec() - int(record["heard"]) > SILENT_MSEC:
+				_lose(old)
+				old.peer_disconnect_now()
+				old = null
+			if old == null:
 				seat = candidate
-				break
+	if seat == -1:
+		seat = _assign(peer, message)
 		if seat == -1:
-			_refuse(peer, "Все пять мест героев заняты")
 			return
-	else:
-		_refuse(peer, "Неверный код приглашения")
-		return
-	session["seat"] = seat
-	if seat != GM_SEAT:
-		sim.add_hero(seat, hero_class)
-	_net.send(peer, {"t": "welcome", "seat": seat, "epoch": sim.epoch})
+	_seat(peer, seat)
 
+
+## A newcomer with an invitation. Returns -1 after refusing.
+func _assign(peer: ENetPacketPeer, message: Dictionary) -> int:
+	var token := str(message.get("token", ""))
+	if token != "" and token == _tokens.get("gm"):
+		if _seats.has(GM_SEAT) and _seats[GM_SEAT]["peer"] != null:
+			_refuse(peer, "Мастер уже за столом")
+			return -1
+		_seats[GM_SEAT] = _record("", "Мастер")
+		return GM_SEAT
+	if token == "" or token != _tokens.get("hero"):
+		var address: String = _peers[peer]["address"]
+		_bad[address] = _bad.get(address, []) + [Time.get_ticks_msec()]
+		_refuse(peer, "Неверный код приглашения")
+		return -1
+	var hero_class := str(message.get("cls", ""))
+	if not C.HEROES.has(hero_class):
+		_refuse(peer, "Неизвестный класс")
+		return -1
+	var hero_name := clean_name(str(message.get("name", "")))
+	for candidate: int in _seats: # an abandoned body keeps its wounds
+		var record: Dictionary = _seats[candidate]
+		if candidate != GM_SEAT and record["expired"] and record["cls"] == hero_class:
+			record["expired"] = false
+			return candidate
+	for candidate in range(1, MAX_HEROES + 1):
+		if not _seats.has(candidate):
+			_seats[candidate] = _record(hero_class, hero_name)
+			sim.add_hero(candidate, hero_class, hero_name)
+			return candidate
+	_refuse(peer, "Все пять мест героев заняты (или держатся для вернувшихся)")
+	return -1
+
+
+## One seat, one connection, one fresh return key.
+func _seat(peer: ENetPacketPeer, seat: int) -> void:
+	var record: Dictionary = _seats[seat]
+	var returning: bool = record["key"] != ""
+	record["peer"] = peer
+	record["heard"] = Time.get_ticks_msec()
+	record["expired"] = false
+	record["key"] = Crypto.new().generate_random_bytes(16).hex_encode()
+	_peers[peer]["seat"] = seat
+	_net.send(peer, {"t": "welcome", "seat": seat, "epoch": sim.epoch, "key": record["key"], "cls": record["cls"],
+		"last_id": record["last"] if record["epoch"] == sim.epoch else 0, "last_seq": record["seq"]})
+	if returning and seat != GM_SEAT:
+		sim.emit("link", {"actor": seat, "lost": false})
+
+
+# --- messages ----------------------------------------------------------------
 
 func _handle(peer: ENetPacketPeer, message: Dictionary) -> void:
 	var session: Dictionary = _peers[peer]
+	if session["seat"] != -1:
+		_seats[session["seat"]]["heard"] = Time.get_ticks_msec()
 	var type := str(message.get("t", ""))
 	if type == "hello":
 		_hello(peer, message)
@@ -144,7 +275,7 @@ func _handle(peer: ENetPacketPeer, message: Dictionary) -> void:
 	if seat == -1:
 		return
 	if type == "input":
-		_input_message(seat, session, message)
+		_input_message(seat, message)
 	elif type == "cmd":
 		if int(session["budget"]) <= 0:
 			return
@@ -152,57 +283,80 @@ func _handle(peer: ENetPacketPeer, message: Dictionary) -> void:
 		_queue.append([peer, message])
 
 
-func _input_message(seat: int, session: Dictionary, message: Dictionary) -> void:
-	var move: Variant = message.get("move")
-	var yaw: Variant = message.get("yaw")
-	if not move is Vector2 or not (move as Vector2).is_finite() or not yaw is float or not is_finite(yaw):
-		return
+## Every packet repeats the last few inputs, so a lost datagram costs nothing.
+func _input_message(seat: int, message: Dictionary) -> void:
 	if message.get("epoch") != sim.epoch or message.get("ctl") != sim.ctl_for(seat == GM_SEAT):
 		return
-	var seq := int(message.get("seq", 0))
-	if seq <= int(session["seq"]):
+	var list: Variant = message.get("list")
+	if not list is Array or (list as Array).size() > 4:
 		return
-	session["seq"] = seq
-	var actor := Match.GUARD_ID if seat == GM_SEAT else seat
-	sim.set_input(actor, move, yaw, bool(message.get("run", false)))
+	var record: Dictionary = _seats[seat]
+	for item: Variant in list:
+		if not item is Array or (item as Array).size() != 4:
+			continue
+		if not item[0] is int or not item[1] is Vector2 or not item[2] is float or not item[3] is bool:
+			continue
+		if item[0] <= record["seq"] or not (item[1] as Vector2).is_finite() or not is_finite(item[2]):
+			continue
+		record["seq"] = item[0]
+		record["inputs"].append(item)
+	while record["inputs"].size() > INPUT_QUEUE:
+		record["inputs"].pop_front()
+
+
+## One input per tick, so the sender's prediction and the server agree step for step.
+func _feed_inputs() -> void:
+	for seat: int in _seats:
+		var record: Dictionary = _seats[seat]
+		if record["peer"] == null:
+			continue
+		var actor := Match.GUARD_ID if seat == GM_SEAT else seat
+		if seat == GM_SEAT and sim.guard_owner != "gm":
+			record["inputs"] = []
+			continue
+		if record["inputs"].is_empty():
+			sim.idle(actor)
+			continue
+		var item: Array = record["inputs"].pop_front()
+		record["applied"] = item[0]
+		sim.set_input(actor, item[1], item[2], item[3])
+
+
+func _valid(kind: String, data: Variant) -> bool:
+	if not SCHEMA.has(kind) or not data is Dictionary:
+		return false
+	var expected: Dictionary = SCHEMA[kind]
+	for key: Variant in data:
+		if not expected.has(key) or typeof(data[key]) != expected[key]:
+			return false
+		if typeof(data[key]) == TYPE_STRING and (data[key] as String).length() > Proposals.TEXT_LIMIT:
+			return false
+	return true
 
 
 ## A repeated command id returns the original answer and changes nothing.
 func _execute(peer: ENetPacketPeer, message: Dictionary) -> void:
 	if not _peers.has(peer):
 		return
-	var session: Dictionary = _peers[peer]
-	var seat: int = session["seat"]
+	var seat: int = _peers[peer]["seat"]
+	var record: Dictionary = _seats[seat]
 	var id := int(message.get("id", 0))
 	var epoch := int(message.get("epoch", -1))
 	if epoch != sim.epoch:
 		_net.send(peer, {"t": "ack", "id": id, "ok": false, "reason": "Команда из прошлой попытки"})
 		return
-	if session["epoch"] != epoch:
-		session["epoch"] = epoch
-		session["last"] = 0
-		session["acks"] = {}
-	var acks: Dictionary = session["acks"]
+	if record["epoch"] != epoch:
+		record["epoch"] = epoch
+		record["last"] = 0
+		record["acks"] = {}
+	var acks: Dictionary = record["acks"]
 	if acks.has(id):
 		_net.send(peer, acks[id])
 		return
-	if id <= int(session["last"]):
+	if id <= int(record["last"]):
 		return
-	session["last"] = id
-	var kind := str(message.get("kind", ""))
-	var data: Variant = message.get("data", {})
-	if not data is Dictionary:
-		data = {}
-	var reason := ""
-	var gm_kinds := ["start", "pause", "take", "release", "order", "release_cargo", "replay", "lobby"]
-	if kind in gm_kinds:
-		reason = sim.game_master(kind, data) if seat == GM_SEAT else "Это решает мастер"
-	elif int(message.get("ctl", -1)) != sim.ctl_for(seat == GM_SEAT):
-		reason = "Команда устарела"
-	elif _types_ok(data):
-		reason = sim.command(Match.GUARD_ID if seat == GM_SEAT else seat, kind, data)
-	else:
-		reason = "Неверные данные команды"
+	record["last"] = id
+	var reason := _perform(seat, str(message.get("kind", "")), message.get("data", {}), int(message.get("ctl", -1)))
 	var ack := {"t": "ack", "id": id, "ok": reason == "", "reason": reason}
 	acks[id] = ack
 	if acks.size() > 64:
@@ -210,12 +364,46 @@ func _execute(peer: ENetPacketPeer, message: Dictionary) -> void:
 	_net.send(peer, ack)
 
 
-func _types_ok(data: Dictionary) -> bool:
-	var expected := {"target": TYPE_INT, "rope": TYPE_BOOL, "aim": TYPE_VECTOR3, "knock": TYPE_BOOL, "dir": TYPE_VECTOR2}
-	for key: Variant in data:
-		if not expected.has(key) or typeof(data[key]) != expected[key]:
-			return false
-	return true
+func _perform(seat: int, kind: String, data: Variant, ctl: int) -> String:
+	if not _valid(kind, data):
+		return "Неверные данные команды"
+	if kind in MASTER_KINDS:
+		if seat != GM_SEAT:
+			return "Это решает мастер"
+		if kind in ["replay", "lobby"]:
+			_purge_expired()
+			for record: Dictionary in _seats.values():
+				record["ready"] = false
+		return sim.game_master(kind, data)
+	if kind == "ready":
+		if seat == GM_SEAT or sim.phase != "lobby":
+			return "Готовность отмечают герои перед началом"
+		_seats[seat]["ready"] = bool(data.get("value", false))
+		return ""
+	if kind == "propose":
+		return "Предложения присылают герои" if seat == GM_SEAT else sim.command(seat, kind, data)
+	if ctl != sim.ctl_for(seat == GM_SEAT):
+		return "Команда устарела"
+	return sim.command(Match.GUARD_ID if seat == GM_SEAT else seat, kind, data)
+
+
+# --- output ------------------------------------------------------------------
+
+func roster() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var seats := _seats.keys()
+	seats.sort()
+	var now := Time.get_ticks_msec()
+	for seat: int in seats:
+		var record: Dictionary = _seats[seat]
+		var peer: Variant = record["peer"]
+		var ping := 0
+		if peer != null:
+			ping = int((peer as ENetPacketPeer).get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME))
+		out.append({"seat": seat, "name": record["name"], "cls": record["cls"], "ready": record["ready"],
+			"connected": peer != null, "ping": ping, "expired": record["expired"],
+			"left": 0 if peer != null else maxi(0, int(reserve_seconds - (now - int(record["lost"])) / 1000.0))})
+	return out
 
 
 func _broadcast() -> void:
@@ -223,18 +411,25 @@ func _broadcast() -> void:
 	for event in fresh:
 		event_published.emit(event)
 	var snap := _clock % C.SNAPSHOT_EVERY == 0
-	var public := {}
-	var master := {}
+	var people: Array[Dictionary] = []
 	if snap:
-		public = sim.snapshot(false)
-		public["t"] = "snap"
-		master = sim.snapshot(true)
-		master["t"] = "snap"
+		people = roster()
 	for peer: ENetPacketPeer in _peers:
 		var seat: int = _peers[peer]["seat"]
 		if seat == -1:
 			continue
-		if not fresh.is_empty():
-			_net.send(peer, {"t": "events", "list": fresh})
+		# Secrets are filtered here, before anything leaves the server.
+		var visible: Array = []
+		for event in fresh:
+			if seat == GM_SEAT or not event.has("only") or seat in event["only"]:
+				var copy: Dictionary = event.duplicate()
+				copy.erase("only")
+				visible.append(copy)
+		if not visible.is_empty():
+			_net.send(peer, {"t": "events", "list": visible})
 		if snap:
-			_net.send(peer, master if seat == GM_SEAT else public, false)
+			var view := sim.snapshot(seat == GM_SEAT, seat)
+			view["t"] = "snap"
+			view["roster"] = people
+			view["you"] = {"seq": _seats[seat]["applied"]}
+			_net.send(peer, view, false)

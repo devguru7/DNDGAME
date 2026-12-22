@@ -13,6 +13,9 @@ var target_pos := Vector3.ZERO
 var target_yaw := 0.0
 var data: Dictionary = {}
 var own := false
+var predicted := false # the local predictor places this figure instead
+
+var _collider: CollisionShape3D
 
 var _body := Node3D.new()
 var _arm_left := Node3D.new()
@@ -40,6 +43,19 @@ func _joint(node: Node3D, at: Vector3) -> Node3D:
 
 func build(actor_kind: String) -> void:
 	kind = actor_kind
+	if not own:
+		# Others block the predicted body here the way they do on the server.
+		var body := StaticBody3D.new()
+		body.collision_layer = C.LAYER_ACTOR
+		body.collision_mask = 0
+		_collider = CollisionShape3D.new()
+		var capsule := CapsuleShape3D.new()
+		capsule.radius = C.ACTOR_RADIUS
+		capsule.height = 1.8
+		_collider.shape = capsule
+		_collider.position = Vector3(0, 0.9, 0)
+		body.add_child(_collider)
+		add_child(body)
 	var paint: Color = PAINT[kind]
 	var scale_up := 1.12 if kind == "guard" else 1.0
 	add_child(_body)
@@ -83,6 +99,8 @@ func apply(state: Dictionary) -> void:
 	data = state
 	target_pos = state["pos"]
 	target_yaw = state["yaw"]
+	if _collider != null:
+		_collider.disabled = state["dead"]
 	var status := ""
 	if state["dead"]:
 		status = " · пал"
@@ -111,10 +129,11 @@ func windup(seconds: float) -> void:
 func _process(delta: float) -> void:
 	if data.is_empty():
 		return
-	if position.distance_to(target_pos) > 3.0:
-		position = target_pos # teleports and new epochs are not interpolated
-	position = position.lerp(target_pos, 1.0 - exp(-delta * 20.0))
-	rotation.y = lerp_angle(rotation.y, target_yaw, 1.0 - exp(-delta * 20.0))
+	if not predicted:
+		if position.distance_to(target_pos) > 3.0:
+			position = target_pos # teleports and new epochs are not interpolated
+		position = position.lerp(target_pos, 1.0 - exp(-delta * 20.0))
+		rotation.y = lerp_angle(rotation.y, target_yaw, 1.0 - exp(-delta * 20.0))
 	var down: bool = data["dead"] or data["prone"]
 	_body.rotation.x = lerp_angle(_body.rotation.x, -PI / 2 if down else 0.0, 1.0 - exp(-delta * 12.0))
 	_body.position.y = lerpf(_body.position.y, 0.2 if down else 0.0, 1.0 - exp(-delta * 12.0))

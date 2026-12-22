@@ -1,0 +1,114 @@
+extends Node3D
+## Moves the player's own body at once, using the same movement code as the server, and
+## reconciles with each snapshot by replaying the inputs the server has not seen yet.
+
+const C := preload("res://core/config.gd")
+const Actor := preload("res://sim/actor.gd")
+
+const SNAP_DISTANCE := 1.5
+
+var body: Actor
+var _history: Array[Dictionary] = []
+var _previous := Vector3.ZERO
+var _current := Vector3.ZERO
+var _offset := Vector3.ZERO
+var _tick := 0
+var _dodge: Dictionary = {}
+
+
+func active() -> bool:
+	return body != null
+
+
+func clear() -> void:
+	if body != null:
+		remove_child(body)
+		body.queue_free()
+		body = null
+	_history.clear()
+	_dodge = {}
+	_offset = Vector3.ZERO
+
+
+func _create(state: Dictionary) -> void:
+	body = Actor.new()
+	body.setup(state["id"], state["kind"], {"max_hp": state["max_hp"], "name": state["name"]}, state["pos"])
+	body.collision_layer = 0 # it only collides with others, nothing collides with it
+	body.yaw = state["yaw"]
+	add_child(body)
+	_previous = state["pos"]
+	_current = state["pos"]
+
+
+func _copy(state: Dictionary) -> void:
+	body.position = state["pos"]
+	body.hp = state["hp"]
+	body.dead = state["dead"]
+	body.prone = state["prone"]
+	body.stands_at = state["stands_at"]
+	body.windup_until = state["windup"]
+	body.dodge_until = state["dodge_until"]
+	body.dodge_dir = state["dodge_dir"]
+
+
+func _apply(input: Dictionary, tick: int) -> void:
+	if body.stands_at > 0 and tick >= body.stands_at:
+		body.prone = false
+		body.stands_at = 0
+	if body.windup_until <= tick:
+		body.yaw = input["yaw"]
+	var move: Vector2 = input["move"]
+	body.wish = Vector3(move.x, 0, move.y)
+	body.running = input["run"]
+	if not _dodge.is_empty() and input["seq"] >= _dodge["from"] and input["seq"] < _dodge["from"] + C.DODGE_TICKS:
+		body.dodge_until = tick
+		body.dodge_dir = _dodge["dir"]
+	body.move_tick(tick)
+
+
+## One local tick, right after the input has been sent.
+func push(seq: int, move: Vector2, yaw: float, running: bool) -> void:
+	if body == null or seq == 0:
+		return
+	var input := {"seq": seq, "move": move, "yaw": yaw, "run": running}
+	_history.append(input)
+	while _history.size() > 90:
+		_history.pop_front()
+	_tick += 1
+	_previous = body.position
+	_apply(input, _tick)
+	_current = body.position
+
+
+func start_dodge(next_seq: int, direction: Vector3) -> void:
+	_dodge = {"from": next_seq, "dir": direction}
+
+
+## state: own actor from the snapshot; acknowledged: last input the server has applied.
+func reconcile(state: Dictionary, snapshot_tick: int, acknowledged: int) -> void:
+	if body == null:
+		_create(state)
+	var before := body.position
+	while not _history.is_empty() and _history[0]["seq"] <= acknowledged:
+		_history.pop_front()
+	_copy(state)
+	if not _dodge.is_empty() and (state["dodge_until"] > snapshot_tick or acknowledged >= _dodge["from"] + C.DODGE_TICKS):
+		_dodge = {}
+	_tick = snapshot_tick
+	for input in _history:
+		_tick += 1
+		_apply(input, _tick)
+	var difference := before - body.position
+	# Small disagreements are smoothed away; shoves and teleports are shown at once.
+	_offset += difference
+	_previous -= difference
+	_current = body.position
+	if _offset.length() > SNAP_DISTANCE:
+		_offset = Vector3.ZERO
+		_previous = _current
+
+
+## Position to draw, between the last two predicted ticks.
+func visual(fraction: float, delta: float) -> Vector3:
+	_offset *= exp(-delta * 10.0)
+	return _previous.lerp(_current, clampf(fraction, 0.0, 1.0)) + _offset

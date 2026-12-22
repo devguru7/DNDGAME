@@ -1,10 +1,13 @@
 extends RefCounted
 ## Shared constants. One world unit is one metre; the server runs 30 ticks per second.
 
-const VERSION := "0.1-a"
+const VERSION := "0.2-b"
 const PORT := 7777
 const TPS := 30
 const SNAPSHOT_EVERY := 2
+const RESERVE_SECONDS := 90.0
+const NAME_LIMIT := 16
+const TLS_NAME := "thirdbell-server" # the name every client verifies in DTLS mode
 
 const WALK_SPEED := 4.5
 const RUN_SPEED := 6.2
@@ -55,10 +58,14 @@ const HEROES := {
 	"fighter": {
 		"name": "Воин", "max_hp": 49, "ac": 18, "str_save": 7, "dex_save": 1,
 		"athletics": 7, "attack": 7,
+		"abilities": {"str": 18, "dex": 12, "int": 10, "wis": 13, "cha": 8},
+		"skills": ["athletics", "perception"], "expertise": [],
 	},
 	"wizard": {
 		"name": "Волшебник", "max_hp": 32, "ac": 13, "str_save": -1, "dex_save": 3,
 		"athletics": -1, "attack": 7,
+		"abilities": {"str": 8, "dex": 16, "int": 18, "wis": 12, "cha": 10},
+		"skills": ["investigation"], "expertise": ["arcana"],
 	},
 }
 

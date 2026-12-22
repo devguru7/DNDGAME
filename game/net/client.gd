@@ -12,36 +12,55 @@ signal command_answered(ok: bool, reason: String)
 
 var seat := -1
 var snap: Dictionary = {}
+var resume_key := "" # lets this player get the same hero back after a lost connection
+var hero_class := "fighter"
 var _net := Transport.new()
 var _peer: ENetPacketPeer
 var _token := ""
-var _class := "fighter"
+var _name := ""
 var _next_id := 0
 var _seq := 0
+var _recent: Array = []
 var _last_event := 0
 var _last_message := {}
 var _epoch := 0
 var _wait := 0.0
 var _done := false
+var _beat := 0.0
+var _protected := false
 
 
-func start(address: String, port: int, token: String, hero_class: String) -> bool:
+func start(address: String, port: int, token: String, cls: String, hero_name: String = "", tls: TLSOptions = null, resume: String = "") -> bool:
 	_token = token
-	_class = hero_class
-	_peer = _net.connect_to(address, port)
+	_name = hero_name
+	hero_class = cls
+	resume_key = resume
+	_protected = tls != null
+	_peer = _net.connect_to(address, port, tls)
 	return _peer != null
 
 
 func _exit_tree() -> void:
+	leave()
+
+
+func leave() -> void:
+	_done = true
 	if _peer != null and _peer.get_state() == ENetPacketPeer.STATE_CONNECTED:
 		_peer.peer_disconnect()
 		_net.flush()
 	_net.close()
+	_peer = null
 
 
 func _fail(reason: String) -> void:
 	if not _done:
 		_done = true
+		# Free the server's slot at once instead of leaving it to time out.
+		if _peer != null and _peer.get_state() != ENetPacketPeer.STATE_DISCONNECTED:
+			_peer.peer_disconnect_now()
+		_net.close()
+		_peer = null
 		failed.emit(reason)
 
 
@@ -52,18 +71,35 @@ func _process(delta: float) -> void:
 		match entry[0]:
 			"connect":
 				_peer.set_timeout(32, 3000, 8000)
-				_net.send(_peer, {"t": "hello", "version": C.VERSION, "token": _token, "cls": _class})
+				_net.send(_peer, {"t": "hello", "version": C.VERSION, "token": _token, "cls": hero_class, "name": _name, "resume": resume_key})
 			"disconnect":
-				_fail("Связь с сервером потеряна")
+				if seat == -1:
+					_fail(_no_answer())
+				else:
+					_fail("Связь с сервером потеряна. Нажмите «Подключиться», чтобы вернуться в своего героя")
 			"data":
 				_handle(entry[2])
 		if _done:
 			return
+	if _done:
+		return
 	if seat == -1:
 		_wait += delta
 		if _wait > 8.0:
-			_fail("Сервер не отвечает. Проверьте адрес, порт и брандмауэр")
+			_fail(_no_answer())
+			return
+	else:
+		_beat += delta
+		if _beat >= 0.5: # tells the server this connection is alive, whatever the role
+			_beat = 0.0
+			_net.send(_peer, {"t": "alive"}, false)
 	_net.flush()
+
+
+func _no_answer() -> String:
+	if _protected:
+		return "Защищённое соединение не установлено. Проверьте, что приглашение свежее, адрес верный и порт открыт"
+	return "Сервер не отвечает. Проверьте адрес, порт, брандмауэр и изоляцию клиентов Wi-Fi"
 
 
 func _handle(message: Dictionary) -> void:
@@ -71,6 +107,11 @@ func _handle(message: Dictionary) -> void:
 		"welcome":
 			seat = message["seat"]
 			_epoch = message["epoch"]
+			resume_key = message["key"]
+			if seat > 0:
+				hero_class = message["cls"]
+			_next_id = message["last_id"]
+			_seq = message["last_seq"]
 			welcomed.emit(seat)
 		"reject":
 			_fail(message["reason"])
@@ -78,7 +119,10 @@ func _handle(message: Dictionary) -> void:
 			if not snap.is_empty() and (message["epoch"] < snap["epoch"] or (message["epoch"] == snap["epoch"] and message["tick"] < snap["tick"])):
 				return
 			snap = message
-			_epoch = message["epoch"]
+			if message["epoch"] != _epoch:
+				_epoch = message["epoch"]
+				_next_id = 0
+				_recent.clear()
 			snapshot_received.emit(snap)
 		"events":
 			for event: Dictionary in message["list"]:
@@ -91,7 +135,7 @@ func _handle(message: Dictionary) -> void:
 
 
 func send_command(kind: String, data: Dictionary = {}) -> void:
-	if seat == -1 or snap.is_empty():
+	if seat == -1 or snap.is_empty() or _done:
 		return
 	_next_id += 1
 	_last_message = {"t": "cmd", "id": _next_id, "epoch": _epoch, "ctl": snap["ctl"], "kind": kind, "data": data}
@@ -100,12 +144,21 @@ func send_command(kind: String, data: Dictionary = {}) -> void:
 
 ## Re-sends the previous packet unchanged, as a flaky network would.
 func repeat_last_command() -> void:
-	if not _last_message.is_empty():
+	if not _last_message.is_empty() and not _done:
 		_net.send(_peer, _last_message)
 
 
-func send_input(move: Vector2, yaw: float, running: bool) -> void:
-	if seat == -1 or snap.is_empty():
-		return
+func next_input() -> int:
+	return _seq + 1
+
+
+## Returns the sequence number of this input, or 0 when nothing was sent.
+func send_input(move: Vector2, yaw: float, running: bool) -> int:
+	if seat == -1 or snap.is_empty() or _done:
+		return 0
 	_seq += 1
-	_net.send(_peer, {"t": "input", "seq": _seq, "epoch": _epoch, "ctl": snap["ctl"], "move": move, "yaw": yaw, "run": running}, false)
+	_recent.append([_seq, move, yaw, running])
+	if _recent.size() > 3:
+		_recent.pop_front()
+	_net.send(_peer, {"t": "input", "epoch": _epoch, "ctl": snap["ctl"], "list": _recent}, false)
+	return _seq

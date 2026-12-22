@@ -5,6 +5,9 @@ const C := preload("res://core/config.gd")
 
 
 func configure(sim: Node) -> void:
+	# The DTLS check provokes handshake failures on purpose; they are not test errors.
+	if OS.has_environment("TB_EXPECT_ERRORS"):
+		Engine.print_error_messages = false
 	sim.guard_spawn = C.CARGO_CENTER
 	sim.guard_attacks = false
 	# Fire Bolt d20=4 (+7 = AC 11), 1+1 on the rope, cargo 3+4+5, guard save 7.

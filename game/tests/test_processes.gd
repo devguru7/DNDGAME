@@ -1,5 +1,7 @@
 extends RefCounted
-## Real server, game master, fighter and wizard as four processes over ENet.
+## Real server, game master and heroes as separate processes over ENet.
+
+const Invite := preload("res://net/invite.gd")
 
 const STEPS := 5
 
@@ -11,6 +13,8 @@ func run(tree: SceneTree) -> void:
 	t = tree
 	for escape in [false, true]:
 		await _session(escape)
+	await _full_table()
+	await _protected()
 	t.groups_done += 1
 
 
@@ -104,6 +108,90 @@ func _session(escape: bool) -> void:
 		var code := OS.execute("python3", [analyzer, dir, "--run", run_id], output, true)
 		t.check(code == 0, "kit trace analyser: " + str(output).strip_edges())
 		print(str(output[0]).strip_edges())
+
+
+## Five heroes and the master, every client behind 100 ms each way and 2 % loss.
+func _full_table() -> void:
+	var dir := OS.get_user_data_dir().path_join("table-%d" % Time.get_ticks_usec())
+	DirAccess.make_dir_recursive_absolute(dir)
+	var port := 20000 + randi() % 10000
+	var relay := port + 10001
+	var tokens := {"gm": "table-master", "hero": "table-hero"}
+	_spawn(dir, "server", {"TB_ROSTER": JSON.stringify(tokens)},
+		PackedStringArray(["--server", "--scenario", "--port=%d" % port, "--ready-file=" + dir.path_join("ready")]))
+	var full := PackedStringArray(["--headless", "--no-header", "--log-file", dir.path_join("proxy.log"), "--path",
+		ProjectSettings.globalize_path("res://"), "--script", "res://tests/udp_proxy.gd", "--",
+		"--listen=%d" % relay, "--target=%d" % port, "--delay=100", "--loss=2", "--ready-file=" + dir.path_join("relay-ready")])
+	_pids.append(OS.create_process(OS.get_executable_path(), full))
+	var up: bool = await _wait(func() -> bool: return FileAccess.file_exists(dir.path_join("ready")) and FileAccess.file_exists(dir.path_join("relay-ready")), 30.0)
+	t.check(up, "table: server and bad network are ready")
+	if not up:
+		_stop()
+		return
+	var roles := {"gm": "gm", "fighter": "fighter", "wizard": "wizard", "extra1": "extra", "extra2": "extra", "extra3": "extra"}
+	var clients: Array[int] = []
+	for name: String in roles:
+		var arguments := PackedStringArray(["--bot=" + roles[name], "--class=" + ("wizard" if name in ["wizard", "extra2"] else "fighter"),
+			"--port=%d" % relay, "--party=5", "--trace-dir=" + dir])
+		if name.begins_with("extra"):
+			arguments.append("--trace-name=" + name)
+		clients.append(_spawn(dir, name, {"TB_TICKET": tokens["gm" if name == "gm" else "hero"]}, arguments))
+	var finished: bool = await _wait(func() -> bool: return clients.all(func(pid: int) -> bool: return not OS.is_process_running(pid)), 60.0)
+	t.check(finished, "table: six clients finish over 200 ms ping")
+	_stop()
+	for name: String in roles:
+		var log := _read(dir.path_join(name + ".log"))
+		var first := "BOT %s first guard_hp=32 cargo=landed cargo_hit=1 rope_cut=1" % roles[name]
+		t.check(log.contains(first) and not log.contains("ERROR:"), "table: %s agrees on one outcome" % name)
+		if not log.contains(first):
+			print(log)
+
+
+## Dedicated server: DTLS, invitations from its data folder, and three ways in that must fail.
+func _protected() -> void:
+	var dir := OS.get_user_data_dir().path_join("dtls-%d" % Time.get_ticks_usec())
+	var data := dir.path_join("server-data")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var port := 20000 + randi() % 20000
+	_spawn(dir, "server", {"TB_EXPECT_ERRORS": "1"}, PackedStringArray(["--server", "--scenario", "--port=%d" % port, "--data=" + data,
+		"--public-address=127.0.0.1", "--ready-file=" + dir.path_join("ready")]))
+	var up: bool = await _wait(func() -> bool: return FileAccess.file_exists(dir.path_join("ready")), 60.0)
+	t.check(up, "dtls: server is ready")
+	if not up:
+		print(_read(dir.path_join("server.log")))
+		_stop()
+		return
+	var master := _read(data.path_join("invite-master.txt")).strip_edges()
+	var heroes := _read(data.path_join("invite-heroes.txt")).strip_edges()
+	var parsed := Invite.decode(heroes)
+	t.check(parsed.get("certificate", "") != "" and parsed.get("code") != Invite.decode(master).get("code"),
+		"dtls: separate invitations carry the certificate")
+	var clients: Array[int] = []
+	for role: String in ["gm", "fighter", "wizard"]:
+		var arguments := PackedStringArray(["--bot=" + role, "--class=" + ("wizard" if role == "wizard" else "fighter"), "--trace-dir=" + dir])
+		clients.append(_spawn(dir, role, {"TB_INVITE": master if role == "gm" else heroes}, arguments))
+	var finished: bool = await _wait(func() -> bool: return clients.all(func(pid: int) -> bool: return not OS.is_process_running(pid)), 60.0)
+	t.check(finished, "dtls: clients finish")
+	for role: String in ["gm", "fighter", "wizard"]:
+		var log := _read(dir.path_join(role + ".log"))
+		t.check(log.contains("BOT %s first guard_hp=32 cargo=landed cargo_hit=1 rope_cut=1" % role), "dtls: %s plays the whole beat" % role)
+	var other := Crypto.new()
+	var other_key := other.generate_rsa(2048)
+	var other_cert := other.generate_self_signed_certificate(other_key, "CN=thirdbell-server,O=ThirdBell,C=XX", "20260101000000", "20360101000000")
+	var forged := Invite.encode("127.0.0.1", port, parsed["code"], other_cert.save_to_string())
+	var cases := {"wrong-name": [heroes, "--tls-name=someone-else"], "wrong-cert": [forged, "--party=2"], "no-tls": [heroes, "--no-tls"]}
+	var intruders: Array[int] = []
+	for name: String in cases:
+		intruders.append(_spawn(dir, name, {"TB_INVITE": cases[name][0], "TB_EXPECT_ERRORS": "1"},
+			PackedStringArray(["--bot=intruder", "--trace-dir=" + dir, "--trace-name=" + name, cases[name][1]])))
+	await _wait(func() -> bool: return intruders.all(func(pid: int) -> bool: return not OS.is_process_running(pid)), 30.0)
+	_stop()
+	for name: String in cases:
+		var log := _read(dir.path_join(name + ".log"))
+		t.check(log.contains("failed:"), "dtls: %s never gets in" % name)
+	var server_log := _read(dir.path_join("server.log"))
+	t.check(not server_log.contains(parsed["code"]) and not server_log.contains("PRIVATE KEY"), "dtls: no secrets in the server log")
+	t.check(FileAccess.get_file_as_string(data.path_join("server.key")).contains("PRIVATE KEY"), "dtls: the key stays in the data folder")
 
 
 func _stop() -> void:

@@ -2,6 +2,10 @@ extends CanvasLayer
 ## All 2D interface. It displays state and reports button presses; it decides nothing.
 
 signal action(name: String)
+signal proposed(text: String)
+signal ruling(kind: String, data: Dictionary)
+
+const Judge := preload("res://view/judge_panel.gd")
 
 var _root := Control.new()
 var _group := Label.new()
@@ -26,6 +30,11 @@ var _sheet_text := Label.new()
 var _lines: PackedStringArray = []
 var _toast_left := 0.0
 var gm_buttons: Dictionary = {}
+var _judge := Judge.new()
+var _ask := PanelContainer.new()
+var _ask_title := Label.new()
+var _ask_text := LineEdit.new()
+var _status := Label.new()
 
 
 func _label(node: Label, preset: Control.LayoutPreset, size: int = 17) -> Label:
@@ -87,6 +96,39 @@ func setup(master: bool) -> void:
 	_log.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_log.offset_bottom -= 70
 	_log.offset_top -= 70
+	_label(_status, Control.PRESET_CENTER_BOTTOM, 15)
+	_status.offset_top -= 42
+	_status.offset_bottom -= 42
+	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_status.grow_vertical = Control.GROW_DIRECTION_BEGIN
+
+	_root.add_child(_ask)
+	var ask_box := VBoxContainer.new()
+	ask_box.custom_minimum_size = Vector2(520, 0)
+	_ask.add_child(ask_box)
+	ask_box.add_child(_ask_title)
+	_ask_text.placeholder_text = "Что делает ваш герой? Enter — отправить мастеру, Esc — отмена"
+	_ask_text.max_length = 200
+	_ask_text.text_submitted.connect(func(text: String) -> void:
+		close_ask()
+		proposed.emit(text))
+	# The field would swallow Escape itself, so it is caught before the field sees it.
+	_ask_text.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE:
+			_ask_text.accept_event()
+			close_ask()
+			proposed.emit(""))
+	ask_box.add_child(_ask_text)
+	_ask.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	_ask.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_ask.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_ask.visible = false
+
+	_root.add_child(_judge)
+	_judge.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 12)
+	_judge.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_judge.ruling.connect(func(kind: String, data: Dictionary) -> void: ruling.emit(kind, data))
+
 	_label(_crosshair, Control.PRESET_CENTER, 24)
 	_crosshair.text = "+"
 	_crosshair.grow_vertical = Control.GROW_DIRECTION_BOTH
@@ -146,16 +188,41 @@ func setup(master: bool) -> void:
 	_sheet.visible = false
 
 
-func show_invite(code: String, addresses: PackedStringArray, port: int) -> void:
-	var text := "Приглашение для героев\nАдрес: %s\nПорт UDP: %d\nКод: %s" % [", ".join(addresses), port, code]
+func show_invite(line: String, code: String, addresses: PackedStringArray, port: int) -> void:
 	var label := Label.new()
-	label.text = text
+	label.text = "Приглашение для героев\nАдрес: %s\nПорт UDP: %d\nКод: %s" % [", ".join(addresses), port, code]
 	_invite.add_child(label)
 	var copy := Button.new()
 	copy.text = "Скопировать приглашение"
 	copy.focus_mode = Control.FOCUS_NONE
-	copy.pressed.connect(func() -> void: DisplayServer.clipboard_set(text))
+	copy.pressed.connect(func() -> void:
+		DisplayServer.clipboard_set(line)
+		toast("Скопировано. Отправьте эту строку друзьям"))
 	_invite.add_child(copy)
+
+
+func open_ask(about: String) -> void:
+	_ask_title.text = "Предложить своё действие · объект: " + about
+	_ask_text.text = ""
+	_ask.visible = true
+	_ask_text.grab_focus()
+
+
+func close_ask() -> void:
+	_ask.visible = false
+	_ask_text.release_focus()
+
+
+func asking() -> bool:
+	return _ask.visible
+
+
+func set_status(text: String) -> void:
+	_status.text = text
+
+
+func show_proposals(queue: Array) -> void:
+	_judge.show_queue(queue)
 
 
 func set_invite_visible(value: bool) -> void:

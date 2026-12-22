@@ -2,10 +2,12 @@ extends CanvasLayer
 ## Main screen. Entered fields survive a failed connection.
 
 const C := preload("res://core/config.gd")
+const Invite := preload("res://net/invite.gd")
 
-static var last := {"address": "127.0.0.1", "port": C.PORT, "code": "", "cls": 0}
+static var last := {"name": "", "invite": "", "address": "127.0.0.1", "port": C.PORT, "code": "", "cls": 0}
 
 var _main: Node
+var _error: Label
 
 
 func setup(main: Node, error: String) -> void:
@@ -18,30 +20,48 @@ func setup(main: Node, error: String) -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 	var box := VBoxContainer.new()
-	box.custom_minimum_size = Vector2(440, 0)
-	box.add_theme_constant_override("separation", 10)
+	box.custom_minimum_size = Vector2(520, 0)
+	box.add_theme_constant_override("separation", 8)
 	center.add_child(box)
-	_text(box, "Третий звон", 42)
-	_text(box, "Первое испытание · сборка " + C.VERSION, 15)
-	if error != "":
-		_text(box, error, 17).add_theme_color_override("font_color", Color(1.0, 0.55, 0.4))
+	_text(box, "Третий звон", 40)
+	_text(box, "Первое испытание · сборка " + C.VERSION, 14)
+	_error = _text(box, error, 16)
+	_error.add_theme_color_override("font_color", Color(1.0, 0.55, 0.4))
 	_button(box, "Создать по Wi-Fi (я мастер)", func() -> void: _main.host.call_deferred(C.PORT))
 	box.add_child(HSeparator.new())
-	_text(box, "Подключиться к игре (роль определяется кодом)", 17)
-	var address := _field(box, "Адрес сервера", str(last["address"]))
-	var port := _field(box, "Порт UDP", str(last["port"]))
-	var code := _field(box, "Код приглашения", str(last["code"]))
+	_text(box, "Подключиться к игре", 18)
+	var hero_name := _field(box, "Ваше имя (до %d букв)" % C.NAME_LIMIT, str(last["name"]))
+	hero_name.max_length = C.NAME_LIMIT
 	var classes := OptionButton.new()
 	classes.add_item("Воин — держит стража мечом и толчком")
 	classes.add_item("Волшебник — бьёт издалека и жжёт верёвку")
 	classes.selected = int(last["cls"])
 	box.add_child(classes)
+	var invite := _field(box, "Вставьте приглашение (начинается с TB1:)", str(last["invite"]))
+	_text(box, "или введите вручную (только локальная сеть):", 13)
+	var row := HBoxContainer.new()
+	box.add_child(row)
+	var address := _field(row, "Адрес", str(last["address"]))
+	address.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var port := _field(row, "Порт", str(last["port"]))
+	port.custom_minimum_size = Vector2(80, 0)
+	var code := _field(row, "Код", str(last["code"]))
+	code.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_button(box, "Подключиться", func() -> void:
-		last = {"address": address.text.strip_edges(), "port": port.text.to_int(), "code": code.text.strip_edges(), "cls": classes.selected}
-		_main.join.call_deferred(last["address"], last["port"], last["code"], "fighter" if classes.selected == 0 else "wizard"))
+		last = {"name": hero_name.text.strip_edges(), "invite": invite.text.strip_edges(), "address": address.text.strip_edges(),
+			"port": port.text.to_int(), "code": code.text.strip_edges(), "cls": classes.selected}
+		var target := {"address": last["address"], "port": last["port"], "code": last["code"], "certificate": ""}
+		if last["invite"] != "":
+			target = Invite.decode(last["invite"])
+			if target.is_empty():
+				_error.text = "Приглашение повреждено: скопируйте строку целиком"
+				return
+		target["cls"] = "fighter" if classes.selected == 0 else "wizard"
+		target["name"] = last["name"]
+		_main.join.call_deferred(target))
 	box.add_child(HSeparator.new())
 	_button(box, "Выход", func() -> void: get_tree().quit())
-	_text(box, "Includes material from the SRD 5.2.1 by Wizards of the Coast LLC, CC BY 4.0.\nПолный текст — THIRD_PARTY_NOTICES.txt", 12)
+	_text(box, "Includes material from the SRD 5.2.1 by Wizards of the Coast LLC, CC BY 4.0.\nПолный текст — THIRD_PARTY_NOTICES.txt", 11)
 
 
 func _text(parent: Control, text: String, size: int) -> Label:

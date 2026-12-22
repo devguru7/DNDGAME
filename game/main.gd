@@ -5,6 +5,10 @@ extends Node
 const C := preload("res://core/config.gd")
 const Server := preload("res://net/server.gd")
 const Client := preload("res://net/client.gd")
+const Invite := preload("res://net/invite.gd")
+const Identity := preload("res://net/identity.gd")
+
+const SESSION_FILE := "user://session.cfg"
 
 var server: Server
 var client: Client
@@ -21,7 +25,7 @@ func _ready() -> void:
 	elif _options.has("bot"):
 		_bot()
 	elif _options.has("join"):
-		join(str(_options.get("address", "127.0.0.1")), _port(), OS.get_environment("TB_TICKET"), str(_options.get("class", "fighter")))
+		join(_ticket())
 	else:
 		show_menu("")
 
@@ -34,27 +38,59 @@ func _test_resource(path: String) -> Script:
 	return load(path) if ResourceLoader.exists(path) else null
 
 
+## Connection details of an automated or launcher-started participant.
+func _ticket() -> Dictionary:
+	var target := {"address": str(_options.get("address", "127.0.0.1")), "port": _port(),
+		"code": OS.get_environment("TB_TICKET"), "certificate": "", "cls": str(_options.get("class", "fighter")),
+		"name": str(_options.get("name", ""))}
+	if OS.has_environment("TB_INVITE"):
+		target.merge(Invite.decode(OS.get_environment("TB_INVITE")), true)
+	return target
+
+
 # --- headless roles -------------------------------------------------------
 
+func _fail(message: String) -> void:
+	printerr(message)
+	get_tree().quit(1)
+
+
+## Test processes get their codes from the environment. A real dedicated server keeps
+## them in its data folder and protects the connection unless --lan says otherwise.
 func _serve() -> void:
 	var tokens: Dictionary = {}
 	var roster: Variant = JSON.parse_string(OS.get_environment("TB_ROSTER")) if OS.has_environment("TB_ROSTER") else null
+	var tls: TLSOptions = null
+	var certificate := ""
+	var directory := str(_options.get("data", ProjectSettings.globalize_path("user://server")))
 	if roster is Dictionary:
 		tokens = roster
 	else:
-		tokens = {"gm": Server.make_token(), "hero": Server.make_token()}
-		var file := FileAccess.open("user://invites.txt", FileAccess.WRITE)
-		file.store_string("Мастер: %s\nГерои: %s\n" % [tokens["gm"], tokens["hero"]])
-		file.close()
-		print("Приглашения записаны в ", ProjectSettings.globalize_path("user://invites.txt"))
-	var scenario: Script = _test_resource("res://tests/scenario.gd") if _options.has("scenario") else null
+		if DirAccess.make_dir_recursive_absolute(directory) != OK:
+			_fail("Не удалось создать каталог сервера: " + directory)
+			return
+		tokens = Identity.lan_codes() if _options.has("lan") else Identity.codes(directory, _options.has("new-invites"))
+		if tokens.is_empty():
+			_fail("Нет права записи в каталог сервера: " + directory)
+			return
+		if not _options.has("lan"):
+			var identity := Identity.certificate(directory)
+			if identity.is_empty():
+				_fail("Не удалось подготовить сертификат в " + directory)
+				return
+			tls = identity["options"]
+			certificate = identity["certificate"]
+	var scenario: Script = null
+	if _options.has("scenario"):
+		scenario = _test_resource("res://tests/scenario.gd")
 	server = Server.new()
 	add_child(server)
-	if server.start(_port(), tokens, scenario.new() if scenario != null else null) != OK:
-		printerr("Не удалось открыть UDP-порт %d: возможно, он занят" % _port())
-		get_tree().quit(1)
+	if server.start(_port(), tokens, scenario.new() if scenario != null else null, tls) != OK:
+		_fail("Не удалось открыть UDP-порт %d: возможно, он занят" % _port())
 		return
-	print("Сервер слушает UDP-порт %d" % _port())
+	if not roster is Dictionary:
+		_write_invites(directory, tokens, certificate)
+	print("Сервер слушает UDP-порт %d, режим: %s" % [_port(), "защищённый (DTLS)" if tls != null else "локальная сеть без шифрования"])
 	if _options.has("trace-dir"):
 		var bot: Script = _test_resource("res://tests/bot.gd")
 		if bot != null:
@@ -66,6 +102,29 @@ func _serve() -> void:
 		ready_file.store_string("ready")
 
 
+## Master and heroes get different lines; neither is ever printed to the log.
+func _write_invites(directory: String, tokens: Dictionary, certificate: String) -> void:
+	var address := str(_options.get("public-address", ""))
+	if address == "":
+		address = local_addresses()[0]
+		print("Адрес в приглашениях: %s. Для игроков из интернета задайте --public-address=ВАШ_АДРЕС" % address)
+	for role: Array in [["gm", "invite-master.txt"], ["hero", "invite-heroes.txt"]]:
+		var file := FileAccess.open(directory.path_join(role[1]), FileAccess.WRITE)
+		file.store_string(Invite.encode(address, _port(), tokens[role[0]], certificate) + "\n")
+		file.close()
+	print("Приглашения записаны в ", directory)
+
+
+static func local_addresses() -> PackedStringArray:
+	var out := PackedStringArray()
+	for address in IP.get_local_addresses():
+		if address.begins_with("192.168.") or address.begins_with("10.") or (address.begins_with("172.") and int(address.get_slice(".", 1)) in range(16, 32)):
+			out.append(address)
+	if out.is_empty():
+		out.append("127.0.0.1")
+	return out
+
+
 func _bot() -> void:
 	var bot: Script = _test_resource("res://tests/bot.gd")
 	if bot == null:
@@ -75,8 +134,7 @@ func _bot() -> void:
 	add_child(client)
 	var driver: Node = bot.new()
 	add_child(driver)
-	driver.call("drive", client, _options)
-	client.start(str(_options.get("address", "127.0.0.1")), _port(), OS.get_environment("TB_TICKET"), str(_options.get("class", "fighter")))
+	driver.call("drive", client, _options, _ticket())
 
 
 # --- windowed play ----------------------------------------------------------
@@ -109,21 +167,34 @@ func host(port: int) -> void:
 	if server.start(port, tokens) != OK:
 		show_menu("Не удалось открыть UDP-порт %d. Закройте другую копию игры или смените порт." % port)
 		return
-	_play("127.0.0.1", port, tokens["gm"], "fighter", tokens["hero"])
+	var invite := Invite.encode(local_addresses()[0], port, tokens["hero"])
+	_play({"address": "127.0.0.1", "port": port, "code": tokens["gm"], "cls": "fighter", "name": "", "certificate": ""},
+		{"invite": invite, "code": tokens["hero"], "port": port})
 
 
-func join(address: String, port: int, token: String, hero_class: String) -> void:
+## target: address, port, code, cls, name, certificate (empty in LAN mode).
+func join(target: Dictionary) -> void:
 	_clear()
-	_play(address, port, token, hero_class, "")
+	_play(target, {})
 
 
-func _play(address: String, port: int, token: String, hero_class: String, invite: String) -> void:
+static func _session_key(target: Dictionary) -> String:
+	return "%s:%d|%s" % [target["address"], target["port"], target.get("name", "")]
+
+
+func _play(target: Dictionary, host_info: Dictionary) -> void:
+	var tls: TLSOptions = null
+	if str(target.get("certificate", "")) != "":
+		tls = Invite.client_options(target["certificate"], C.TLS_NAME)
+		if tls == null:
+			show_menu("В приглашении повреждён сертификат. Попросите новое")
+			return
 	client = Client.new()
 	add_child(client)
 	var game: Node = (load("res://view/game_view.gd") as Script).new()
 	_screen = game
 	add_child(game)
-	game.call("setup", self, client, invite, port)
+	game.call("setup", self, client, host_info)
 	if _options.has("shots"):
 		var bot: Script = _test_resource("res://tests/camera_tour.gd")
 		if bot != null:
@@ -131,5 +202,14 @@ func _play(address: String, port: int, token: String, hero_class: String, invite
 			add_child(tour)
 			tour.call("start", game, client, _options)
 	client.failed.connect(show_menu)
-	if not client.start(address, port, token, hero_class):
+	var sessions := ConfigFile.new()
+	sessions.load(SESSION_FILE)
+	var key := _session_key(target)
+	var resume := str(sessions.get_value(key, "key", ""))
+	client.welcomed.connect(func(_seat: int) -> void:
+		var stored := ConfigFile.new()
+		stored.load(SESSION_FILE)
+		stored.set_value(key, "key", client.resume_key)
+		stored.save(SESSION_FILE))
+	if not client.start(target["address"], target["port"], target["code"], target["cls"], target.get("name", ""), tls, resume):
 		show_menu("Неверный адрес сервера")

@@ -139,5 +139,6 @@ func state() -> Dictionary:
 		"id": id, "kind": kind, "seat": seat, "name": stats["name"], "pos": position, "yaw": yaw,
 		"hp": hp, "max_hp": max_hp, "moving": moving, "prone": prone, "dying": dying,
 		"stable": stable, "dead": dead, "windup": windup_until, "attack_ready": attack_ready_at,
-		"dodge_ready": dodge_ready_at, "channel": channel_until,
+		"dodge_ready": dodge_ready_at, "channel": channel_until, "title": stats.get("title", stats["name"]),
+		"dodge_until": dodge_until, "dodge_dir": dodge_dir, "stands_at": stands_at,
 	}
