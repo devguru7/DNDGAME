@@ -1,6 +1,8 @@
 extends "res://tests/test_heroes.gd"
 ## Defects found by the review of build 0.5-e. Each group fails on that build.
 
+const Server := preload("res://net/server.gd")
+const Client := preload("res://net/client.gd")
 const KINDS := ["fighter", "wizard", "rogue", "priest"]
 
 
@@ -10,6 +12,9 @@ func run(tree: SceneTree) -> void:
 	await _seats_refilled()
 	await _sneak_table()
 	await _misty_limit()
+	await _numbers()
+	await _ninety_seconds()
+	await _replays_leave_nothing()
 
 
 ## A match without the wait for navigation: only positions matter here.
@@ -216,5 +221,104 @@ func _misty_limit() -> void:
 	await t.physics_frame
 	t.check(_skill(sim, 1, 2, 0, Vector3(-14, 0, 2)) != "" and wizard.slots[1] == slots, "no step through a wall")
 	t.check(_skill(sim, 1, 2, 0, Vector3(-10, 0, 11.5)) != "" and wizard.slots[1] == slots, "no step off the map")
+	_done(sim)
+	t.groups_done += 1
+
+
+## The control examples of the acceptance list: one step before, on and past the limit.
+func _numbers() -> void:
+	for amount: int in [37, 38]:
+		var sim := _quick(["wizard"], "yard")
+		var wizard: Actor = sim.actors[1]
+		wizard.hp = 6
+		sim.hurt(wizard, amount, false)
+		t.check(wizard.dead == (amount == 38) and wizard.dying == (amount == 37), "6 of 32 HP, %d damage: %s" % [amount, "dead" if amount == 38 else "dying"])
+		_done(sim)
+	var drop := _quick(["fighter", "wizard", "rogue", "priest"], "yard")
+	var spots := {1: 1.99, 2: 2.0, 3: 2.01, 4: 0.5}
+	for id: int in spots:
+		_put(drop, id, C.CARGO_CENTER + Vector3(0, 0, spots[id]))
+	(drop.actors[4] as Actor).position.y = 4.0 # another floor right above
+	_put(drop, 100, Vector3(-9, 0, 7))
+	drop.game_master("release_cargo", {})
+	var early := _of(_steps(drop, C.CARGO_FALL_TICKS - 1), "cargo_hit")
+	for id: int in spots: # nobody drifts while the crate is in the air
+		_put(drop, id, C.CARGO_CENTER + Vector3(0, 0, spots[id]))
+	(drop.actors[4] as Actor).position.y = 4.0
+	var hits := _of(_steps(drop, 1), "cargo_hit")
+	t.check(early.is_empty() and hits.size() == 1, "the crate lands on tick 30, not on 29")
+	var struck: Array = hits[0]["data"]["victims"].map(func(victim: Dictionary) -> int: return victim["actor"]) if not hits.is_empty() else []
+	t.check(struck == [1, 2], "1.99 and 2.00 m are under it, 2.01 m and the floor above are not: %s" % [struck])
+	_done(drop)
+	t.groups_done += 1
+
+
+func _ninety_seconds() -> void:
+	var server := Server.new()
+	t.root.add_child(server)
+	var port := 30000 + randi() % 9000
+	server.start(port, {"gm": "gm-code", "hero": "hero-code"})
+	server.sim.game_master("start", {"scene": "yard"}) # the room frees a seat at once, a battle holds it
+	server.sim.brains.clear()
+	for case: Array in [[89000, true], [90000, false], [91000, false]]:
+		var owner := await _enter(port, "Глеб", "")
+		var seat: int = owner.seat
+		var body: Actor = server.sim.actors[seat]
+		body.hp = 17
+		var key: String = owner.resume_key
+		owner.leave()
+		for i in 60:
+			await t.process_frame
+			if server._seats[seat]["peer"] == null:
+				break
+		server._seats[seat]["lost"] = Time.get_ticks_msec() - int(case[0])
+		for i in 8:
+			await t.physics_frame
+		t.check(server._seats[seat]["expired"] != case[1], "a seat lost for %.0f s is %s" % [case[0] / 1000.0, "held" if case[1] else "open to a newcomer"])
+		var back := await _enter(port, "Глеб", key)
+		t.check(back.seat == seat and server.sim.actors[seat] == body and body.hp == 17, "the owner returns to the same wounds after %.0f s while nobody took the body" % (case[0] / 1000.0))
+		back.leave()
+		for i in 20:
+			await t.process_frame
+		server.sim.remove_hero(seat)
+		server._seats.erase(seat)
+		owner.queue_free()
+		back.queue_free()
+	server.queue_free()
+	await t.process_frame
+	t.groups_done += 1
+
+
+func _enter(port: int, hero_name: String, key: String) -> Client:
+	var client := Client.new()
+	t.root.add_child(client)
+	client.start("127.0.0.1", port, "" if key != "" else "hero-code", "fighter", hero_name, null, key)
+	for i in 200:
+		await t.process_frame
+		if client.seat != -1 and not client.snap.is_empty():
+			break
+	return client
+
+
+## Ten rounds of finale, checkpoint, replay and lobby.
+func _replays_leave_nothing() -> void:
+	var sim := _quick(["fighter", "wizard", "rogue", "priest"], "mission")
+	var counts: Array = []
+	for round_index in 12:
+		sim.mission.stage = "gallery"
+		sim.game_master("countdown", {})
+		for i in 5:
+			sim.game_master("spawn", {"what": "lookout", "place": i})
+		_steps(sim, 60)
+		sim.game_master("checkpoint", {})
+		_steps(sim, 5)
+		sim.game_master("replay", {})
+		sim.game_master("lobby", {})
+		sim.game_master("start", {"scene": "mission"})
+		sim.take_events()
+		await t.process_frame
+		await t.process_frame
+		counts.append([sim.get_child_count(), sim.brains.size(), sim.hazards.size(), int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))])
+	t.check(counts[1] == counts[-1], "ten more rounds leave no nodes, brains or warnings behind: %s → %s" % [counts[1], counts[-1]])
 	_done(sim)
 	t.groups_done += 1

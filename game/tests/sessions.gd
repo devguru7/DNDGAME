@@ -1,0 +1,238 @@
+extends SceneTree
+## Whole missions played by simple bots against living enemies, from the room to the end.
+## godot --headless --path game --script res://tests/sessions.gd -- party=fighter,wizard goal=keeper seed=3
+## The bots walk, strike, heal, pick locks and turn mirrors, but never dodge a warning:
+## the outcome says that the mission can be finished, not that it is balanced.
+
+const C := preload("res://core/config.gd")
+const Map := preload("res://core/map.gd")
+const Match := preload("res://sim/match.gd")
+const Actor := preload("res://sim/actor.gd")
+
+const REACH := {"fighter": 1.5, "rogue": 14.0, "wizard": 14.0, "priest": 13.0}
+const FASTER := 20
+const LIMIT := 30 * 60 * 9 # nine minutes of play
+
+var sim: Match
+var options := {"party": "fighter,wizard", "seed": "1", "goal": "mirrors"} # or keeper, alive, wait
+var failures := 0
+var checks := 0
+var paths: Dictionary = {}
+var stuck: Dictionary = {}
+var outside := 0
+var fastest := 0.0 # metres in one tick, walking heroes
+var marks: Dictionary = {} # stage -> tick it began
+var seen: Dictionary = {}
+var dice := RandomNumberGenerator.new()
+
+
+func _initialize() -> void:
+	_run()
+
+
+func _check(ok: bool, text: String) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		print("FAIL ", text)
+
+
+func _run() -> void:
+	
+	for argument in OS.get_cmdline_user_args():
+		options[argument.get_slice("=", 0)] = argument.get_slice("=", 1)
+	await process_frame
+	Engine.physics_ticks_per_second = C.TPS * FASTER # with the time scale a step still lasts 1/30 s
+	Engine.time_scale = FASTER
+	Engine.max_physics_steps_per_frame = 64
+	var world := SubViewport.new()
+	world.own_world_3d = true
+	world.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	root.add_child(world)
+	sim = Match.new()
+	world.add_child(sim)
+	dice.seed = int(options["seed"])
+	sim.dice._rng.seed = int(options["seed"])
+	var party: PackedStringArray = (options["party"] as String).split(",")
+	for i in party.size():
+		sim.add_hero(i + 1, party[i], "Герой %d" % (i + 1))
+	for i in 200:
+		await physics_frame
+		if not _route(C.SPAWN_GUARD, C.SPAWN_FIGHTER).is_empty():
+			break
+	_check(sim.game_master("start", {"scene": "mission"}) == "", "the mission starts from the room")
+	if options["goal"] == "alive":
+		for hero: Actor in _heroes():
+			hero.mercy = true
+	# The master takes the guard for five seconds in the middle of the fight.
+	var lent := 0
+	var tick := 0
+	while sim.phase == "running" and tick < LIMIT:
+		tick += 1
+		await physics_frame # bodies learn where the others moved only here
+		var guard: Actor = sim.actors.get(100)
+		if lent == 0 and sim.mission.stage == "yard" and guard != null and guard.can_act() and guard.hp < guard.max_hp:
+			var before := [guard.hp, guard.position, guard.attack_ready_at]
+			_check(sim.game_master("take", {"id": 100}) == "" and [guard.hp, guard.position, guard.attack_ready_at] == before, "taking the guard resets nothing")
+			lent = tick
+		elif lent > 0 and tick == lent + 150:
+			sim.game_master("release", {})
+			_check(sim.gm_body == 0, "the guard goes back to the AI")
+		if sim.mission.stage in ["yard", "gallery"] and not _standing().is_empty() and _standing().all(func(hero: Actor) -> bool: return hero.position.y > 3.8):
+			_check(sim.game_master("countdown", {}) == "", "the master starts the countdown")
+		var was := {}
+		for hero: Actor in _heroes():
+			was[hero.id] = hero.position
+			_play(hero)
+		sim.step()
+		if not marks.has(sim.mission.stage):
+			marks[sim.mission.stage] = tick
+		var thrown := false
+		var names: Array = []
+		for event: Dictionary in sim.take_events():
+			seen[event["kind"]] = seen.get(event["kind"], 0) + 1
+			names.append(event["kind"])
+			thrown = thrown or event["kind"] in ["wave", "fall"]
+		for hero: Actor in _heroes():
+			if was.has(hero.id) and hero.can_act() and not thrown:
+				var step := hero.flat_distance(was[hero.id])
+				if step * 30.0 > C.RUN_SPEED + 0.5 and fastest * 30.0 < C.RUN_SPEED + 0.5:
+					print("  9 jump of ", step, " m by ", hero.id, " ", hero.kind, " at tick ", tick, " ", sim.mission.stage, " from ", was[hero.id], " to ", hero.position, " · ", names)
+				fastest = maxf(fastest, step)
+		for body: Actor in sim.actors.values():
+			if not Map.walkable(body.position.x, body.position.z) and body.falling_until == 0:
+				outside += 1
+	var up := _standing().size()
+	_check(sim.phase == "ended" and sim.result != "", "the mission ends by itself, stage %s" % sim.mission.stage)
+	_check(seen.get("result", 0) == 1, "exactly one result: %d" % seen.get("result", 0))
+	_check(outside == 0, "nobody leaves the floor: %d body-ticks" % outside)
+	# Bodies that touch are parted by up to a centimetre in a tick, on top of their own step.
+	_check(fastest * 30.0 < C.RUN_SPEED + 0.5, "nobody runs faster than allowed: %.2f m/s" % (fastest * 30.0))
+	var result := sim.result
+	if not sim.mission.checkpoint.is_empty():
+		for i in 3:
+			_check(sim.game_master("checkpoint", {}) == "" and sim.phase == "running" and sim.hazards.is_empty() and sim.mission.turned.is_empty(), "attempt %d from the checkpoint is clean" % (i + 1))
+			for step in 60:
+				await physics_frame
+				sim.step()
+			sim.take_events()
+	_check(sim.game_master("lobby", {}) == "" and sim.phase == "lobby", "back to the room")
+	if failures > 0:
+		for body: Actor in sim.actors.values():
+			print("  ", body.id, " ", body.kind, " hp ", body.hp, " at ", body.position, " path ", paths.get(body.id, {}))
+	print("SESSION party=%s goal=%s seed=%s result=%s time=%d:%02d standing=%d/%d finale=%ds fastest=%.2fm/s attacks=%d deaths=%d saves=%d checks=%d failures=%d" % [options["party"], options["goal"], options["seed"], result,
+		tick / 1800, tick / 30 % 60, up, party.size(), (tick - marks.get("finale", tick)) / 30, fastest * 30.0, seen.get("attack", 0), seen.get("death", 0), seen.get("death_save", 0), checks, failures])
+	world.queue_free()
+	await process_frame
+	quit(1 if failures > 0 else 0)
+
+
+func _heroes() -> Array:
+	return sim.actors.values().filter(func(one: Actor) -> bool: return one.is_hero())
+
+
+func _standing() -> Array:
+	return _heroes().filter(func(one: Actor) -> bool: return one.can_act())
+
+
+func _route(from: Vector3, to: Vector3) -> PackedVector3Array:
+	return NavigationServer3D.map_get_path(sim.get_world_3d().navigation_map, from, to, true)
+
+
+func _go(hero: Actor, goal: Vector3) -> void:
+	var plan: Dictionary = paths.get(hero.id, {})
+	if plan.is_empty() or plan["goal"].distance_to(goal) > 1.0 or sim.tick > plan["at"] + 45:
+		plan = {"goal": goal, "at": sim.tick, "path": _route(hero.position, goal), "was": hero.position, "side": 0}
+		if paths.has(hero.id) and hero.flat_distance(paths[hero.id]["was"]) < 0.3: # shoulder to shoulder with someone
+			plan["side"] = 1 if dice.randf() < 0.5 else -1
+		paths[hero.id] = plan
+	var next := goal
+	for point: Vector3 in plan["path"]:
+		if hero.flat_distance(point) > 0.4 or point.distance_to(goal) < 0.4:
+			next = point
+			break
+	while plan["path"].size() > 1 and hero.flat_distance(plan["path"][0]) < 0.45:
+		plan["path"].remove_at(0)
+	var way := Vector2(next.x - hero.position.x, next.z - hero.position.z).normalized()
+	if plan["side"] != 0 and sim.tick < plan["at"] + 20:
+		way = way.rotated(PI / 2 * plan["side"])
+	sim.set_input(hero.id, way, atan2(-way.x, -way.y), true)
+
+
+func _face(hero: Actor, point: Vector3) -> void:
+	var to := point - hero.position
+	sim.set_input(hero.id, Vector2.ZERO, atan2(-to.x, -to.z), false)
+
+
+func _play(hero: Actor) -> void:
+	if not hero.can_act():
+		return
+	if hero.prone:
+		sim.command(hero.id, "stand", {})
+		return
+	if hero.channel_until > 0:
+		_face(hero, hero.position + hero.forward())
+		return
+	var now := sim.tick % 15 == hero.id
+	# Someone on the floor: words from afar, hands when close.
+	for other: Actor in _heroes():
+		if other.dying and now:
+			if hero.kind == "priest" and sim.command(hero.id, "skill", {"n": 1, "alt": false, "target": other.id, "aim": other.position}) == "":
+				return
+			if hero.position.distance_to(other.position) < C.REACH and sim.command(hero.id, "skill", {"n": 5, "alt": false, "target": other.id, "aim": Vector3.ZERO}) == "":
+				return
+	if now and hero.hp * 5 < hero.max_hp * 2:
+		if hero.kind == "fighter" and sim.command(hero.id, "skill", {"n": 2, "alt": false, "target": 0, "aim": Vector3.ZERO}) == "":
+			return
+		sim.command(hero.id, "skill", {"n": 5, "alt": false, "target": 0, "aim": Vector3.ZERO})
+	if sim.mission.stage == "finale" and options["goal"] == "wait":
+		return # hands down: what happens without the heroes
+	if sim.mission.stage == "finale" and options["goal"] == "mirrors" and _mirror(hero, now):
+		return
+	var foe: Actor = null
+	for other: Actor in sim.actors.values():
+		if not other.is_hero() and other.can_act() and absf(other.position.y - hero.position.y) < 3.0 and sim.mission.stage != "pier" \
+				and (foe == null or hero.flat_distance(other.position) < hero.flat_distance(foe.position)):
+			foe = other
+	if foe != null:
+		if hero.flat_distance(foe.position) <= REACH[hero.kind] + foe.radius * 0.5 and sim.line_clear(hero.eye(), foe.eye()):
+			_face(hero, foe.position)
+			if now and hero.kind == "wizard" and hero.flat_distance(foe.position) > 7.0:
+				sim.command(hero.id, "skill", {"n": 1, "alt": false, "target": foe.id, "aim": foe.position + Vector3(0, 0.9, 0)})
+			elif now and hero.kind == "fighter":
+				sim.command(hero.id, "skill", {"n": 3, "alt": false, "target": foe.id, "aim": foe.position})
+			sim.command(hero.id, "attack", {"target": foe.id, "rope": false, "brace": "", "aim": foe.position + Vector3(0, 1, 0)})
+		else:
+			_go(hero, foe.position)
+		return
+	match sim.mission.stage:
+		"pier":
+			_go(hero, Vector3(-8, 0, 1.0 * hero.id - 3.0))
+		"finale":
+			_face(hero, hero.position + hero.forward())
+		_:
+			_go(hero, Map.ring_point(145.0 + hero.id * 12.0, 9.8))
+
+
+## The first two still standing work at the mirrors, one each; a lone hero does both.
+func _mirror(hero: Actor, now: bool) -> bool:
+	var left: Array = ["mirror_south", "mirror_north"].filter(func(id: String) -> bool: return not sim.mission.turned.has(id))
+	var place := _standing().find(hero)
+	if place >= left.size():
+		return false
+	var id: String = left[place]
+	var handle: Vector3 = Map.MIRRORS[id]["handle"]
+	var spot := handle + Vector3(0, 0, -1.0 if handle.z > 0 else 1.0)
+	if hero.flat_distance(spot) > 0.5:
+		_go(hero, spot)
+		return true
+	var point: Vector3 = Map.BRACES[id]["point"]
+	_face(hero, point)
+	if sim.mission.braces[id] > 0:
+		if hero.kind == "priest" and now: # holy light does not break iron: work the lock
+			sim.command(hero.id, "use", {})
+		elif hero.kind != "priest":
+			sim.command(hero.id, "attack", {"target": 0, "rope": false, "brace": id, "aim": point})
+	elif now:
+		sim.command(hero.id, "use", {})
+	return true

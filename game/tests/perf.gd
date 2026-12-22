@@ -48,6 +48,8 @@ func _run() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	var times: Array[float] = []
+	var memory := OS.get_static_memory_usage()
+	var nodes := int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
 	for tick in TICKS:
 		await physics_frame
 		for actor: Node in sim.actors.values(): # nobody falls out of the measurement
@@ -61,11 +63,12 @@ func _run() -> void:
 			if foe != null and tick % 12 == i:
 				client.send_command("attack", {"target": foe.id, "rope": false, "brace": "", "aim": foe.position + Vector3.UP})
 			if foe != null and tick % 90 == i * 7:
-				client.send_command("skill", {"n": 1 + rng.randi() % 3, "alt": false, "target": foe.id, "aim": foe.position})
+				client.send_command("skill", {"n": 1 + rng.randi() % 4, "alt": false, "target": foe.id, "aim": foe.position})
 		var before := Time.get_ticks_usec()
 		server._physics_process(1.0 / C.TPS)
 		times.append((Time.get_ticks_usec() - before) / 1000.0)
 		await process_frame
+	var over := times.filter(func(value: float) -> bool: return value > 1000.0 / C.TPS).size()
 	times.sort()
 	var total := 0.0
 	for value in times:
@@ -73,6 +76,8 @@ func _run() -> void:
 	print("PERF cpu=%s cores=%d" % [OS.get_processor_name(), OS.get_processor_count()])
 	print("PERF server tick, ms: mean %.2f, median %.2f, p95 %.2f, max %.2f (budget %.1f) · 5 heroes, master, %d monsters, %d ticks, running=%s" % [
 		total / times.size(), times[times.size() / 2], times[int(times.size() * 0.95)], times[-1], 1000.0 / C.TPS, monsters, TICKS, sim.phase == "running"])
+	print("PERF p99 %.2f ms, ticks over budget %d, memory %+.2f MB over the minute (now %.1f), nodes %+d" % [times[int(times.size() * 0.99)], over,
+		(OS.get_static_memory_usage() - memory) / 1048576.0, OS.get_static_memory_usage() / 1048576.0, int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)) - nodes])
 	for client in clients:
 		client.leave()
 	quit(0)
