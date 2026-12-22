@@ -28,6 +28,14 @@ func _frames(count: int) -> void:
 		await t.process_frame
 
 
+func _until(done: Callable, limit := 240) -> bool:
+	for i in limit:
+		if done.call():
+			return true
+		await _frames(1)
+	return done.call()
+
+
 func _join(cls: String, token: String, port: int) -> void:
 	_client = Client.new()
 	t.root.add_child(_client)

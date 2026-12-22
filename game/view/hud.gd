@@ -324,13 +324,14 @@ func show_invite(line: String, code: String, addresses: PackedStringArray, port:
 	var label := Label.new()
 	label.text = "Приглашение для героев\nАдрес: %s\nПорт UDP: %d\nКод: %s" % [", ".join(addresses), port, code]
 	_invite.add_child(label)
-	var copy := Button.new()
-	copy.text = "Скопировать приглашение"
-	copy.focus_mode = Control.FOCUS_NONE
-	copy.pressed.connect(func() -> void:
-		DisplayServer.clipboard_set(line)
-		toast("Скопировано. Отправьте эту строку друзьям"))
-	_invite.add_child(copy)
+	for place: Control in [_invite, _menu.get_child(0)]:
+		var copy := Button.new()
+		copy.text = "Скопировать приглашение"
+		copy.focus_mode = Control.FOCUS_NONE
+		copy.pressed.connect(func() -> void:
+			DisplayServer.clipboard_set(line)
+			toast("Скопировано. Отправьте эту строку друзьям"))
+		place.add_child(copy)
 
 
 func open_ask(title: String, hint: String) -> void:

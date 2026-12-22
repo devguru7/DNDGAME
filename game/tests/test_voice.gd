@@ -147,14 +147,6 @@ func _listener() -> Voice:
 	return voice
 
 
-func _until(done: Callable, limit := 240) -> bool:
-	for i in limit:
-		if done.call():
-			return true
-		await _frames(1)
-	return done.call()
-
-
 func _thread() -> void:
 	Ear.formula = "огненный шар"
 	Ear.speech = ""

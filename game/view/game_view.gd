@@ -1866,7 +1866,8 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 		elif hazard["kind"] == "beam":
 			alarm = "ЛУЧ!  Прочь с полосы"
 	_hud.set_alarm(alarm)
-	_hud.set_invite_visible(phase == "lobby")
+	# Also in the middle of a game: after loading a save or a lost friend somebody has to be let in.
+	_hud.set_invite_visible(phase == "lobby" or snap["paused"] or snap.get("roster", []).any(func(person: Dictionary) -> bool: return not person["connected"]))
 	if phase != "lobby" and _hud.dressing():
 		_dress()
 	if master:

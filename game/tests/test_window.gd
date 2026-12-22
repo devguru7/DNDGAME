@@ -235,5 +235,27 @@ func _master_window(port: int) -> void:
 	tools._clear.pressed.emit()
 	await _frames(12)
 	t.check(not _server.sim.actors.has(110), "and is taken away")
+	# The invitation is at hand whenever somebody has to be let in: a save loaded in the
+	# middle of a fight hid it, and the friends had no way back.
+	var hud: Node = _view._hud
+	hud.show_invite("TB1:line", "code", PackedStringArray(["127.0.0.1"]), port)
+	await _frames(6)
+	t.check(hud._invite.visible, "the room shows the invitation")
+	var guest := Client.new()
+	t.root.add_child(guest)
+	guest.start("127.0.0.1", port, "herocode", "wizard", "Гость")
+	await _until(func() -> bool: return guest.seat > 0)
+	_server.sim.game_master("start", {"scene": "yard"})
+	await _until(func() -> bool: return _client.snap["phase"] == "running")
+	await _frames(4)
+	t.check(not hud._invite.visible, "a running fight does not")
+	_server.sim.paused = true
+	t.check(await _until(func() -> bool: return hud._invite.visible), "a pause brings it back, so does a loaded save")
+	_server.sim.paused = false
+	t.check(await _until(func() -> bool: return not hud._invite.visible), "and it leaves with the pause")
+	guest.leave()
+	t.check(await _until(func() -> bool: return hud._invite.visible), "a lost friend can be sent a new one")
+	t.check(hud._menu.get_child(0).get_children().any(func(one: Node) -> bool: return one is Button and one.text == "Скопировать приглашение"), "and the personal menu always has it")
+	guest.queue_free()
 	await _leave()
 	t.groups_done += 1
