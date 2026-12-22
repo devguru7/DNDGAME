@@ -25,6 +25,9 @@ const GALLERY_OUTER := 13.0
 const GALLERY_MIDDLE := 10.75
 const COLUMN_ANGLES := [45.0, 135.0, 225.0, 315.0]
 const COLUMN_RADIUS := 0.5
+# Outer rail sections (of 48) that are broken: whoever steps or is pushed there falls.
+const RAIL_GAPS := [16, 17, 40, 41]
+const SAFE_DEGREES := 180.0 # a fallen creature climbs back up by the stairs
 
 const BOUNDS_MIN := Vector3(-26, 0, -14)
 const BOUNDS_MAX := Vector3(44, 8, 13)
@@ -53,6 +56,13 @@ static func ring_point(degrees: float, radius: float = GALLERY_MIDDLE) -> Vector
 	return Vector3(GALLERY.x + cos(angle) * radius, GALLERY.y, GALLERY.z + sin(angle) * radius)
 
 
+## Where the game master may bring in reinforcements.
+static func spawn_places() -> Array:
+	return [["Двор, восток", Vector3(9, 0, 2)], ["Двор, север", Vector3(2, 0, -7)], ["Двор, юг", Vector3(0, 0, 7)],
+		["Причал", Vector3(-20, 0, 1.5)], ["Галерея, юг", ring_point(105.0)], ["Галерея, север", ring_point(240.0)],
+		["Галерея, восток", ring_point(10.0)]]
+
+
 static func posts(on_gallery: bool) -> Array:
 	if not on_gallery:
 		return YARD_POSTS
@@ -69,9 +79,9 @@ static func ramp_height(x: float, from: float, to: float) -> float:
 static func height_at(x: float, z: float) -> float:
 	if x > STAIRS_FROM and x <= STAIRS_TO + 0.5 and absf(z) <= STAIRS_HALF:
 		return ramp_height(x, STAIRS_FROM, STAIRS_TO)
-	if x > 17.5 and Vector2(x - GALLERY.x, z - GALLERY.z).length() <= GALLERY_OUTER + 0.5:
+	if x > 17.5 and Vector2(x - GALLERY.x, z - GALLERY.z).length() <= GALLERY_OUTER + 0.1:
 		return GALLERY.y
-	if z < -9.75 and x > CORRIDOR_WEST:
+	if z < -9.75 and x > CORRIDOR_WEST and x <= 28.5: # past the ramp there is only the drop
 		return ramp_height(x, RAMP_FROM, RAMP_TO)
 	return 0.0
 

@@ -50,6 +50,9 @@ func _copy(state: Dictionary) -> void:
 	body.windup_until = state["windup"]
 	body.dodge_until = state["dodge_until"]
 	body.dodge_dir = state["dodge_dir"]
+	body.dash_until = state["dash"]
+	body.slowed = state["slowed"]
+	body.falling_until = 1 if state["falling"] else 0
 
 
 func _apply(input: Dictionary, tick: int) -> void:

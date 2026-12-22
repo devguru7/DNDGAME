@@ -18,9 +18,14 @@ const INPUT_QUEUE := 4
 const SILENT_MSEC := 2000
 const MASTER_KINDS := ["start", "pause", "take", "release", "order", "release_cargo", "replay", "lobby",
 	"allow", "reject", "check", "apply", "cancel",
-	"say", "stance", "persuade", "retry_talk", "skip", "countdown", "checkpoint", "lens"]
+	"say", "stance", "persuade", "retry_talk", "skip", "countdown", "checkpoint", "lens",
+	"inspire", "roll", "adjust", "spawn", "friendly"]
 const SCHEMA := {
 	"attack": {"target": TYPE_INT, "rope": TYPE_BOOL, "brace": TYPE_STRING, "aim": TYPE_VECTOR3},
+	"skill": {"n": TYPE_INT, "alt": TYPE_BOOL, "target": TYPE_INT, "aim": TYPE_VECTOR3},
+	"react": {"mode": TYPE_STRING}, "insp": {"value": TYPE_BOOL}, "drop": {},
+	"inspire": {"seat": TYPE_INT}, "roll": {"seat": TYPE_INT}, "friendly": {"value": TYPE_BOOL},
+	"adjust": {"id": TYPE_INT, "delta": TYPE_INT, "reason": TYPE_STRING}, "spawn": {"what": TYPE_STRING, "place": TYPE_INT},
 	"use": {}, "wave": {}, "mercy": {"value": TYPE_BOOL},
 	"shove": {"target": TYPE_INT, "knock": TYPE_BOOL},
 	"dodge": {"dir": TYPE_VECTOR2}, "cut": {}, "break": {}, "stand": {},

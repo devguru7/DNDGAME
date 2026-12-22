@@ -33,8 +33,8 @@ func setup(main: Node, error: String) -> void:
 	var hero_name := _field(box, "Ваше имя (до %d букв)" % C.NAME_LIMIT, str(last["name"]))
 	hero_name.max_length = C.NAME_LIMIT
 	var classes := OptionButton.new()
-	classes.add_item("Воин — держит стража мечом и толчком")
-	classes.add_item("Волшебник — бьёт издалека и жжёт верёвку")
+	for kind: String in C.HEROES:
+		classes.add_item("%s — %s" % [C.HEROES[kind]["name"], C.CLASS_HINTS[kind]])
 	classes.selected = int(last["cls"])
 	box.add_child(classes)
 	var invite := _field(box, "Вставьте приглашение (начинается с TB1:)", str(last["invite"]))
@@ -56,7 +56,7 @@ func setup(main: Node, error: String) -> void:
 			if target.is_empty():
 				_error.text = "Приглашение повреждено: скопируйте строку целиком"
 				return
-		target["cls"] = "fighter" if classes.selected == 0 else "wizard"
+		target["cls"] = C.HEROES.keys()[classes.selected]
 		target["name"] = last["name"]
 		_main.join.call_deferred(target))
 	box.add_child(HSeparator.new())

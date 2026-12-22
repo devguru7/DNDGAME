@@ -4,9 +4,11 @@ extends CanvasLayer
 signal action(name: String)
 signal proposed(text: String)
 signal ruling(kind: String, data: Dictionary)
+signal preview(point: Vector3)
 
 const Judge := preload("res://view/judge_panel.gd")
 const Director := preload("res://view/director_panel.gd")
+const Tools := preload("res://view/gm_tools.gd")
 
 var _root := Control.new()
 var _group := Label.new()
@@ -44,6 +46,7 @@ var _foes := VBoxContainer.new()
 var _foe_buttons: Dictionary = {}
 var _restore: Button
 var _director := Director.new()
+var _tools := Tools.new()
 
 
 func _label(node: Label, preset: Control.LayoutPreset, size: int = 17) -> Label:
@@ -93,8 +96,8 @@ func setup(master: bool) -> void:
 	_subtitle.add_theme_color_override("font_color", Color(1.0, 0.92, 0.7))
 	_label(_self, Control.PRESET_BOTTOM_LEFT, 20)
 	_self.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_self.offset_bottom -= 30
-	_self.offset_top -= 30
+	_self.offset_bottom -= 84 # above the two lines of abilities
+	_self.offset_top -= 84
 	_health.show_percentage = false
 	_health.custom_minimum_size = Vector2(240, 14)
 	for pair: Array in [["background", Color(0.12, 0.05, 0.05, 0.85)], ["fill", Color(0.78, 0.22, 0.18)]]:
@@ -103,6 +106,8 @@ func setup(master: bool) -> void:
 		_health.add_theme_stylebox_override(pair[0], style)
 	_root.add_child(_health)
 	_health.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 16)
+	_health.offset_top -= 56
+	_health.offset_bottom -= 56
 	_health.visible = not master
 	_label(_abilities, Control.PRESET_CENTER_BOTTOM, 18)
 	_abilities.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -178,7 +183,8 @@ func setup(master: bool) -> void:
 		gm_buttons[entry[0]] = _button(column, entry[1], entry[0])
 	column.add_child(_foes)
 	for entry: Array in [["release", "Вернуть ИИ  (X)"], ["hold", "Приказ: всем стоять"], ["unhold", "Снять приказы"],
-			["release_cargo", "Освободить груз"], ["director", "Реплики и миссия ▸"], ["replay", "Повторить"], ["lobby", "В комнату"]]:
+			["release_cargo", "Освободить груз"], ["director", "Реплики и миссия (M) ▸"], ["tools", "Импровизация (N) ▸"],
+			["replay", "Повторить"], ["lobby", "В комнату"]]:
 		gm_buttons[entry[0]] = _button(column, entry[1], entry[0])
 	_gm_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_gm_info.add_theme_font_size_override("font_size", 14)
@@ -190,6 +196,14 @@ func setup(master: bool) -> void:
 	_director.offset_left -= 300
 	_director.offset_top += 150
 	_director.ruling.connect(func(kind: String, data: Dictionary) -> void: ruling.emit(kind, data))
+	_root.add_child(_tools)
+	_tools.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
+	_tools.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_tools.offset_right -= 300
+	_tools.offset_left -= 300
+	_tools.offset_top += 110
+	_tools.ruling.connect(func(kind: String, data: Dictionary) -> void: ruling.emit(kind, data))
+	_tools.preview.connect(func(point: Vector3) -> void: preview.emit(point))
 
 	_root.add_child(_result)
 	var result_box := VBoxContainer.new()
@@ -231,7 +245,7 @@ func setup(master: bool) -> void:
 	_sheet.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_sheet.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_sheet.visible = false
-	for panel: PanelContainer in [_result, _director, _menu, _sheet, _ask]:
+	for panel: PanelContainer in [_result, _director, _tools, _menu, _sheet, _ask]:
 		_opaque(panel)
 
 
@@ -350,8 +364,20 @@ func subtitle(who: String, text: String) -> void:
 	_subtitle_left = 6.0
 
 
+## The two side panels share a place: opening one closes the other.
 func toggle_director() -> void:
 	_director.visible = not _director.visible
+	_tools.visible = false
+
+
+func toggle_tools() -> void:
+	_tools.visible = not _tools.visible
+	_director.visible = false
+
+
+func show_tools(snap: Dictionary, heroes: Array, monsters: Array) -> void:
+	if _tools.visible:
+		_tools.refresh(snap, heroes, monsters)
 
 
 func show_mission_controls(snap: Dictionary, heroes: Array) -> void:

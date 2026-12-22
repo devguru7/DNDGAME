@@ -245,7 +245,10 @@ func _save_checkpoint(match_node: Node) -> void:
 	var bodies: Array[Dictionary] = []
 	for actor: Actor in match_node.actors.values():
 		bodies.append({"id": actor.id, "kind": actor.kind, "hp": actor.hp, "dead": actor.dead, "captured": actor.captured,
-			"dying": actor.dying, "stable": actor.stable, "tally": actor.tally.duplicate()})
+			"dying": actor.dying, "stable": actor.stable, "tally": actor.tally.duplicate(), "pos": actor.position,
+			"name": actor.stats["name"], "kept": {"slots": actor.slots.duplicate(), "winds": actor.winds, "surges": actor.surges,
+				"arrows": actor.arrows, "inspiration": actor.inspiration, "weapon": actor.weapon, "react": actor.react,
+				"use_inspiration": actor.use_inspiration}})
 	checkpoint = {"bodies": bodies, "braces": braces.duplicate(), "turned": turned.duplicate(), "gate_open": gate_open,
 		"talk": talk, "stance": stance, "clues": clues.duplicate(),
 		"cargo": "intact" if match_node.cargo == "intact" else "landed", "rope_hp": match_node.rope_hp}

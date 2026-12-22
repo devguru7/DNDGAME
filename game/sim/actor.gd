@@ -38,6 +38,34 @@ var next_death_save := 0
 var tally := {"successes": 0, "failures": 0}
 var buffered: Dictionary = {}
 
+# Class resources and short-lived states.
+var bonus_ready_at := 0
+var reaction_ready_at := 0
+var slot_lock_until := 0
+var react := "" # the chosen reaction mode
+var slots: Array = [0, 0, 0]
+var winds := 0 # fighter: second wind charges
+var surges := 0 # fighter: action surge
+var surge_swings := 0
+var surge_until := 0
+var arrows := 0
+var weapon := "" # rogue: "bow" or "sword"
+var shield_until := 0
+var sneak_ready_at := 0
+var vex_target := 0
+var vex_until := 0
+var hidden := 0 # the Stealth total that must be beaten, 0 when in the open
+var hide_serial := 0
+var conc: Dictionary = {} # {"kind", "until", "targets", "zone"}
+var dash_until := 0
+var disengage_until := 0
+var slow_until := 0
+var slowed := false # recomputed by the server every tick
+var falling_until := 0
+var inspiration := false
+var use_inspiration := true
+var clock := 0 # the last tick this body moved, for the timed speed changes
+
 # Intent for this tick, filled by a player, the game master or the AI.
 var wish := Vector3.ZERO
 var running := false
@@ -57,6 +85,16 @@ func setup(actor_id: int, actor_kind: String, data: Dictionary, at: Vector3) -> 
 	collision_layer = C.LAYER_ACTOR
 	collision_mask = C.LAYER_WORLD | C.LAYER_ACTOR
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+	if is_hero():
+		react = C.REACTIONS[kind][0][0]
+		if kind in ["wizard", "priest"]:
+			slots = C.SLOTS.duplicate()
+		if kind == "fighter":
+			winds = C.SECOND_WINDS
+			surges = 1
+		if kind == "rogue":
+			arrows = C.ARROWS
+			weapon = "bow"
 	var shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = radius
@@ -71,7 +109,7 @@ func is_hero() -> bool:
 
 
 func can_act() -> bool:
-	return not dead and not captured and hp > 0
+	return not dead and not captured and hp > 0 and falling_until == 0
 
 
 func eye() -> Vector3:
@@ -99,6 +137,10 @@ func fall_out() -> void:
 	windup_until = 0
 	channel_until = 0
 	dodge_until = 0
+	dash_until = 0
+	disengage_until = 0
+	surge_swings = 0
+	hidden = 0
 	buffered = {}
 
 
@@ -124,9 +166,12 @@ func set_dead() -> void:
 
 func move_tick(tick: int) -> void:
 	moving = false
+	clock = tick
 	if not can_act():
 		return
 	var speed := base_speed * (C.RUN_SPEED / C.WALK_SPEED if running else 1.0)
+	if dash_until > tick:
+		speed = base_speed * 2.0 # does not add up with running
 	var direction := wish
 	if prone:
 		speed = base_speed * 0.5 if stands_at == 0 else 0.0
@@ -135,6 +180,8 @@ func move_tick(tick: int) -> void:
 	if dodge_until >= tick: # exactly DODGE_TICKS steps after the press
 		direction = dodge_dir
 		speed = C.DODGE_DISTANCE / (float(C.DODGE_TICKS) / C.TPS)
+	elif slowed:
+		speed *= 0.5
 	velocity = direction * speed
 	if velocity.length() < 0.01:
 		return
@@ -161,4 +208,9 @@ func state() -> Dictionary:
 		"dodge_ready": dodge_ready_at, "channel": channel_until, "title": stats.get("title", stats["name"]),
 		"dodge_until": dodge_until, "dodge_dir": dodge_dir, "stands_at": stands_at,
 		"captured": captured, "channel_kind": channel_kind if channel_until > 0 else "", "mercy": mercy,
+		"react": react, "slots": slots.duplicate(), "winds": winds, "surges": surges, "surge_swings": surge_swings,
+		"arrows": arrows, "weapon": weapon, "bonus_ready": bonus_ready_at, "reaction_ready": reaction_ready_at,
+		"slot_lock": slot_lock_until, "shield": shield_until, "hidden": hidden > 0, "conc": conc.get("kind", ""),
+		"dash": dash_until, "disengage": disengage_until, "slowed": slowed, "falling": falling_until > 0,
+		"inspiration": inspiration, "use_inspiration": use_inspiration,
 	}

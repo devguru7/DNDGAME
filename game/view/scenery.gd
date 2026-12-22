@@ -159,7 +159,7 @@ func _draw_hazards(list: Array) -> void:
 		var mark: MeshInstance3D = _hazards[id]
 		var locked: bool = hazard["locked"]
 		var color: Color = {"wave": Color(0.2, 0.75, 1.0), "beam": Color(1.0, 0.92, 0.45),
-			"sector": Color(1.0, 0.35, 0.15), "aim": Color(1.0, 0.2, 0.15)}[kind]
+			"sector": Color(1.0, 0.35, 0.15), "aim": Color(1.0, 0.2, 0.15), "ice": Color(0.7, 0.92, 1.0)}[kind]
 		color.a = 0.55 if locked else 0.3
 		var mat := Arena.material(color, 1.4 if locked else 0.7)
 		mat.cull_mode = BaseMaterial3D.CULL_DISABLED

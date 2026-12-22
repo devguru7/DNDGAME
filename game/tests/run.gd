@@ -2,13 +2,22 @@ extends SceneTree
 ## godot --headless --path game --script res://tests/run.gd
 
 ## Loaded at run time: a script that does not compile must fail the run, not hang it.
-const SUITES := ["test_sim", "test_mission", "test_net", "test_processes"]
+const SUITES := ["test_sim", "test_mission", "test_heroes", "test_net", "test_view", "test_processes"]
 
+## A script error anywhere fails the run, even inside a signal handler.
+class Watch extends Logger:
+	var script_errors := 0
+
+	func _log_error(_function: String, _file: String, _line: int, _code: String, _rationale: String, _notify: bool, error_type: int, _traces: Array[ScriptBacktrace]) -> void:
+		if error_type == ERROR_TYPE_SCRIPT:
+			script_errors += 1
+
+var watch := Watch.new()
 var checks := 0
 var failures := 0
 # A script error silently aborts a test group, so every group has to report its end.
 var groups_done := 0
-const GROUPS := 17
+const GROUPS := 27
 
 
 func check(condition: bool, label: String) -> void:
@@ -24,6 +33,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	await process_frame # the root window is not in the tree before this
+	OS.add_logger(watch)
 	# Nothing is worth running if something does not compile; stop at once.
 	var paths: Array[String] = ["res://main.gd", "res://sim/match.gd", "res://net/server.gd", "res://view/game_view.gd"]
 	for suite: String in SUITES:
@@ -37,6 +47,7 @@ func _run() -> void:
 	for suite: String in SUITES:
 		await (load("res://tests/%s.gd" % suite) as GDScript).new().run(self)
 	check(groups_done == GROUPS, "only %d of %d test groups ran to the end" % [groups_done, GROUPS])
+	check(watch.script_errors == 0, "%d script errors during the run" % watch.script_errors)
 	if failures == 0:
 		print("PASS game checks=%d" % checks)
 		quit(0)

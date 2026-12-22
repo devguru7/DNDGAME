@@ -1,7 +1,7 @@
 extends RefCounted
 ## Shared constants. One world unit is one metre; the server runs 30 ticks per second.
 
-const VERSION := "0.3-c"
+const VERSION := "0.4-d"
 const PORT := 7777
 const TPS := 30
 const SNAPSHOT_EVERY := 2
@@ -79,34 +79,97 @@ const SPAWN_GUARD := Vector3(6.0, 0.0, 1.5)
 
 const HEROES := {
 	"fighter": {
-		"name": "Воин", "max_hp": 49, "ac": 18, "str_save": 7, "dex_save": 1,
+		"name": "Воин", "max_hp": 49, "ac": 18, "str_save": 7, "dex_save": 1, "con_save": 6,
 		"athletics": 7, "attack": 7,
-		"abilities": {"str": 18, "dex": 12, "int": 10, "wis": 13, "cha": 8},
+		"abilities": {"str": 18, "dex": 12, "con": 16, "int": 10, "wis": 13, "cha": 8},
 		"skills": ["athletics", "perception"], "expertise": [],
 	},
 	"wizard": {
-		"name": "Волшебник", "max_hp": 32, "ac": 13, "str_save": -1, "dex_save": 3,
+		"name": "Волшебник", "max_hp": 32, "ac": 13, "str_save": -1, "dex_save": 3, "con_save": 2,
 		"athletics": -1, "attack": 7,
-		"abilities": {"str": 8, "dex": 16, "int": 18, "wis": 12, "cha": 10},
+		"abilities": {"str": 8, "dex": 16, "con": 14, "int": 18, "wis": 12, "cha": 10},
 		"skills": ["investigation"], "expertise": ["arcana"],
 	},
+	"rogue": {
+		"name": "Плут", "max_hp": 38, "ac": 16, "str_save": 0, "dex_save": 7, "con_save": 2,
+		"athletics": 0, "attack": 7,
+		"abilities": {"str": 10, "dex": 18, "con": 14, "int": 13, "wis": 12, "cha": 10},
+		"skills": ["perception", "acrobatics"], "expertise": ["stealth", "sleight"],
+	},
+	"priest": {
+		"name": "Жрец", "max_hp": 43, "ac": 18, "str_save": 0, "dex_save": 2, "con_save": 3,
+		"athletics": 0, "attack": 3,
+		"abilities": {"str": 10, "dex": 14, "con": 16, "int": 8, "wis": 18, "cha": 12},
+		"skills": ["medicine", "persuasion"], "expertise": [],
+	},
 }
+const CLASS_HINTS := {
+	"fighter": "держит строй мечом и щитом",
+	"wizard": "бьёт издалека, взрывает и замораживает",
+	"rogue": "лук, скрытность и точные удары",
+	"priest": "лечит, благословляет и жжёт светом",
+}
+
+## What R offers each class; the first entry is the default.
+const REACTIONS := {
+	"fighter": [["all", "прикрыть или ударить уходящего"], ["protect", "только прикрывать"], ["attack", "только бить уходящих"], ["off", "выключена"]],
+	"wizard": [["save", "Щит, если спасёт"], ["first", "Щит при первом попадании"], ["off", "выключена"]],
+	"rogue": [["all", "уклониться или ударить уходящего"], ["dodge", "только уклоняться"], ["attack", "только бить уходящих"], ["off", "выключена"]],
+	"priest": [["off", "булава на поясе"], ["on", "булава в руке: бить уходящих"]],
+}
+
+const SPELL_DC := 15
+const SLOTS := [4, 3, 2] # circles I, II, III
+const BONUS_TICKS := 180
+const REACTION_TICKS := 180
+const SLOT_LOCK_TICKS := 180
+const ROGUE_INTERVAL := 42
+const PRIEST_INTERVAL := 45
+const SURGE_INTERVAL := 12
+const SWAP_TICKS := 9
+const SHIELD_TICKS := 180
+const SHIELD_AC := 5
+const FAITH_AC := 2
+const FAITH_TICKS := 18000
+const BLESS_TICKS := 1800
+const BLESS_RANGE := 9.0
+const HEAL_RANGE := 18.0
+const FLAME_RANGE := 18.0
+const BOW_RANGE := 24.0
+const BOW_LONG := 96.0
+const ARROWS := 100
+const SNEAK_TICKS := 180
+const VEX_TICKS := 360
+const HIDE_DC := 15
+const AID_DC := 10
+const CUNNING_TICKS := 90
+const FIREBALL_RANGE := 45.0
+const FIREBALL_RADIUS := 6.0
+const MISTY_RANGE := 9.0
+const ICE_LENGTH := 9.0
+const ICE_WIDTH := 3.0
+const ICE_TICKS := 360
+const BURN_TICKS := 180
+const SECOND_WINDS := 3
+const FALL_TICKS := 90
+const FALL_DICE := [1, 6]
+const MONSTER_LIMIT := 8
 
 ## radius and speed describe the body; dice is [count, sides, bonus] of the weapon.
 const MONSTERS := {
 	"guard": {
 		"name": "Страж цепи", "max_hp": 44, "ac": 15, "str_save": 3, "dex_save": 2, "athletics": 3,
-		"attack": 5, "dice": [1, 8, 3], "windup": GUARD_WINDUP, "interval": GUARD_INTERVAL,
+		"perception": 3, "attack": 5, "dice": [1, 8, 3], "windup": GUARD_WINDUP, "interval": GUARD_INTERVAL,
 		"radius": 0.4, "speed": WALK_SPEED, "sight": GUARD_SIGHT,
 	},
 	"lookout": {
 		"name": "Дозорный", "max_hp": 26, "ac": 13, "str_save": 0, "dex_save": 3, "athletics": 0,
-		"attack": 5, "dice": [1, 6, 3], "windup": 27, "interval": 90,
+		"perception": 4, "attack": 5, "dice": [1, 6, 3], "windup": 27, "interval": 90,
 		"radius": 0.4, "speed": 4.0, "sight": 20.0,
 	},
 	"keeper": {
 		"name": "Смотритель отлива", "max_hp": KEEPER_HP_PER_HERO, "ac": 16, "str_save": 5, "dex_save": 2,
-		"athletics": 5, "attack": 6, "dice": [2, 6, 3], "windup": 33, "interval": 90,
+		"athletics": 5, "perception": 5, "attack": 6, "dice": [2, 6, 3], "windup": 33, "interval": 90,
 		"radius": 0.7, "speed": 3.0, "sight": 30.0,
 	},
 }

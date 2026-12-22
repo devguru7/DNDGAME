@@ -13,6 +13,13 @@ const CONSEQUENCES := {
 	"damage_foe": "1d6 урона ближайшему врагу",
 	"damage_hero": "1d6 урона герою",
 	"surrender": "Ближайший враг сдаётся",
+	"hint": "Подсказка в журнал (текст — в пояснении)",
+	"open_door": "Открыть проход: калитку",
+	"break_brace": "Сломать ближайший замок",
+	"blast": "1d6 всем в 2,5 м от врага",
+	"slow_foe": "Враг замедлен на 10 с",
+	"slow_hero": "Герой замедлен на 10 с",
+	"move": "Перенести героя к объекту",
 }
 const ABOUT := {"": "обстановка", "guard": "враг", "rope": "верёвка", "brace": "замок", "mirror": "зеркало", "mechanic": "механик"}
 const TEXT_LIMIT := 200
@@ -69,6 +76,19 @@ func add(match_node: Node, seat: int, about: String, text: String) -> String:
 	return ""
 
 
+## The master asks a hero for a roll without waiting to be asked.
+func request(match_node: Node, seat: int) -> String:
+	var actor: Node = match_node.actors.get(seat)
+	if actor == null or not actor.is_hero() or not actor.can_act():
+		return "Выберите героя"
+	if not open_of(seat).is_empty():
+		return "Сначала разберите прошлую карточку этого героя"
+	var item := {"id": _next, "seat": seat, "name": actor.stats["name"], "cls": actor.kind, "about": "", "text": "Проверка по просьбе ведущего", "state": "open"}
+	items[_next] = item
+	_next += 1
+	return ""
+
+
 ## Every step of "open → rolled → done" happens once; a double click changes nothing.
 func judge(match_node: Node, kind: String, data: Dictionary) -> String:
 	var item: Dictionary = items.get(int(data.get("pid", 0)), {})
@@ -85,7 +105,7 @@ func judge(match_node: Node, kind: String, data: Dictionary) -> String:
 		"allow":
 			if item["state"] != "open":
 				return "Это предложение уже обработано"
-			var reason := _perform(match_node, item, str(data.get("win", "none")))
+			var reason := _perform(match_node, item, str(data.get("win", "none")), note)
 			if reason != "":
 				return reason
 			item["state"] = "done"
@@ -98,7 +118,7 @@ func judge(match_node: Node, kind: String, data: Dictionary) -> String:
 			if item["state"] != "rolled":
 				return "Сначала назначьте проверку" if item["state"] == "open" else "Это предложение уже обработано"
 			var effect: String = item["win"] if item["success"] else item["lose"]
-			var reason := _perform(match_node, item, effect)
+			var reason := _perform(match_node, item, effect, note if note != "" else str(item["note"]))
 			if reason != "":
 				return reason
 			item["state"] = "done"
@@ -125,6 +145,7 @@ func _roll(match_node: Node, item: Dictionary, data: Dictionary, note: String) -
 		return "Проверьте навык, СЛ (5–30) и последствия"
 	var face := Rules.d20(match_node.dice, mode > 0, mode < 0)
 	var bonus := Skills.bonus(actor.stats, skill)
+	face = match_node.Powers.inspire(match_node, actor, face, face + bonus < dc)
 	item.merge({"state": "rolled", "skill": skill, "dc": dc, "mode": mode, "hidden": bool(data.get("hidden", false)),
 		"win": win, "lose": lose, "note": note, "face": face, "bonus": bonus, "success": face + bonus >= dc}, true)
 	var audience: Variant = [] if item["hidden"] else null
@@ -134,7 +155,7 @@ func _roll(match_node: Node, item: Dictionary, data: Dictionary, note: String) -
 
 
 ## The object is checked again at the moment of execution.
-func _perform(match_node: Node, item: Dictionary, effect: String) -> String:
+func _perform(match_node: Node, item: Dictionary, effect: String, note: String) -> String:
 	if not CONSEQUENCES.has(effect):
 		return "Неизвестное последствие"
 	if effect == "none":
@@ -150,5 +171,15 @@ func _perform(match_node: Node, item: Dictionary, effect: String) -> String:
 		var hero: Node = match_node.actors.get(item["seat"])
 		if hero == null or hero.dead:
 			return "Героя уже нет"
-	match_node.queue_effect({"effect": effect, "seat": item["seat"], "by": item["name"]})
+	if effect == "hint" and note == "":
+		return "Напишите подсказку в поле пояснения"
+	if effect == "open_door" and match_node.mission.gate_open:
+		return "Проход уже открыт"
+	if effect == "break_brace" and match_node.nearest_brace(author) == "":
+		return "Рядом нет целого замка"
+	if effect in ["blast", "slow_foe"] and (author == null or match_node.nearest_foe(author) == null):
+		return "Врагов не осталось"
+	if effect == "move" and match_node.place_near(item["about"], author) == null:
+		return "Некуда перенести: в заявке не выбран объект"
+	match_node.queue_effect({"effect": effect, "seat": item["seat"], "by": item["name"], "note": note, "about": item["about"]})
 	return ""

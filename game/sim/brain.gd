@@ -14,6 +14,9 @@ var search_until := 0
 var home := Vector3.ZERO
 var post := Vector3.INF # the lookout's claimed firing spot
 var wave_at := 0
+var guard_point := Vector3.ZERO
+var retreat_to := Vector3.ZERO
+var _searched: Dictionary = {} # hero id -> hide_serial already searched for
 
 var _path := PackedVector3Array()
 var _path_goal := Vector3.INF
@@ -29,13 +32,50 @@ func _score(match_node: Node, body: Actor, actor: Actor) -> float:
 	return score
 
 
+func take_order(match_node: Node, body: Actor, order: String) -> void:
+	if order == "guard":
+		guard_point = body.position
+		home = body.position
+	elif order == "retreat":
+		retreat_to = home
+		var farthest := -INF
+		for spot: Vector3 in Map.posts(body.position.y > 2.0):
+			var nearest := INF
+			for actor: Actor in match_node.actors.values():
+				if actor.is_hero() and actor.can_act():
+					nearest = minf(nearest, actor.position.distance_to(spot))
+			if nearest < INF and nearest > farthest:
+				farthest = nearest
+				retreat_to = spot
+
+
+## A hidden hero in the open is found by being close, by a sharp eye, or by one search.
+func notice(match_node: Node, body: Actor, tick: int) -> void:
+	for hero: Actor in match_node.actors.values():
+		if not hero.is_hero() or hero.hidden == 0 or not hero.can_act():
+			continue
+		var distance := body.flat_distance(hero.position)
+		if distance > float(body.stats["sight"]) or not match_node.line_clear(body.eye(), hero.eye()):
+			continue
+		var sense := int(body.stats["perception"])
+		var found := distance <= 2.0 or 10 + sense >= hero.hidden
+		if not found and tick < search_until and distance <= 8.0 and _searched.get(hero.id, -1) != hero.hide_serial:
+			_searched[hero.id] = hero.hide_serial
+			var face: int = match_node.dice.roll(20)
+			found = face + sense >= hero.hidden
+			match_node.emit("search", {"actor": body.id, "face": face, "bonus": sense, "dc": hero.hidden, "success": found}, [])
+		if found:
+			hero.hidden = 0
+			match_node.emit("found", {"actor": hero.id, "by": body.id})
+
+
 ## Choose a visible hero; keep the current one unless another is clearly better.
 func choose_target(match_node: Node, body: Actor, tick: int) -> void:
 	var best: Actor = null
 	var best_score := -INF
 	var current_score := -INF
 	for actor: Actor in match_node.actors.values():
-		if not actor.is_hero() or not actor.can_act():
+		if not actor.is_hero() or not actor.can_act() or actor.hidden > 0:
 			continue
 		if body.flat_distance(actor.position) > float(body.stats["sight"]) or not match_node.line_clear(body.eye(), actor.eye()):
 			continue
@@ -79,9 +119,10 @@ func think(match_node: Node, body: Actor, tick: int) -> void:
 	if not body.can_act() or body.windup_until > tick:
 		return
 	if tick % 6 == body.id % 6:
+		notice(match_node, body, tick)
 		choose_target(match_node, body, tick)
 	var target: Actor = match_node.actors.get(target_id)
-	if target != null and (not target.can_act() or not match_node.line_clear(body.eye(), target.eye())):
+	if target != null and (not target.can_act() or target.hidden > 0 or not match_node.line_clear(body.eye(), target.eye())):
 		target = null
 		target_id = 0
 	if body.prone:
@@ -92,6 +133,12 @@ func think(match_node: Node, body: Actor, tick: int) -> void:
 		last_seen = target.position
 		search_until = tick + 4 * C.TPS
 		body.face_towards(target.position)
+	if body.order == "retreat":
+		intent = "отступает по приказу"
+		target_id = 0
+		if body.flat_distance(retreat_to) > 0.5:
+			steer(match_node, body, retreat_to, tick)
+		return
 	match body.kind:
 		"lookout":
 			_lookout(match_node, body, target, tick)
@@ -123,6 +170,9 @@ func _walk(match_node: Node, body: Actor, goal: Vector3, tick: int, idle_there: 
 	if body.order == "hold":
 		intent = "стоит по приказу"
 		return
+	if body.order == "guard" and goal.distance_to(guard_point) > 6.0:
+		goal = guard_point
+		intent = "держит точку по приказу"
 	if body.flat_distance(goal) < 0.4:
 		if idle_there:
 			intent = "ждёт"

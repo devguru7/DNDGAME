@@ -178,6 +178,12 @@ func _gallery() -> void:
 			var at_ramp := rail.x < 28.2 and rail.z < Map.CORRIDOR_NEAR + 0.4
 			if radius > Map.GALLERY_INNER and (at_stairs or at_ramp):
 				continue
+			if radius > Map.GALLERY_INNER and i in Map.RAIL_GAPS:
+				# A warning edge and the stumps of the broken posts.
+				var edge := _decor(Vector3(0.35, 0.02, TAU * Map.GALLERY_OUTER / segments), Map.ring_point(rad_to_deg(mid), Map.GALLERY_OUTER - 0.25) + Vector3(0, 0.01, 0), Color(0.9, 0.45, 0.15), 0.8)
+				edge.rotation.y = -mid
+				_decor(Vector3(0.12, 0.3, 0.12), Map.ring_point(rad_to_deg(a if i % 2 == 0 else b), radius) + Vector3(0, 0.15, 0), BRASS.darkened(0.35))
+				continue
 			var piece := _span(-0.15, 0.15, -TAU * radius / segments / 2 - 0.05, TAU * radius / segments / 2 + 0.05, 0.0, 1.2, BRASS.darkened(0.35))
 			piece.position = rail + Vector3(0, 0.6, 0)
 			piece.rotation.y = -mid
