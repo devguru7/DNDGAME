@@ -11,6 +11,8 @@ const Director := preload("res://view/director_panel.gd")
 const Tools := preload("res://view/gm_tools.gd")
 const Saves := preload("res://view/save_panel.gd")
 const Wardrobe := preload("res://view/wardrobe.gd")
+const Settings := preload("res://view/settings.gd")
+const SettingsPanel := preload("res://view/settings_panel.gd")
 
 var _root := Control.new()
 var _group := Label.new()
@@ -54,6 +56,9 @@ var _tools := Tools.new()
 var _saves := Saves.new()
 var _closet: PanelContainer # built when first opened
 var _wardrobe: Wardrobe
+var _settings := SettingsPanel.new()
+var _chat := Label.new()
+var _chat_lines: Array = [] # [text, seconds left]
 
 
 func _label(node: Label, preset: Control.LayoutPreset, size: int = 17) -> Label:
@@ -149,7 +154,6 @@ func setup(master: bool) -> void:
 	ask_box.custom_minimum_size = Vector2(520, 0)
 	_ask.add_child(ask_box)
 	ask_box.add_child(_ask_title)
-	_ask_text.placeholder_text = "Что делает ваш герой? Enter — отправить мастеру, Esc — отмена"
 	_ask_text.max_length = 200
 	_ask_text.text_submitted.connect(func(text: String) -> void:
 		close_ask()
@@ -192,8 +196,8 @@ func setup(master: bool) -> void:
 	_foe_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_foe_scroll.add_child(_foes)
 	_foes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for entry: Array in [["release", "Вернуть ИИ  (X)"], ["hold", "Приказ: всем стоять"], ["unhold", "Снять приказы"],
-			["release_cargo", "Освободить груз"], ["director", "Реплики и миссия (M) ▸"], ["tools", "Импровизация (N) ▸"],
+	for entry: Array in [["release", "Вернуть ИИ  (%s)" % Settings.key_name("release")], ["hold", "Приказ: всем стоять"], ["unhold", "Снять приказы"],
+			["release_cargo", "Освободить груз"], ["director", "Реплики и миссия (%s) ▸" % Settings.key_name("director")], ["tools", "Импровизация (%s) ▸" % Settings.key_name("tools")],
 			["saves", "Сохранения ▸"],
 			["replay", "Повторить"], ["lobby", "В комнату"]]:
 		gm_buttons[entry[0]] = _button(column, entry[1], entry[0])
@@ -255,6 +259,7 @@ func setup(master: bool) -> void:
 	title.text = "Личное меню · мир не на паузе"
 	menu_box.add_child(title)
 	_button(menu_box, "Продолжить", "resume")
+	_button(menu_box, "Настройки и клавиши", "settings")
 	_button(menu_box, "Выйти в главное меню", "leave")
 	_menu.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 	_menu.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -267,6 +272,15 @@ func setup(master: bool) -> void:
 	_sheet.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_sheet.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_sheet.visible = false
+	_root.add_child(_settings)
+	_settings.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	_settings.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_settings.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_label(_chat, Control.PRESET_CENTER_LEFT, 16)
+	_chat.add_theme_color_override("font_color", Color(0.75, 0.95, 1.0))
+	_chat.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_chat.custom_minimum_size = Vector2(340, 0)
+	_chat.grow_vertical = Control.GROW_DIRECTION_BOTH
 	for panel: PanelContainer in [_result, _director, _tools, _saves, _menu, _sheet, _ask]:
 		_opaque(panel)
 
@@ -293,11 +307,28 @@ func show_invite(line: String, code: String, addresses: PackedStringArray, port:
 	_invite.add_child(copy)
 
 
-func open_ask(about: String) -> void:
-	_ask_title.text = "Предложить своё действие · объект: " + about
+func open_ask(title: String, hint: String) -> void:
+	_ask_title.text = title
+	_ask_text.placeholder_text = hint
 	_ask_text.text = ""
 	_ask.visible = true
 	_ask_text.grab_focus()
+
+
+func open_settings() -> void:
+	_settings.open()
+
+
+func add_chat(who: String, text: String) -> void:
+	_chat_lines.append(["%s: %s" % [who, text], 14.0])
+	while _chat_lines.size() > 5:
+		_chat_lines.pop_front()
+	_lines.append("[%s] %s" % [who, text]) # stays in the journal
+
+
+## Whether the master is choosing a place for a new enemy.
+func placing() -> bool:
+	return _tools.visible
 
 
 func close_ask() -> void:
@@ -321,7 +352,7 @@ func open_wardrobe(kind: String, look: String) -> void:
 		_wardrobe.setup(Vector2i(340, 420))
 		box.add_child(_wardrobe)
 		_wardrobe.chosen.connect(func(id: String) -> void: ruling.emit("look", {"id": id}))
-		_button(box, "Готово  (O)", "wardrobe")
+		_button(box, "Готово", "wardrobe")
 		_closet.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 		_closet.grow_horizontal = Control.GROW_DIRECTION_BOTH
 		_closet.grow_vertical = Control.GROW_DIRECTION_BOTH
@@ -477,6 +508,8 @@ func show_foes(list: Array) -> void:
 
 func set_menu(open: bool) -> void:
 	_menu.visible = open
+	if not open:
+		_settings.visible = false
 
 
 func menu_open() -> bool:
@@ -492,6 +525,10 @@ func _process(delta: float) -> void:
 	_subtitle_left -= delta
 	if _subtitle_left <= 0.0:
 		_subtitle.text = ""
+	for line: Array in _chat_lines:
+		line[1] -= delta
+	_chat_lines = _chat_lines.filter(func(line: Array) -> bool: return line[1] > 0.0)
+	_chat.text = "\n".join(PackedStringArray(_chat_lines.map(func(line: Array) -> String: return line[0])))
 	_toast_left -= delta
 	if _toast_left <= 0.0:
 		_toast.text = ""

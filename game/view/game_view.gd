@@ -12,8 +12,13 @@ const Map := preload("res://core/map.gd")
 const Scenery := preload("res://view/scenery.gd")
 const Proposals := preload("res://sim/proposals.gd")
 const Stage := preload("res://view/stage_light.gd")
+const Settings := preload("res://view/settings.gd")
+const Marker := preload("res://view/marker.gd")
+const Landing := preload("res://core/landing.gd")
+const Cover := preload("res://core/cover.gd")
 
 const MOUSE_SPEED := 0.0028
+const SHOWN_FIRST := 0.15 # seconds a place is shown before a quick tap spends anything
 
 var main: Node
 var client: Node
@@ -50,6 +55,17 @@ var _first := false # the camera sits in the hero's eyes
 var _welcomed := false
 var _meter: Label # F3: frame times, for measuring on real hardware
 var _frames := PackedFloat32Array()
+var _precise := false # the right button: a closer look, a slower mouse and no running
+var _marker := Marker.new()
+var _held := 0 # the ability whose place is being shown
+var _held_alt := false
+var _held_for := 0.0
+var _held_gone := false # the key is already up, the cast follows
+var _shown: Dictionary = {} # what the marker says: {"aim", "reason", "note"}
+var _chatting := false
+var _shake := 0.0
+var _floats: Dictionary = {} # figure -> [when, how many], so numbers do not overlap
+var _tools_at := Vector3.INF
 
 
 ## host_info is filled only for the master of a local room: {"invite", "code", "port"}.
@@ -61,12 +77,14 @@ func setup(main_node: Node, client_node: Node, host_info: Dictionary) -> void:
 	add_child(_sfx)
 	add_child(_hud)
 	add_child(_predictor)
+	add_child(_marker)
 	client.welcomed.connect(_on_welcomed)
 	client.snapshot_received.connect(_on_snapshot)
 	client.event_received.connect(_on_event)
 	client.command_answered.connect(func(ok: bool, reason: String) -> void:
 		if not ok:
-			_hud.toast(reason))
+			_hud.toast(reason)
+			_sfx.play("deny"))
 
 
 func _on_welcomed(seat: int) -> void:
@@ -77,7 +95,10 @@ func _on_welcomed(seat: int) -> void:
 	master = seat == 0
 	_hud.setup(master)
 	_hud.action.connect(_on_action)
-	_hud.ruling.connect(func(kind: String, data: Dictionary) -> void: client.send_command(kind, data))
+	_hud.ruling.connect(func(kind: String, data: Dictionary) -> void:
+		if kind == "spawn" and data["place"] == -2:
+			data = data.merged({"at": _gm_focus})
+		client.send_command(kind, data))
 	_hud.preview.connect(func(point: Vector3) -> void: _gm_focus = point)
 	_hud.proposed.connect(_on_proposed)
 	if master and not _host_info.is_empty():
@@ -87,9 +108,13 @@ func _on_welcomed(seat: int) -> void:
 
 
 func _on_proposed(text: String) -> void:
-	_capture(true)
+	_capture(_controls_body())
 	if text.strip_edges() != "":
-		client.send_command("propose", {"about": _about, "text": text})
+		if _chatting:
+			client.send_command("chat", {"text": text})
+		else:
+			client.send_command("propose", {"about": _about, "text": text})
+	_chatting = false
 
 
 func _build_world() -> void:
@@ -121,7 +146,7 @@ func _build_world() -> void:
 	sphere.radius = 0.15
 	_spring.shape = sphere
 	_pivot.add_child(_spring)
-	_camera.fov = 70.0
+	_camera.fov = Settings.read("fov")
 	add_child(_camera)
 	_camera.current = true
 
@@ -296,6 +321,8 @@ func _who(id: int) -> String:
 func _dice(data: Dictionary) -> String:
 	var text := "%d + %d = %d против КД %d · %s" % [data["face"], data["bonus"], data["face"] + data["bonus"], data["ac"],
 		("крит" if data["crit"] else "попадание") if data["hit"] else "промах"]
+	if data.get("cover", 0) > 0:
+		text += " (укрытие +%d)" % data["cover"]
 	if data.has("damage"):
 		var faces := PackedStringArray()
 		for face: int in data["faces"]:
@@ -307,20 +334,44 @@ func _dice(data: Dictionary) -> String:
 	return text
 
 
-func _float_text(id: int, text: String, color: Color, at := Vector3.ZERO) -> void:
+func _float_text(id: int, text: String, color: Color, at := Vector3.ZERO, size := 72) -> void:
 	var label := Label3D.new()
 	label.text = text
 	label.modulate = color
-	label.font_size = 72
+	label.font_size = size
 	label.outline_size = 16
 	label.pixel_size = 0.004
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = true
-	label.position = (figures[id].position + Vector3(0, 2.0, 0)) if figures.has(id) else at
+	label.position = (figures[id].position + Vector3(0, 3.4 if figures[id].kind == "keeper" else 2.0, 0)) if figures.has(id) else at
+	var now := Time.get_ticks_msec()
+	var last: Array = _floats.get(id, [0, 0])
+	last = [now, last[1] + 1 if now - last[0] < 450 else 0]
+	_floats[id] = last
+	label.position.y += 0.34 * last[1]
 	add_child(label)
 	var tween := label.create_tween()
 	tween.tween_property(label, "position:y", label.position.y + 0.9, 1.1)
 	tween.tween_callback(label.queue_free)
+
+
+## One word over the target: what stopped the blow, or how much it hurt.
+func _verdict(data: Dictionary) -> Array:
+	if data["hit"]:
+		if data["crit"]:
+			return ["КРИТ -%d" % data["damage"], Color(1.0, 0.8, 0.2), 104]
+		return ["-%d" % data["damage"], Color(1.0, 0.35, 0.3), 72]
+	var total: int = data["face"] + data["bonus"]
+	if data.get("cover", 0) > 0 and data["face"] != 1 and total >= data["ac"] - data["cover"]:
+		return ["укрытие", Color(0.7, 0.85, 0.7), 64]
+	if data["face"] == 1 or total < 10:
+		return ["мимо", Color(0.75, 0.8, 0.85), 64]
+	return ["броня", Color(0.85, 0.9, 1.0), 64]
+
+
+func _jolt(at: Vector3, strength: float) -> void:
+	if Settings.read("shake") and _controls_body():
+		_shake = maxf(_shake, strength * clampf(1.0 - _camera.global_position.distance_to(at) / 25.0, 0.0, 1.0))
 
 
 ## Events arrive once each, so sounds and animations never double.
@@ -360,12 +411,16 @@ func _on_event(event: Dictionary) -> void:
 				_sfx.play("hit")
 				if figures.has(target):
 					figures[target].flinch()
-				_float_text(target, "-%d" % data["damage"], Color(1.0, 0.35, 0.3), spot + Vector3(0, 0.6, 0))
+				if target != 0 and target == _my_id():
+					_jolt(_camera.global_position, 0.5)
 			else:
-				_sfx.play("block")
-				_float_text(target, "блок" if data["face"] + data["bonus"] > 9 else "мимо", Color(0.8, 0.85, 0.9), spot)
+				_sfx.play("swing" if _verdict(data)[0] == "мимо" else "block")
+			var word := _verdict(data)
+			_float_text(target, word[0], word[1], spot + Vector3(0, 0.6, 0), word[2])
 		"whiff":
 			_swing(actor)
+			if actor == _my_id():
+				_hud.toast("Клинок не достал: подойдите ближе")
 			_sfx.play("swing")
 		"bolt":
 			_bolt(data["from"], data["to"])
@@ -375,6 +430,8 @@ func _on_event(event: Dictionary) -> void:
 			var scorch := Arena.box_mesh(Vector3(0.18, 0.18, 0.18), Color(0.08, 0.05, 0.04), data["at"])
 			add_child(scorch)
 			get_tree().create_timer(6.0).timeout.connect(scorch.queue_free)
+			_float_text(0, "преграда", Color(0.75, 0.75, 0.7), data["at"] + Vector3(0, 0.3, 0), 56)
+			_hud.add_log("Выстрел попал в преграду")
 		"shove":
 			if figures.has(actor):
 				figures[actor].shove()
@@ -392,6 +449,7 @@ func _on_event(event: Dictionary) -> void:
 			_sfx.play("warning")
 		"cargo_hit":
 			_sfx.play("crash")
+			_jolt(C.CARGO_CENTER, 1.0)
 			_hud.add_log("Груз ударил: 3d6 = %d, спасбросок ЛОВ СЛ %d" % [data["total"], data["dc"]])
 			for victim: Dictionary in data["victims"]:
 				var verdict := "половина" if victim["saved"] else "полный урон"
@@ -463,6 +521,7 @@ func _on_event(event: Dictionary) -> void:
 			var light: bool = event["kind"] == "beam"
 			_hud.add_log("%s: урон %d, спасбросок ЛОВ СЛ %d" % ["Луч" if light else "Волна", data["total"], data["dc"]])
 			_sfx.play("fire" if light else "crash")
+			_jolt(_camera.global_position, 0.6)
 			for victim: Dictionary in data["victims"]:
 				var verdict := "полный урон" if not victim["saved"] else ("уклонение" if light else "половина")
 				_hud.add_log("  %s: %d + %d · %s · -%d" % [_who(victim["actor"]), victim["face"], victim["bonus"], verdict, victim["damage"]])
@@ -535,11 +594,69 @@ func _on_event(event: Dictionary) -> void:
 				data["face"], data["bonus"], data["dc"], "устоял" if data["saved"] else "урон %d" % data["damage"]])
 			_float_text(data["target"], "устоял" if data["saved"] else "-%d" % data["damage"], Color(1.0, 0.9, 0.5))
 			_sfx.play("block" if data["saved"] else "fire")
+		"spark":
+			if figures.has(actor):
+				figures[actor].cast()
+			if figures.has(data["target"]):
+				_burst(figures[data["target"]].position + Vector3(0, 1.0, 0), 0.9, Color(1.0, 0.95, 0.7))
+			_hud.add_log("%s → %s · Божественная искра · спасбросок ТЕЛ %d + %d против СЛ %d · %s: -%d" % [_who(actor), _who(data["target"]),
+				data["face"], data["bonus"], data["dc"], "половина" if data["saved"] else "полный урон", data["damage"]])
+			_float_text(data["target"], "-%d" % data["damage"], Color(1.0, 0.9, 0.5))
+			_sfx.play("fire")
+		"missiles":
+			_swing(actor)
+			var darts := PackedStringArray()
+			for face: int in data["faces"]:
+				darts.append(str(face))
+				if figures.has(data["target"]):
+					_bolt(data["from"] + Vector3(randf_range(-0.4, 0.4), randf_range(-0.2, 0.4), randf_range(-0.4, 0.4)), figures[data["target"]].position + Vector3(0, 1.2, 0), Color(0.6, 0.75, 1.0), 2.0)
+			if figures.has(data["target"]):
+				figures[data["target"]].flinch()
+			_hud.add_log("%s → %s · Волшебная стрела · %dd4 выпало %s + %d = %d" % [_who(actor), _who(data["target"]), data["faces"].size(), "+".join(darts), data["faces"].size(), data["damage"]])
+			_float_text(data["target"], "-%d" % data["damage"], Color(0.7, 0.8, 1.0))
+			_sfx.play("fire")
+		"tactical":
+			_hud.add_log("%s: Тактический ум +%d = %d против СЛ %d · %s" % [_who(actor), data["extra"], data["total"], data["dc"], "успех, дыхание потрачено" if data["success"] else "не помогло, дыхание цело"])
+			_float_text(actor, "+%d" % data["extra"], Color(1.0, 0.8, 0.3))
+		"grip":
+			_hud.add_log("%s: %s" % [_who(actor), "меч двумя руками, щит за спиной (КД −2)" if data["grip"] == "two" else "снова меч и щит"])
+			_sfx.play("chain")
+		"grapple":
+			if figures.has(actor):
+				figures[actor].shove()
+			_hud.add_log("%s хватает · %s: спасбросок %s %d + %d против СЛ %d · %s" % [_who(actor), _who(data["target"]), data["ability"], data["face"], data["bonus"], data["dc"], "вывернулся" if data["saved"] else "схвачен"])
+			_float_text(data["target"], "вывернулся" if data["saved"] else "схвачен", Color(1.0, 0.85, 0.5))
+			_sfx.play("block" if data["saved"] else "hit")
+		"escape":
+			_hud.add_log("%s вырывается: %d + %d против СЛ %d · %s" % [_who(actor), data["face"], data["bonus"], data["dc"], "свободен" if data["success"] else "держат"])
+		"trick":
+			var move: String = {"trip": "подсечка", "withdraw": "отскок", "poison": "яд"}[data["trick"]]
+			if data["trick"] == "withdraw":
+				_hud.add_log("%s: отскок, уйти можно без ответа" % _who(actor))
+			else:
+				_hud.add_log("%s: %s · спасбросок %d + %d против СЛ %d · %s" % [_who(actor), move, data["face"], data["bonus"], data["dc"], "устоял" if data["saved"] else "подействовало"])
+				_float_text(data["target"], "устоял" if data["saved"] else {"trip": "сбит с ног", "poison": "отравлен"}[data["trick"]], Color(0.8, 1.0, 0.5))
+		"poison_end":
+			_hud.add_log("%s справляется с ядом" % _who(actor))
+		"key":
+			_hud.add_log("%s снимает со стража связку ключей: замки откроются без проверки" % _who(actor))
+			_sfx.play("chain")
+		"rest":
+			_hud.add_log("Короткий отдых")
+			for line: Dictionary in data["heroes"]:
+				_hud.add_log("  %s: +%d HP, костей хитов %d" % [_who(line["actor"]), line["healed"], line["dice"]])
+			_sfx.play("heal")
+		"chat":
+			_hud.add_chat(data["who"], data["text"])
+			_sfx.play("ping")
+		"ping":
+			_ping(data["who"], data["at"])
 		"fireball":
 			if figures.has(actor):
 				figures[actor].cast()
 			_bolt(data["from"], data["at"])
 			_burst(data["at"], C.FIREBALL_RADIUS, Color(1.0, 0.45, 0.1))
+			_jolt(data["at"], 0.8)
 			_hud.add_log("%s: Огненный шар, 8d6 = %d" % [_who(actor), data["total"]])
 			_sfx.play("crash")
 		"blast":
@@ -627,7 +744,8 @@ func _burst(at: Vector3, radius: float, color: Color) -> void:
 	sphere.radius = 1.0
 	sphere.height = 2.0
 	ball.mesh = sphere
-	var mat := Arena.material(Color(color, 0.4), 2.0)
+	var bright: bool = Settings.read("flashes")
+	var mat := Arena.material(Color(color, 0.4 if bright else 0.15), 2.0 if bright else 0.3)
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	ball.material_override = mat
@@ -638,6 +756,40 @@ func _burst(at: Vector3, radius: float, color: Color) -> void:
 	tween.tween_property(ball, "scale", Vector3.ONE * radius, 0.25)
 	tween.parallel().tween_property(mat, "albedo_color:a", 0.0, 0.45)
 	tween.tween_callback(ball.queue_free)
+
+
+## A companion's marker: a ring on the spot and a name above it.
+func _ping(who: String, at: Vector3) -> void:
+	var mark := Marker.new()
+	add_child(mark)
+	mark.begin()
+	mark.ring(at, 0.6, Color(1.0, 0.85, 0.3))
+	mark.finish()
+	var label := Label3D.new()
+	label.text = who + "\n▼"
+	label.font_size = 56
+	label.outline_size = 14
+	label.pixel_size = 0.004
+	label.modulate = Color(1.0, 0.85, 0.3)
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
+	label.position = at + Vector3(0, 0.8, 0)
+	mark.add_child(label)
+	get_tree().create_timer(5.0).timeout.connect(mark.queue_free)
+	_sfx.play("ping")
+
+
+func _send_ping(at_screen: Vector2) -> void:
+	if _controls_body() and not master:
+		var spot: Vector3 = _aim["aim"]
+		if figures.has(_aim["target"]):
+			spot = figures[_aim["target"]].position
+		client.send_command("ping", {"at": spot})
+		return
+	var from := _camera.project_ray_origin(at_screen)
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + _camera.project_ray_normal(at_screen) * 120.0, C.SOLID))
+	if not hit.is_empty():
+		client.send_command("ping", {"at": hit["position"]})
 
 
 func _bolt(from: Vector3, to: Vector3, color := Color(1.0, 0.55, 0.15), glow := 3.0) -> void:
@@ -659,8 +811,11 @@ func _controls_body() -> bool:
 func _unhandled_input(event: InputEvent) -> void:
 	if client == null or client.seat == -1:
 		return
-	if event is InputEventKey and event.pressed and not event.echo:
-		_key(event)
+	if event is InputEventKey:
+		if event.pressed and not event.echo:
+			_key(event)
+		elif not event.pressed and _held != 0 and Settings.action_of(event.physical_keycode) == "skill%d" % _held:
+			_held_gone = true
 		return
 	if _hud.menu_open() or _hud.asking() or _hud.dressing():
 		return
@@ -669,10 +824,16 @@ func _unhandled_input(event: InputEvent) -> void:
 	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	if event is InputEventMouseMotion:
 		if _controls_body() and captured:
-			_yaw = wrapf(_yaw - event.relative.x * MOUSE_SPEED, -PI, PI)
-			_pitch = clampf(_pitch - event.relative.y * MOUSE_SPEED, -1.3 if _first else -1.1, 1.3 if _first else 0.7)
+			var speed: float = MOUSE_SPEED * float(Settings.read("mouse")) * (0.45 if _precise else 1.0)
+			_yaw = wrapf(_yaw - event.relative.x * speed, -PI, PI)
+			_pitch = clampf(_pitch - event.relative.y * speed * (-1.0 if Settings.read("invert") else 1.0), -1.3 if _first else -1.1, 1.3 if _first else 0.7)
 		elif master and event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
 			_gm_yaw -= event.relative.x * 0.005
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and _controls_body():
+		if event.pressed and _held != 0:
+			_drop_held()
+		else:
+			_precise = event.pressed and captured
 	elif event is InputEventMouseButton and event.pressed:
 		match event.button_index:
 			MOUSE_BUTTON_WHEEL_UP:
@@ -681,6 +842,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_WHEEL_DOWN:
 				_distance = minf(6.0, _distance + 0.4)
 				_gm_height = minf(28.0, _gm_height + 1.0)
+			MOUSE_BUTTON_MIDDLE:
+				_send_ping(event.position)
 			MOUSE_BUTTON_LEFT:
 				if not _controls_body():
 					return
@@ -696,29 +859,43 @@ func _key(event: InputEventKey) -> void:
 	if _hud.asking() or _typing():
 		return
 	var playing := not master and not _hud.menu_open()
-	if _hud.dressing() and event.physical_keycode not in [KEY_O, KEY_ESCAPE]:
+	var action := Settings.action_of(event.physical_keycode)
+	if _hud.dressing() and action != "outfit" and event.physical_keycode != KEY_ESCAPE:
 		return
-	# Physical keys keep the controls working with a Russian layout.
 	match event.physical_keycode:
-		KEY_O:
-			_dress()
 		KEY_ESCAPE:
 			if _hud.dressing():
 				_dress()
 				return
+			if _held != 0:
+				_drop_held()
+				return
 			var open := not _hud.menu_open()
 			_hud.set_menu(open)
 			_capture(not open and _controls_body())
-		KEY_TAB:
-			_hud.toggle_sheet(_sheet())
 		KEY_F3:
 			_toggle_meter()
-		KEY_X:
+		KEY_ENTER, KEY_KP_ENTER:
+			if playing and client.snap.get("phase", "") == "lobby":
+				client.send_command("ready", {"value": not _mine_in_roster().get("ready", false)})
+	match action:
+		"outfit":
+			_dress()
+		"sheet":
+			_hud.toggle_sheet(_sheet())
+		"chat":
+			if not _hud.menu_open():
+				_chatting = true
+				_drop_held()
+				_capture(false)
+				_hud.open_ask("Сообщение всем · Enter — отправить, Esc — отмена", "Ваше сообщение")
+				get_viewport().set_input_as_handled()
+		"release":
 			if master and _body_id != 0:
 				client.send_command("release")
-		KEY_Q:
+		"shoulder":
 			_shoulder = -_shoulder
-		KEY_SPACE:
+		"dodge":
 			if _controls_body() and not _hud.menu_open():
 				if _my_state().get("prone", false):
 					client.send_command("stand")
@@ -728,26 +905,31 @@ func _key(event: InputEventKey) -> void:
 					if _predictor.active() and _my_state().get("dodge_ready", 0) <= _estimated_tick():
 						var direction := Vector3(move.x, 0, move.y).normalized() if move.length() > 0.1 else Vector3(sin(_yaw), 0, cos(_yaw))
 						_predictor.start_dodge(client.next_input(), direction)
-		KEY_ENTER, KEY_KP_ENTER:
-			if playing and client.snap.get("phase", "") == "lobby":
-				client.send_command("ready", {"value": not _mine_in_roster().get("ready", false)})
-		KEY_F:
+		"propose":
 			if playing and client.snap.get("phase", "") == "running" and _my_state().get("hp", 0) > 0:
 				_about = _subject()
 				_capture(false)
-				_hud.open_ask(Proposals.ABOUT[_about])
+				_hud.open_ask("Предложить своё действие · объект: " + str(Proposals.ABOUT[_about]), "Что делает ваш герой? Enter — отправить мастеру, Esc — отмена")
 				get_viewport().set_input_as_handled()
-		KEY_1:
+		"skill1":
 			_ability(1, event.shift_pressed)
-		KEY_2:
+		"skill2":
 			_ability(2, event.shift_pressed)
-		KEY_3:
+		"skill3":
 			_ability(3, event.shift_pressed)
-		KEY_V:
+		"skill4":
+			_ability(4, event.shift_pressed)
+		"potion":
+			if playing and not _my_state().is_empty():
+				client.send_command("skill", {"n": 5, "alt": false, "target": _thirsty(), "aim": Vector3.ZERO})
+		"grip":
+			if playing and _my_state().get("kind", "") == "fighter":
+				client.send_command("skill", {"n": 6, "alt": false, "target": 0, "aim": Vector3.ZERO})
+		"eyes":
 			if _controls_body():
 				_first = not _first
 				_hud.toast("Вид из глаз" if _first else "Вид из-за плеча")
-		KEY_R:
+		"react":
 			if playing and not _my_state().is_empty():
 				var modes: Array = C.REACTIONS[_my_state()["kind"]]
 				var next := 0
@@ -756,27 +938,27 @@ func _key(event: InputEventKey) -> void:
 						next = (i + 1) % modes.size()
 				client.send_command("react", {"mode": modes[next][0]})
 				_hud.toast("R · " + str(modes[next][1]))
-		KEY_Z:
+		"drop":
 			if playing and _my_state().get("conc", "") != "":
 				client.send_command("drop")
-		KEY_H:
+		"reserve":
 			if playing and not _my_state().is_empty():
 				var use: bool = not _my_state().get("use_inspiration", true)
 				client.send_command("insp", {"value": use})
-				_hud.toast("Вдохновение: " + ("перебросить первый провал" if use else "приберечь"))
-		KEY_E:
+				_hud.toast(("Вдохновение и Тактический ум: " if _my_state()["kind"] == "fighter" else "Вдохновение: ") + ("помогут при провале" if use else "приберечь"))
+		"use":
 			if not master and not _hud.menu_open():
 				client.send_command("use")
-		KEY_C:
+		"mercy":
 			if not master and not _hud.menu_open():
 				client.send_command("mercy", {"value": not _my_state().get("mercy", false)})
-		KEY_G:
+		"force":
 			if not master and not _hud.menu_open():
 				client.send_command("break")
-		KEY_M:
+		"director":
 			if master:
 				_hud.toggle_director()
-		KEY_N:
+		"tools":
 			if master:
 				_hud.toggle_tools()
 
@@ -832,13 +1014,156 @@ func _ability(number: int, alt: bool) -> void:
 	if state.is_empty():
 		return
 	var kind: String = state["kind"]
+	if _placed_ability(kind, number): # shown first, cast when the key is let go
+		_held = number
+		_held_alt = alt
+		_held_for = 0.0
+		_held_gone = false
+		return
 	var target: int = _aim["ally"] if kind == "priest" else _aim["target"]
+	if kind == "priest" and number == 4 and target == 0:
+		target = _aim["target"]
 	var point: Vector3 = _aim["aim"]
 	if kind == "fighter" and target == 0:
 		target = _foe_near(figures[_my_id()].position, C.REACH)
-	if kind == "wizard" and number == 1 and figures.has(_aim["target"]):
-		point = figures[_aim["target"]].position + Vector3(0, 0.9, 0) # burst on the foe, not on the wall behind
 	client.send_command("skill", {"n": number, "alt": alt, "target": target, "aim": point})
+
+
+func _placed_ability(kind: String, number: int) -> bool:
+	return (kind == "wizard" and number in [1, 2, 3]) or (kind == "priest" and number == 2)
+
+
+func _drop_held() -> void:
+	_held = 0
+	_shown = {}
+	_marker.begin()
+	_marker.finish()
+
+
+## Whom a potion is for: a companion on the floor beside the hero, then the aimed one.
+func _thirsty() -> int:
+	var me := _my_state()
+	for id: int in figures:
+		var other: Dictionary = figures[id].data
+		if id != _my_id() and C.HEROES.has(other["kind"]) and not other["dead"] and other["hp"] <= 0 \
+				and Vector2(other["pos"].x - me["pos"].x, other["pos"].z - me["pos"].z).length() <= C.REACH:
+			return id
+	return _aim["ally"]
+
+
+## Every frame while the key is down: the exact place the server will be asked for.
+func _show_held(delta: float) -> void:
+	_marker.begin()
+	if master and _hud.placing():
+		_marker.ring(_gm_focus, 0.5, Marker.GOOD)
+	if _held == 0:
+		_marker.finish()
+		return
+	var state := _my_state()
+	if state.is_empty() or state["hp"] <= 0 or not _placed_ability(state["kind"], _held) or client.snap["phase"] != "running" or _hud.menu_open():
+		_drop_held()
+		return
+	var me: Node3D = figures[_my_id()]
+	var eye := me.position + Vector3(0, 1.5, 0)
+	var space := get_world_3d().direct_space_state
+	_shown = {"aim": _aim["aim"], "reason": "", "note": ""}
+	match [state["kind"], _held]:
+		["wizard", 1]:
+			var goal: Vector3 = _aim["aim"]
+			if figures.has(_aim["target"]):
+				goal = figures[_aim["target"]].position + Vector3(0, 0.9, 0) # on the foe, not on the wall behind
+			_shown["aim"] = goal
+			var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, goal, C.SOLID))
+			var center: Vector3 = goal if wall.is_empty() else wall["position"]
+			center -= (center - eye).normalized() * 0.15
+			var far := eye.distance_to(goal) > C.FIREBALL_RANGE
+			_shown["reason"] = "Слишком далеко" if far else ""
+			_marker.ball(center, C.FIREBALL_RADIUS, Marker.BAD if far else Color(1.0, 0.55, 0.2))
+			var names := PackedStringArray()
+			for id: int in figures:
+				var other: Node = figures[id]
+				var foe := _is_foe(other)
+				if other.data["dead"] or other.data["captured"] or (not foe and id != _my_id() and not client.snap.get("friendly", true)):
+					continue
+				var body: float = float(C.MONSTERS[other.data["kind"]]["radius"]) if C.MONSTERS.has(other.data["kind"]) else C.ACTOR_RADIUS
+				if center.distance_to(other.position + Vector3(0, 0.9, 0)) > C.FIREBALL_RADIUS + body:
+					continue
+				if not Landing.clear(space, center, other.position + Vector3(0, 1.5, 0)) and not Landing.clear(space, center, other.position + Vector3(0, 0.4, 0)):
+					continue
+				names.append(str(other.data["name"]) + ("" if foe else " (СВОЙ)"))
+				_marker.ring(other.position, 0.55, Color(1.0, 0.7, 0.2) if foe else Marker.BAD)
+			_shown["note"] = "Заденет: " + (", ".join(names) if not names.is_empty() else "никого")
+		["wizard", 2]:
+			var place := _landing(me.position, space)
+			if place.has("goal"):
+				_shown["aim"] = place["goal"]
+				_marker.ring(place["goal"], 0.45, Marker.GOOD)
+				_marker.strip(place["goal"], Vector3.FORWARD, 0.05, 0.05, Marker.GOOD)
+			else:
+				_shown["reason"] = place["reason"]
+				_marker.ring(place["at"], 0.45, Marker.BAD)
+		["wizard", 3]:
+			var dir := Vector3(-sin(_yaw), 0, -cos(_yaw))
+			var start := me.position + Vector3(0, 0.6, 0)
+			var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(start, start + dir * C.ICE_LENGTH, C.SOLID))
+			_marker.strip(me.position, dir, C.ICE_LENGTH if wall.is_empty() else start.distance_to(wall["position"]), C.ICE_WIDTH, Color(0.7, 0.92, 1.0))
+		["priest", 2]:
+			var chosen := _blessed_by(me, state, space)
+			var names := PackedStringArray()
+			for id: int in chosen:
+				names.append(str(figures[id].data["name"]))
+				_marker.ring(figures[id].position, 0.55, Color(1.0, 0.9, 0.5))
+			_shown["note"] = "Благословение получат: " + ", ".join(names)
+	_marker.finish()
+	_held_for += delta
+	if _held_gone and _held_for >= SHOWN_FIRST:
+		if _shown["reason"] != "":
+			_hud.toast(_shown["reason"])
+			_sfx.play("deny")
+		else:
+			client.send_command("skill", {"n": _held, "alt": _held_alt or (state["kind"] == "wizard" and _held == 2),
+				"target": _aim["ally"] if state["kind"] == "priest" else _aim["target"], "aim": _shown["aim"]})
+		_drop_held()
+
+
+## The aimed spot, or the nearest free one back towards the hero.
+func _landing(from: Vector3, space: PhysicsDirectSpaceState3D) -> Dictionary:
+	var aim: Vector3 = _aim["aim"]
+	var flat := Vector3(aim.x - from.x, 0, aim.z - from.z)
+	var reach := minf(flat.length(), C.MISTY_RANGE - 0.3) # the server may see the hero a step behind
+	var first := Vector3.INF
+	var reason := "Нет видимого свободного места"
+	while reach > 0.8:
+		var spot := from + flat.normalized() * reach
+		spot.y = Map.height_at(spot.x, spot.z)
+		if not first.is_finite():
+			first = spot
+		var found := Landing.find(space, from, C.ACTOR_RADIUS, [], spot, true)
+		if found.has("goal"):
+			return found
+		reach -= 0.4
+	return {"reason": reason, "at": first if first.is_finite() else from}
+
+
+## The same order the server uses: the aimed companion, the priest, the nearest ones.
+func _blessed_by(me: Node3D, state: Dictionary, space: PhysicsDirectSpaceState3D) -> Array:
+	var circle := 0
+	for i: int in ([2, 1, 0] if _held_alt else [0, 1, 2]):
+		if circle == 0 and state["slots"][i] > 0:
+			circle = i + 1
+	var near: Array = []
+	var aimed: Array = []
+	var eye := me.position + Vector3(0, 1.5, 0)
+	for id: int in figures:
+		var other: Node3D = figures[id]
+		if id == _my_id() or not C.HEROES.has(other.data["kind"]) or other.data["dead"] or me.position.distance_to(other.position) > C.BLESS_RANGE:
+			continue
+		if id == _aim["ally"]:
+			aimed.append(id)
+		elif Landing.clear(space, eye, other.position + Vector3(0, 1.5, 0)):
+			near.append(id)
+	near.sort_custom(func(a: int, b: int) -> bool: return me.position.distance_squared_to(figures[a].position) < me.position.distance_squared_to(figures[b].position))
+	return (aimed + [_my_id()] + near).slice(0, 2 + circle)
 
 
 ## What the player is most likely talking about when proposing an action.
@@ -864,6 +1189,8 @@ func _on_action(name: String) -> void:
 	match name:
 		"wardrobe":
 			_dress()
+		"settings":
+			_hud.open_settings()
 		"resume":
 			_hud.set_menu(false)
 			_capture(_controls_body())
@@ -889,14 +1216,14 @@ func _sheet() -> String:
 	var clues: Array = client.snap.get("mission", {}).get("clues", [])
 	var journal := "" if clues.is_empty() else "\n\nУлики\n• " + "\n• ".join(PackedStringArray(clues))
 	if master:
-		return "Мастер: камера WASD, поворот правой кнопкой, колесо — высота. M — реплики и миссия." + journal
+		return "Мастер: камера WASD, поворот правой кнопкой, колесо — высота. %s — реплики и миссия, %s — импровизация, средняя кнопка — метка." % [Settings.key_name("director"), Settings.key_name("tools")] + journal
 	var text: String = {
-		"fighter": "Воин 5 уровня · HP 49 · КД 18\nМеч +7, 1d8+4. Толчок и сбивание: СЛ 15. Атлетика +7.\nВторое дыхание 1d10+5 (3 раза). Всплеск действий: два быстрых удара, один раз.\nРеакция: щит прикрывает соседа или удар по уходящему.",
-		"wizard": "Волшебник 5 уровня · HP 32 · КД 13\nОгненный снаряд +7, 2d10, до 36 м. Ячейки 4/3/2.\nОгненный шар (III) 8d6, радиус 6 м, СЛ 15 — задевает и своих.\nТуманный шаг (II) до 9 м. Лёд (II) 3×9 м, 12 с. Реакция: Щит (I), КД +5.",
-		"rogue": "Плут 5 уровня · HP 38 · КД 16\nЛук или меч +7, 1d6+4; скрытая атака +3d6: при преимуществе или союзнике рядом с целью.\nОтход или рывок на 3 с. Спрятаться: вне взгляда всех врагов, Скрытность +10.\nРеакция: вдвое уменьшить урон или ударить уходящего мечом.",
-		"priest": "Жрец 5 уровня · HP 43 · КД 18\nСвященное пламя 2d8, спасбросок ЛОВ СЛ 15, до 18 м. Ячейки 4/3/2.\nЛечащее слово 2d4+4 и выше. Благословение +1d4 к атакам и спасброскам.\nЩит веры +2 КД. Держать можно только одно. Реакция: булава по уходящему (R).",
+		"fighter": "Воин 5 уровня · HP 49 · КД 18\nМеч +7, 1d8+4. Толчок, сбивание и захват: СЛ 15. Атлетика +7.\nХват двумя руками: 1d10, КД 16 и свободная рука для захвата.\nТактический ум: +1d10 к проваленной проверке за счёт дыхания.\nВторое дыхание 1d10+5 (3 раза). Всплеск действий: два быстрых удара, один раз.\nРеакция: щит прикрывает соседа или удар по уходящему.",
+		"wizard": "Волшебник 5 уровня · HP 32 · КД 13\nОгненный снаряд +7, 2d10, до 36 м. Ячейки 4/3/2.\nОгненный шар (III) 8d6, радиус 6 м, СЛ 15 — задевает и своих.\nТуманный шаг (II) до 9 м. Лёд (II) 3×9 м, 12 с. Волшебная стрела (I): 3 снаряда 1d4+1 без промаха. Реакция: Щит (I), КД +5.",
+		"rogue": "Плут 5 уровня · HP 38 · КД 16\nЛук или меч +7, 1d6+4; скрытая атака +3d6: при преимуществе или союзнике рядом с целью.\nОтход или рывок на 3 с. Спрятаться: вне взгляда всех врагов, Скрытность +10.\nСкрытый удар может вместо одной d6 сбить с ног, отравить (СЛ 15) или дать отскочить.\nРеакция: вдвое уменьшить урон или ударить уходящего мечом.",
+		"priest": "Жрец 5 уровня · HP 43 · КД 18\nСвященное пламя 2d8, спасбросок ЛОВ СЛ 15, до 18 м. Ячейки 4/3/2.\nЛечащее слово 2d4+4 и выше. Благословение +1d4 к атакам и спасброскам.\nЩит веры +2 КД. Держать можно только одно. Божественная искра 1d8+4: лечит или жжёт, 2 раза. Реакция: булава по уходящему (R).",
 	}.get(_my_state().get("kind", ""), "")
-	return text + "\nПервая помощь: E рядом с умирающим." + journal
+	return text + "\nПервая помощь: %s рядом с умирающим. Зелье 2d4+2: %s, себе или соседу.\nУкрытие: +2 или +5 к КД и спасброску ЛОВ. Полный список клавиш: Esc → Настройки." % [Settings.key_name("use"), Settings.key_name("potion")] + journal
 
 
 func _mine_in_roster() -> Dictionary:
@@ -906,11 +1233,15 @@ func _mine_in_roster() -> Dictionary:
 	return {}
 
 
+func _down(action: String) -> float:
+	return float(Input.is_physical_key_pressed(Settings.key(action)))
+
+
 func _move_vector() -> Vector2:
 	if _typing():
 		return Vector2.ZERO
-	var side := float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A))
-	var ahead := float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S))
+	var side := _down("right") - _down("left")
+	var ahead := _down("forward") - _down("back")
 	var yaw := _yaw if _controls_body() else _gm_yaw
 	var move := Vector2(cos(yaw), -sin(yaw)) * side + Vector2(-sin(yaw), -cos(yaw)) * ahead
 	return move.limit_length(1.0)
@@ -921,7 +1252,7 @@ func _physics_process(_delta: float) -> void:
 		return
 	var active := not _hud.menu_open() and not _typing() and not _hud.dressing() and DisplayServer.window_is_focused()
 	var move := _move_vector() if active else Vector2.ZERO
-	var running := active and Input.is_physical_key_pressed(KEY_SHIFT)
+	var running := active and not _precise and _down("run") > 0.0
 	var seq: int = client.send_input(move, _yaw, running)
 	_predictor.push(seq, move, _yaw, running)
 
@@ -997,6 +1328,17 @@ func _update_aim() -> void:
 	if goal != Vector3.ZERO:
 		var eye: Vector3 = me.position + Vector3(0, 1.5, 0)
 		_aim["blocked"] = not space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, goal, C.SOLID)).is_empty()
+		if figures.has(_aim["target"]) and not _aim["blocked"] and me.data["kind"] != "priest": # holy light ignores it
+			var foe: Node3D = figures[_aim["target"]]
+			_aim["cover"] = Cover.behind(space, eye, foe.position, 1.5 if foe.kind == "keeper" else 1.0)
+			if _aim["cover"] == 0 and (me.data["kind"] == "wizard" or me.data["weapon"] == "bow"):
+				var others: Array = []
+				for id: int in figures:
+					var other: Dictionary = figures[id].data
+					if id != _my_id() and id != _aim["target"] and other["hp"] > 0 and not other["dead"] and not other["captured"] and not other["prone"]:
+						others.append([figures[id].position, C.ACTOR_RADIUS])
+				if Cover.between(eye, foe.position + Vector3(0, 1.2, 0), others):
+					_aim["cover"] = Cover.HALF
 
 
 func _beside(at: Vector3, point: Vector3) -> bool:
@@ -1026,6 +1368,7 @@ func _process(delta: float) -> void:
 			var gap: Vector3 = _camera.global_position - figures[id].position
 			figures[id].set_near(id != _my_id() and Vector2(gap.x, gap.z).length() < 1.0 and gap.y > -0.5 and gap.y < 3.0)
 	_update_aim()
+	_show_held(delta)
 	_update_hud(snap, tick)
 
 
@@ -1048,7 +1391,19 @@ func _update_cargo(snap: Dictionary, tick: float) -> void:
 	_ring.material_override = Arena.material(Color(1.0, 0.25, 0.1) if falling else Color(0.9, 0.7, 0.3, 0.35), 2.0 * pulse if falling else 0.0)
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and client != null and _welcomed:
+		_precise = false # nothing stays pressed in a window that lost the keyboard
+		_drop_held()
+		_capture(false)
+
+
 func _update_camera(delta: float) -> void:
+	var wide: float = Settings.read("fov")
+	_camera.fov = lerpf(_camera.fov, wide * 0.55 if _precise and _controls_body() else wide, 1.0 - exp(-delta * 14.0))
+	_shake = maxf(0.0, _shake - delta * 2.2)
+	_camera.h_offset = randf_range(-1.0, 1.0) * _shake * 0.06
+	_camera.v_offset = randf_range(-1.0, 1.0) * _shake * 0.06
 	if not _controls_body():
 		var move := _move_vector()
 		_gm_focus += Vector3(move.x, 0, move.y) * delta * 9.0
@@ -1171,15 +1526,15 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 		_dress()
 	if master:
 		if _body_id != 0:
-			abilities = "ЛКМ удар · WASD · X вернуть ИИ · Esc курсор"
+			abilities = "ЛКМ удар · %s вернуть ИИ · Esc курсор" % Settings.key_name("release")
 			if state.get("kind", "") == "keeper":
-				abilities = "ЛКМ якорь · 1 волна · WASD · X вернуть ИИ"
+				abilities = "ЛКМ якорь · %s волна · %s вернуть ИИ" % [Settings.key_name("skill1"), Settings.key_name("release")]
 	elif not state.is_empty():
 		mine = "%s · КД %d\n%d / %d HP%s" % [state["title"], state["ac"], state["hp"], state["max_hp"], _resources(state, tick)]
 		_hud.set_health(state["hp"], state["max_hp"])
 		abilities = _abilities(state, tick)
 		if phase == "lobby":
-			prompt = ("Enter — отменить готовность" if _mine_in_roster().get("ready", false) else "Enter — я готов") + "    O — облик"
+			prompt = ("Enter — отменить готовность" if _mine_in_roster().get("ready", false) else "Enter — я готов") + "    %s — облик    %s — чат" % [Settings.key_name("outfit"), Settings.key_name("chat")]
 		elif state["dying"]:
 			prompt = "Вы без сознания. Идут спасброски от смерти"
 		elif state["dead"]:
@@ -1187,16 +1542,18 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 		elif state["falling"]:
 			prompt = "Вы падаете… сейчас выберетесь по лестнице"
 		elif state["prone"]:
-			prompt = "Пробел — встать"
+			prompt = Settings.key_name("dodge") + " — встать"
 		elif state["channel"] > tick:
 			var what: String = str(state["channel_kind"]).get_slice(":", 0)
 			prompt = {"cut": "Режете верёвку…", "pick": "Возитесь с замком… не двигайтесь", "turn": "Разворачиваете зеркало… не двигайтесь"}.get(what, "")
+		elif _held != 0 and not _shown.is_empty():
+			prompt = (str(_shown["reason"]) if _shown["reason"] != "" else str(_shown["note"])) + "\nОтпустите — применить, правая кнопка — отмена"
 		elif _dying_near(state):
-			prompt = "E — оказать первую помощь (Медицина СЛ %d)" % C.AID_DC
+			prompt = "%s — первая помощь (Медицина СЛ %d)   ·   %s — влить зелье" % [Settings.key_name("use"), C.AID_DC, Settings.key_name("potion")]
 		elif _aim["blocked"]:
 			prompt = "Преграда на линии удара"
 		elif snap["cargo"] == "intact" and state["kind"] in ["fighter", "rogue"] and state["pos"].y < 1.0 and Vector2(state["pos"].x - C.ROPE_POINT.x, state["pos"].z - C.ROPE_POINT.z).length() <= C.REACH + 0.2:
-			prompt = "E — перерезать (1 с)   ·   G — рвануть руками (Атлетика СЛ 20)"
+			prompt = "%s — перерезать (1 с)   ·   %s — рвануть руками (Атлетика СЛ 20)" % [Settings.key_name("use"), Settings.key_name("force")]
 		elif _hand_prompt(state, mission) != "":
 			prompt = _hand_prompt(state, mission)
 		elif _aim["rope"]:
@@ -1204,12 +1561,15 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 		elif _aim["brace"] != "":
 			prompt = "%s · КД %d, %d HP" % [str(Map.BRACES[_aim["brace"]]["name"]).capitalize(), C.BRACE_AC, mission["braces"][_aim["brace"]]]
 		elif figures.has(_aim["target"]):
-			prompt = figures[_aim["target"]].data["name"]
+			prompt = figures[_aim["target"]].data["name"] + _condition(figures[_aim["target"]].data, tick)
+			if _aim.get("cover", 0) > 0:
+				prompt += "\nза укрытием: КД +%d" % _aim["cover"]
 		elif figures.has(_aim["ally"]) and state["kind"] == "priest":
 			var ally: Dictionary = figures[_aim["ally"]].data
 			prompt = "Союзник: %s %d/%d" % [ally["name"], ally["hp"], ally["max_hp"]]
 		if phase == "running":
-			abilities += "\nR %s    E Действие    C Брать живым: %s    F Своё действие    V Камера" % [_reaction_name(state), "ДА" if state["mercy"] else "нет"]
+			abilities += "\n%s %s    %s Действие    %s Зелье ×%d    %s Живым: %s    %s Своё действие    %s Чат" % [Settings.key_name("react"), _reaction_name(state),
+				Settings.key_name("use"), Settings.key_name("potion"), state["potions"], Settings.key_name("mercy"), "ДА" if state["mercy"] else "нет", Settings.key_name("propose"), Settings.key_name("chat")]
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not _hud.menu_open() and not _hud.asking() and not _hud.dressing():
 			prompt = "Щёлкните, чтобы управлять мышью"
 	var status := ""
@@ -1229,6 +1589,17 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			_capture(false)
 	_hud.set_result(outcome, mission.get("checkpoint", false))
+
+
+func _condition(state: Dictionary, tick: float) -> String:
+	var out := ""
+	if state.get("grappled", 0) != 0:
+		out += " · схвачен"
+	if state.get("poisoned", 0) > tick:
+		out += " · отравлен"
+	if state["prone"]:
+		out += " · сбит с ног"
+	return out
 
 
 func _dying_near(me: Dictionary) -> bool:
@@ -1255,6 +1626,8 @@ func _resources(state: Dictionary, tick: float) -> String:
 	var states := PackedStringArray()
 	if state["shield"] > tick:
 		states.append("Щит +5")
+	if state["grappling"] != 0:
+		states.append("Держит врага (%s — отпустить)" % Settings.key_name("skill4"))
 	if state["blessed"]:
 		states.append("Благословение")
 	if state["hidden"]:
@@ -1266,9 +1639,9 @@ func _resources(state: Dictionary, tick: float) -> String:
 	if state["disengage"] > tick:
 		states.append("Отход")
 	if state["conc"] != "":
-		states.append("Держит: %s\n(Z — отпустить)" % {"bless": "Благословение", "faith": "Щит веры", "ice": "лёд"}[state["conc"]])
+		states.append("Держит: %s\n(%s — отпустить)" % [{"bless": "Благословение", "faith": "Щит веры", "ice": "лёд"}[state["conc"]], Settings.key_name("drop")])
 	if state["inspiration"]:
-		states.append("Вдохновение (H: %s)" % ("перебросит провал" if state["use_inspiration"] else "бережёт"))
+		states.append("Вдохновение (%s: %s)" % [Settings.key_name("reserve"), "перебросит провал" if state["use_inspiration"] else "бережёт"])
 	lines.append_array(states) # a narrow column, clear of the abilities in the middle
 	return "" if lines.is_empty() else "\n" + "\n".join(lines)
 
@@ -1278,29 +1651,43 @@ func _abilities(state: Dictionary, tick: float) -> String:
 		return "" if until <= tick else " (%.1f с)" % ((until - tick) / C.TPS)
 	var main: String = wait.call(state["attack_ready"])
 	var bonus: String = wait.call(state["bonus_ready"])
-	var dodge: String = "Пробел Уход%s" % wait.call(state["dodge_ready"])
+	var k := func(number: int) -> String: return Settings.key_name("skill%d" % number)
+	var dodge: String = "%s Уход%s" % [Settings.key_name("dodge"), wait.call(state["dodge_ready"])]
 	match str(state["kind"]):
 		"fighter":
-			return "ЛКМ Меч%s    1 Толкнуть (Shift — сбить)    2 Второе дыхание ×%d%s    3 Всплеск ×%d    %s" % [main, state["winds"], bonus, state["surges"], dodge]
+			var two: bool = state["grip"] == "two"
+			return "ЛКМ %s%s    %s Толкнуть (Shift — сбить)    %s Дыхание ×%d%s    %s Всплеск ×%d    %s    %s %s    %s" % ["Меч 1d10" if two else "Меч", main, k.call(1), k.call(2),
+				state["winds"], bonus, k.call(3), state["surges"], ("%s Захват" % k.call(4)) if two else "%s Захват: нужна рука" % k.call(4), Settings.key_name("grip"), "Взять щит" if two else "Двумя руками", dodge]
 		"wizard":
-			return "ЛКМ Снаряд%s    1 Огненный шар    2 Туманный шаг%s    3 Лёд    %s" % [main, bonus, dodge]
+			return "ЛКМ Снаряд%s    %s Огненный шар    %s Туманный шаг%s    %s Лёд    %s Волшебная стрела    %s" % [main, k.call(1), k.call(2), bonus, k.call(3), k.call(4), dodge]
 		"rogue":
 			var weapon := "Лук, стрел %d" % state["arrows"] if state["weapon"] == "bow" else "Короткий меч"
-			return "ЛКМ %s%s    1 Сменить оружие    2 Отход (Shift — рывок)%s    3 Спрятаться    %s" % [weapon, main, bonus, dodge]
-	return "ЛКМ Священное пламя%s    1 Лечащее слово (Shift — сильнее)%s    2 Благословение    3 Щит веры    %s" % [main, bonus, dodge]
+			var trick := ""
+			for entry: Array in C.TRICKS:
+				if entry[0] == state["trick"]:
+					trick = entry[1]
+			return "ЛКМ %s%s    %s Сменить оружие    %s Отход (Shift — рывок)%s    %s Спрятаться    %s Скрытый удар: %s    %s" % [weapon, main, k.call(1), k.call(2), bonus, k.call(3), k.call(4), trick, dodge]
+	return "ЛКМ Священное пламя%s    %s Лечащее слово (Shift — сильнее)%s    %s Благословение    %s Щит веры    %s Искра ×%d    %s" % [main, k.call(1), bonus, k.call(2), k.call(3), k.call(4), state["sparks"], dodge]
 
 
 ## What the E key would do where the hero stands.
 func _hand_prompt(state: Dictionary, mission: Dictionary) -> String:
+	var use := Settings.key_name("use")
 	var at: Vector3 = state["pos"]
 	var braces: Dictionary = mission.get("braces", {})
 	for id: String in braces:
 		if braces[id] > 0 and _beside(at, Map.BRACES[id]["point"]):
-			return "E — открыть замок (Ловкость рук СЛ %d, 4 с) · или разбить" % C.LOCK_DC
+			if mission.get("key", false):
+				return use + " — открыть ключом (1 с)"
+			return use + " — открыть замок (Ловкость рук СЛ %d, 4 с) · или разбить" % C.LOCK_DC
 	for id: String in Map.MIRRORS:
 		var handle: Vector3 = Map.MIRRORS[id]["handle"]
 		if id not in mission.get("turned", []) and braces.get(id, 0) <= 0 and _beside(at, handle + Vector3(0, 1.0, 0)):
-			return "E — развернуть зеркало (2 с)"
+			return use + " — развернуть зеркало (2 с)"
 	if mission.get("scene", "") == "mission" and at.y < 1.0 and Vector2(at.x - Map.MECHANIC.x, at.z - Map.MECHANIC.z).length() <= 2.2:
-		return "E — осмотреть оправу линзы"
+		return use + " — осмотреть оправу линзы"
+	var guard: Dictionary = figures[100].data if figures.has(100) else {}
+	if mission.get("scene", "") == "mission" and not mission.get("key", false) and not guard.is_empty() and (guard["dead"] or guard["captured"]) \
+			and Vector2(at.x - guard["pos"].x, at.z - guard["pos"].z).length() <= C.REACH + 0.3:
+		return use + " — забрать ключи стража"
 	return ""

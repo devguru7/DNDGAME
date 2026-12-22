@@ -21,6 +21,7 @@ var _hero_buttons: Array[Button] = []
 var _hp_buttons: Array[Button] = []
 var _order_buttons: Array[Button] = []
 var _add: Button
+var _clear: Button
 var _listed: Array = []
 var _heroes: Array = []
 var _monsters: Array = []
@@ -79,18 +80,24 @@ func _init() -> void:
 	for entry: Array in ORDERS:
 		_order_buttons.append(_button(orders, entry[1], func() -> void: ruling.emit("order", {"id": _picked(_anyone), "order": entry[0]})))
 
-	_head(box, "Подкрепление (камера покажет место)")
+	_head(box, "Враги: до боя и подкрепление")
 	var spawn := _row(box)
 	for kind: String in SPAWNABLE:
 		_kind.add_item(C.MONSTERS[kind]["name"])
 	spawn.add_child(_kind)
 	for place: Array in Map.spawn_places():
 		_place.add_item(place[0])
-	_place.item_selected.connect(func(index: int) -> void: preview.emit(Map.spawn_places()[index][1]))
+	_place.add_item("В кольце под камерой")
+	_place.item_selected.connect(func(index: int) -> void:
+		if index < Map.spawn_places().size():
+			preview.emit(Map.spawn_places()[index][1]))
 	spawn.add_child(_place)
 	_add = _button(box, "Добавить врага", func() -> void:
-		preview.emit(Map.spawn_places()[_place.selected][1])
-		ruling.emit("spawn", {"what": SPAWNABLE[_kind.selected], "place": _place.selected}))
+		var here: bool = _place.selected >= Map.spawn_places().size()
+		if not here:
+			preview.emit(Map.spawn_places()[_place.selected][1])
+		ruling.emit("spawn", {"what": SPAWNABLE[_kind.selected], "place": -2 if here else _place.selected}))
+	_clear = _button(box, "Убрать расставленных", func() -> void: ruling.emit("clear", {}))
 
 	_friendly.text = "Взрывы задевают своих"
 	_friendly.button_pressed = true
@@ -131,6 +138,7 @@ func refresh(snap: Dictionary, heroes: Array, monsters: Array) -> void:
 		button.disabled = not running or _listed.is_empty()
 	for button: Button in _order_buttons:
 		button.disabled = not running or _picked(_anyone) not in _monsters
-	_add.disabled = not running
+	_add.disabled = snap.get("phase", "") == "ended"
+	_clear.disabled = snap.get("phase", "") != "lobby"
 	_friendly.disabled = snap.get("phase", "") != "lobby"
 	_friendly.set_pressed_no_signal(snap.get("friendly", true))

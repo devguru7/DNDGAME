@@ -4,6 +4,8 @@ extends CanvasLayer
 const C := preload("res://core/config.gd")
 const Invite := preload("res://net/invite.gd")
 const Wardrobe := preload("res://view/wardrobe.gd")
+const Settings := preload("res://view/settings.gd")
+const SettingsPanel := preload("res://view/settings_panel.gd")
 
 static var last := {"name": "", "invite": "", "address": "127.0.0.1", "port": C.PORT, "code": "", "cls": 0, "looks": {}}
 
@@ -13,6 +15,8 @@ var _error: Label
 
 func setup(main: Node, error: String) -> void:
 	_main = main
+	if last["name"] == "": # the first menu of this launch
+		last.merge(Settings.profile.duplicate(true), true)
 	var back := ColorRect.new()
 	back.color = Color(0.06, 0.11, 0.15)
 	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -39,7 +43,7 @@ func setup(main: Node, error: String) -> void:
 	var classes := OptionButton.new()
 	for kind: String in C.HEROES:
 		classes.add_item("%s — %s" % [C.HEROES[kind]["name"], C.CLASS_HINTS[kind]])
-	classes.selected = int(last["cls"])
+	classes.selected = clampi(int(last["cls"]), 0, C.HEROES.size() - 1)
 	box.add_child(classes)
 	var wardrobe := Wardrobe.new()
 	wardrobe.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -64,6 +68,8 @@ func setup(main: Node, error: String) -> void:
 	_button(box, "Подключиться", func() -> void:
 		last = {"name": hero_name.text.strip_edges(), "invite": invite.text.strip_edges(), "address": address.text.strip_edges(),
 			"port": port.text.to_int(), "code": code.text.strip_edges(), "cls": classes.selected, "looks": last["looks"]}
+		Settings.profile = {"name": last["name"], "cls": last["cls"], "looks": last["looks"]} # never the code
+		Settings.store()
 		var target := {"address": last["address"], "port": last["port"], "code": last["code"], "certificate": ""}
 		if last["invite"] != "":
 			target = Invite.decode(last["invite"])
@@ -75,6 +81,12 @@ func setup(main: Node, error: String) -> void:
 		target["name"] = last["name"]
 		_main.join.call_deferred(target))
 	box.add_child(HSeparator.new())
+	var settings := SettingsPanel.new()
+	add_child(settings)
+	settings.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	settings.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	settings.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_button(box, "Настройки и клавиши", settings.open)
 	_button(box, "Выход", func() -> void: get_tree().quit())
 	_text(box, "Includes material from the SRD 5.2.1 by Wizards of the Coast LLC, CC BY 4.0.\nПолный текст — THIRD_PARTY_NOTICES.txt", 11)
 

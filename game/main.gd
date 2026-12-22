@@ -7,6 +7,7 @@ const Server := preload("res://net/server.gd")
 const Client := preload("res://net/client.gd")
 const Invite := preload("res://net/invite.gd")
 const Identity := preload("res://net/identity.gd")
+const Settings := preload("res://view/settings.gd")
 
 const SESSION_FILE := "user://session.cfg"
 
@@ -20,6 +21,9 @@ func _ready() -> void:
 	for argument in OS.get_cmdline_user_args():
 		var pair := argument.trim_prefix("--").split("=", true, 1)
 		_options[pair[0]] = pair[1] if pair.size() > 1 else ""
+	if not _options.has("server") and not _options.has("bot"):
+		Settings.restore()
+		Settings.apply(get_tree())
 	if _options.has("server") or OS.has_feature("dedicated_server"):
 		_serve()
 	elif _options.has("bot"):

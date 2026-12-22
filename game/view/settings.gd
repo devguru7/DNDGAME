@@ -1,0 +1,125 @@
+extends RefCounted
+## What each player sets for themselves. Kept in one file next to the saves, without
+## invitations or codes. Nothing here reaches the server or changes a rule.
+
+static var path := "user://settings.cfg"
+
+const DEFAULTS := {"fov": 70.0, "mouse": 1.0, "invert": false, "volume": 0.8, "text": 1.0, "flashes": true, "shake": true,
+	"shadows": true, "quality": 1, "fullscreen": false}
+const LIMITS := {"fov": [55.0, 100.0, 1.0], "mouse": [0.2, 3.0, 0.05], "volume": [0.0, 1.0, 0.05], "text": [0.8, 1.3, 0.05]}
+
+## Physical keys, so they stay in place with a Russian layout. Esc, Enter, F3 and the
+## mouse buttons are fixed.
+const ACTIONS := {
+	"forward": ["Вперёд", KEY_W], "back": ["Назад", KEY_S], "left": ["Влево", KEY_A], "right": ["Вправо", KEY_D],
+	"run": ["Бег", KEY_SHIFT], "dodge": ["Уход, встать", KEY_SPACE],
+	"skill1": ["Умение 1", KEY_1], "skill2": ["Умение 2", KEY_2], "skill3": ["Умение 3", KEY_3], "skill4": ["Умение 4", KEY_4],
+	"potion": ["Зелье лечения", KEY_5], "grip": ["Сменить хват (воин)", KEY_B],
+	"use": ["Действие", KEY_E], "force": ["Рвануть верёвку", KEY_G], "react": ["Режим реакции", KEY_R],
+	"mercy": ["Брать живым", KEY_C], "propose": ["Своё действие", KEY_F], "drop": ["Отпустить заклинание", KEY_Z],
+	"reserve": ["Беречь вдохновение и дыхание", KEY_H], "eyes": ["Вид из глаз", KEY_V], "shoulder": ["Другое плечо", KEY_Q],
+	"sheet": ["Лист и журнал", KEY_TAB], "outfit": ["Облик (в комнате)", KEY_O], "chat": ["Чат", KEY_T],
+	"release": ["Мастер: вернуть ИИ", KEY_X], "director": ["Мастер: миссия", KEY_M], "tools": ["Мастер: импровизация", KEY_N],
+}
+const FIXED := [KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_F3]
+
+static var values: Dictionary = DEFAULTS.duplicate()
+static var profile := {"name": "", "cls": 0, "looks": {}}
+static var _keys: Dictionary = {} # action -> physical key, only what differs from the default
+
+
+static func read(name: String) -> Variant:
+	return values[name]
+
+
+static func put(name: String, value: Variant) -> void:
+	if LIMITS.has(name):
+		value = clampf(float(value), LIMITS[name][0], LIMITS[name][1])
+	values[name] = value
+
+
+static func key(action: String) -> int:
+	return int(_keys.get(action, ACTIONS[action][1]))
+
+
+static func action_of(code: int) -> String:
+	for action: String in ACTIONS:
+		if key(action) == code:
+			return action
+	return ""
+
+
+static func key_name(action: String) -> String:
+	var code := key(action)
+	return {KEY_SPACE: "Пробел", KEY_SHIFT: "Shift"}.get(code, OS.get_keycode_string(code)) as String
+
+
+## Two actions never share a key: the other one takes the old key instead.
+static func bind(action: String, code: int) -> bool:
+	if code == 0 or code in FIXED or not ACTIONS.has(action):
+		return false
+	var other := action_of(code)
+	if other != "" and other != action:
+		_keys[other] = key(action)
+	_keys[action] = code
+	return true
+
+
+static func reset_keys() -> void:
+	_keys.clear()
+
+
+static func restore() -> void:
+	values = DEFAULTS.duplicate()
+	_keys.clear()
+	var file := ConfigFile.new()
+	if file.load(path) != OK:
+		return
+	for name: String in DEFAULTS:
+		var saved: Variant = file.get_value("view", name, DEFAULTS[name])
+		if typeof(saved) == typeof(DEFAULTS[name]):
+			put(name, saved)
+	values["quality"] = clampi(values["quality"], 0, 2)
+	var taken := {}
+	for action: String in ACTIONS:
+		var code: Variant = file.get_value("keys", action, ACTIONS[action][1])
+		if code is int and code != 0 and code not in FIXED and not taken.has(code):
+			taken[code] = true
+			if code != ACTIONS[action][1]:
+				_keys[action] = code
+		else: # a damaged file must not leave an action without a key
+			_keys.clear()
+			break
+	for name: String in profile:
+		var saved: Variant = file.get_value("profile", name, profile[name])
+		if typeof(saved) == typeof(profile[name]):
+			profile[name] = saved
+
+
+static func store() -> void:
+	var file := ConfigFile.new()
+	for name: String in values:
+		file.set_value("view", name, values[name])
+	for action: String in ACTIONS:
+		file.set_value("keys", action, key(action))
+	for name: String in profile:
+		file.set_value("profile", name, profile[name])
+	file.save(path)
+
+
+## Everything that is not read frame by frame.
+static func apply(tree: SceneTree) -> void:
+	var volume: float = values["volume"]
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume, 0.0001)))
+	AudioServer.set_bus_mute(0, volume <= 0.0)
+	var window := tree.root
+	window.content_scale_factor = values["text"]
+	var quality: int = values["quality"]
+	window.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][quality]
+	window.scaling_3d_scale = [0.7, 1.0, 1.0][quality]
+	for sun: Node in tree.get_nodes_in_group("sun"):
+		(sun as DirectionalLight3D).shadow_enabled = values["shadows"]
+	if DisplayServer.get_name() != "headless":
+		var mode := Window.MODE_FULLSCREEN if values["fullscreen"] else Window.MODE_WINDOWED
+		if (window.mode == Window.MODE_FULLSCREEN) != values["fullscreen"]:
+			window.mode = mode

@@ -59,6 +59,9 @@ func _press(code: Key) -> void:
 	event.physical_keycode = code
 	event.pressed = true
 	_view._unhandled_input(event)
+	event = event.duplicate()
+	event.pressed = false
+	_view._unhandled_input(event)
 
 
 ## Moves the mouse until the crosshair rests on the point, as a player would.

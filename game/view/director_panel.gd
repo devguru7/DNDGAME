@@ -20,6 +20,7 @@ var _lens: Button
 var _countdown: Button
 var _checkpoint: Button
 var _skip: Button
+var _rest: Button
 var _talk_controls: Array[Control] = []
 var _lens_armed := 0.0
 var _heroes: Array = []
@@ -65,6 +66,7 @@ func _init() -> void:
 			ruling.emit("persuade", {"seat": _hero.get_item_id(_hero.selected), "skill": _skill.get_item_metadata(_skill.selected),
 				"mode": [0, 1, -1][_mode.selected]})))
 	_button(box, "Разрешить повторить разговор", func() -> void: ruling.emit("retry_talk", {}))
+	_rest = _button(box, "Короткий отдых группы", func() -> void: ruling.emit("rest", {}))
 	_skip = _button(box, "Сразу перейти во двор", func() -> void: ruling.emit("skip", {}))
 	_countdown = _button(box, "Начать отсчёт (финал)", func() -> void: ruling.emit("countdown", {}))
 	_checkpoint = _button(box, "Вернуться к контрольной точке", func() -> void: ruling.emit("checkpoint", {}))
@@ -121,6 +123,7 @@ func refresh(snap: Dictionary, heroes: Array) -> void:
 		_state.text = "Свободный бой: миссия не идёт, доступны только реплики."
 	for control: Control in _talk_controls:
 		(control as Button).disabled = not (running and active and talk == "")
+	_rest.disabled = not (running and active and mission.get("stage", "") != "finale")
 	_skip.disabled = not (running and active and mission.get("stage", "") == "pier")
 	_countdown.disabled = not (running and active and mission.get("stage", "") != "finale")
 	_checkpoint.disabled = not (active and mission.get("checkpoint", false))

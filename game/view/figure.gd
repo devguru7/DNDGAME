@@ -40,6 +40,7 @@ var _first_person := false
 var _hidden := false
 var _near := false
 var _faint := 0.0
+var _back_shield: Node3D # where the shield hangs while both hands hold the sword
 
 
 func _part(parent: Node3D, size: Vector3, at: Vector3, color: Color, emission := 0.0) -> MeshInstance3D:
@@ -75,6 +76,14 @@ func build(actor_kind: String, outfit := "") -> void:
 	else:
 		_plain()
 	_motion.setup(kind, _joints, carved)
+	if kind == "fighter":
+		_back_shield = Node3D.new()
+		for part: Node in (_joints["LeftItem"].get_children() if carved else []):
+			_back_shield.add_child(part.duplicate())
+		_back_shield.position = Vector3(0, 0.3, 0.36)
+		_back_shield.rotation = Vector3(0, PI, 0)
+		_back_shield.visible = false
+		_joints["Torso"].add_child(_back_shield)
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_label.position = Vector3(0, (2.4 if kind != "keeper" else 2.3) * scale_up, 0)
 	_label.font_size = 28
@@ -195,6 +204,11 @@ func apply(state: Dictionary) -> void:
 		_show("Stowed", archer)
 		_show("RightItem", not archer)
 		_show("BackItem", not archer)
+	elif kind == "fighter":
+		var two: bool = state.get("grip", "") == "two"
+		_show("LeftItem", not two)
+		_show("Shield", not two)
+		_back_shield.visible = two and not _first_person
 	elif kind == "priest":
 		_show("RightItem", state.get("react", "") == "on")
 		_show("Stowed", state.get("react", "") != "on")
@@ -210,6 +224,8 @@ func apply(state: Dictionary) -> void:
 		status = " · без сознания"
 	elif state["prone"]:
 		status = " · лежит"
+	elif state.get("grappled", 0) != 0:
+		status = " · схвачен"
 	elif state.get("hidden", false):
 		status = " · скрыт"
 	_label.text = "" if own else "%s\n%d/%d HP%s" % [state["name"], state["hp"], state["max_hp"], status]
@@ -336,9 +352,9 @@ func _process(delta: float) -> void:
 		position = position.lerp(target_pos, 1.0 - exp(-delta * 20.0) if not falling else 0.0)
 		rotation.y = lerp_angle(rotation.y, target_yaw, 1.0 - exp(-delta * 20.0))
 	var down: bool = data["dead"] or data["prone"] or data.get("captured", false)
-	_body.rotation.x = lerp_angle(_body.rotation.x, -PI / 2 if down and not _first_person else 0.0, 1.0 - exp(-delta * 12.0))
+	_body.rotation.x = lerp_angle(_body.rotation.x, PI / 2 if down and not _first_person else 0.0, 1.0 - exp(-delta * 12.0))
 	_body.rotation.z = _body.rotation.z + delta * 6.0 if falling and not _first_person else 0.0
-	_body.position.y = lerpf(_body.position.y, 0.2 if down else 0.0, 1.0 - exp(-delta * 12.0))
+	_body.position.y = lerpf(_body.position.y, 0.27 * _body.scale.x if down else 0.0, 1.0 - exp(-delta * 12.0))
 	_flinch = maxf(0.0, _flinch - delta)
 	_windup = maxf(0.0, _windup - delta)
 	_body.position.z = 0.18 * (_flinch / 0.25)
@@ -349,6 +365,10 @@ func _process(delta: float) -> void:
 		hold = "draw" if kind == "lookout" else "windup"
 	elif busy:
 		hold = "work"
+	elif data.get("grappling", 0) != 0:
+		hold = "grip"
+	elif data.get("grip", "") == "two":
+		hold = "two"
 	elif data.get("hidden", false) and kind == "rogue":
 		hold = "sneak"
 	_motion.on_map = on_map and not falling

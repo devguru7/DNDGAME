@@ -1,0 +1,218 @@
+extends "res://tests/test_view.gd"
+## What a player changes and sees: settings and keys, the place of a spell before it is
+## cast, the closer look, chat, markers, and enemies the master places before a fight.
+
+const Settings := preload("res://view/settings.gd")
+const SettingsPanel := preload("res://view/settings_panel.gd")
+const Landing := preload("res://core/landing.gd")
+
+
+func run(tree: SceneTree) -> void:
+	t = tree
+	Settings.path = "user://settings-test-%d.cfg" % OS.get_process_id()
+	await _settings()
+	_main = Main.new()
+	_server = Server.new()
+	t.root.add_child(_server)
+	var port := 32000 + randi() % 8000
+	t.check(_server.start(port, {"gm": "mastercode", "hero": "herocode"}) == OK, "window test server starts")
+	await _hero_window(port)
+	await _master_window(port)
+	_server.queue_free()
+	_main.free()
+	Settings.values = Settings.DEFAULTS.duplicate()
+	Settings.reset_keys()
+	Settings.apply(t)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.path))
+	await _frames(3)
+
+
+func _settings() -> void:
+	var used := {}
+	for action: String in Settings.ACTIONS:
+		used[Settings.key(action)] = true
+	t.check(used.size() == Settings.ACTIONS.size(), "no two actions share a default key")
+	t.check(Settings.bind("use", KEY_R) and Settings.key("use") == KEY_R and Settings.key("react") == KEY_E, "taking a used key swaps the two")
+	t.check(not Settings.bind("use", KEY_ESCAPE) and not Settings.bind("nothing", KEY_P) and Settings.key("use") == KEY_R, "fixed keys stay fixed")
+	Settings.put("fov", 400.0)
+	Settings.put("shake", false)
+	Settings.profile["name"] = "Мирон"
+	Settings.store()
+	var text := FileAccess.get_file_as_string(Settings.path)
+	t.check(not text.contains("code") and not text.contains("invite") and not text.contains("TB1:"), "no invitation in the settings file")
+	Settings.values = Settings.DEFAULTS.duplicate()
+	Settings.reset_keys()
+	Settings.profile["name"] = ""
+	Settings.restore()
+	t.check(Settings.read("fov") == 100.0 and not Settings.read("shake") and Settings.key("react") == KEY_E and Settings.profile["name"] == "Мирон", "everything returns after a restart, within limits")
+	var broken := FileAccess.open(Settings.path, FileAccess.WRITE)
+	broken.store_string("[view]\nfov=\"wide\"\nquality=77\n[keys]\nuse=82\nreact=82\n")
+	broken.close()
+	Settings.restore()
+	used.clear()
+	for action: String in Settings.ACTIONS:
+		used[Settings.key(action)] = true
+	t.check(Settings.read("fov") == 70.0 and Settings.read("quality") == 2 and used.size() == Settings.ACTIONS.size(), "a damaged file does no harm")
+	Settings.values = Settings.DEFAULTS.duplicate()
+	Settings.reset_keys()
+
+	var panel := SettingsPanel.new()
+	t.root.add_child(panel)
+	panel.open()
+	panel._buttons["use"].pressed.emit()
+	var event := InputEventKey.new()
+	event.physical_keycode = KEY_U
+	event.pressed = true
+	panel._input(event)
+	t.check(Settings.key("use") == KEY_U and panel._buttons["use"].text.ends_with("U"), "a new key is set in the window: %s" % panel._buttons["use"].text)
+	event.physical_keycode = KEY_ESCAPE
+	panel._input(event)
+	t.check(not panel.visible, "Esc closes it")
+	panel.queue_free()
+	Settings.reset_keys()
+	Settings.put("volume", 0.0)
+	Settings.put("shadows", false)
+	Settings.apply(t)
+	t.check(AudioServer.is_bus_mute(0), "volume zero is silence")
+	Settings.values = Settings.DEFAULTS.duplicate()
+	Settings.apply(t)
+	await _frames(1)
+	t.groups_done += 1
+
+
+func _down(code: Key, pressed := true) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = code
+	event.pressed = pressed
+	_view._unhandled_input(event)
+
+
+func _mouse(button: MouseButton, pressed := true) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = button
+	event.pressed = pressed
+	_view._unhandled_input(event)
+
+
+func _events(kind: String) -> Array:
+	return _heard.filter(func(event: Dictionary) -> bool: return event["kind"] == kind)
+
+
+var _heard: Array = []
+
+
+func _hero_window(port: int) -> void:
+	await _join("wizard", "herocode", port)
+	_client.event_received.connect(func(event: Dictionary) -> void: _heard.append(event))
+	var seat: int = _client.seat
+	_server.sim.game_master("start", {"scene": "yard"})
+	_server.sim.brains.clear()
+	_server.sim.add_hero(4, "fighter", "Ася")
+	var wizard: Node = _server.sim.actors[seat]
+	_put(100, Vector3(9, 0, 7), Vector3.ZERO)
+	_put(seat, Vector3(-1, 0, 6), Vector3(5, 0, 6))
+	_put(4, Vector3(4, 0, 6), Vector3(5, 0, 6))
+	_view._distance = 2.0
+	await _frames(20)
+	# A step right into a friend: another place is taken, and shown before the slot goes.
+	await _point_at(Vector3(4, 0, 6))
+	var slots: Array = wizard.slots.duplicate()
+	_down(KEY_2)
+	await _frames(12)
+	var shown: Dictionary = _view._shown.duplicate()
+	t.check(wizard.slots == slots and shown.get("reason", "?") == "", "holding the key spends nothing: %s" % [shown])
+	t.check(shown["aim"].distance_to(_server.sim.actors[4].position) >= 0.75, "the marker stands beside the friend, not in them")
+	_down(KEY_2, false)
+	await _frames(10)
+	t.check(wizard.slots[1] == slots[1] - 1 and wizard.position.distance_to(shown["aim"]) < 0.02, "the wizard lands on the marker: %.3f m off" % wizard.position.distance_to(shown["aim"]))
+	# The right button takes it back.
+	wizard.bonus_ready_at = 0
+	wizard.slot_lock_until = 0
+	slots = wizard.slots.duplicate()
+	_down(KEY_2)
+	await _frames(6)
+	_mouse(MOUSE_BUTTON_RIGHT)
+	_down(KEY_2, false)
+	await _frames(8)
+	t.check(wizard.slots == slots and _view._held == 0, "the right button cancels")
+	# The fireball names a friend it would burn.
+	_put(seat, Vector3(-6, 0, 6), Vector3(5, 0, 6))
+	await _frames(16)
+	await _point_at(_server.sim.actors[4].position + Vector3(0, 0.2, 0))
+	_down(KEY_1)
+	await _frames(8)
+	t.check(str(_view._shown.get("note", "")).contains("Ася (СВОЙ)"), "the preview warns about a friend: %s" % _view._shown.get("note", ""))
+	_down(KEY_ESCAPE)
+	t.check(_view._held == 0 and not _view._hud.menu_open(), "Esc puts it away without opening the menu")
+	_down(KEY_1, false)
+	await _frames(6)
+	t.check(wizard.slots == slots, "and nothing was cast")
+
+	# A closer look changes what is seen, not what is allowed.
+	var wide: float = _view._camera.fov
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_view._precise = true
+	await _frames(20)
+	t.check(_view._camera.fov < wide * 0.65, "the right button brings the view closer")
+	_view._precise = false
+	await _frames(20)
+	t.check(_view._camera.fov > wide * 0.95, "and back")
+
+	_heard.clear()
+	_down(KEY_T)
+	t.check(_view._hud.asking(), "T opens the chat")
+	_view._hud._ask_text.text_submitted.emit("Жду у ворот\u0007")
+	await _frames(10)
+	var said := _events("chat")
+	t.check(said.size() == 1 and said[0]["data"]["text"] == "Жду у ворот" and _view._hud._chat.text.contains("Жду у ворот"), "the message comes back to the screen, cleaned: %s" % [said])
+	_mouse(MOUSE_BUTTON_MIDDLE)
+	_mouse(MOUSE_BUTTON_MIDDLE)
+	await _frames(12)
+	t.check(_events("ping").size() <= 1, "markers cannot be spammed")
+	await t.create_timer(0.6).timeout
+	_mouse(MOUSE_BUTTON_MIDDLE)
+	await _frames(12)
+	t.check(_events("ping").size() >= 1 and _events("ping")[-1]["data"]["who"] == wizard.stats["name"], "a marker reaches the table")
+
+	# Rebound keys work in the game itself.
+	Settings.bind("eyes", KEY_K)
+	_down(KEY_V)
+	t.check(not _view._first, "the old key is free")
+	_down(KEY_K)
+	t.check(_view._first, "the new one switches the camera")
+	Settings.reset_keys()
+	# Losing the window lets go of everything.
+	_down(KEY_1)
+	_view._precise = true
+	_view._notification(MainLoop.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	t.check(_view._held == 0 and not _view._precise, "nothing stays pressed after Alt+Tab")
+	# Each outcome has its own word.
+	var words := {}
+	for roll: Array in [[18, true, false, 0, 15], [20, true, true, 0, 15], [2, false, false, 0, 15], [6, false, false, 0, 15], [9, false, false, 2, 17]]:
+		words[_view._verdict({"face": roll[0], "bonus": 7, "hit": roll[1], "crit": roll[2], "cover": roll[3], "ac": roll[4], "damage": 9})[0]] = true
+	t.check(words.keys() == ["-9", "КРИТ -9", "мимо", "броня", "укрытие"], "hit, crit, miss, armour and cover read differently: %s" % [words.keys()])
+	_server.sim.remove_hero(4)
+	await _leave()
+	_server.sim.remove_hero(seat)
+	_server._seats.erase(seat)
+	t.groups_done += 1
+
+
+func _master_window(port: int) -> void:
+	_server.sim.paused = false
+	_server.sim.game_master("lobby", {})
+	await _join("fighter", "mastercode", port)
+	_press(KEY_N)
+	_view._gm_focus = Vector3(5, 0, -3)
+	await _frames(6)
+	var tools: Node = _view._hud._tools
+	t.check(tools.visible and not tools._add.disabled and not tools._clear.disabled, "before the start the master may place foes")
+	tools._place.select(tools._place.item_count - 1)
+	tools._add.pressed.emit()
+	await _frames(12)
+	t.check(_server.sim.actors.has(110) and _server.sim.actors[110].position.distance_to(Vector3(5, 0, -3)) < 0.05, "a foe appears under the camera")
+	tools._clear.pressed.emit()
+	await _frames(12)
+	t.check(not _server.sim.actors.has(110), "and is taken away")
+	await _leave()
+	t.groups_done += 1
