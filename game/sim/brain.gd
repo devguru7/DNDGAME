@@ -4,7 +4,11 @@ extends RefCounted
 
 const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
+const Rules := preload("res://core/rules.gd")
 const Actor := preload("res://sim/actor.gd")
+const Ailments := preload("res://sim/ailments.gd")
+
+const EARSHOT := 4.0 # metres at which a blinded monster, or one facing the unseen, still finds a hero
 
 var target_id := 0
 var held_since := 0
@@ -42,27 +46,32 @@ func take_order(match_node: Node, body: Actor, order: String) -> void:
 		for spot: Vector3 in Map.posts(body.position.y > 2.0):
 			var nearest := INF
 			for actor: Actor in match_node.actors.values():
-				if actor.is_hero() and actor.can_act():
+				if actor.is_hero() and actor.in_fight():
 					nearest = minf(nearest, actor.position.distance_to(spot))
 			if nearest < INF and nearest > farthest:
 				farthest = nearest
 				retreat_to = spot
 
 
+## How far this hero is noticed: by ear alone when the eyes do not help.
+func _senses(body: Actor, hero: Actor) -> float:
+	return float(body.stats["sight"]) if Ailments.sees(body, hero) else EARSHOT
+
+
 ## A hidden hero in the open is found by being close, by a sharp eye, or by one search.
 func notice(match_node: Node, body: Actor, tick: int) -> void:
 	for hero: Actor in match_node.actors.values():
-		if not hero.is_hero() or hero.hidden == 0 or not hero.can_act():
+		if not hero.is_hero() or hero.hidden == 0 or not hero.in_fight():
 			continue
 		var distance := body.flat_distance(hero.position)
-		if distance > float(body.stats["sight"]) or not match_node.line_clear(body.eye(), hero.eye()):
+		if distance > _senses(body, hero) or not match_node.line_clear(body.eye(), hero.eye()):
 			continue
 		var sense := int(body.stats["perception"])
 		var found := distance <= 2.0 or 10 + sense >= hero.hidden
 		if not found and tick < search_until and distance <= 8.0 and _searched.get(hero.id, -1) != hero.hide_serial:
 			_searched[hero.id] = hero.hide_serial
-			var face: int = match_node.dice.roll(20)
-			found = face + sense >= hero.hidden
+			var face := Rules.d20(match_node.dice, false, Ailments.weak(match_node, body))
+			found = face + sense - Ailments.burden(body) >= hero.hidden
 			match_node.emit("search", {"actor": body.id, "face": face, "bonus": sense, "dc": hero.hidden, "success": found}, [])
 		if found:
 			hero.hidden = 0
@@ -75,9 +84,9 @@ func choose_target(match_node: Node, body: Actor, tick: int) -> void:
 	var best_score := -INF
 	var current_score := -INF
 	for actor: Actor in match_node.actors.values():
-		if not actor.is_hero() or not actor.can_act() or actor.hidden > 0:
+		if not actor.is_hero() or not actor.in_fight() or actor.hidden > 0 or Ailments.charmed_by(body, actor):
 			continue
-		if body.flat_distance(actor.position) > float(body.stats["sight"]) or not match_node.line_clear(body.eye(), actor.eye()):
+		if body.flat_distance(actor.position) > _senses(body, actor) or not match_node.line_clear(body.eye(), actor.eye()):
 			continue
 		var score := _score(match_node, body, actor)
 		if actor.id == target_id:
@@ -122,7 +131,7 @@ func think(match_node: Node, body: Actor, tick: int) -> void:
 		notice(match_node, body, tick)
 		choose_target(match_node, body, tick)
 	var target: Actor = match_node.actors.get(target_id)
-	if target != null and (not target.can_act() or target.hidden > 0 or not match_node.line_clear(body.eye(), target.eye())):
+	if target != null and (not target.in_fight() or target.hidden > 0 or Ailments.charmed_by(body, target) or not match_node.line_clear(body.eye(), target.eye())):
 		target = null
 		target_id = 0
 	if body.prone:
@@ -170,6 +179,13 @@ func _walk(match_node: Node, body: Actor, goal: Vector3, tick: int, idle_there: 
 	if body.order == "hold":
 		intent = "стоит по приказу"
 		return
+	if body.under("still"):
+		intent = "не может сойти с места"
+		return
+	for point in body.fears:
+		if body.position.distance_to(goal) > 0.6 and Vector2(goal.x - point.x, goal.z - point.z).length() < body.flat_distance(point) - 0.3:
+			intent = "боится подойти"
+			return
 	if body.order == "guard" and goal.distance_to(guard_point) > 6.0:
 		goal = guard_point
 		intent = "держит точку по приказу"

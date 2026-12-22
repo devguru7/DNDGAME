@@ -1,7 +1,7 @@
 extends RefCounted
 ## Shared constants. One world unit is one metre; the server runs 30 ticks per second.
 
-const VERSION := "0.7-b"
+const VERSION := "0.7-c"
 const PORT := 7777
 const TPS := 30
 const SNAPSHOT_EVERY := 2

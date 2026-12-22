@@ -4,6 +4,7 @@ extends CharacterBody3D
 const C := preload("res://core/config.gd")
 const Rules := preload("res://core/rules.gd")
 const Map := preload("res://core/map.gd")
+const Conditions := preload("res://core/conditions.gd")
 
 var id := 0
 var kind := "fighter"
@@ -71,8 +72,9 @@ var trick := "" # rogue: what a sneak attack trades one die for
 var grappling := 0 # whom this hero holds
 var grappled_by := 0
 var escape_at := 0
-var poisoned_until := 0
-var poison_save_at := 0
+var ailments: Array[Dictionary] = [] # {"kind", "source", "until"}, see sim/ailments.gd
+var exhaustion := 0
+var temp_hp := 0 # lost first, never added up
 var sparks := 0 # priest: Channel Divinity
 var potions := 0
 var hit_dice := 0
@@ -86,6 +88,8 @@ var frenzy_at := 0 # once a round
 var cleave_at := 0
 var hatchets := 0
 var clock := 0 # the last tick this body moved, for the timed speed changes
+
+var fears: Array[Vector3] = [] # where the sources of fear stand, renewed every tick
 
 # Intent for this tick, filled by a player, the game master or the AI.
 var wish := Vector3.ZERO
@@ -138,8 +142,45 @@ func is_hero() -> bool:
 	return C.HEROES.has(kind)
 
 
-func can_act() -> bool:
+## Still a party to the fight: may be struck, helped and counted, even when helpless.
+func in_fight() -> bool:
 	return not dead and not captured and hp > 0 and falling_until == 0
+
+
+func can_act() -> bool:
+	return in_fight() and not under("no_act")
+
+
+## Whether this body has a condition, whatever brought it.
+func has(condition: String) -> bool:
+	match condition:
+		"prone":
+			return prone
+		"grappled":
+			return grappled_by != 0
+		"exhaustion":
+			return exhaustion > 0
+		"unconscious":
+			if hp <= 0 or captured:
+				return true
+		"poisoned":
+			if has("petrified"):
+				return false
+	for entry: Dictionary in ailments:
+		if entry["kind"] == condition:
+			return true
+	return false
+
+
+## Whether any of its conditions brings this rule (see core/conditions.gd).
+func under(rule: String) -> bool:
+	if prone and Conditions.brings("prone", rule) or grappled_by != 0 and Conditions.brings("grappled", rule) \
+			or (hp <= 0 or captured) and Conditions.brings("unconscious", rule):
+		return true
+	for entry: Dictionary in ailments:
+		if Conditions.brings(entry["kind"], rule) and has(entry["kind"]):
+			return true
+	return false
 
 
 func eye() -> Vector3:
@@ -193,6 +234,8 @@ func set_dead() -> void:
 	stable = false
 	hp = 0
 	fall_out()
+	ailments.clear()
+	temp_hp = 0
 	collision_layer = 0
 	collision_mask = C.LAYER_WORLD
 
@@ -202,24 +245,44 @@ func move_tick(tick: int) -> void:
 	clock = tick
 	if not can_act():
 		return
-	var speed := base_speed * (C.RUN_SPEED / C.WALK_SPEED if running else 1.0)
+	var pace := maxf(0.0, base_speed - C.WALK_SPEED * Conditions.SLOWER * exhaustion)
+	var speed := pace * (C.RUN_SPEED / C.WALK_SPEED if running else 1.0)
 	if dash_until > tick:
-		speed = base_speed * 2.0 # does not add up with running
+		speed = pace * 2.0 # does not add up with running
 	var direction := wish
 	if prone:
-		speed = base_speed * 0.5 if stands_at == 0 else 0.0
-	if windup_until > tick or grappled_by != 0:
+		speed = pace * 0.5 if stands_at == 0 else 0.0
+	if windup_until > tick or under("still"):
 		speed = 0.0
 	if dodge_until >= tick: # exactly DODGE_TICKS steps after the press
 		direction = dodge_dir
 		speed = C.DODGE_DISTANCE / (float(C.DODGE_TICKS) / C.TPS)
 	elif slowed or grappling != 0:
 		speed *= 0.5
+	if not fears.is_empty():
+		direction = _shy(direction)
 	velocity = direction * speed
 	if velocity.length() < 0.01:
 		return
 	moving = true
 	slide(velocity / C.TPS)
+
+
+## One may go round what one fears, never nearer to it. Between two fears: stand still.
+func _shy(direction: Vector3) -> Vector3:
+	for i in 2:
+		for point in fears:
+			direction -= _nearer(direction, point)
+	for point in fears:
+		if _nearer(direction, point).length() > 0.01:
+			return Vector3.ZERO
+	return direction
+
+
+## The part of a direction that leads straight to a point.
+func _nearer(direction: Vector3, point: Vector3) -> Vector3:
+	var to := Vector3(point.x - position.x, 0, point.z - position.z).normalized()
+	return to * maxf(0.0, direction.dot(to))
 
 
 ## Fixed-step sliding, independent of the frame rate of the process. The engine learns where
@@ -253,6 +316,7 @@ func state() -> Dictionary:
 		"slot_lock": slot_lock_until, "shield": shield_until, "hidden": hidden > 0, "conc": conc.get("kind", ""),
 		"dash": dash_until, "disengage": disengage_until, "slowed": slowed, "falling": falling_until > 0,
 		"inspiration": inspiration, "use_inspiration": use_inspiration, "grip": grip, "trick": trick,
-		"grappling": grappling, "grappled": grappled_by, "poisoned": poisoned_until, "sparks": sparks, "potions": potions, "hit_dice": hit_dice,
+		"grappling": grappling, "grappled": grappled_by, "ailments": ailments.map(func(entry: Dictionary) -> Array: return [entry["kind"], entry["until"], entry["source"]]),
+		"exhaustion": exhaustion, "temp_hp": temp_hp, "fears": fears.duplicate(), "sparks": sparks, "potions": potions, "hit_dice": hit_dice,
 		"rages": rages, "rage": rage_until, "reckless": reckless, "reckless_until": reckless_until, "hatchets": hatchets,
 	}

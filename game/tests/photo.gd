@@ -114,6 +114,26 @@ func _run() -> void:
 		await _snap(shot)
 	if not master:
 		view._first = false
+	for shot: String in ["states", "blind"]: # what a condition looks like
+		if shot not in shots:
+			continue
+		var sim: Node = server.sim
+		sim.game_master("afflict", {"id": 100, "kind": "petrified"})
+		sim.game_master("afflict", {"id": 5, "kind": "stunned", "seconds": 60})
+		sim.game_master("afflict", {"id": 4, "kind": "invisible", "seconds": 60})
+		sim.game_master("afflict", {"id": 1, "kind": "poisoned", "seconds": 30})
+		sim.game_master("afflict", {"id": 1, "kind": "frightened", "seconds": 60, "source": 100})
+		if shot == "blind":
+			sim.game_master("afflict", {"id": 1, "kind": "blinded", "seconds": 30})
+		if master:
+			view._hud._tools.visible = true
+		else:
+			sim.actors[1].temp_hp = 8
+			view._yaw += 0.12
+		await _wait(0.8)
+		await _snap(shot)
+		for id: int in sim.actors:
+			sim.actors[id].ailments.clear()
 	for shot: String in ["far5", "far15"]: # do the figures read against the place
 		if shot in shots:
 			var away := 5.0 if shot == "far5" else 15.0

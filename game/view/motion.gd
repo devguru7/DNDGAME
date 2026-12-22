@@ -118,6 +118,7 @@ var kind := ""
 var jointed := false # the carved models bend; the plain figure swings its limbs
 var on_map := true # follow the floor of the lighthouse
 var first_person := false
+var dazed := false # stunned: head hanging, swaying
 var angry := false # a rage: heavier breath, head down, shoulders up
 var focus := false # the wizard's book is raised and a page answers
 
@@ -222,6 +223,9 @@ func step(delta: float, at: Vector3, yaw: float, hold: String, scale_up: float) 
 	if hold != "":
 		for name: String in HOLD[hold]:
 			pose[name] = HOLD[hold][name] if hold != "sneak" else (pose.get(name, Vector3.ZERO) as Vector3) + HOLD[hold][name]
+	if dazed and not lying:
+		_add(pose, "Head", Vector3(-0.35 + 0.1 * sin(_clock * 2.0), 0, 0.22 * sin(_clock * 1.3)))
+		_add(pose, "Torso", Vector3(-0.1, 0, 0.07 * sin(_clock * 1.3 + 0.6)))
 	if angry and not lying:
 		_add(pose, "Torso", Vector3(-0.14 + 0.05 * sin(_clock * 6.5), 0, 0))
 		_add(pose, "Head", Vector3(0.1, 0, 0))

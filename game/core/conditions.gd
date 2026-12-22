@@ -1,0 +1,91 @@
+extends RefCounted
+## The fifteen conditions of SRD 5.2.1 as data: which rules each of them brings. Nothing
+## here knows about the match; who has a condition and why is in sim/ailments.gd.
+
+## no_act: no action, bonus action or reaction. still: speed 0. limp: fails Strength and
+## Dexterity saves. open: attacks against have advantage. clumsy: own attacks have
+## disadvantage. weak: ability checks have it. felled: a hit from beside is critical.
+const ALL := {
+	"blinded": {"name": "ослеплён", "noun": "Ослепление", "page": 177, "rules": ["open", "clumsy"],
+		"text": "не видит; по нему бьют точнее, сам бьёт с помехой"},
+	"charmed": {"name": "очарован", "noun": "Очарование", "page": 178, "rules": [], "needs_source": true,
+		"text": "не может вредить тому, кто очаровал; тому легче его убедить"},
+	"deafened": {"name": "оглох", "noun": "Глухота", "page": 181, "rules": [],
+		"text": "ничего не слышит"},
+	"exhaustion": {"name": "истощён", "noun": "Истощение", "page": 181, "rules": [],
+		"text": "за каждый уровень −2 к броскам d20 и −0,75 м/с; шестой уровень смертелен"},
+	"frightened": {"name": "испуган", "noun": "Испуг", "page": 182, "rules": [], "needs_source": true,
+		"text": "пока видит источник страха, атакует и проверяет навыки с помехой; не может подойти ближе"},
+	"grappled": {"name": "схвачен", "noun": "Захват", "page": 182, "rules": ["still"], "derived": true,
+		"text": "не может уйти; других, кроме схватившего, бьёт с помехой"},
+	"incapacitated": {"name": "недееспособен", "noun": "Недееспособность", "page": 184, "rules": ["no_act"],
+		"text": "не может действовать и отвечать; концентрация прервана"},
+	"invisible": {"name": "невидим", "noun": "Невидимость", "page": 184, "rules": [],
+		"text": "бьёт точнее, по нему бьют с помехой; заклинания, которым нужно видеть цель, его не берут"},
+	"paralyzed": {"name": "парализован", "noun": "Паралич", "page": 186, "rules": ["no_act", "still", "limp", "open", "felled"],
+		"text": "не двигается и не действует; удар вплотную по нему всегда критический"},
+	"petrified": {"name": "окаменел", "noun": "Окаменение", "page": 186, "rules": ["no_act", "still", "limp", "open"],
+		"text": "камень: не действует, любой урон вполовину, яд не берёт"},
+	"poisoned": {"name": "отравлен", "noun": "Отравление", "page": 186, "rules": ["clumsy", "weak"],
+		"text": "атакует и проверяет навыки с помехой"},
+	"prone": {"name": "лежит", "noun": "Лёжа", "page": 186, "rules": ["clumsy"], "derived": true,
+		"text": "атакует с помехой; вблизи по нему бьют точнее, издали хуже"},
+	"restrained": {"name": "опутан", "noun": "Опутывание", "page": 187, "rules": ["still", "open", "clumsy"],
+		"text": "не двигается; по нему бьют точнее, сам бьёт и уворачивается с помехой"},
+	"stunned": {"name": "ошеломлён", "noun": "Ошеломление", "page": 189, "rules": ["no_act", "limp", "open"],
+		"text": "не действует, проваливает спасброски Силы и Ловкости, по нему бьют точнее"},
+	"unconscious": {"name": "без сознания", "noun": "Потеря сознания", "page": 191, "rules": ["no_act", "still", "limp", "open", "felled"],
+		"text": "лежит и ничего не чувствует; удар вплотную по нему всегда критический"},
+}
+const WORST := 6 # exhaustion at this level kills
+const PER_LEVEL := 2 # off every d20
+const SLOWER := 5.0 / 30.0 # of the walking speed for every level
+
+
+static func brings(kind: String, rule: String) -> bool:
+	return rule in ALL[kind]["rules"]
+
+
+## What a player or the master reads: derived conditions come from the state itself.
+static func present(state: Dictionary) -> PackedStringArray:
+	var out := PackedStringArray()
+	for entry: Array in state.get("ailments", []):
+		if entry[0] not in out:
+			out.append(entry[0])
+	if state.get("exhaustion", 0) > 0:
+		out.append("exhaustion")
+	if state.get("grappled", 0) != 0:
+		out.append("grappled")
+	if state.get("prone", false):
+		out.append("prone")
+	return out
+
+
+## "отравлен (6 с), испуган": the longest of several sources is the one that matters.
+static func words(state: Dictionary, tick: float, tps: float) -> PackedStringArray:
+	var out := PackedStringArray()
+	for kind in present(state):
+		var word: String = ALL[kind]["name"]
+		var until := 0.0
+		for entry: Array in state.get("ailments", []):
+			if entry[0] == kind:
+				until = INF if entry[1] == 0 or until == INF else maxf(until, entry[1])
+		if kind == "exhaustion":
+			word += " %d" % state["exhaustion"]
+		elif until > 0.0 and until < INF:
+			word += " (%d с)" % maxi(1, ceili((until - tick) / tps))
+		out.append(word)
+	return out
+
+
+## The table itself has to be sound before a match begins.
+static func faults() -> PackedStringArray:
+	var out := PackedStringArray()
+	for kind: String in ALL:
+		for field: String in ["name", "noun", "page", "rules", "text"]:
+			if not ALL[kind].has(field):
+				out.append("%s: нет поля %s" % [kind, field])
+		for rule: String in ALL[kind].get("rules", []):
+			if rule not in ["no_act", "still", "limp", "open", "clumsy", "weak", "felled"]:
+				out.append("%s: неизвестное правило %s" % [kind, rule])
+	return out

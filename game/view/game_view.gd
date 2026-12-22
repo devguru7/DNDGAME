@@ -2,6 +2,7 @@ extends Node3D
 ## One participant's window: camera, input and presentation of server state.
 
 const C := preload("res://core/config.gd")
+const Conditions := preload("res://core/conditions.gd")
 const Arena := preload("res://sim/arena.gd")
 const Figure := preload("res://view/figure.gd")
 const Hud := preload("res://view/hud.gd")
@@ -292,7 +293,11 @@ func _show_master(snap: Dictionary) -> void:
 			var order: String = info.get("orders", {}).get(id, "")
 			if order != "":
 				doing += " · приказ «%s»" % {"hold": "стоять", "guard": "охранять", "retreat": "отступить"}[order]
-			notes.append("%s: %s" % [state["name"], doing])
+			notes.append("%s%s: %s" % [state["name"], _condition(state, _estimated_tick()), doing])
+	for id: int in ids: # heroes only when something is wrong with them
+		var state: Dictionary = figures[id].data
+		if not C.MONSTERS.has(state["kind"]) and not Conditions.present(state).is_empty():
+			notes.append("%s%s" % [state["name"], _condition(state, _estimated_tick())])
 	_hud.set_gm_info("\n".join(notes))
 	var phase: String = snap["phase"]
 	_hud.gm_buttons["start"].disabled = phase != "lobby"
@@ -424,7 +429,9 @@ func _on_event(event: Dictionary) -> void:
 			if data.has("frenzy"):
 				extras += " · исступление +%dd6" % data["frenzy"].size()
 			if data.get("resisted", false):
-				extras += " · ярость: половина"
+				extras += " · сопротивление: половина"
+			if data.get("exposed", false):
+				extras += " · уязвимость: вдвое"
 			_hud.add_log("%s » %s · %s · %s%s" % [_who(actor), target_name, data["weapon"], _dice(data), extras])
 			var target: int = 0 if rope or lock else data["target"]
 			var spot: Vector3 = Map.BRACES[data["brace"]]["point"] if lock else C.ROPE_POINT
@@ -670,8 +677,17 @@ func _on_event(event: Dictionary) -> void:
 			else:
 				_hud.add_log("%s: %s · спасбросок %d + %d против СЛ %d · %s" % [_who(actor), move, data["face"], data["bonus"], data["dc"], "устоял" if data["saved"] else "подействовало"])
 				_float_text(data["target"], "устоял" if data["saved"] else {"trip": "сбит с ног", "poison": "отравлен"}[data["trick"]], Color(0.8, 1.0, 0.5))
-		"poison_end":
-			_hud.add_log("%s справляется с ядом" % _who(actor))
+		"afflicted":
+			var condition: Dictionary = Conditions.ALL[data["kind"]]
+			var level := " %d" % data["level"] if data.has("level") else ""
+			_hud.add_log("%s %s%s: %s" % [_who(actor), condition["name"], level, condition["text"]])
+			_float_text(actor, condition["name"] + level, Color(0.85, 0.7, 1.0))
+			if actor == _my_id():
+				_hud.toast("Вы: %s" % condition["name"])
+			_sfx.play("deny")
+		"condition_end":
+			if not data["still"]:
+				_hud.add_log("%s: %s — прошло" % [_who(actor), str(Conditions.ALL[data["kind"]]["noun"]).to_lower()])
 		"key":
 			_hud.add_log("%s снимает со стража связку ключей: замки откроются без проверки" % _who(actor))
 			_sfx.play("chain")
@@ -1395,6 +1411,8 @@ func _sheet() -> String:
 		"rogue": "Плут 5 уровня · HP 38 · КД 16\nЛук или меч +7, 1d6+4; скрытая атака +3d6: при преимуществе или союзнике рядом с целью.\nОтход или рывок на 3 с. Спрятаться: вне взгляда всех врагов, Скрытность +10.\nСкрытый удар может вместо одной d6 сбить с ног, отравить (СЛ 15) или дать отскочить.\nРеакция: вдвое уменьшить урон или ударить уходящего мечом.",
 		"priest": "Жрец 5 уровня · HP 43 · КД 18\nСвященное пламя 2d8, спасбросок ЛОВ СЛ 15, до 18 м. Ячейки 4/3/2.\nЛечащее слово 2d4+4 и выше. Благословение +1d4 к атакам и спасброскам.\nЩит веры +2 КД. Держать можно только одно. Божественная искра 1d8+4: лечит или жжёт, 2 раза. Реакция: булава по уходящему (R).",
 	}.get(_my_state().get("kind", ""), "")
+	for kind in Conditions.present(_my_state()):
+		text += "\n%s: %s." % [Conditions.ALL[kind]["noun"], Conditions.ALL[kind]["text"]]
 	return text + "\nПервая помощь: %s рядом с умирающим. Зелье 2d4+2: %s, себе или соседу.\nУкрытие: +2 или +5 к КД и спасброску ЛОВ. Полный список клавиш: Esc » Настройки." % [Settings.key_name("use"), Settings.key_name("potion")] + journal
 
 
@@ -1708,7 +1726,12 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 			if state.get("kind", "") == "keeper":
 				abilities = "ЛКМ якорь · %s волна · %s вернуть ИИ" % [Settings.key_name("skill1"), Settings.key_name("release")]
 	elif not state.is_empty():
-		mine = "%s · КД %d\n%d / %d HP%s" % [state["title"], state["ac"], state["hp"], state["max_hp"], _resources(state, tick)]
+		mine = "%s · КД %d\n%d / %d HP%s%s" % [state["title"], state["ac"], state["hp"], state["max_hp"],
+			" +%d врем." % state["temp_hp"] if state["temp_hp"] > 0 else "", _resources(state, tick)]
+		var ailing := Conditions.present(state)
+		_hud.set_blind("blinded" in ailing and state["hp"] > 0)
+		_sfx.deaf = "deafened" in ailing
+		var helpless := Array(ailing).filter(func(kind: String) -> bool: return Conditions.brings(kind, "no_act"))
 		_hud.set_health(state["hp"], state["max_hp"])
 		abilities = _abilities(state, tick)
 		if phase == "lobby":
@@ -1719,6 +1742,8 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 			prompt = "Вы выбыли и наблюдаете"
 		elif state["falling"]:
 			prompt = "Вы падаете… сейчас выберетесь по лестнице"
+		elif not helpless.is_empty():
+			prompt = "Вы не можете действовать: %s" % Conditions.ALL[helpless[0]]["name"]
 		elif state["prone"]:
 			prompt = Settings.key_name("dodge") + " — встать"
 		elif state["channel"] > tick:
@@ -1773,14 +1798,8 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 
 
 func _condition(state: Dictionary, tick: float) -> String:
-	var out := ""
-	if state.get("grappled", 0) != 0:
-		out += " · схвачен"
-	if state.get("poisoned", 0) > tick:
-		out += " · отравлен"
-	if state["prone"]:
-		out += " · сбит с ног"
-	return out
+	var words := Conditions.words(state, tick, C.TPS)
+	return "" if words.is_empty() else " · " + ", ".join(words)
 
 
 func _dying_near(me: Dictionary) -> bool:
@@ -1804,7 +1823,9 @@ func _resources(state: Dictionary, tick: float) -> String:
 	var lines := PackedStringArray()
 	if state["kind"] in ["wizard", "priest"]:
 		lines.append("Ячейки  I %d · II %d · III %d" % state["slots"])
-	var states := PackedStringArray()
+	var states := Conditions.words(state, tick, C.TPS)
+	for i in states.size():
+		states[i] = states[i].left(1).to_upper() + states[i].substr(1)
 	if state["shield"] > tick:
 		states.append("Щит +5")
 	if state["rage"] > tick:

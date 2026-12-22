@@ -27,6 +27,7 @@ var _toast := Label.new()
 var _alarm := Label.new()
 var _crosshair := Label.new()
 var _invite := VBoxContainer.new()
+var _dark := ColorRect.new() # a blinded hero sees no more than this
 var _gm_panel := PanelContainer.new()
 var _gm_info := Label.new()
 var _result := PanelContainer.new()
@@ -99,6 +100,11 @@ func setup(master: bool) -> void:
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
+	_dark.color = Color(0.01, 0.015, 0.02, 0.965)
+	_dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dark.visible = false
+	_root.add_child(_dark) # over the world, under every word
+	_dark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_label(_group, Control.PRESET_TOP_LEFT)
 	_label(_top, Control.PRESET_CENTER_TOP, 20)
 	_label(_alarm, Control.PRESET_CENTER_TOP, 30)
@@ -423,6 +429,10 @@ func set_crosshair(visible_now: bool, color: Color) -> void:
 
 func set_alarm(text: String) -> void:
 	_alarm.text = text
+
+
+func set_blind(on: bool) -> void:
+	_dark.visible = on
 
 
 func set_gm_info(text: String) -> void:

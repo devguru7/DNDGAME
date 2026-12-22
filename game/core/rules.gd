@@ -38,6 +38,15 @@ static func half(amount: int) -> int:
 	return floori(amount / 2.0)
 
 
+## Resistance comes after a saved half, vulnerability after resistance (SRD, page 17).
+## Several resistances to the same damage count as one, and so do vulnerabilities.
+static func soak(amount: int, resistant: bool, vulnerable: bool, immune: bool) -> int:
+	if immune:
+		return 0
+	var left := half(amount) if resistant else amount
+	return left * 2 if vulnerable else left
+
+
 ## Returns "up", "dying" or "dead" for a hero that takes damage.
 static func hero_damage_outcome(hp: int, max_hp: int, amount: int) -> String:
 	if amount < hp:

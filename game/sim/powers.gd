@@ -9,6 +9,7 @@ const Landing := preload("res://core/landing.gd")
 const Cover := preload("res://core/cover.gd")
 const Skills := preload("res://core/skills.gd")
 const Actor := preload("res://sim/actor.gd")
+const Ailments := preload("res://sim/ailments.gd")
 
 
 # --- dice ------------------------------------------------------------------
@@ -35,26 +36,30 @@ static func inspire(m: Node, actor: Actor, face: int, failed: bool) -> int:
 	return second
 
 
-## One saving throw. The unconscious fail Strength and Dexterity automatically.
+## One saving throw. The helpless fail Strength and Dexterity automatically.
 static func save(m: Node, actor: Actor, ability: String, dc: int, cover := 0) -> Dictionary:
-	if actor.hp <= 0 and ability in ["str", "dex"]:
+	if actor.under("limp") and ability in ["str", "dex"]:
 		return {"face": 0, "bonus": 0, "bless": 0, "saved": false}
-	var bonus := int(actor.stats[ability + "_save"]) + cover
+	var bonus := int(actor.stats[ability + "_save"]) + cover - Ailments.burden(actor)
 	# Danger Sense helps a barbarian who can act, a rage every barbarian's Strength.
 	var better := actor.kind == "barbarian" and ((ability == "dex" and actor.can_act()) or (ability == "str" and raging(m, actor)))
-	var face := Rules.d20(m.dice, better, false)
+	var face := Rules.d20(m.dice, better, ability == "dex" and actor.has("restrained"))
 	var extra := bless_die(m, actor)
 	face = inspire(m, actor, face, face + bonus + extra < dc)
 	return {"face": face, "bonus": bonus, "bless": extra, "saved": face + bonus + extra >= dc}
 
 
-static func check(m: Node, actor: Actor, skill: String, dc: int) -> Dictionary:
-	var bonus := Skills.bonus(actor.stats, skill)
+## The one ability check of the game: a lock, a talk, a card of the master. mode is what
+## the situation gives: 1 advantage, -1 disadvantage; the conditions add their own, and
+## a listener charmed by the hero is easier to talk to.
+static func check(m: Node, actor: Actor, skill: String, dc: int, mode := 0, listener: Actor = null) -> Dictionary:
+	var bonus := Skills.bonus(actor.stats, skill) - Ailments.burden(actor)
 	var strong: bool = Skills.LIST[skill][0] == "str"
 	if raging(m, actor) and skill in PRIMAL: # Primal Knowledge: these become Strength checks
 		bonus += Skills.modifier(int(actor.stats["abilities"]["str"])) - Skills.modifier(int(actor.stats["abilities"][Skills.LIST[skill][0]]))
 		strong = true
-	var face := Rules.d20(m.dice, strong and raging(m, actor), false)
+	var fond: bool = listener != null and skill in Skills.SOCIAL and Ailments.charmed_by(listener, actor)
+	var face := Rules.d20(m.dice, mode > 0 or fond or strong and raging(m, actor), mode < 0 or Ailments.weak(m, actor))
 	face = inspire(m, actor, face, face + bonus < dc)
 	bonus += tactical(m, actor, face + bonus, dc)
 	return {"face": face, "bonus": bonus, "success": face + bonus >= dc}
@@ -81,15 +86,23 @@ static func raging(m: Node, actor: Actor) -> bool:
 	return actor.rage_until > m.tick
 
 
-## What is left of the damage after resistance; it comes last, after a saved half.
-static func resist(m: Node, target: Actor, amount: int, type: String) -> int:
-	return Rules.half(amount) if type in HARD and raging(m, target) else amount
+## What is left of the damage after resistance, vulnerability and immunity; a saved half
+## has already been taken. Stone resists everything, rage only weapons and falls.
+static func soak(m: Node, target: Actor, amount: int, type: String) -> int:
+	var resistant: bool = type in target.stats.get("resist", []) or (type in HARD and raging(m, target)) or target.has("petrified")
+	return Rules.soak(amount, resistant, type in target.stats.get("vulnerable", []), type in target.stats.get("immune", []))
 
 
 ## Every attack on a foe carries the rage on for another round, up to ten minutes.
 static func prolong(m: Node, actor: Actor) -> void:
 	if raging(m, actor):
 		actor.rage_until = mini(m.tick + C.RAGE_TICKS, actor.rage_ends)
+
+
+static func end_rage(m: Node, actor: Actor) -> void:
+	if actor.rage_until > 0:
+		actor.rage_until = 0
+		m.emit("rage_end", {"actor": actor.id})
 
 
 static func _rage(m: Node, actor: Actor) -> String:
@@ -123,8 +136,10 @@ static func _hatchet(m: Node, actor: Actor, target: Actor, aim: Vector3) -> Stri
 		return reason
 	if actor.hatchets <= 0:
 		return "Топорики кончились"
-	if target != null and (target.is_hero() or not target.can_act()):
+	if target != null and (target.is_hero() or not target.in_fight()):
 		target = null
+	if target != null and Ailments.charmed_by(actor, target):
+		return CHARMED
 	var goal := target.eye() if target != null else aim
 	var distance := actor.eye().distance_to(goal)
 	if distance > C.HATCHET_LONG:
@@ -151,6 +166,10 @@ static func armor(m: Node, actor: Actor) -> int:
 		if other.conc.get("kind", "") == "faith" and actor.id in other.conc["targets"]:
 			return value + C.FAITH_AC
 	return value
+
+
+const CHARMED := "Вы очарованы: поднять руку на эту цель нельзя"
+const UNSEEN := "Нужно видеть цель"
 
 
 # --- resources -------------------------------------------------------------
@@ -247,36 +266,29 @@ static func upkeep(m: Node, actor: Actor) -> void:
 	if not actor.conc.is_empty() and m.tick >= int(actor.conc["until"]):
 		end_concentration(m, actor, "time")
 	if actor.rage_until > 0 and m.tick >= actor.rage_until:
-		actor.rage_until = 0
-		m.emit("rage_end", {"actor": actor.id})
+		end_rage(m, actor)
 	if actor.surge_swings > 0 and m.tick >= actor.surge_until:
 		actor.surge_swings = 0
 	actor.slowed = actor.slow_until > m.tick or in_ice(m, actor)
 	if actor.grappled_by != 0:
 		_held(m, actor)
-	if actor.poisoned_until > m.tick and m.tick >= actor.poison_save_at and actor.can_act():
-		actor.poison_save_at = m.tick + C.ESCAPE_TICKS
-		if save(m, actor, "con", C.TRICK_DC)["saved"]:
-			actor.poisoned_until = 0
-			m.emit("poison_end", {"actor": actor.id})
+	Ailments.upkeep(m, actor)
 
 
 ## A hold ends when either is out, they are pulled apart, or the foe wrestles free.
 static func _held(m: Node, foe: Actor) -> void:
 	var hero: Actor = m.actors.get(foe.grappled_by)
-	if hero == null or hero.grappling != foe.id or not hero.can_act() or not foe.can_act() or hero.prone \
+	if hero == null or hero.grappling != foe.id or not hero.can_act() or not foe.in_fight() or hero.prone \
 			or hero.flat_distance(foe.position) > C.REACH + foe.radius + 0.4 or absf(hero.position.y - foe.position.y) > 1.2:
 		if hero != null and hero.grappling == foe.id:
 			hero.grappling = 0
 		foe.grappled_by = 0
 		return
-	if m.phase == "running" and m.tick >= foe.escape_at and foe.windup_until <= m.tick:
+	if m.phase == "running" and m.tick >= foe.escape_at and foe.windup_until <= m.tick and foe.can_act():
 		foe.escape_at = m.tick + C.ESCAPE_TICKS
 		foe.attack_ready_at = maxi(foe.attack_ready_at, m.tick + C.GUARD_INTERVAL) # its action
-		var face: int = m.dice.roll(20)
-		var bonus := maxi(int(foe.stats["athletics"]), int(foe.stats["dex_save"]))
-		if foe.poisoned_until > m.tick:
-			face = mini(face, m.dice.roll(20))
+		var face := Rules.d20(m.dice, false, Ailments.weak(m, foe))
+		var bonus := maxi(int(foe.stats["athletics"]), int(foe.stats["dex_save"])) - Ailments.burden(foe)
 		var free := face + bonus >= C.FIST_DC
 		m.emit("escape", {"actor": foe.id, "target": hero.id, "face": face, "bonus": bonus, "dc": C.FIST_DC, "success": free})
 		if free:
@@ -369,7 +381,9 @@ static func _grapple(m: Node, actor: Actor, target: Actor) -> String:
 	var reason := _main_ready(m, actor)
 	if reason != "":
 		return reason
-	if target == null or target.is_hero() or not target.can_act() or not m.in_reach(actor, target.position, target.radius) \
+	if target != null and Ailments.charmed_by(actor, target):
+		return CHARMED
+	if target == null or target.is_hero() or not target.in_fight() or not m.in_reach(actor, target.position, target.radius) \
 			or absf(actor.position.y - target.position.y) > 1.2 or not m.line_clear(actor.eye(), target.eye()):
 		return "Нет цели рядом"
 	if target.grappled_by != 0:
@@ -393,8 +407,12 @@ static func _missiles(m: Node, actor: Actor, target: Actor, highest: bool) -> St
 	var reason := _main_ready(m, actor)
 	if reason != "":
 		return reason
-	if target == null or target.is_hero() or not target.can_act():
+	if target == null or target.is_hero() or not target.in_fight():
 		return "Наведите на врага"
+	if Ailments.charmed_by(actor, target):
+		return CHARMED
+	if not Ailments.sees(actor, target):
+		return UNSEEN
 	if actor.eye().distance_to(target.eye()) > C.MISSILE_RANGE:
 		return "Слишком далеко"
 	if not m.line_clear(actor.eye(), target.eye()):
@@ -405,7 +423,7 @@ static func _missiles(m: Node, actor: Actor, target: Actor, highest: bool) -> St
 	_spend(m, actor, slot["circle"])
 	actor.attack_ready_at = m.tick + C.FIREBOLT_INTERVAL
 	var faces: Array[int] = m.dice.rolls(2 + int(slot["circle"]), 4)
-	var total := Rules.total(faces) + faces.size()
+	var total := soak(m, target, Rules.total(faces) + faces.size(), "force")
 	m.emit("missiles", {"actor": actor.id, "target": target.id, "from": actor.eye(), "faces": faces, "damage": total})
 	m.hurt(target, total, false)
 	return ""
@@ -426,7 +444,7 @@ static func cunning_strike(m: Node, actor: Actor, target: Actor, trick: String) 
 		actor.disengage_until = maxi(actor.disengage_until, m.tick + C.WITHDRAW_TICKS)
 		m.emit("trick", {"actor": actor.id, "target": target.id, "trick": trick, "saved": false})
 		return
-	if not target.can_act():
+	if not target.in_fight():
 		return
 	var roll := save(m, target, "dex" if trick == "trip" else "con", C.TRICK_DC)
 	if not roll["saved"]:
@@ -434,8 +452,7 @@ static func cunning_strike(m: Node, actor: Actor, target: Actor, trick: String) 
 			target.fall_out()
 			target.stands_at = 0
 		else:
-			target.poisoned_until = m.tick + C.POISON_TICKS
-			target.poison_save_at = m.tick + C.ESCAPE_TICKS
+			Ailments.afflict(m, target, "poisoned", actor.id, C.POISON_TICKS, {"save": "con", "dc": C.TRICK_DC})
 	m.emit("trick", {"actor": actor.id, "target": target.id, "trick": trick, "face": roll["face"], "bonus": roll["bonus"], "dc": C.TRICK_DC, "saved": roll["saved"]})
 
 
@@ -453,6 +470,10 @@ static func _divine_spark(m: Node, actor: Actor, target: Actor) -> String:
 		return "Цели не видно или она дальше 9 м"
 	if goal.is_hero() and goal.hp >= goal.max_hp:
 		return "%s и так цел" % goal.stats["name"]
+	if not goal.is_hero() and Ailments.charmed_by(actor, goal):
+		return CHARMED
+	if goal != actor and not Ailments.sees(actor, goal):
+		return UNSEEN
 	actor.sparks -= 1
 	actor.attack_ready_at = m.tick + C.PRIEST_INTERVAL
 	actor.channel_until = 0
@@ -464,6 +485,7 @@ static func _divine_spark(m: Node, actor: Actor, target: Actor) -> String:
 	var roll := save(m, goal, "con", C.SPELL_DC)
 	if roll["saved"]:
 		amount = Rules.half(amount)
+	amount = soak(m, goal, amount, "radiant")
 	m.emit("spark", {"actor": actor.id, "target": goal.id, "face": roll["face"], "bonus": roll["bonus"], "dc": C.SPELL_DC, "saved": roll["saved"], "damage": amount})
 	m.hurt(goal, amount, false)
 	return ""
@@ -577,7 +599,7 @@ static func _fireball(m: Node, actor: Actor, aim: Vector3) -> String:
 	var victims: Array[Dictionary] = []
 	for other: Actor in caught:
 		var roll := save(m, other, "dex", C.SPELL_DC, Cover.behind(m.get_world_3d().direct_space_state, center, other.position))
-		var amount: int = Rules.half(total) if roll["saved"] else total
+		var amount := soak(m, other, Rules.half(total) if roll["saved"] else total, "fire")
 		roll.merge({"actor": other.id, "damage": amount})
 		victims.append(roll)
 		m.hurt(other, amount, false)
@@ -599,6 +621,11 @@ static func _misty_step(m: Node, actor: Actor, aim: Vector3, exact := false) -> 
 	var place := Landing.find(m.get_world_3d().direct_space_state, actor.position, actor.radius, [actor.get_rid()], aim, exact)
 	if place.has("reason"):
 		return place["reason"]
+	if actor.has("blinded"):
+		return "Нужно видеть, куда шагнуть"
+	for point in actor.fears:
+		if (place["goal"] as Vector3).distance_to(point) < actor.position.distance_to(point) - 0.05:
+			return "Страх не пускает ближе"
 	_spend(m, actor, slot["circle"])
 	actor.bonus_ready_at = m.tick + C.BONUS_TICKS
 	m.emit("misty", {"actor": actor.id, "from": actor.position, "to": place["goal"]})
@@ -650,7 +677,7 @@ static func _cunning(m: Node, actor: Actor, dash: bool) -> String:
 
 static func seen_by_foe(m: Node, actor: Actor) -> bool:
 	for other: Actor in m.actors.values():
-		if other.is_hero() or not other.can_act():
+		if other.is_hero() or not other.can_act() or not Ailments.sees(other, actor):
 			continue
 		if m.line_clear(other.eye(), actor.eye()) or m.line_clear(other.eye(), actor.position + Vector3(0, 0.8, 0)):
 			return true
@@ -683,6 +710,8 @@ static func _healing_word(m: Node, actor: Actor, target: Actor, highest: bool) -
 		return "Эту цель уже не вылечить"
 	if actor.eye().distance_to(ally.eye()) > C.HEAL_RANGE or not (ally == actor or m.line_clear(actor.eye(), ally.eye()) or m.line_clear(actor.eye(), ally.position + Vector3(0, 0.3, 0))):
 		return "Союзника не видно или он дальше 18 м"
+	if ally != actor and not Ailments.sees(actor, ally):
+		return UNSEEN
 	if ally.hp >= ally.max_hp:
 		return "%s и так цел" % ally.stats["name"]
 	var slot := _slot(m, actor, 1, highest)
@@ -787,7 +816,7 @@ static func protect(m: Node, source: Actor, target: Actor) -> bool:
 	for other: Actor in _all(m):
 		if other == target or other.kind != "fighter" or other.grip == "two" or not can_react(m, other) or other.react == "attack":
 			continue
-		if other.flat_distance(target.position) <= C.REACH and absf(other.position.y - target.position.y) < 1.2 and m.line_clear(other.eye(), source.eye()):
+		if other.flat_distance(target.position) <= C.REACH and absf(other.position.y - target.position.y) < 1.2 and Ailments.sees(other, source) and m.line_clear(other.eye(), source.eye()):
 			use_reaction(m, other, "прикрывает щитом", target.id)
 			return true
 	return false
@@ -810,7 +839,7 @@ static func shield(m: Node, target: Actor, face: int, total: int, ac: int) -> bo
 static func dodges(m: Node, source: Actor, target: Actor) -> bool:
 	if target.kind != "rogue" or not can_react(m, target) or target.react == "attack":
 		return false
-	if not m.line_clear(target.eye(), source.eye()):
+	if not Ailments.sees(target, source) or not m.line_clear(target.eye(), source.eye()):
 		return false
 	use_reaction(m, target, "уклоняется")
 	return true

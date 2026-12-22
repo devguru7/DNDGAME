@@ -7,12 +7,18 @@ signal preview(point: Vector3)
 
 const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
+const Conditions := preload("res://core/conditions.gd")
 
 const SPAWNABLE := ["guard", "lookout"]
+const SPANS := [["6 секунд", 6], ["30 секунд", 30], ["минуту", 60], ["пока не сниму", 0]]
 const ORDERS := [["hold", "Стоять"], ["guard", "Охранять точку"], ["retreat", "Отступить"], ["", "Снять приказ"]]
 
 var _hero := OptionButton.new()
 var _anyone := OptionButton.new()
+var _condition := OptionButton.new()
+var _span := OptionButton.new()
+var _source := OptionButton.new()
+var _condition_buttons: Array[Button] = []
 var _reason := LineEdit.new()
 var _kind := OptionButton.new()
 var _place := OptionButton.new()
@@ -61,7 +67,7 @@ func _init() -> void:
 	_hero_buttons.append(_button(rewards, "Запросить бросок", func() -> void: ruling.emit("roll", {"seat": _picked(_hero)})))
 	_hero_buttons.append(_button(rewards, "Вдохновение", func() -> void: ruling.emit("inspire", {"seat": _picked(_hero)})))
 
-	_head(box, "Правка HP и приказы")
+	_head(box, "Кто: правка HP, приказы, состояния")
 	box.add_child(_anyone)
 	_reason.placeholder_text = "Причина правки (обязательна)"
 	_reason.max_length = 200
@@ -79,6 +85,26 @@ func _init() -> void:
 	box.add_child(orders)
 	for entry: Array in ORDERS:
 		_order_buttons.append(_button(orders, entry[1], func() -> void: ruling.emit("order", {"id": _picked(_anyone), "order": entry[0]})))
+
+	var state := _row(box)
+	for kind: String in Conditions.ALL:
+		if kind != "grappled": # a hold needs hands
+			_condition.add_item(Conditions.ALL[kind]["noun"])
+			_condition.set_item_metadata(_condition.item_count - 1, kind)
+			_condition.set_item_tooltip(_condition.item_count - 1, Conditions.ALL[kind]["text"])
+	_condition.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_condition.item_selected.connect(func(_index: int) -> void: _describe())
+	state.add_child(_condition)
+	for entry: Array in SPANS:
+		_span.add_item(entry[0])
+	state.add_child(_span)
+	_source.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_child(_source)
+	var verbs := _row(box)
+	_condition_buttons.append(_button(verbs, "Наложить", func() -> void:
+		ruling.emit("afflict", {"id": _picked(_anyone), "kind": _condition.get_selected_metadata(), "source": _picked(_source), "seconds": SPANS[_span.selected][1]})))
+	_condition_buttons.append(_button(verbs, "Снять", func() -> void:
+		ruling.emit("cure", {"id": _picked(_anyone), "kind": _condition.get_selected_metadata()})))
 
 	_head(box, "Враги: до боя и подкрепление")
 	var spawn := _row(box)
@@ -104,9 +130,16 @@ func _init() -> void:
 	_friendly.focus_mode = Control.FOCUS_NONE
 	_friendly.toggled.connect(func(on: bool) -> void: ruling.emit("friendly", {"value": on}))
 	box.add_child(_friendly)
-	for option: OptionButton in [_hero, _anyone, _kind, _place]:
+	for option: OptionButton in [_hero, _anyone, _kind, _place, _condition, _span, _source]:
 		option.focus_mode = Control.FOCUS_NONE
 	visible = false
+
+
+## Whom one fears or loves has to be somebody; the rest may come from the scene itself.
+func _describe() -> void:
+	var kind: String = _condition.get_selected_metadata()
+	_condition.tooltip_text = Conditions.ALL[kind]["text"]
+	_source.disabled = not Conditions.ALL[kind].has("needs_source")
 
 
 func _picked(option: OptionButton) -> int:
@@ -130,11 +163,15 @@ func refresh(snap: Dictionary, heroes: Array, monsters: Array) -> void:
 	if heroes + monsters != _listed:
 		_listed = (heroes + monsters).duplicate(true)
 		_fill(_anyone, _listed)
+		_fill(_source, [[0, "От кого: обстановка"]] + _listed.map(func(entry: Array) -> Array: return [entry[0], "От кого: " + str(entry[1])]))
+		_describe()
 	_monsters = monsters.map(func(entry: Array) -> int: return entry[0])
 	var running: bool = snap.get("phase", "") == "running"
 	for button: Button in _hero_buttons:
 		button.disabled = not running or heroes.is_empty()
 	for button: Button in _hp_buttons:
+		button.disabled = not running or _listed.is_empty()
+	for button: Button in _condition_buttons:
 		button.disabled = not running or _listed.is_empty()
 	for button: Button in _order_buttons:
 		button.disabled = not running or _picked(_anyone) not in _monsters

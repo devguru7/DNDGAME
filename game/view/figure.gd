@@ -3,6 +3,7 @@ extends Node3D
 ## The carved models come from look.gd; the boxes below stay as the safe fallback.
 
 const C := preload("res://core/config.gd")
+const Conditions := preload("res://core/conditions.gd")
 const Arena := preload("res://sim/arena.gd")
 const Look := preload("res://view/look.gd")
 const Motion := preload("res://view/motion.gd")
@@ -40,6 +41,8 @@ var _lens: Node3D
 var _first_person := false
 var _hidden := false
 var _near := false
+var _stone: StandardMaterial3D # petrified: laid over everything
+var _frozen := false
 var _faint := 0.0
 var _back_shield: Node3D # where the shield hangs while both hands hold the sword
 
@@ -217,7 +220,11 @@ func apply(state: Dictionary) -> void:
 	elif kind == "priest":
 		_show("RightItem", state.get("react", "") == "on")
 		_show("Stowed", state.get("react", "") != "on")
-	_fade(state.get("hidden", false))
+	var ailing := Conditions.present(state)
+	_fade(state.get("hidden", false) or "invisible" in ailing)
+	_turn_to_stone("petrified" in ailing)
+	_frozen = "petrified" in ailing or "paralyzed" in ailing
+	_motion.dazed = "stunned" in ailing or "incapacitated" in ailing
 	_motion.angry = kind == "barbarian" and state.get("rage", 0) > 0
 	var status := ""
 	if state.get("captured", false):
@@ -228,16 +235,26 @@ func apply(state: Dictionary) -> void:
 		status = " · умирает"
 	elif state["stable"]:
 		status = " · без сознания"
-	elif state["prone"]:
-		status = " · лежит"
-	elif state.get("grappled", 0) != 0:
-		status = " · схвачен"
+	elif not Conditions.present(state).is_empty():
+		status = " · " + ", ".join(Array(Conditions.present(state)).slice(0, 2).map(func(kind: String) -> String: return Conditions.ALL[kind]["name"]))
 	elif state.get("hidden", false):
 		status = " · скрыт"
 	elif state.get("rage", 0) > 0:
 		status = " · в ярости"
 	_label.text = "" if own else "%s\n%d/%d HP%s" % [state["name"], state["hp"], state["max_hp"], status]
 	_label.modulate = Color(1.0, 0.72, 0.5) if C.MONSTERS.has(kind) else Color(0.85, 0.95, 1.0)
+
+
+func _turn_to_stone(on: bool) -> void:
+	if on == (_stone != null):
+		return
+	_stone = null
+	if on:
+		_stone = StandardMaterial3D.new()
+		_stone.albedo_color = Color(0.52, 0.53, 0.52, 0.86)
+		_stone.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	for mesh: Node in _body.find_children("*", "MeshInstance3D", true, false):
+		(mesh as MeshInstance3D).material_overlay = _stone
 
 
 ## A hidden hero is drawn faintly: the team sees them, the monsters do not. So is anyone
@@ -397,6 +414,8 @@ func _process(delta: float) -> void:
 		hold = "haft"
 	elif data.get("hidden", false) and kind == "rogue":
 		hold = "sneak"
+	if _frozen and not down:
+		return # not a muscle moves
 	_motion.on_map = on_map and not falling
 	_motion.focus = focus
 	_motion.step(delta, position, rotation.y, hold, _body.scale.x)

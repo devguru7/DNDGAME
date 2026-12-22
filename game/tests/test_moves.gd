@@ -198,14 +198,14 @@ func _tricks() -> void:
 			"withdraw":
 				t.check(rogue.disengage_until > sim.tick, "the rogue slips away unpunished")
 			"poison":
-				t.check(guard.poisoned_until > sim.tick, "5+1 is poisoned")
+				t.check(guard.has("poisoned"), "5+1 is poisoned")
 				sim.take_events()
 				sim._roll_attack(guard, sim.actors[2], "Удар стража", 1, 8, 3, false)
 				t.check(_of(sim.take_events(), "attack")[0]["data"]["dis"], "poison spoils its blows")
-				guard.poison_save_at = sim.tick + 1
+				guard.ailments[0]["next"] = sim.tick + 1
 				_dice(sim, [14])
 				_steps(sim, 1)
-				t.check(guard.poisoned_until == 0, "14+1 shakes it off")
+				t.check(not guard.has("poisoned"), "14+1 shakes it off")
 	rogue.trick = "trip"
 	rogue.sneak_ready_at = 0
 	_dice(sim, [20, 3, 3, 1, 1, 1, 1, 19])

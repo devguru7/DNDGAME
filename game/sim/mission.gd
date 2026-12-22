@@ -6,7 +6,6 @@ const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
 const Actor := preload("res://sim/actor.gd")
 const Skills := preload("res://core/skills.gd")
-const Rules := preload("res://core/rules.gd")
 
 const HINT := "Механик: «Разверните оба зеркала — смотритель узнает старый сигнал и остановится»."
 const MARK := "Второе клеймо на оправе: линзу заказал откупщик отмелей Эдмар Солт."
@@ -143,7 +142,7 @@ func _rest(match_node: Node) -> String:
 	if stage == "finale":
 		return "Во время отсчёта не отдохнуть"
 	for foe: Actor in match_node.actors.values():
-		if foe.is_hero() or not foe.can_act():
+		if foe.is_hero() or not foe.in_fight():
 			continue
 		for hero: Actor in match_node.actors.values():
 			if hero.is_hero() and not hero.dead and foe.position.distance_to(hero.position) < 25.0 and match_node.line_clear(foe.eye(), hero.eye()):
@@ -170,12 +169,10 @@ func _persuade(match_node: Node, seat: int, skill: String, mode: int) -> String:
 		return "Выберите героя"
 	if skill not in ["persuasion", "deception", "intimidation", "insight"]:
 		return "Выберите способ разговора"
-	var face := Rules.d20(match_node.dice, mode > 0, mode < 0)
-	var bonus := Skills.bonus(hero.stats, skill)
 	var dc := maxi(15, C.MECHANIC_INT)
-	bonus += match_node.Powers.tactical(match_node, hero, face + bonus, dc)
-	var success := face + bonus >= dc
-	match_node.emit("check", {"actor": seat, "skill": Skills.title(skill), "face": face, "bonus": bonus, "dc": dc, "success": success})
+	var roll: Dictionary = match_node.Powers.check(match_node, hero, skill, dc, mode)
+	var success: bool = roll["success"]
+	match_node.emit("check", {"actor": seat, "skill": Skills.title(skill), "face": roll["face"], "bonus": roll["bonus"], "dc": dc, "success": success})
 	if success:
 		_tell(match_node)
 	else:
@@ -203,6 +200,8 @@ func use(match_node: Node, actor: Actor) -> String:
 	if active() and actor.flat_distance(Map.MECHANIC) <= 2.2 and actor.position.y < 1.0:
 		if clues.has(MARK):
 			return "Оправа уже осмотрена"
+		if actor.has("blinded"):
+			return "Вы ничего не видите"
 		match_node.emit("examine", {"actor": actor.id})
 		learn(match_node, MARK)
 		return ""
@@ -240,12 +239,9 @@ func finish_channel(match_node: Node, actor: Actor) -> void:
 	if kind == "key" and lock_key and braces.get(id, 0) > 0 and _reaches(match_node, actor, Map.BRACES[id]["point"]):
 		break_brace(match_node, id, str(actor.stats["name"]))
 	elif kind == "pick" and braces.get(id, 0) > 0 and _reaches(match_node, actor, Map.BRACES[id]["point"]):
-		var face: int = match_node.dice.roll(20)
-		var bonus := Skills.bonus(actor.stats, "sleight")
-		bonus += match_node.Powers.tactical(match_node, actor, face + bonus, C.LOCK_DC)
-		var success := face + bonus >= C.LOCK_DC
-		match_node.emit("check", {"actor": actor.id, "skill": Skills.title("sleight"), "face": face, "bonus": bonus, "dc": C.LOCK_DC, "success": success})
-		if success:
+		var roll: Dictionary = match_node.Powers.check(match_node, actor, "sleight", C.LOCK_DC)
+		match_node.emit("check", {"actor": actor.id, "skill": Skills.title("sleight"), "face": roll["face"], "bonus": roll["bonus"], "dc": C.LOCK_DC, "success": roll["success"]})
+		if roll["success"]:
 			break_brace(match_node, id, str(actor.stats["name"]))
 		elif id == "wicket":
 			match_node.alert(Map.BRACES[id]["point"])
@@ -282,7 +278,7 @@ func _save_checkpoint(match_node: Node) -> void:
 			"name": actor.stats["name"], "kept": {"slots": actor.slots.duplicate(), "winds": actor.winds, "surges": actor.surges,
 				"arrows": actor.arrows, "inspiration": actor.inspiration, "weapon": actor.weapon, "react": actor.react,
 				"use_inspiration": actor.use_inspiration, "grip": actor.grip, "trick": actor.trick, "sparks": actor.sparks,
-				"potions": actor.potions, "hit_dice": actor.hit_dice, "recovered": actor.recovered, "rages": actor.rages,
+				"potions": actor.potions, "hit_dice": actor.hit_dice, "recovered": actor.recovered, "rages": actor.rages, "exhaustion": actor.exhaustion,
 				"hatchets": actor.hatchets, "reckless": actor.reckless}})
 	checkpoint = {"bodies": bodies, "braces": braces.duplicate(), "turned": turned.duplicate(), "gate_open": gate_open,
 		"talk": talk, "stance": stance, "clues": clues.duplicate(), "lock_key": lock_key,
@@ -330,7 +326,7 @@ func step(match_node: Node) -> void:
 	if elapsed % C.BELL_TICKS == C.BELL_TICKS - C.BEAM_WARNING and elapsed < C.FINALE_TICKS - C.BELL_TICKS:
 		match_node.start_beam(elapsed / C.BELL_TICKS)
 	var keeper: Actor = match_node.actors.get(match_node.KEEPER_ID)
-	if keeper == null or not keeper.can_act():
+	if keeper == null or not keeper.in_fight():
 		return
 	if not phase2 and (keeper.hp * 2 <= keeper.max_hp or not turned.is_empty()):
 		phase2 = true

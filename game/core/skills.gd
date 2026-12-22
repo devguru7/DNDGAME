@@ -3,6 +3,7 @@ extends RefCounted
 
 const PROFICIENCY := 3 # level 5
 
+const SOCIAL := ["deception", "intimidation", "performance", "persuasion"]
 const LIST := {
 	"athletics": ["str", "Атлетика"],
 	"acrobatics": ["dex", "Акробатика"], "sleight": ["dex", "Ловкость рук"], "stealth": ["dex", "Скрытность"],

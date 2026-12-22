@@ -40,7 +40,13 @@ func _make(length: float, from_hz: float, to_hz: float, noise: float, pulses: in
 	return stream
 
 
+## A deafened hero hears nothing of the world; the signals of the interface stay.
+var deaf := false
+
+
 func play(sound: String) -> void:
+	if deaf and sound not in ["deny", "ping"]:
+		return
 	var player := AudioStreamPlayer.new()
 	player.stream = _streams[sound]
 	player.finished.connect(player.queue_free)

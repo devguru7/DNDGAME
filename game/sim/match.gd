@@ -13,6 +13,8 @@ const Actor := preload("res://sim/actor.gd")
 const Brain := preload("res://sim/brain.gd")
 const Mission := preload("res://sim/mission.gd")
 const Proposals := preload("res://sim/proposals.gd")
+const Ailments := preload("res://sim/ailments.gd")
+const Conditions := preload("res://core/conditions.gd")
 const Powers := preload("res://sim/powers.gd")
 const Save := preload("res://sim/save.gd")
 
@@ -455,7 +457,7 @@ func game_master(kind: String, data: Dictionary) -> String:
 		"take":
 			var id := int(data.get("id", GUARD_ID))
 			var body: Actor = actors.get(id)
-			if body == null or body.is_hero() or not body.can_act():
+			if body == null or body.is_hero() or not body.in_fight():
 				return "Этот враг выбыл"
 			if gm_body == id:
 				return "Вы уже управляете"
@@ -505,6 +507,8 @@ func game_master(kind: String, data: Dictionary) -> String:
 			return proposals.request(self, int(data.get("seat", 0)))
 		"adjust":
 			return _adjust(int(data.get("id", 0)), int(data.get("delta", 0)), str(data.get("reason", "")))
+		"afflict", "cure":
+			return _condition(kind, data)
 		"spawn":
 			return _bring_in(str(data.get("what", "")), int(data.get("place", -1)), data.get("at", Vector3.INF))
 		"clear":
@@ -546,6 +550,33 @@ func _adjust(actor_id: int, delta: int, reason: String) -> String:
 	return ""
 
 
+## The master may lay any condition on anyone, or lift it, and always from a named source.
+func _condition(verb: String, data: Dictionary) -> String:
+	var actor: Actor = actors.get(int(data.get("id", 0)))
+	var kind := str(data.get("kind", ""))
+	if phase != "running":
+		return "Сцена не запущена"
+	if actor == null or not Conditions.ALL.has(kind):
+		return "Выберите цель и состояние"
+	if verb == "cure":
+		if kind == "grappled" and actor.grappled_by != 0:
+			Powers.release(self, actors[actor.grappled_by])
+			return ""
+		if kind == "prone" and actor.prone and actor.in_fight():
+			actor.prone = false
+			actor.stands_at = 0
+			return ""
+		return "" if Ailments.cure(self, actor, kind) else "Этого состояния у цели нет"
+	if kind == "prone":
+		if not actor.in_fight():
+			return "Цель выбыла"
+		actor.fall_out()
+		actor.stands_at = 0
+		emit("afflicted", {"actor": actor.id, "kind": kind, "source": 0, "until": 0})
+		return ""
+	return Ailments.afflict(self, actor, kind, int(data.get("source", 0)), clampi(int(data.get("seconds", 0)), 0, 600) * C.TPS)
+
+
 ## place is an index of Map.spawn_places(), or -2 for the point "at" the master looks at.
 func _bring_in(what: String, place: int, at_point: Variant) -> String:
 	var places := Map.spawn_places()
@@ -556,7 +587,7 @@ func _bring_in(what: String, place: int, at_point: Variant) -> String:
 		return "Сцена завершена"
 	var active := 0
 	for actor: Actor in actors.values():
-		if not actor.is_hero() and actor.can_act():
+		if not actor.is_hero() and actor.in_fight():
 			active += 1
 	if active >= C.MONSTER_LIMIT:
 		return "Больше %d врагов сразу нельзя" % C.MONSTER_LIMIT
@@ -588,8 +619,10 @@ func _bring_in(what: String, place: int, at_point: Variant) -> String:
 
 func command(actor_id: int, kind: String, data: Dictionary) -> String:
 	var actor: Actor = actors.get(actor_id)
-	if actor == null or not actor.can_act():
+	if actor == null:
 		return "Герой не может действовать" if actor_id != 0 else "Вы никем не управляете"
+	if not actor.can_act():
+		return Ailments.reason(actor)
 	if kind == "propose": # talking to the master is fine on pause
 		if phase != "running" or not actor.is_hero():
 			return "Сцена не запущена"
@@ -651,6 +684,8 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 		"stand":
 			if not actor.prone:
 				return "Вы и так на ногах"
+			if actor.under("still"):
+				return "Вас что-то держит: сейчас не встать"
 			stand_up(actor)
 			return ""
 		"wave":
@@ -665,7 +700,7 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 
 
 func stand_up(actor: Actor) -> void:
-	if actor.prone and actor.stands_at == 0:
+	if actor.prone and actor.stands_at == 0 and not actor.under("still"): # speed 0: no way up
 		actor.stands_at = tick + C.STAND_UP_TICKS
 
 
@@ -674,6 +709,8 @@ func _dodge(actor: Actor, dir: Variant) -> String:
 		return "Уход ещё не восстановился"
 	if actor.prone:
 		return "Лёжа нельзя уйти рывком"
+	if actor.under("still") and actor.grappled_by == 0:
+		return "Вас что-то держит: уйти нельзя"
 	var planar: Vector2 = dir if dir is Vector2 and (dir as Vector2).is_finite() else Vector2.ZERO
 	actor.dodge_dir = Vector3(planar.x, 0, planar.y).normalized() if planar.length() > 0.1 else -actor.forward()
 	Powers.release(self, actor)
@@ -703,8 +740,10 @@ func _attack_command(actor: Actor, data: Dictionary) -> String:
 	if mission.braces.get(brace, 0) <= 0:
 		brace = ""
 	var target: Actor = actors.get(int(data.get("target", 0)))
-	if target != null and (target.is_hero() or not target.can_act()):
+	if target != null and (target.is_hero() or not target.in_fight()):
 		target = null
+	if target != null and Ailments.charmed_by(actor, target):
+		return Powers.CHARMED
 	var aim: Variant = data.get("aim", Vector3.ZERO)
 	var aim_point: Vector3 = aim if aim is Vector3 and (aim as Vector3).is_finite() else actor.eye() + actor.forward() * 5.0
 	match actor.kind:
@@ -741,7 +780,7 @@ func _melee(actor: Actor, target: Actor, to_rope: bool, brace: String, weapon: S
 	if target != null and in_reach(actor, target.position, target.radius) and _level(actor, target.position.y) and _in_front(actor, target.position, 75.0) and line_clear(actor.eye(), target.eye()):
 		var rogue := actor.kind == "rogue"
 		var outcome := _roll_attack(actor, target, weapon, 1, sides, bonus, false, {"sneak": rogue, "vex": rogue})
-		if outcome and actor.kind == "fighter" and target.can_act():
+		if outcome and actor.kind == "fighter" and target.in_fight():
 			target.sapped_until = tick + C.SAP_TICKS
 		if outcome and actor.kind == "barbarian" and tick >= actor.cleave_at:
 			_cleave(actor, target)
@@ -754,7 +793,7 @@ func _melee(actor: Actor, target: Actor, to_rope: bool, brace: String, weapon: S
 func _cleave(actor: Actor, first: Actor) -> void:
 	for id: int in actors:
 		var other: Actor = actors[id]
-		if other == first or other.is_hero() or not other.can_act() or not in_reach(actor, other.position, other.radius) \
+		if other == first or other.is_hero() or not other.in_fight() or Ailments.charmed_by(actor, other) or not in_reach(actor, other.position, other.radius) \
 				or other.flat_distance(first.position) > C.REACH + other.radius + first.radius or not _level(actor, other.position.y) \
 				or not line_clear(actor.eye(), other.eye()):
 			continue
@@ -833,6 +872,8 @@ func _sacred_flame(actor: Actor, target: Actor) -> String:
 		return "Слишком далеко: до 18 м"
 	if not line_clear(actor.eye(), target.eye()):
 		return "Преграда на пути"
+	if not Ailments.sees(actor, target):
+		return Powers.UNSEEN
 	actor.attack_ready_at = tick + C.PRIEST_INTERVAL
 	if actor.react == "on": # the mace goes back to the belt to free a hand
 		actor.react = "off"
@@ -845,7 +886,7 @@ func _sacred_flame(actor: Actor, target: Actor) -> String:
 	var faces: Array = []
 	if not roll["saved"]:
 		faces = dice.rolls(2, 8)
-		amount = Rules.total(dice_array(faces))
+		amount = Powers.soak(self, target, Rules.total(dice_array(faces)), "radiant")
 	emit("flame", {"actor": actor.id, "target": target.id, "face": roll["face"], "bonus": roll["bonus"], "dc": C.SPELL_DC,
 		"saved": roll["saved"], "damage": amount, "faces": faces})
 	hurt(target, amount, false)
@@ -862,7 +903,8 @@ func _hostile_adjacent(actor: Actor) -> bool:
 	for other: Actor in actors.values():
 		if other.is_hero() == actor.is_hero() or not other.can_act():
 			continue
-		if actor.flat_distance(other.position) <= C.REACH + other.radius and _level(actor, other.position.y) and line_clear(other.eye(), actor.eye()):
+		if actor.flat_distance(other.position) <= C.REACH + other.radius and _level(actor, other.position.y) \
+				and Ailments.sees(other, actor) and line_clear(other.eye(), actor.eye()):
 			return true
 	return false
 
@@ -877,14 +919,14 @@ func _ally_beside(source: Actor, target: Actor) -> bool:
 ## options: "dis" extra disadvantage, "sneak", "vex", "reaction" for an opportunity attack.
 func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, sides: int, bonus: int, ranged: bool, options: Dictionary = {}) -> bool:
 	var near := source.flat_distance(target.position) <= C.REACH + target.radius
-	if source.poisoned_until > tick or (source.grappled_by != 0 and source.grappled_by != target.id):
-		options = options.merged({"dis": true}, true)
+	var states := Ailments.on_attack(self, source, target)
 	if source.kind == "barbarian":
 		if source.reckless and not bool(options.get("reaction", false)):
 			source.reckless_until = tick + C.RECKLESS_TICKS
 		Powers.prolong(self, source)
-	var advantage := target.hp <= 0 or (target.prone and near) or source.hidden > 0 or source.reckless_until > tick or target.reckless_until > tick
-	var disadvantage: bool = source.prone or (target.prone and not near) or (ranged and _hostile_adjacent(source)) 		or target.hidden > 0 or bool(options.get("dis", false))
+	var advantage := states[0] or (target.prone and near) or source.hidden > 0 or source.reckless_until > tick or target.reckless_until > tick
+	var disadvantage: bool = states[1] or (target.prone and not near) or (ranged and _hostile_adjacent(source)) \
+		or target.hidden > 0 or bool(options.get("dis", false))
 	if source.sapped_until > tick:
 		disadvantage = true
 		source.sapped_until = 0
@@ -895,7 +937,7 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 		disadvantage = true
 	var face := Rules.d20(dice, advantage, disadvantage)
 	var bless := Powers.bless_die(self, source)
-	var to_hit := int(source.stats["attack"]) + bless
+	var to_hit := int(source.stats["attack"]) + bless - Ailments.burden(source)
 	var cover := cover_of(source, target, ranged)
 	var armor := Powers.armor(self, target) + cover
 	face = Powers.inspire(self, source, face, not Rules.attack_hits(face, to_hit, armor))
@@ -903,7 +945,7 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 	if hit and target.is_hero() and Powers.shield(self, target, face, face + to_hit, armor):
 		armor = Powers.armor(self, target) + cover
 		hit = Rules.attack_hits(face, to_hit, armor)
-	var critical := hit and (face == 20 or (target.hp <= 0 and near))
+	var critical := hit and (face == 20 or (near and target.under("felled")))
 	var data := {
 		"actor": source.id, "target": target.id, "weapon": weapon, "face": face, "bonus": to_hit, "bless": bless,
 		"ac": armor, "hit": hit, "crit": critical, "adv": advantage, "dis": disadvantage, "cover": cover,
@@ -941,10 +983,10 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 		if target.is_hero() and Powers.dodges(self, source, target):
 			total = Rules.half(total)
 			data["dodged"] = true
-		var left := Powers.resist(self, target, total, HARM.get(source.kind, ""))
+		var left := Powers.soak(self, target, total, HARM.get(source.kind, ""))
 		if left != total:
+			data["resisted" if left < total else "exposed"] = true
 			total = left
-			data["resisted"] = true
 		data["damage"] = total
 		if options.get("vex", false) and total > 0:
 			source.vex_target = target.id
@@ -956,6 +998,7 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 			Powers.end_concentration(self, target, "down")
 			target.capture()
 	source.hidden = 0
+	Ailments.broke_cover(self, source)
 	emit("attack", data)
 	if spared:
 		emit("captured", {"actor": target.id, "by": source.id})
@@ -972,7 +1015,7 @@ func cover_of(source: Actor, target: Actor, ranged: bool) -> int:
 	if value == 0 and ranged:
 		var others: Array = []
 		for other: Actor in actors.values():
-			if other != source and other != target and other.can_act() and not other.prone:
+			if other != source and other != target and other.in_fight() and not other.prone:
 				others.append([other.position, other.radius])
 		if Cover.between(source.eye(), target.position + Vector3(0, 1.2, 0), others):
 			value = Cover.HALF
@@ -984,6 +1027,17 @@ func hurt(target: Actor, amount: int, critical: bool) -> void:
 		return
 	target.channel_until = 0
 	target.hidden = 0
+	var taken := amount
+	if target.hp > 0: # temporary hit points go first; the blow still shakes concentration
+		var buffer := mini(target.temp_hp, amount)
+		target.temp_hp -= buffer
+		amount -= buffer
+	if amount > 0:
+		_wound(target, amount, critical)
+	Powers.concentration_damage(self, target, taken)
+
+
+func _wound(target: Actor, amount: int, critical: bool) -> void:
 	if not target.is_hero():
 		target.hp = maxi(0, target.hp - amount)
 		if target.hp == 0:
@@ -1014,7 +1068,6 @@ func hurt(target: Actor, amount: int, critical: bool) -> void:
 			target.next_death_save = tick + C.DEATH_SAVE_TICKS
 			target.fall_out()
 			emit("down", {"actor": target.id})
-	Powers.concentration_damage(self, target, amount)
 
 
 func _die(actor: Actor) -> void:
@@ -1023,21 +1076,41 @@ func _die(actor: Actor) -> void:
 	emit("death", {"actor": actor.id})
 
 
+## Killed outright, whatever is left: the sixth level of exhaustion.
+func slay(actor: Actor) -> void:
+	_die(actor)
+
+
+## Helpless all of a sudden: whatever was being done is over.
+func interrupt(actor: Actor) -> void:
+	actor.windup_until = 0
+	actor.channel_until = 0
+	actor.dodge_until = 0
+	actor.surge_swings = 0
+	actor.buffered = {}
+	actor.wish = Vector3.ZERO
+	actor.hidden = 0
+	Powers.end_rage(self, actor)
+	Powers.release(self, actor)
+	Powers.end_concentration(self, actor, "down")
+
+
 func shove(actor: Actor, target_id: int, knock: bool) -> String:
 	if tick < actor.attack_ready_at:
 		return "Атака ещё не восстановилась"
 	var target: Actor = actors.get(target_id)
-	if target == null or target.is_hero() or not target.can_act() or not in_reach(actor, target.position, target.radius) or not _level(actor, target.position.y) or not line_clear(actor.eye(), target.eye()):
+	if target == null or target.is_hero() or not target.in_fight() or not in_reach(actor, target.position, target.radius) or not _level(actor, target.position.y) or not line_clear(actor.eye(), target.eye()):
 		return "Нет цели рядом"
+	if Ailments.charmed_by(actor, target):
+		return Powers.CHARMED
 	actor.attack_ready_at = tick + C.SWORD_INTERVAL
 	actor.channel_until = 0
 	actor.face_towards(target.position)
 	var use_strength := int(target.stats["str_save"]) >= int(target.stats["dex_save"])
-	var bonus := int(target.stats["str_save" if use_strength else "dex_save"])
-	var face := dice.roll(20)
-	var saved := face + bonus >= 15
+	var roll := Powers.save(self, target, "str" if use_strength else "dex", 15)
+	var saved: bool = roll["saved"]
 	emit("shove", {
-		"actor": actor.id, "target": target.id, "face": face, "bonus": bonus, "dc": 15,
+		"actor": actor.id, "target": target.id, "face": roll["face"], "bonus": roll["bonus"], "dc": 15,
 		"ability": "СИЛ" if use_strength else "ЛОВ", "saved": saved, "knock": knock,
 	})
 	if saved:
@@ -1085,7 +1158,7 @@ func _land(actor: Actor) -> void:
 			actor.position = spot
 			break
 		actor.position = Map.ring_point(Map.SAFE_DEGREES)
-	var amount := Powers.resist(self, actor, Rules.total(dice.rolls(C.FALL_DICE[0], C.FALL_DICE[1])), "bludgeoning")
+	var amount := Powers.soak(self, actor, Rules.total(dice.rolls(C.FALL_DICE[0], C.FALL_DICE[1])), "bludgeoning")
 	emit("recover", {"actor": actor.id, "damage": amount})
 	hurt(actor, amount, false)
 
@@ -1113,29 +1186,38 @@ func _break_by_force(actor: Actor) -> String:
 	if tick < actor.attack_ready_at:
 		return "Подождите"
 	actor.attack_ready_at = tick + C.SWORD_INTERVAL
-	var face := dice.roll(20)
-	var bonus := int(actor.stats["athletics"])
-	bonus += Powers.tactical(self, actor, face + bonus, C.ROPE_BREAK_DC)
-	var success := face + bonus >= C.ROPE_BREAK_DC
-	emit("check", {"actor": actor.id, "skill": "Сила (Атлетика)", "face": face, "bonus": bonus, "dc": C.ROPE_BREAK_DC, "success": success})
-	if success:
+	var roll := Powers.check(self, actor, "athletics", C.ROPE_BREAK_DC)
+	emit("check", {"actor": actor.id, "skill": "Сила (Атлетика)", "face": roll["face"], "bonus": roll["bonus"], "dc": C.ROPE_BREAK_DC, "success": roll["success"]})
+	if roll["success"]:
 		break_rope(str(actor.stats["name"]))
 	return ""
 
 
-func _hit_rope(actor: Actor, weapon: String, count: int, sides: int, bonus: int) -> void:
-	var face := Rules.d20(dice, false, _shoots(actor) and _hostile_adjacent(actor))
-	var to_hit := int(actor.stats["attack"]) + Powers.bless_die(self, actor)
-	var hit := Rules.attack_hits(face, to_hit, C.ROPE_AC)
-	var data := {"actor": actor.id, "target": "rope", "weapon": weapon, "face": face, "bonus": to_hit, "ac": C.ROPE_AC, "hit": hit, "crit": face == 20}
+## An attack on a thing: the state of the attacker weighs as in a fight. Returns the damage.
+func _hit_thing(actor: Actor, what: Dictionary, armor: int, weapon: String, count: int, sides: int, bonus: int) -> int:
+	var strong := actor.kind == "barbarian"
+	if strong and actor.reckless:
+		actor.reckless_until = tick + C.RECKLESS_TICKS
+	var face := Rules.d20(dice, actor.reckless_until > tick or actor.has("invisible"),
+		actor.under("clumsy") or Ailments.scared(self, actor) or (_shoots(actor) and _hostile_adjacent(actor)))
+	var to_hit := int(actor.stats["attack"]) + Powers.bless_die(self, actor) - Ailments.burden(actor)
+	var hit := Rules.attack_hits(face, to_hit, armor)
+	var data := {"actor": actor.id, "weapon": weapon, "face": face, "bonus": to_hit, "ac": armor, "hit": hit, "crit": face == 20}
+	data.merge(what)
+	var amount := 0
 	if hit:
+		if strong and Powers.raging(self, actor):
+			bonus += C.RAGE_BONUS
 		var rolled := Rules.damage(dice, count, sides, bonus, face == 20)
-		data["faces"] = rolled["faces"]
-		data["damage_bonus"] = bonus
-		data["sides"] = sides
-		data["damage"] = rolled["total"]
-		rope_hp = maxi(0, rope_hp - int(rolled["total"]))
+		amount = rolled["total"]
+		data.merge({"faces": rolled["faces"], "damage_bonus": bonus, "sides": sides, "damage": amount})
+	Ailments.broke_cover(self, actor)
 	emit("attack", data)
+	return amount
+
+
+func _hit_rope(actor: Actor, weapon: String, count: int, sides: int, bonus: int) -> void:
+	rope_hp = maxi(0, rope_hp - _hit_thing(actor, {"target": "rope"}, C.ROPE_AC, weapon, count, sides, bonus))
 	if rope_hp == 0:
 		break_rope(str(actor.stats["name"]))
 
@@ -1166,19 +1248,7 @@ func _burn() -> void:
 
 
 func _hit_brace(actor: Actor, id: String, weapon: String, count: int, sides: int, bonus: int) -> void:
-	var face := Rules.d20(dice, false, _shoots(actor) and _hostile_adjacent(actor))
-	var to_hit := int(actor.stats["attack"]) + Powers.bless_die(self, actor)
-	var hit := Rules.attack_hits(face, to_hit, C.BRACE_AC)
-	var data := {"actor": actor.id, "target": "brace", "brace": id, "weapon": weapon, "face": face, "bonus": to_hit, "ac": C.BRACE_AC, "hit": hit, "crit": face == 20}
-	var amount := 0
-	if hit:
-		var rolled := Rules.damage(dice, count, sides, bonus, face == 20)
-		data["faces"] = rolled["faces"]
-		data["damage_bonus"] = bonus
-		data["sides"] = sides
-		data["damage"] = rolled["total"]
-		amount = int(rolled["total"])
-	emit("attack", data)
+	var amount := _hit_thing(actor, {"target": "brace", "brace": id}, C.BRACE_AC, weapon, count, sides, bonus)
 	mission.damage_brace(self, id, amount, str(actor.stats["name"]))
 
 
@@ -1207,7 +1277,7 @@ func _cargo_impact() -> void:
 			continue
 		var roll := Powers.save(self, actor, "dex", C.CARGO_SAVE_DC)
 		var amount := Rules.half(full) if roll["saved"] else full
-		amount = Powers.resist(self, actor, amount, "bludgeoning")
+		amount = Powers.soak(self, actor, amount, "bludgeoning")
 		victims.append({"actor": actor.id, "face": roll["face"], "bonus": roll["bonus"] + roll["bless"], "saved": roll["saved"], "damage": amount})
 		hurt(actor, amount, false)
 	emit("cargo_hit", {"faces": rolled["faces"], "total": full, "dc": C.CARGO_SAVE_DC, "victims": victims})
@@ -1218,7 +1288,7 @@ func _cargo_impact() -> void:
 func _hero_ahead(body: Actor, reach: float, degrees: float) -> Actor:
 	var best: Actor = null
 	for actor: Actor in _heroes():
-		if actor.can_act() and actor.hidden == 0 and body.flat_distance(actor.position) <= reach and _in_front(body, actor.position, degrees):
+		if actor.in_fight() and actor.hidden == 0 and body.flat_distance(actor.position) <= reach and _in_front(body, actor.position, degrees):
 			if best == null or body.flat_distance(actor.position) < body.flat_distance(best.position):
 				best = actor
 	return best
@@ -1236,7 +1306,7 @@ func hazard_of(owner: int, kind: String) -> bool:
 
 func post_taken(id: int, spot: Vector3) -> bool:
 	for other: int in brains:
-		if other != id and actors[other].kind == "lookout" and actors[other].can_act() and brains[other].post.distance_to(spot) < 1.0:
+		if other != id and actors[other].kind == "lookout" and actors[other].in_fight() and brains[other].post.distance_to(spot) < 1.0:
 			return true
 	return false
 
@@ -1244,7 +1314,7 @@ func post_taken(id: int, spot: Vector3) -> bool:
 ## Something loud happened there: the free monsters come to look.
 func alert(point: Vector3) -> void:
 	for id: int in brains:
-		if id != gm_body:
+		if id != gm_body and not actors[id].has("deafened"):
 			brains[id].last_seen = point
 			brains[id].search_until = tick + 8 * C.TPS
 	emit("alert", {"at": point})
@@ -1275,11 +1345,11 @@ func _resolve_swing(body: Actor) -> void:
 	var victims: Array = []
 	if body.kind == "keeper":
 		for actor: Actor in _heroes():
-			if not actor.dead and body.flat_distance(actor.position) <= 2.6 + actor.radius and _level(body, actor.position.y) and _in_front(body, actor.position, 50.0) and line_clear(body.eye(), actor.eye()):
+			if not actor.dead and not Ailments.charmed_by(body, actor) and body.flat_distance(actor.position) <= 2.6 + actor.radius and _level(body, actor.position.y) and _in_front(body, actor.position, 50.0) and line_clear(body.eye(), actor.eye()):
 				victims.append(actor)
 	else:
 		var target: Actor = actors.get(body.windup_target)
-		if target != null and not target.dead and in_reach(body, target.position, target.radius) and _level(body, target.position.y) and _in_front(body, target.position, 60.0) and line_clear(body.eye(), target.eye()):
+		if target != null and not target.dead and not Ailments.charmed_by(body, target) and in_reach(body, target.position, target.radius) and _level(body, target.position.y) and _in_front(body, target.position, 60.0) and line_clear(body.eye(), target.eye()):
 			victims.append(target)
 	if victims.is_empty():
 		emit("whiff", {"actor": body.id})
@@ -1315,14 +1385,14 @@ func _loose(body: Actor, hazard: Dictionary) -> void:
 	var nearest := 30.0
 	for actor: Actor in _heroes():
 		var at := along(from, dir, actor.position)
-		if actor.can_act() and at.x > 0.0 and at.x < nearest and at.y <= 0.7 and line_clear(body.eye(), actor.eye()):
+		if actor.in_fight() and at.x > 0.0 and at.x < nearest and at.y <= 0.7 and line_clear(body.eye(), actor.eye()):
 			victim = actor
 			nearest = at.x
 	var to: Vector3 = victim.eye() if victim != null else body.eye() + dir * 30.0
 	var query := PhysicsRayQueryParameters3D.create(body.eye(), to, C.SOLID)
 	var wall := get_world_3d().direct_space_state.intersect_ray(query)
 	emit("arrow", {"actor": body.id, "from": body.eye(), "to": to if wall.is_empty() else wall["position"]})
-	if victim != null and guard_attacks:
+	if victim != null and guard_attacks and not Ailments.charmed_by(body, victim):
 		var dice_set: Array = body.stats["dice"]
 		_roll_attack(body, victim, "Стрела", dice_set[0], dice_set[1], dice_set[2], true)
 
@@ -1342,7 +1412,7 @@ func _area(victims: Array, total: int, dc: int, half_on_save: bool, covers := {}
 	for actor: Actor in victims:
 		var roll := Powers.save(self, actor, "dex", dc, covers.get(actor.id, 0))
 		var amount := total if not roll["saved"] else (Rules.half(total) if half_on_save else 0)
-		amount = Powers.resist(self, actor, amount, type)
+		amount = Powers.soak(self, actor, amount, type)
 		out.append({"actor": actor.id, "face": roll["face"], "bonus": roll["bonus"] + roll["bless"], "saved": roll["saved"], "damage": amount})
 		hurt(actor, amount, false)
 	return out
@@ -1373,7 +1443,7 @@ func _break_wave(body: Actor, hazard: Dictionary) -> void:
 
 ## The lantern turns towards one of the heroes and will flash along the floor.
 func start_beam(number: int) -> void:
-	var able := _heroes().filter(func(actor: Actor) -> bool: return actor.can_act())
+	var able := _heroes().filter(func(actor: Actor) -> bool: return actor.in_fight())
 	var dir := Vector3(-1, 0, 0)
 	if not able.is_empty():
 		var chosen: Actor = able[number % able.size()]
@@ -1411,7 +1481,7 @@ func _advance_hazards() -> void:
 			continue # knocked out or interrupted: the attack is gone
 		if hazard.has("lock_at") and tick < hazard["lock_at"]:
 			var target: Actor = actors.get(hazard["target"])
-			if target != null and target.can_act():
+			if target != null and target.in_fight():
 				body.face_towards(target.position)
 				hazard["dir"] = body.forward()
 		if tick >= hazard["until"] and hazard["kind"] != "sector":
@@ -1447,7 +1517,7 @@ func queued_effect(kind: String) -> bool:
 func nearest_foe(hero: Actor) -> Actor:
 	var best: Actor = null
 	for actor: Actor in actors.values():
-		if actor.is_hero() or not actor.can_act():
+		if actor.is_hero() or not actor.in_fight():
 			continue
 		if best == null or hero.position.distance_to(actor.position) < hero.position.distance_to(best.position):
 			best = actor
@@ -1496,12 +1566,16 @@ func _apply_effects() -> void:
 			"slow_foe":
 				if foe != null:
 					foe.slow_until = tick + 10 * C.TPS
+			"blind_foe", "scare_foe", "bind_foe", "charm_foe":
+				if foe != null and hero != null:
+					var kind: String = {"blind_foe": "blinded", "scare_foe": "frightened", "bind_foe": "restrained", "charm_foe": "charmed"}[effect["effect"]]
+					Ailments.afflict(self, foe, kind, hero.id, (6 if kind == "blinded" else 12) * C.TPS)
 			"slow_hero":
 				if hero != null:
 					hero.slow_until = tick + 10 * C.TPS
 			"move":
 				var spot: Variant = place_near(str(effect["about"]), hero)
-				if spot != null and hero.can_act() and room_at(hero, spot):
+				if spot != null and hero.in_fight() and room_at(hero, spot):
 					hero.position = spot
 					ctrl_ver += 1
 			"release_cargo":
@@ -1511,7 +1585,7 @@ func _apply_effects() -> void:
 					foe.fall_out()
 					foe.stands_at = 0
 			"prone_hero":
-				if hero != null and hero.can_act():
+				if hero != null and hero.in_fight():
 					hero.fall_out()
 					hero.stands_at = 0
 			"damage_foe":
@@ -1572,7 +1646,8 @@ func _opportunity_attacks(before: Dictionary) -> void:
 			continue
 		for mover_id: int in before:
 			var mover: Actor = actors.get(mover_id)
-			if mover == null or mover.is_hero() == attacker.is_hero() or not mover.moving or not mover.can_act() 					or mover.hidden > 0 or mover.disengage_until > tick:
+			if mover == null or mover.is_hero() == attacker.is_hero() or not mover.moving or not mover.in_fight() \
+					or not Ailments.sees(attacker, mover) or Ailments.charmed_by(attacker, mover) or mover.hidden > 0 or mover.disengage_until > tick:
 				continue
 			var from: Vector3 = before[mover_id]
 			var reach := C.REACH + mover.radius
@@ -1584,7 +1659,7 @@ func _opportunity_attacks(before: Dictionary) -> void:
 				mover.position = after
 				continue
 			_strike_leaving(attacker, mover)
-			if mover.can_act():
+			if mover.in_fight():
 				mover.position = after
 			break
 
@@ -1594,7 +1669,7 @@ func _strike_leaving(attacker: Actor, mover: Actor) -> void:
 	attacker.face_towards(mover.position)
 	match attacker.kind:
 		"fighter":
-			if _roll_attack(attacker, mover, "Меч вдогонку", 1, 8, 4, false) and mover.can_act():
+			if _roll_attack(attacker, mover, "Меч вдогонку", 1, 8, 4, false) and mover.in_fight():
 				mover.sapped_until = tick + C.SAP_TICKS
 		"rogue":
 			_roll_attack(attacker, mover, "Короткий меч вдогонку", 1, 6, 4, false, {"sneak": true, "vex": true, "reaction": true})
@@ -1620,7 +1695,7 @@ func step() -> void:
 		var actor: Actor = actors[actor_id]
 		Powers.upkeep(self, actor)
 		before[actor_id] = actor.position
-		if actor.stands_at > 0 and tick >= actor.stands_at and actor.can_act():
+		if actor.stands_at > 0 and tick >= actor.stands_at and actor.in_fight() and not actor.under("still"):
 			actor.prone = false
 			actor.stands_at = 0
 		if actor.input_until < tick and (actor.is_hero() or actor_id == gm_body):
@@ -1694,9 +1769,10 @@ func step() -> void:
 func _death_save(actor: Actor) -> void:
 	var face := dice.roll(20)
 	var bless := Powers.bless_die(self, actor)
+	bless -= Ailments.burden(actor)
 	face = Powers.inspire(self, actor, face, face != 20 and face + bless < 10)
 	# A blessing adds to the save but turns neither a 1 nor a 20 into something else.
-	var outcome := Rules.death_save(actor.tally, face if face == 1 or face == 20 else mini(19, face + bless))
+	var outcome := Rules.death_save(actor.tally, face if face == 1 or face == 20 else clampi(face + bless, 2, 19))
 	actor.next_death_save = tick + C.DEATH_SAVE_TICKS
 	emit("death_save", {"actor": actor.id, "face": face, "outcome": outcome, "successes": actor.tally["successes"], "failures": actor.tally["failures"]})
 	match outcome:
@@ -1726,7 +1802,7 @@ func _check_outcome() -> void:
 	for actor: Actor in actors.values():
 		if actor.is_hero():
 			heroes += 1
-			if actor.can_act() or actor.dying or actor.falling_until > 0:
+			if actor.in_fight() or actor.dying or actor.falling_until > 0:
 				hopeful += 1
 	if heroes > 0 and hopeful == 0:
 		finish("defeat")
@@ -1741,7 +1817,7 @@ func finish(outcome: String) -> void:
 	hazards.clear()
 	var down: Array = []
 	for actor: Actor in _heroes():
-		if not actor.can_act():
+		if not actor.in_fight():
 			down.append(actor.stats["name"])
 	emit("result", {"result": outcome, "mission": mission.active(), "seconds": tick / C.TPS, "down": down, "clues": mission.clues.duplicate()})
 

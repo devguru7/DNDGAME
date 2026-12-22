@@ -3,7 +3,6 @@ extends RefCounted
 ## never executed; consequences come from a fixed list of permitted operations.
 
 const Skills := preload("res://core/skills.gd")
-const Rules := preload("res://core/rules.gd")
 
 const CONSEQUENCES := {
 	"none": "Без изменений",
@@ -19,6 +18,10 @@ const CONSEQUENCES := {
 	"blast": "1d6 всем в 2,5 м от врага",
 	"slow_foe": "Враг замедлен на 10 с",
 	"slow_hero": "Герой замедлен на 10 с",
+	"blind_foe": "Враг ослеплён на 6 с",
+	"scare_foe": "Враг боится героя 12 с",
+	"bind_foe": "Враг опутан на 12 с",
+	"charm_foe": "Враг не трогает героя 12 с",
 	"move": "Перенести героя к объекту",
 }
 const ABOUT := {"": "обстановка", "guard": "враг", "rope": "верёвка", "brace": "замок", "mirror": "зеркало", "mechanic": "механик"}
@@ -143,15 +146,12 @@ func _roll(match_node: Node, item: Dictionary, data: Dictionary, note: String) -
 	var lose := str(data.get("lose", "none"))
 	if not Skills.LIST.has(skill) or dc < 5 or dc > 30 or not CONSEQUENCES.has(win) or not CONSEQUENCES.has(lose):
 		return "Проверьте навык, СЛ (5–30) и последствия"
-	var face := Rules.d20(match_node.dice, mode > 0, mode < 0)
-	var bonus := Skills.bonus(actor.stats, skill)
-	face = match_node.Powers.inspire(match_node, actor, face, face + bonus < dc)
-	bonus += match_node.Powers.tactical(match_node, actor, face + bonus, dc)
+	var roll: Dictionary = match_node.Powers.check(match_node, actor, skill, dc, mode, match_node.nearest_foe(actor))
 	item.merge({"state": "rolled", "skill": skill, "dc": dc, "mode": mode, "hidden": bool(data.get("hidden", false)),
-		"win": win, "lose": lose, "note": note, "face": face, "bonus": bonus, "success": face + bonus >= dc}, true)
+		"win": win, "lose": lose, "note": note, "face": roll["face"], "bonus": roll["bonus"], "success": roll["success"]}, true)
 	var audience: Variant = [] if item["hidden"] else null
-	match_node.emit("proposal_roll", {"pid": item["id"], "actor": item["seat"], "skill": skill, "face": face,
-		"bonus": bonus, "dc": dc, "success": item["success"], "hidden": item["hidden"]}, audience)
+	match_node.emit("proposal_roll", {"pid": item["id"], "actor": item["seat"], "skill": skill, "face": roll["face"],
+		"bonus": roll["bonus"], "dc": dc, "success": item["success"], "hidden": item["hidden"]}, audience)
 	return ""
 
 
@@ -178,7 +178,7 @@ func _perform(match_node: Node, item: Dictionary, effect: String, note: String) 
 		return "Проход уже открыт"
 	if effect == "break_brace" and match_node.nearest_brace(author) == "":
 		return "Рядом нет целого замка"
-	if effect in ["blast", "slow_foe"] and (author == null or match_node.nearest_foe(author) == null):
+	if effect in ["blast", "slow_foe", "blind_foe", "scare_foe", "bind_foe", "charm_foe"] and (author == null or match_node.nearest_foe(author) == null):
 		return "Врагов не осталось"
 	if effect == "move" and match_node.place_near(item["about"], author) == null:
 		return "Некуда перенести: в заявке не выбран объект"
