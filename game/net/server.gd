@@ -369,8 +369,10 @@ func _assign(peer: ENetPacketPeer, message: Dictionary) -> int:
 		_refuse(peer, "Неизвестный класс")
 		return -1
 	var hero_name := clean_name(str(message.get("name", "")))
+	# A latecomer gets their own loaded body by name. Someone else's body of the class goes
+	# to a newcomer only when no seat is free, or later through the expiry below.
 	var mine := _saved_seat(hero_class, hero_name) if hero_name != "" else -1
-	if mine == -1:
+	if mine == -1 and _free_seat() == -1:
 		mine = _saved_seat(hero_class, "")
 	if mine != -1:
 		_seats[mine].erase("loaded")

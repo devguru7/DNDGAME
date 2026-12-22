@@ -284,6 +284,8 @@ func _over_sockets() -> void:
 	t.check(anna.seat == 2 and server.sim.actors[2].hp == 25 and server.sim.actors[2].stats["name"] == "Аня", "Аня is back in her own body")
 	t.check(guest.seat == 3 and server.sim.actors[3].kind == "rogue", "someone new to the game gets a new hero")
 	t.check(server.sim.actors[1].hp == 38 and server.sim.actors[1].position.distance_to(spot) < 0.01, "the absent hero waits where they were")
+	var stranger: Client = await _join(port, "hero-code", "fighter", "Чужой")
+	t.check(stranger.seat == 4 and server.sim.actors[1].stats["name"] == "Боря", "a newcomer of the same class does not take an absent player's body")
 	boris = await _join(port, "hero-code", "fighter", "Боря")
 	t.check(boris.seat == 1, "a late player claims the waiting body by name")
 	await _caught_up(server, gm)
@@ -312,7 +314,18 @@ func _over_sockets() -> void:
 	server.sim.mission.stage = "gallery"
 	await _send(gm, "countdown")
 	kept = Save.read(server.save_path("auto"))["data"]
-	t.check(server.sim.mission.stage == "finale" and kept["mission"]["stage"] == "gallery" and kept["bodies"].size() == 5,
+	t.check(server.sim.mission.stage == "finale" and kept["mission"]["stage"] == "gallery" and kept["bodies"].size() == 6,
 		"the save before the finale holds no keeper yet")
+	await _close(server)
+
+	# With every seat spoken for, a newcomer takes over an unclaimed body of their class.
+	server = _server(port)
+	gm = await _join(port, "master-code")
+	await _send(gm, "load", {"slot": "manual"})
+	for i in 3:
+		await _join(port, "hero-code", "rogue", "Плут%d" % i)
+	var heir: Client = await _join(port, "hero-code", "fighter", "Наследник")
+	t.check(heir.seat == 1 and server.sim.actors[1].stats["name"] == "Наследник" and server.sim.actors[1].hp == 38,
+		"a full party hands the waiting body to the newcomer: seat %d" % heir.seat)
 	await _close(server)
 	t.groups_done += 1
