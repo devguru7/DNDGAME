@@ -78,7 +78,7 @@ static func _said(text: String, speech := "", conf := 1.0) -> Dictionary:
 
 
 func _phrases() -> void:
-	for kind: String in ["wizard", "priest"]:
+	for kind: String in C.CASTERS:
 		for id: String in Abilities.spoken(kind):
 			for phrase: String in Abilities.ALL[id]["voice"] + Abilities.ALL[id]["heard"]:
 				var said := phrase.to_upper().replace(",", " , ") + "!"
@@ -116,8 +116,15 @@ func _phrases() -> void:
 	t.check(Phrases.judge("priest", doubt).get("id", "") == "sacred_flame", "a «no» the recogniser itself doubts is not a refusal")
 	doubt["speech"][0]["result"][0]["conf"] = 0.8
 	t.check(Phrases.judge("priest", doubt)["why"] == "refusal" and Phrases.judge("priest", _said("не свет порази", "свет порази"))["why"] == "refusal", "a clear one is")
+	# «Не трать гипнотический узор» in a loud battle: neither ear catches the «не», but one
+	# of them hears that somebody was speaking before the formula. Times as recorded.
+	var lost := {"formula": [{"text": "гипнотический узор", "result": [{"word": "гипнотический", "conf": 1.0, "start": 5.32, "end": 6.28}, {"word": "узор", "conf": 1.0, "start": 6.28, "end": 6.67}]}],
+		"speech": [{"text": "нейтраль гипнотические взор", "result": [{"word": "нейтраль", "conf": 0.49, "start": 4.81, "end": 5.32}, {"word": "гипнотические", "conf": 0.89, "start": 5.32, "end": 6.28}, {"word": "взор", "conf": 0.86, "start": 6.34, "end": 6.67}]}]}
+	t.check(Phrases.judge("bard", lost)["why"] == "other", "half a second of speech before the formula makes it another phrase")
+	lost["speech"][0]["result"][0]["start"] = 5.2
+	t.check(Phrases.judge("bard", lost).get("id", "") == "hypnotic_pattern", "a breath before it does not")
 	for text: String in (FileAccess.get_file_as_string("res://tests/voice_negatives.txt").split("\n", false)):
-		for kind: String in ["wizard", "priest"]:
+		for kind: String in C.CASTERS:
 			t.check(Phrases.judge(kind, _said(text))["verdict"] == "none", "%s: «%s» does nothing" % [kind, text])
 	var grammar := Phrases.grammar("wizard", func(word: String) -> bool: return word != "взорвись")
 	t.check("огненный шар" in grammar and "лёд стели" in grammar and "пламя взорвись" not in grammar and "[unk]" in grammar and "не" in grammar, "words missing from the dictionary are left out")
@@ -276,7 +283,7 @@ func _yard() -> void:
 	voice.rate = 16000.0
 	voice.source = func() -> PackedVector2Array: return PackedVector2Array([Vector2(0.3, 0.3), Vector2(0.3, 0.3)])
 	voice.start()
-	for kind: String in ["wizard", "priest"]:
+	for kind: String in C.CASTERS:
 		main.practice(kind, "")
 		_view = main._screen
 		_client = main.client
@@ -297,6 +304,8 @@ func _yard() -> void:
 				goal = hero.position + Vector3(2, 0, 1)
 			if lesson[2] == "ask":
 				goal = sim.actors[4].position + Vector3(0, 1.1, 0)
+			if lesson[2] == "pattern": # past the guard: the square must not touch Ася
+				goal = Vector3(6.4, 0, 2.0)
 			await _point_at(goal)
 			if lesson[2] == "cancel":
 				_down(KEY_CTRL)

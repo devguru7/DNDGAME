@@ -18,6 +18,7 @@ var _main: Node
 
 func run(tree: SceneTree) -> void:
 	t = tree
+	_names()
 	await _classes()
 
 
@@ -64,6 +65,33 @@ func _press(code: Key) -> void:
 	_view._unhandled_input(event)
 
 
+## Whatever the server reports reaches the player, and one name never means two things.
+func _names() -> void:
+	const QUIET := ["settled"] # for the bots only
+	const SHARED := ["afflicted", "found", "stage", "wall", "check"] # one story told from two files
+	var sent := {}
+	var call_of := RegEx.create_from_string("\\bemit\\(\"(\\w+)\"")
+	for folder: String in ["res://sim", "res://net"]:
+		for file: String in DirAccess.get_files_at(folder):
+			if file.ends_with(".gd"):
+				for found: RegExMatch in call_of.search_all(FileAccess.get_file_as_string(folder.path_join(file))):
+					sent.get_or_add(found.get_string(1), {})[file] = true
+	var text := FileAccess.get_file_as_string("res://view/game_view.gd")
+	text = text.substr(text.find("\nfunc _on_event("))
+	text = text.left(text.find("\nfunc ", 10))
+	var shown := {}
+	for found: RegExMatch in RegEx.create_from_string("(?m)^\\t\\t(\"\\w+\"(?:, \"\\w+\")*):").search_all(text):
+		for word: String in found.get_string(1).split(", "):
+			shown[word.trim_prefix("\"").trim_suffix("\"")] = true
+	var silent := sent.keys().filter(func(event: String) -> bool: return not shown.has(event) and event not in QUIET)
+	var doubled := sent.keys().filter(func(event: String) -> bool: return sent[event].size() > 1 and event not in SHARED)
+	var invented := shown.keys().filter(func(event: String) -> bool: return not sent.has(event))
+	t.check(sent.size() > 90 and silent.is_empty(), "every event of the server is shown: %s" % [silent])
+	t.check(doubled.is_empty(), "one event name, one meaning: %s" % [doubled])
+	t.check(invented.is_empty(), "the window waits for nothing that never comes: %s" % [invented])
+	t.groups_done += 1
+
+
 ## Moves the mouse until the crosshair rests on the point, as a player would.
 func _point_at(point: Vector3) -> void:
 	for i in 4:
@@ -80,7 +108,7 @@ func _classes() -> void:
 	var port := 24000 + randi() % 8000
 	t.check(_server.start(port, {"gm": "mastercode", "hero": "herocode"}) == OK, "view test server starts")
 	var started := false
-	for cls: String in ["fighter", "wizard", "rogue", "priest"]:
+	for cls: String in C.HEROES:
 		await _join(cls, "herocode", port)
 		var seat: int = _client.seat
 		t.check(seat > 0 and _server.sim.actors[seat].kind == cls, "%s joins over the network" % cls)
@@ -101,7 +129,7 @@ func _classes() -> void:
 		var eyes: int = _view._aim["target"]
 		t.check(_view._first and shoulder == 100 and eyes == 100, "%s: both cameras aim at the same foe (%d, %d)" % [cls, shoulder, eyes])
 		# Every key of the class, through the real input path and back as events.
-		for code: Key in [KEY_1, KEY_2, KEY_3, KEY_R, KEY_Z, KEY_H, KEY_TAB]:
+		for code: Key in [KEY_1, KEY_2, KEY_3, KEY_4, KEY_R, KEY_Z, KEY_H, KEY_TAB]:
 			var actor: Node = _server.sim.actors[seat]
 			actor.attack_ready_at = 0
 			actor.bonus_ready_at = 0
@@ -112,7 +140,7 @@ func _classes() -> void:
 		_press(KEY_TAB)
 		var actor: Node = _server.sim.actors[seat]
 		var spent: int = 9 - int(actor.slots[0]) - int(actor.slots[1]) - int(actor.slots[2])
-		var used: bool = actor.winds < C.SECOND_WINDS if cls == "fighter" else (actor.weapon == "sword" if cls == "rogue" else spent > 0)
+		var used: bool = {"fighter": actor.winds < C.SECOND_WINDS, "rogue": actor.weapon == "sword", "barbarian": actor.rages < C.RAGES and actor.hatchets < C.HATCHETS}.get(cls, spent > 0)
 		t.check(used and actor.react != C.REACTIONS[cls][0][0], "%s: the class keys change the hero on the server" % cls)
 		actor.attack_ready_at = 0
 		var arrows: int = actor.arrows

@@ -22,6 +22,7 @@ func run(tree: SceneTree) -> void:
 	_pure()
 	await _lobby_and_return()
 	await _proposals()
+	await _one_die()
 	await _prediction()
 	await _mission()
 	t.groups_done += 1
@@ -121,6 +122,13 @@ func _person(client: Node, seat: int) -> Dictionary:
 	for person: Dictionary in client.snap.get("roster", []):
 		if person["seat"] == seat:
 			return person
+	return {}
+
+
+func _body(client: Node, id: int) -> Dictionary:
+	for state: Dictionary in client.snap.get("actors", []):
+		if state["id"] == id:
+			return state
 	return {}
 
 
@@ -229,6 +237,52 @@ func _card(gm: Node, state: String = "open") -> Dictionary:
 		t.check(false, "the master got no %s proposal" % state)
 		return {"id": -1, "state": "", "face": 0, "bonus": 0, "success": false, "text": ""}
 	return gm.snap["proposals"][0]
+
+
+## A bard's die through real sockets: however many times the packet comes, one die is
+## spent and one is given; a late copy does not bring a used die back.
+func _one_die() -> void:
+	_start()
+	var gm: Node = await _join("master-code")
+	var bard: Node = await _join("hero-code", "bard", "Лада")
+	var other: Node = await _join("hero-code", "bard", "Марк")
+	var fighter: Node = await _join("hero-code", "fighter", "Борис")
+	await _send(gm, "start")
+	server.sim.brains.clear()
+	var bodies: Dictionary = server.sim.actors
+	for seat: int in [bard.seat, other.seat, fighter.seat]:
+		bodies[seat].position = Vector3(-6.0 + seat * 1.5, 0, 6)
+	var order := {"n": 1, "alt": false, "target": fighter.seat, "aim": Vector3.ZERO}
+	bard.send_command("skill", order)
+	for i in 5:
+		bard.repeat_last_command()
+	t.check(await _until(func() -> bool: return _seen(fighter, "bardic").size() == 1 and _body(fighter, fighter.seat).get("bardic", 0) > 0), "the holder sees his die")
+	await _wait(0.3)
+	t.check(bodies[bard.seat].verses == C.VERSES - 1 and _seen(bard, "bardic").size() == 1 and _answers[bard].is_empty(), "six copies of one command spend one die and say nothing odd")
+	# Another bard cannot put a second die into the same hands, and loses nothing.
+	await _send(other, "skill", order)
+	t.check(bodies[other.seat].verses == C.VERSES and _answers[other] == ["У героя уже есть кость вдохновения"], "a second die waits for the first: %s" % [_answers[other]])
+	# The die is used; the old packet comes once more, then the last die goes.
+	bodies[fighter.seat].bardic_until = 0
+	bard.repeat_last_command()
+	await _wait(0.3)
+	t.check(bodies[fighter.seat].bardic_until == 0 and bodies[bard.seat].verses == C.VERSES - 1, "a stray copy does not bring the die back")
+	bodies[bard.seat].verses = 1
+	bodies[bard.seat].bonus_ready_at = 0
+	bard.send_command("skill", order)
+	bard.repeat_last_command()
+	await _wait(0.3)
+	t.check(bodies[bard.seat].verses == 0 and _seen(bard, "bardic").size() == 2 and bodies[fighter.seat].bardic_until > 0, "the last die is one die")
+	bodies[bard.seat].bonus_ready_at = 0
+	await _send(bard, "skill", {"n": 1, "alt": false, "target": other.seat, "aim": Vector3.ZERO})
+	t.check(bodies[bard.seat].verses == 0 and bodies[other.seat].bardic_until == 0 and str(_answers[bard]).contains("Shift"), "none is left, and the player is told how to get one: %s" % [_answers[bard]])
+	# The holder drops out and comes back with the die in his hand.
+	var key: String = fighter.resume_key
+	fighter.leave()
+	await _wait(0.3)
+	var back: Node = await _join("", "fighter", "Борис", key)
+	t.check(back.seat == fighter.seat and _body(back, back.seat).get("bardic", 0) > 0, "a returning holder still has the die")
+	await _close([gm, bard, other, fighter, back])
 
 
 func _proposals() -> void:

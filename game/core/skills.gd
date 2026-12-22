@@ -28,7 +28,14 @@ static func bonus(hero: Dictionary, skill: String) -> int:
 		result += PROFICIENCY * 2
 	elif skill in hero.get("skills", []):
 		result += PROFICIENCY
+	elif hero.get("jack", false): # Jack of All Trades: half the bonus, rounded down
+		result += PROFICIENCY / 2
 	return result
+
+
+## A tool the hero is trained with, used in a skill the hero is trained in: advantage.
+static func handy(hero: Dictionary, skill: String) -> bool:
+	return skill in hero.get("tools", []) and (skill in hero.get("skills", []) or skill in hero.get("expertise", []))
 
 
 static func title(skill: String) -> String:

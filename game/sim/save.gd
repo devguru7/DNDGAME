@@ -13,7 +13,7 @@ const MAGIC := "THIRDBELL-SAVE"
 const MATCH_FIELDS := ["tick", "result", "cargo", "rope_hp", "cargo_hit_at", "settle_at", "burn_at",
 	"friendly_fire", "hazards", "_effects", "_next_hazard", "placed"]
 # Rebuilt, saved in their own part, or tied to this launch of the server.
-const MATCH_SKIPPED := ["dice", "actors", "brains", "mission", "proposals", "arena", "events", "epoch",
+const MATCH_SKIPPED := ["dice", "_legs", "actors", "brains", "mission", "proposals", "arena", "events", "epoch",
 	"ctrl_ver", "guard_ver", "phase", "paused", "gm_body", "guard_spawn", "guard_attacks", "_next_event", "_seats"]
 
 const ACTOR_FIELDS := ["seat", "hp", "max_hp", "yaw", "attack_ready_at", "dodge_ready_at", "dodge_until", "dodge_dir",
@@ -23,7 +23,7 @@ const ACTOR_FIELDS := ["seat", "hp", "max_hp", "yaw", "attack_ready_at", "dodge_
 	"shield_until", "sneak_ready_at", "vex_target", "vex_until", "hidden", "hide_serial", "conc", "dash_until",
 	"disengage_until", "slow_until", "falling_until", "inspiration", "use_inspiration", "grip", "trick", "grappling",
 	"grappled_by", "escape_at", "ailments", "exhaustion", "temp_hp", "sparks", "potions", "hit_dice", "recovered", "clock",
-	"rages", "rage_until", "rage_ends", "reckless", "reckless_until", "frenzy_at", "cleave_at", "hatchets"]
+	"rages", "rage_until", "rage_ends", "reckless", "reckless_until", "frenzy_at", "cleave_at", "hatchets", "verses", "bardic_until", "flee_until", "flee_to"]
 # Identity, data rebuilt from the config, and whatever keys were held before the pause.
 const ACTOR_SKIPPED := ["id", "focus", "kind", "look", "stats", "moving", "radius", "base_speed", "buffered", "slowed", "fears",
 	"wish", "running", "input_until"]

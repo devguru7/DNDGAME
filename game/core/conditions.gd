@@ -37,6 +37,11 @@ const ALL := {
 	"unconscious": {"name": "без сознания", "noun": "Потеря сознания", "page": 191, "rules": ["no_act", "still", "limp", "open", "felled"],
 		"text": "лежит и ничего не чувствует; удар вплотную по нему всегда критический"},
 }
+## Spells that bring more than the condition they name. breaks: what ends them early.
+const SPELLS := {
+	"hypnotic": {"name": "заворожён", "rules": ["no_act", "still"], "breaks": "damage",
+		"text": "смотрит на узор и не действует; очнётся от любого урона или если его растолкают"},
+}
 const WORST := 6 # exhaustion at this level kills
 const PER_LEVEL := 2 # off every d20
 const SLOWER := 5.0 / 30.0 # of the walking speed for every level
@@ -44,6 +49,39 @@ const SLOWER := 5.0 / 30.0 # of the walking speed for every level
 
 static func brings(kind: String, rule: String) -> bool:
 	return rule in ALL[kind]["rules"]
+
+
+## The same for one entry of an actor: its condition, or the spell behind it.
+static func entry_brings(entry: Dictionary, rule: String) -> bool:
+	return brings(entry["kind"], rule) or rule in SPELLS.get(entry.get("spell", ""), {}).get("rules", [])
+
+
+## The word for a condition in this state: a spell has its own.
+static func title(state: Dictionary, kind: String) -> String:
+	return _source_of(state, kind).get("name", ALL[kind]["name"])
+
+
+static func meaning(state: Dictionary, kind: String) -> String:
+	return _source_of(state, kind).get("text", ALL[kind]["text"])
+
+
+static func _source_of(state: Dictionary, kind: String) -> Dictionary:
+	for entry: Array in state.get("ailments", []):
+		if entry[0] == kind and entry.size() > 3 and SPELLS.has(entry[3]):
+			return SPELLS[entry[3]]
+	return {}
+
+
+static func spellbound(state: Dictionary, spell: String) -> bool:
+	return state.get("ailments", []).any(func(entry: Array) -> bool: return entry.size() > 3 and entry[3] == spell)
+
+
+## Why this one cannot act, or "" when it can.
+static func helpless(state: Dictionary) -> String:
+	for kind in present(state):
+		if brings(kind, "no_act") or "no_act" in _source_of(state, kind).get("rules", []):
+			return title(state, kind)
+	return ""
 
 
 ## What a player or the master reads: derived conditions come from the state itself.
@@ -65,7 +103,7 @@ static func present(state: Dictionary) -> PackedStringArray:
 static func words(state: Dictionary, tick: float, tps: float) -> PackedStringArray:
 	var out := PackedStringArray()
 	for kind in present(state):
-		var word: String = ALL[kind]["name"]
+		var word := title(state, kind)
 		var until := 0.0
 		for entry: Array in state.get("ailments", []):
 			if entry[0] == kind:

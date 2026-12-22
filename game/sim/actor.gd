@@ -87,6 +87,10 @@ var reckless_until := 0 # both sides have advantage
 var frenzy_at := 0 # once a round
 var cleave_at := 0
 var hatchets := 0
+var verses := 0 # bard: Bardic Inspiration left to give
+var bardic_until := 0 # anybody: holds a die given by a bard
+var flee_until := 0 # driven off, no will of its own
+var flee_to := Vector3.ZERO
 var clock := 0 # the last tick this body moved, for the timed speed changes
 
 var fears: Array[Vector3] = [] # where the sources of fear stand, renewed every tick
@@ -114,21 +118,9 @@ func setup(actor_id: int, actor_kind: String, data: Dictionary, at: Vector3) -> 
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 	if is_hero():
 		react = C.REACTIONS[kind][0][0]
-		if kind in ["wizard", "priest"]:
-			slots = C.SLOTS.duplicate()
-		potions = C.POTIONS
-		hit_dice = C.HIT_DICE
-		if kind == "priest":
-			sparks = C.SPARKS
-		if kind == "fighter":
-			winds = C.SECOND_WINDS
-			surges = 1
 		if kind == "rogue":
-			arrows = C.ARROWS
 			weapon = "bow"
-		if kind == "barbarian":
-			rages = C.RAGES
-			hatchets = C.HATCHETS
+		refill()
 	var shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = radius
@@ -136,6 +128,27 @@ func setup(actor_id: int, actor_kind: String, data: Dictionary, at: Vector3) -> 
 	shape.shape = capsule
 	shape.position = Vector3(0, 0.9, 0)
 	add_child(shape)
+
+
+## Everything a class spends, as after a long rest.
+func refill() -> void:
+	potions = C.POTIONS
+	hit_dice = C.HIT_DICE
+	if kind in C.CASTERS:
+		slots = C.SLOTS.duplicate()
+	match kind:
+		"priest":
+			sparks = C.SPARKS
+		"fighter":
+			winds = C.SECOND_WINDS
+			surges = 1
+		"rogue":
+			arrows = C.ARROWS
+		"bard":
+			verses = C.VERSES
+		"barbarian":
+			rages = C.RAGES
+			hatchets = C.HATCHETS
 
 
 func is_hero() -> bool:
@@ -178,7 +191,7 @@ func under(rule: String) -> bool:
 			or (hp <= 0 or captured) and Conditions.brings("unconscious", rule):
 		return true
 	for entry: Dictionary in ailments:
-		if Conditions.brings(entry["kind"], rule) and has(entry["kind"]):
+		if Conditions.entry_brings(entry, rule) and has(entry["kind"]):
 			return true
 	return false
 
@@ -316,7 +329,8 @@ func state() -> Dictionary:
 		"slot_lock": slot_lock_until, "shield": shield_until, "hidden": hidden > 0, "conc": conc.get("kind", ""),
 		"dash": dash_until, "disengage": disengage_until, "slowed": slowed, "falling": falling_until > 0,
 		"inspiration": inspiration, "use_inspiration": use_inspiration, "grip": grip, "trick": trick,
-		"grappling": grappling, "grappled": grappled_by, "ailments": ailments.map(func(entry: Dictionary) -> Array: return [entry["kind"], entry["until"], entry["source"]]),
+		"grappling": grappling, "grappled": grappled_by, "ailments": ailments.map(func(entry: Dictionary) -> Array: return [entry["kind"], entry["until"], entry["source"], entry.get("spell", "")]),
 		"exhaustion": exhaustion, "temp_hp": temp_hp, "fears": fears.duplicate(), "sparks": sparks, "potions": potions, "hit_dice": hit_dice,
 		"rages": rages, "rage": rage_until, "reckless": reckless, "reckless_until": reckless_until, "hatchets": hatchets,
+		"verses": verses, "bardic": bardic_until, "flees": flee_until, "sapped": sapped_until,
 	}

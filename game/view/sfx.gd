@@ -1,7 +1,9 @@
 extends Node
-## Tiny synthesised sounds, so warnings are heard as well as seen.
+## Tiny synthesised sounds, so warnings are heard as well as seen. The bard's phrases are
+## longer and come from tools/sounds/build.py.
 
 const RATE := 22050
+const SONGS := ["inspire", "mock", "whispers", "pattern", "heal", "retort"]
 
 var _streams: Dictionary = {}
 
@@ -18,6 +20,8 @@ func _ready() -> void:
 		"roar": _make(0.8, 130.0, 70.0, 0.45, 2),
 		"heal": _make(0.5, 520.0, 1040.0, 0.0, 2),
 	}
+	for song: String in SONGS:
+		_streams["song_" + song] = load("res://assets/sounds/song_%s.wav" % song)
 
 
 func _make(length: float, from_hz: float, to_hz: float, noise: float, pulses: int = 1) -> AudioStreamWAV:

@@ -5,7 +5,8 @@ extends RefCounted
 ##
 ## key: 0 is the left button, 1-4 the ability keys. voice: the game name and the short
 ## formula of a spell; both mean the same action. heard: how the recogniser writes the same
-## words, because its dictionary lacks some of them. aim: what has to be pointed at.
+## words, because its dictionary lacks some of them. aim: what has to be pointed at; "ally"
+## falls back to the hero, "friend" is somebody else.
 
 const C := preload("res://core/config.gd")
 
@@ -51,6 +52,18 @@ const ALL := {
 		"voice": ["Щит веры", "Вера, храни"], "heard": []},
 	"divine_spark": {"class": "priest", "key": 4, "name": "Божественная искра", "aim": "any",
 		"voice": ["Божественная искра", "Искра, гори"], "heard": []},
+
+	"vicious_mockery": {"class": "bard", "key": 0, "name": "Злая насмешка", "aim": "foe", "circle": 0,
+		"voice": ["Злая насмешка", "Смех, порази"], "heard": []},
+	"bardic_inspiration": {"class": "bard", "key": 1, "name": "Вдохновение", "aim": "friend",
+		"voice": ["Вдохновение", "Песня, веди"], "heard": []},
+	"dissonant_whispers": {"class": "bard", "key": 2, "name": "Шёпот разлада", "aim": "foe", "circle": 1,
+		"voice": ["Шёпот разлада", "Страх, гони"], "heard": []},
+	"hypnotic_pattern": {"class": "bard", "key": 3, "name": "Гипнотический узор", "aim": "place", "circle": 3,
+		"voice": ["Гипнотический узор", "Узор, замани"], "heard": []},
+	"bard_healing": {"class": "bard", "key": 4, "name": "Лечащее слово", "aim": "ally", "circle": 1,
+		"voice": ["Лечащее слово", "Раны, затянитесь"],
+		"heard": ["лечащий слово", "лечащего слово", "раны затяните с", "раны затяните"]},
 }
 
 
@@ -86,7 +99,7 @@ static func about(id: String) -> String:
 			return "КД +%d при первом попадании" % C.SHIELD_AC
 		"sacred_flame":
 			return "враг, до %d м, спасбросок ЛОВ" % C.FLAME_RANGE
-		"healing_word":
+		"healing_word", "bard_healing":
 			return "союзник или вы, до %d м" % C.HEAL_RANGE
 		"bless":
 			return "вы и ближние, до %d м, +1d4" % C.BLESS_RANGE
@@ -94,6 +107,14 @@ static func about(id: String) -> String:
 			return "союзник или вы, КД +%d" % C.FAITH_AC
 		"divine_spark":
 			return "лечит своего или жжёт врага, до %d м" % C.SPARK_RANGE
+		"vicious_mockery":
+			return "враг, до %d м, спасбросок МУД; следующий его удар с помехой" % C.BARD_RANGE
+		"bardic_inspiration":
+			return "союзник, до %d м: кость d%d к проваленному броску" % [C.BARD_RANGE, C.BARDIC_DIE]
+		"dissonant_whispers":
+			return "враг, до %d м, спасбросок МУД или бежит прочь" % C.BARD_RANGE
+		"hypnotic_pattern":
+			return "квадрат %d × %d м, до %d м, завораживает" % [C.PATTERN_SIZE, C.PATTERN_SIZE, C.PATTERN_RANGE]
 	return ""
 
 

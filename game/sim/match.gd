@@ -13,6 +13,7 @@ const Actor := preload("res://sim/actor.gd")
 const Brain := preload("res://sim/brain.gd")
 const Mission := preload("res://sim/mission.gd")
 const Proposals := preload("res://sim/proposals.gd")
+const Bard := preload("res://sim/bard.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Conditions := preload("res://core/conditions.gd")
 const Powers := preload("res://sim/powers.gd")
@@ -32,6 +33,7 @@ const HARM := {"guard": "bludgeoning", "lookout": "piercing", "keeper": "bludgeo
 var dice := Dice.new()
 var actors: Dictionary = {}
 var brains: Dictionary = {} # monster id -> Brain
+var _legs := Brain.new() # carries off whoever flees without a mind, as in the practice yard
 var mission := Mission.new()
 var proposals := Proposals.new()
 var arena: Arena
@@ -417,7 +419,7 @@ func _heroes() -> Array:
 
 func set_input(actor_id: int, move: Vector2, yaw: float, running: bool) -> void:
 	var actor: Actor = actors.get(actor_id)
-	if actor == null or paused or phase == "ended" or (not actor.is_hero() and actor_id != gm_body):
+	if actor == null or paused or phase == "ended" or (not actor.is_hero() and actor_id != gm_body) or actor.flee_until > tick:
 		return
 	move = move.limit_length(1.0)
 	actor.wish = Vector3(move.x, 0, move.y)
@@ -648,6 +650,8 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 		return "Сцена не запущена"
 	if not actor.is_hero() and actor_id != gm_body:
 		return "Этим врагом управляет ИИ"
+	if actor.flee_until > tick:
+		return "Бежит прочь от шёпота"
 	match kind:
 		"attack":
 			return _attack_command(actor, data)
@@ -676,7 +680,10 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 			var fallen: Actor = Powers.dying_beside(self, actor)
 			if fallen != null:
 				return Powers.first_aid(self, actor, fallen)
-			if actor.kind in ["fighter", "rogue", "barbarian"] and cargo == "intact" and in_reach(actor, C.ROPE_POINT, 0.2) and _level(actor, 0.0):
+			var dreamer := Bard.dreamer_beside(self, actor)
+			if dreamer != null:
+				return Bard.shake(self, actor, dreamer)
+			if actor.kind in ["fighter", "rogue", "barbarian", "bard"] and cargo == "intact" and in_reach(actor, C.ROPE_POINT, 0.2) and _level(actor, 0.0):
 				return _start_cut(actor)
 			return mission.use(self, actor)
 		"break":
@@ -755,6 +762,8 @@ func _attack_command(actor: Actor, data: Dictionary) -> String:
 			return _sacred_flame(actor, target)
 		"barbarian":
 			return _melee(actor, target, to_rope, brace, "Секира", 12, 4)
+		"bard": # words for the living, the dagger for a lock
+			return _melee(actor, null, false, brace, "Кинжал", 4, 2) if brace != "" else Bard.mock(self, actor, target)
 	if actor.weapon == "sword":
 		return _melee(actor, target, false, brace, "Короткий меч", 6, 4)
 	return _bow(actor, target, to_rope, brace, aim_point)
@@ -940,10 +949,15 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 	var to_hit := int(source.stats["attack"]) + bless - Ailments.burden(source)
 	var cover := cover_of(source, target, ranged)
 	var armor := Powers.armor(self, target) + cover
-	face = Powers.inspire(self, source, face, not Rules.attack_hits(face, to_hit, armor))
+	var last := Powers.rescue(self, source, face, to_hit, armor, true)
+	face = last["face"]
+	to_hit += last["extra"]
 	var hit := Rules.attack_hits(face, to_hit, armor)
 	if hit and target.is_hero() and Powers.shield(self, target, face, face + to_hit, armor):
 		armor = Powers.armor(self, target) + cover
+		hit = Rules.attack_hits(face, to_hit, armor)
+	if hit and target.is_hero() and face != 20:
+		to_hit -= Bard.cut(self, source, face + to_hit - armor)
 		hit = Rules.attack_hits(face, to_hit, armor)
 	var critical := hit and (face == 20 or (near and target.under("felled")))
 	var data := {
@@ -980,6 +994,8 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 			var extra := dice.rolls(pool * 2 if critical else pool, 6)
 			data["sneak"] = extra
 			total += Rules.total(extra)
+		if target.is_hero():
+			total = maxi(0, total - Bard.cut(self, source, 0, "damage"))
 		if target.is_hero() and Powers.dodges(self, source, target):
 			total = Rules.half(total)
 			data["dodged"] = true
@@ -1027,6 +1043,7 @@ func hurt(target: Actor, amount: int, critical: bool) -> void:
 		return
 	target.channel_until = 0
 	target.hidden = 0
+	Ailments.struck(self, target)
 	var taken := amount
 	if target.hp > 0: # temporary hit points go first; the blow still shakes concentration
 		var buffer := mini(target.temp_hp, amount)
@@ -1086,6 +1103,7 @@ func interrupt(actor: Actor) -> void:
 	actor.windup_until = 0
 	actor.channel_until = 0
 	actor.dodge_until = 0
+	actor.flee_until = 0
 	actor.surge_swings = 0
 	actor.buffered = {}
 	actor.wish = Vector3.ZERO
@@ -1164,7 +1182,7 @@ func _land(actor: Actor) -> void:
 
 
 func _start_cut(actor: Actor) -> String:
-	if actor.kind not in ["fighter", "rogue", "barbarian"]:
+	if actor.kind not in ["fighter", "rogue", "barbarian", "bard"]:
 		return "Нужен клинок в руке"
 	if cargo != "intact":
 		return "Верёвка уже порвана"
@@ -1201,6 +1219,9 @@ func _hit_thing(actor: Actor, what: Dictionary, armor: int, weapon: String, coun
 	var face := Rules.d20(dice, actor.reckless_until > tick or actor.has("invisible"),
 		actor.under("clumsy") or Ailments.scared(self, actor) or (_shoots(actor) and _hostile_adjacent(actor)))
 	var to_hit := int(actor.stats["attack"]) + Powers.bless_die(self, actor) - Ailments.burden(actor)
+	var last := Powers.rescue(self, actor, face, to_hit, armor, true)
+	face = last["face"]
+	to_hit += last["extra"]
 	var hit := Rules.attack_hits(face, to_hit, armor)
 	var data := {"actor": actor.id, "weapon": weapon, "face": face, "bonus": to_hit, "ac": armor, "hit": hit, "crit": face == 20}
 	data.merge(what)
@@ -1677,6 +1698,8 @@ func _strike_leaving(attacker: Actor, mover: Actor) -> void:
 			_roll_attack(attacker, mover, "Секира вдогонку", 1, 12, 4, false, {"reaction": true})
 		"priest":
 			_roll_attack(attacker, mover, "Булава вдогонку", 1, 6, 0, false)
+		"bard":
+			_roll_attack(attacker, mover, "Кинжал вдогонку", 1, 4, 2, false)
 		_:
 			var dice_set: Array = attacker.stats["dice"]
 			_roll_attack(attacker, mover, "Удар вдогонку", dice_set[0], dice_set[1], dice_set[2], false)
@@ -1698,7 +1721,7 @@ func step() -> void:
 		if actor.stands_at > 0 and tick >= actor.stands_at and actor.in_fight() and not actor.under("still"):
 			actor.prone = false
 			actor.stands_at = 0
-		if actor.input_until < tick and (actor.is_hero() or actor_id == gm_body):
+		if actor.input_until < tick and (actor.is_hero() or actor_id == gm_body) and actor.flee_until <= tick:
 			actor.wish = Vector3.ZERO
 		if actor.channel_until > tick and actor.wish.length() > 0.1:
 			actor.channel_until = 0
@@ -1761,16 +1784,24 @@ func step() -> void:
 	_check_outcome()
 	if phase != "running":
 		return
-	for actor_id: int in brains.keys():
-		if actor_id != gm_body and actors.has(actor_id):
-			brains[actor_id].think(self, actors[actor_id], tick)
+	for actor_id: int in ids:
+		var actor: Actor = actors.get(actor_id)
+		if actor == null or actor.is_hero():
+			continue
+		if actor.flee_until > tick: # terror obeys nobody and needs no plans of its own
+			(brains[actor_id] if brains.has(actor_id) else _legs).think(self, actor, tick)
+		elif brains.has(actor_id) and actor_id != gm_body:
+			brains[actor_id].think(self, actor, tick)
 
 
 func _death_save(actor: Actor) -> void:
 	var face := dice.roll(20)
 	var bless := Powers.bless_die(self, actor)
 	bless -= Ailments.burden(actor)
-	face = Powers.inspire(self, actor, face, face != 20 and face + bless < 10)
+	if face != 20:
+		var last := Powers.rescue(self, actor, face, bless, 10)
+		face = last["face"]
+		bless += last["extra"]
 	# A blessing adds to the save but turns neither a 1 nor a 20 into something else.
 	var outcome := Rules.death_save(actor.tally, face if face == 1 or face == 20 else clampi(face + bless, 2, 19))
 	actor.next_death_save = tick + C.DEATH_SAVE_TICKS

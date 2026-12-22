@@ -8,11 +8,12 @@ const Abilities := preload("res://core/abilities.gd")
 const SURE := 0.6 # the least confidence of any word
 const EXTRA := 2 # syllables the open recogniser may hear beyond the formula
 const TALK := 0.97 # the open recogniser is this certain of a longer, different sentence
+const ASIDE := 0.25 # seconds of speech beside the formula: a lost «не трать» still takes its time
 const NOISE := "0" # how a sound that is no known word is written down
 const GUESSED := 0.5 # below this the open recogniser itself does not believe the word
 const NOT := ["не", "нет", "без"]
 ## Everyday phrases that sound like a formula: known to the recogniser so as not to be one.
-const DECOYS := {"wizard": ["пламя свечи"], "priest": ["раны затянулись", "раны затянутся"]}
+const DECOYS := {"wizard": ["пламя свечи"], "priest": ["раны затянулись", "раны затянутся"], "bard": ["раны затянулись", "раны затянутся", "шаг назад"]}
 const CANCEL := ["отмена", "отменить"]
 ## Everyday words give ordinary speech somewhere to go instead of a formula.
 const COMMON := "не ни нет как где кто что это мне меня у на в и а ну да он она мы ты я его если или уже был была было надо сейчас потом может давай скажи сказать говорю говорить кидай хочу дай с из за по под сюда там тут еще какой почему когда когда-нибудь пожалуйста будет вот вчера кончились нас мой моя твой только очень бы же"
@@ -108,6 +109,8 @@ static func judge(kind: String, heard: Dictionary, between: Array = []) -> Dicti
 		return {"verdict": "none", "why": "other", "text": shown}
 	if syllables(speech) - syllables(text) > EXTRA:
 		return {"verdict": "none", "why": "other", "text": speech}
+	if _aside(heard["formula"], heard.get("speech", [])) > ASIDE:
+		return {"verdict": "none", "why": "other", "text": speech}
 	if words.size() > 2 and _mean(heard.get("speech", [])) >= TALK and distance(speech, text) >= 0.5:
 		return {"verdict": "none", "why": "other", "text": speech}
 	if _least(heard["formula"]) < SURE:
@@ -125,6 +128,32 @@ static func _joined(parts: Array, key: String) -> String:
 			if text is String and text != "":
 				out.append(text)
 	return Abilities.normal(" ".join(out).replace("[unk]", NOISE)) # an unknown word stays a word: "огненный 0" is no formula
+
+
+## How long the open recogniser hears somebody speak before or after the formula.
+static func _aside(formula: Array, speech: Array) -> float:
+	var from := INF
+	var to := -INF
+	for word: Dictionary in _timed(formula):
+		if word["word"] != "[unk]":
+			from = minf(from, word["start"])
+			to = maxf(to, word["end"])
+	var before := 0.0
+	var after := 0.0
+	if from < to:
+		for word: Dictionary in _timed(speech):
+			before += maxf(0.0, minf(word["end"], from) - word["start"])
+			after += maxf(0.0, word["end"] - maxf(word["start"], to))
+	return maxf(before, after)
+
+
+static func _timed(parts: Array) -> Array:
+	var out := []
+	for part: Variant in parts:
+		for word: Variant in (part.get("result", []) if part is Dictionary else []):
+			if word is Dictionary and word.has("word") and word.has("start") and word.has("end"):
+				out.append(word)
+	return out
 
 
 static func _heard(parts: Array, word: String) -> bool:

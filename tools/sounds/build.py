@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""Plays the bard's phrases on a plucked string and writes them to game/assets/sounds.
+
+    python3 tools/sounds/build.py
+
+Every ability has a rhythm of its own, so it is known by ear before the words are read.
+The strings are computed (Karplus and Strong's plucked string), nothing is recorded or
+taken from elsewhere. Standard library only; the same script gives the same bytes.
+"""
+import array, math, os, random, wave
+
+RATE = 22050
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'game', 'assets', 'sounds')
+STEPS = {'C': 0, 'C#': 1, 'D': 2, 'D#': 3, 'E': 4, 'F': 5, 'F#': 6, 'G': 7, 'G#': 8, 'A': 9, 'A#': 10, 'B': 11}
+
+
+def pitch(name):
+    return 440.0 * 2 ** ((STEPS[name[:-1]] + 12 * int(name[-1]) - 57) / 12)
+
+
+def pluck(track, at, note, loud=0.6, ring=0.996, bright=0.5, cents=0.0):
+    """One string: a burst of noise goes round a delay line and loses its edge."""
+    hz = pitch(note) * 2 ** (cents / 1200)
+    period = RATE / hz
+    size = int(period - 0.5)
+    tune = period - size - 0.5
+    slow = (1 - tune) / (1 + tune)  # an all-pass keeps the pitch between two samples
+    dice = random.Random(note + str(at))
+    line, last = [], 0.0
+    for _ in range(size):
+        last += bright * (dice.uniform(-1, 1) - last)
+        line.append(last)
+    middle = sum(line) / size
+    pick = max(1, size // 5)  # plucked at a fifth of its length
+    line = [line[i] - middle - 0.6 * (line[i - pick] - middle) for i in range(size)]
+    top = max(abs(x) for x in line) or 1.0
+    line = [x / top for x in line]
+    start = int(at * RATE)
+    before = held_in = held_out = 0.0
+    for i in range(len(track) - start):
+        now = line[i % size]
+        track[start + i] += now * loud
+        smooth = ring * 0.5 * (now + before)
+        before = now
+        held_out = slow * smooth + held_in - slow * held_out
+        held_in = smooth
+        line[i % size] = held_out
+
+
+def breath(track, points, low, high, loud):
+    """A whisper: noise between two pitches whose strength follows [(time, 0..1), ...]."""
+    dice = random.Random(3)
+    a = b = 0.0
+    k1, k2 = 1 - math.exp(-TAU * high / RATE), 1 - math.exp(-TAU * low / RATE)
+    for i in range(len(track)):
+        t = i / RATE
+        level = 0.0
+        for (t0, v0), (t1, v1) in zip(points, points[1:]):
+            if t0 <= t < t1:
+                level = v0 + (v1 - v0) * (t - t0) / (t1 - t0)
+        a += k1 * (dice.uniform(-1, 1) - a)
+        b += k2 * (a - b)
+        track[i] += (a - b) * level * loud
+
+
+TAU = 2 * math.pi
+
+
+def body(track):
+    """The wooden box answers at two low pitches."""
+    out = list(track)
+    for hz, width, share in ((185.0, 70.0, 0.5), (390.0, 160.0, 0.35)):
+        r, w = math.exp(-math.pi * width / RATE), TAU * hz / RATE
+        c1, c2 = 2 * r * math.cos(w), -r * r
+        gain = share * (1 - r) * math.sqrt(1 - 2 * r * math.cos(2 * w) + r * r)  # the peak is exactly the share
+        y1 = y2 = 0.0
+        for i, x in enumerate(track):
+            y = gain * x + c1 * y1 + c2 * y2
+            y1, y2 = y, y1
+            out[i] += y
+    return out
+
+
+def echo(track, late, share):
+    shift = int(late * RATE)
+    for i in range(shift, len(track)):
+        track[i] += track[i - shift] * share
+
+
+def write(name, seconds, play, loud=0.6):
+    track = [0.0] * int(seconds * RATE)
+    play(track)
+    track = body(track)
+    top = max(abs(x) for x in track) / 1.8
+    track = [math.tanh(x / top) for x in track]  # the first snap of a string must not hide its tone
+    top = max(abs(x) for x in track)
+    fade = int(0.12 * RATE)
+    data = array.array('h', (int(32767 * loud * x / top * min(1.0, (len(track) - i) / fade)) for i, x in enumerate(track)))
+    path = os.path.join(OUT, 'song_%s.wav' % name)
+    with wave.open(path, 'wb') as out:
+        out.setnchannels(1); out.setsampwidth(2); out.setframerate(RATE)
+        out.writeframes(data.tobytes())
+    print('%-9s %.2f s %6d bytes' % (name, seconds, os.path.getsize(path)))
+
+
+def inspire(track):  # a call to march: short, short, long, and the chord
+    for at, notes, loud in ((0.0, ['D4'], 0.7), (0.15, ['D4'], 0.55), (0.30, ['F#4', 'D3'], 0.8), (0.60, ['A4'], 0.7), (0.78, ['D5', 'A4', 'F#4', 'D3'], 1.0)):
+        for i, note in enumerate(notes):
+            pluck(track, at + i * 0.012, note, loud, 0.9972, 0.55)
+
+
+def mock(track):  # a limping tease and a sour last note
+    for at, note, loud in ((0.0, 'G4', 0.8), (0.17, 'E4', 0.6), (0.26, 'A4', 0.9), (0.43, 'G4', 0.7), (0.52, 'E4', 0.9), (0.53, 'D#4', 0.6)):
+        pluck(track, at, note, loud, 0.989, 0.8)
+
+
+def whispers(track):  # two notes that never agree, faster and faster
+    at, gap = 0.0, 0.25
+    for i in range(10):
+        pluck(track, at, ['D#3', 'A3'][i % 2], 0.35 + 0.06 * i, 0.994, 0.3)
+        at += gap
+        gap *= 0.8
+    breath(track, [(0.0, 0.0), (0.5, 0.35), (1.05, 1.0), (1.55, 0.0)], 900.0, 3800.0, 1.7)
+
+
+def pattern(track):  # six even notes that go round and round
+    for i in range(14):
+        note = ['E4', 'B4', 'G#4', 'E5', 'B4', 'G#4'][i % 6]
+        for cents in (-7, 7):
+            pluck(track, i * 0.13, note, (0.75 if i % 6 == 0 else 0.45) * (1 - i * 0.03), 0.9965, 0.4, cents)
+    echo(track, 0.26, 0.4)
+
+
+def heal(track):  # a cradle song: long, short, long
+    for at, notes, loud in ((0.0, ['C4', 'G3'], 0.8), (0.42, ['E4'], 0.55), (0.56, ['G4'], 0.65), (0.98, ['C5', 'E4', 'G3'], 0.9)):
+        for i, note in enumerate(notes):
+            pluck(track, at + i * 0.02, note, loud, 0.9975, 0.3)
+
+
+def retort(track):  # a snapped string and a slammed chord
+    pluck(track, 0.0, 'B4', 0.7, 0.95, 0.95)
+    for i, note in enumerate(('B3', 'F4', 'B4')):
+        pluck(track, 0.1 + i * 0.006, note, 0.9, 0.975, 0.85)
+
+
+if __name__ == '__main__':
+    os.makedirs(OUT, exist_ok=True)
+    write('inspire', 1.9, inspire)
+    write('mock', 1.0, mock)
+    write('whispers', 1.7, whispers)
+    write('pattern', 2.5, pattern)
+    write('heal', 2.1, heal)
+    write('retort', 0.55, retort)

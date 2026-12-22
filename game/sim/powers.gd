@@ -1,5 +1,5 @@
 extends RefCounted
-## What the four heroes can do beyond a basic swing: spells, tricks, reactions,
+## What the heroes can do beyond a basic swing: spells, tricks, reactions,
 ## concentration and the dice that go with them. Every function takes the match.
 
 const C := preload("res://core/config.gd")
@@ -10,6 +10,7 @@ const Cover := preload("res://core/cover.gd")
 const Skills := preload("res://core/skills.gd")
 const Actor := preload("res://sim/actor.gd")
 const Ailments := preload("res://sim/ailments.gd")
+const Bard := preload("res://sim/bard.gd")
 
 
 # --- dice ------------------------------------------------------------------
@@ -36,6 +37,21 @@ static func inspire(m: Node, actor: Actor, face: int, failed: bool) -> int:
 	return second
 
 
+## What a hero can still do about a failed roll: the bard's die when it can reach the
+## goal, otherwise a new throw of inspiration, and then the die if it helps after all.
+static func rescue(m: Node, actor: Actor, face: int, bonus: int, goal: int, attack := false) -> Dictionary:
+	var fails := func(shown: int, extra: int) -> bool:
+		return not Rules.attack_hits(shown, bonus + extra, goal) if attack else shown + bonus + extra < goal
+	if not fails.call(face, 0):
+		return {"face": face, "extra": 0}
+	var extra := 0 if attack and face == 1 else Bard.lift(m, actor, goal - face - bonus)
+	if extra == 0:
+		face = inspire(m, actor, face, true)
+		if fails.call(face, 0) and not (attack and face == 1):
+			extra = Bard.lift(m, actor, goal - face - bonus)
+	return {"face": face, "extra": extra}
+
+
 ## One saving throw. The helpless fail Strength and Dexterity automatically.
 static func save(m: Node, actor: Actor, ability: String, dc: int, cover := 0) -> Dictionary:
 	if actor.under("limp") and ability in ["str", "dex"]:
@@ -45,13 +61,14 @@ static func save(m: Node, actor: Actor, ability: String, dc: int, cover := 0) ->
 	var better := actor.kind == "barbarian" and ((ability == "dex" and actor.can_act()) or (ability == "str" and raging(m, actor)))
 	var face := Rules.d20(m.dice, better, ability == "dex" and actor.has("restrained"))
 	var extra := bless_die(m, actor)
-	face = inspire(m, actor, face, face + bonus + extra < dc)
-	return {"face": face, "bonus": bonus, "bless": extra, "saved": face + bonus + extra >= dc}
+	var last := rescue(m, actor, face, bonus + extra, dc)
+	bonus += last["extra"]
+	return {"face": last["face"], "bonus": bonus, "bless": extra, "saved": last["face"] + bonus + extra >= dc}
 
 
 ## The one ability check of the game: a lock, a talk, a card of the master. mode is what
-## the situation gives: 1 advantage, -1 disadvantage; the conditions add their own, and
-## a listener charmed by the hero is easier to talk to.
+## the situation gives: 1 advantage, -1 disadvantage; the conditions add their own, a
+## listener charmed by the hero is easier to talk to, and a bard performs by playing.
 static func check(m: Node, actor: Actor, skill: String, dc: int, mode := 0, listener: Actor = null) -> Dictionary:
 	var bonus := Skills.bonus(actor.stats, skill) - Ailments.burden(actor)
 	var strong: bool = Skills.LIST[skill][0] == "str"
@@ -59,8 +76,11 @@ static func check(m: Node, actor: Actor, skill: String, dc: int, mode := 0, list
 		bonus += Skills.modifier(int(actor.stats["abilities"]["str"])) - Skills.modifier(int(actor.stats["abilities"][Skills.LIST[skill][0]]))
 		strong = true
 	var fond: bool = listener != null and skill in Skills.SOCIAL and Ailments.charmed_by(listener, actor)
-	var face := Rules.d20(m.dice, mode > 0 or fond or strong and raging(m, actor), mode < 0 or Ailments.weak(m, actor))
-	face = inspire(m, actor, face, face + bonus < dc)
+	var played := skill == "performance" and Skills.handy(actor.stats, skill)
+	var face := Rules.d20(m.dice, mode > 0 or fond or played or strong and raging(m, actor), mode < 0 or Ailments.weak(m, actor))
+	var last := rescue(m, actor, face, bonus, dc)
+	face = last["face"]
+	bonus += last["extra"]
 	bonus += tactical(m, actor, face + bonus, dc)
 	return {"face": face, "bonus": bonus, "success": face + bonus >= dc}
 
@@ -229,6 +249,8 @@ static func end_concentration(m: Node, caster: Actor, reason: String) -> void:
 		return
 	var kind: String = caster.conc["kind"]
 	caster.conc = {}
+	for other: Actor in _all(m): # only this caster's own threads, not another's
+		Ailments.lift(m, other, kind, caster.id)
 	m.emit("conc_end", {"actor": caster.id, "spell": kind, "reason": reason})
 
 
@@ -265,8 +287,12 @@ static func in_ice(m: Node, actor: Actor) -> bool:
 static func upkeep(m: Node, actor: Actor) -> void:
 	if not actor.conc.is_empty() and m.tick >= int(actor.conc["until"]):
 		end_concentration(m, actor, "time")
+	elif actor.conc.get("kind", "") == "hypnotic" and not _all(m).any(func(other: Actor) -> bool: return Ailments.spellbound(other, "hypnotic", actor.id)):
+		end_concentration(m, actor, "nobody")
 	if actor.rage_until > 0 and m.tick >= actor.rage_until:
 		end_rage(m, actor)
+	if actor.bardic_until <= m.tick:
+		actor.bardic_until = 0
 	if actor.surge_swings > 0 and m.tick >= actor.surge_until:
 		actor.surge_swings = 0
 	actor.slowed = actor.slow_until > m.tick or in_ice(m, actor)
@@ -290,6 +316,9 @@ static func _held(m: Node, foe: Actor) -> void:
 		var face := Rules.d20(m.dice, false, Ailments.weak(m, foe))
 		var bonus := maxi(int(foe.stats["athletics"]), int(foe.stats["dex_save"])) - Ailments.burden(foe)
 		var free := face + bonus >= C.FIST_DC
+		if free:
+			bonus -= Bard.cut(m, foe, face + bonus - C.FIST_DC)
+			free = face + bonus >= C.FIST_DC
 		m.emit("escape", {"actor": foe.id, "target": hero.id, "face": face, "bonus": bonus, "dc": C.FIST_DC, "success": free})
 		if free:
 			release(m, hero)
@@ -355,6 +384,14 @@ static func skill(m: Node, actor: Actor, number: int, alt: bool, target: Actor, 
 			return _reckless(m, actor)
 		["barbarian", 4]:
 			return _hatchet(m, actor, target, aim)
+		["bard", 1]:
+			return Bard.inspire(m, actor, target, alt)
+		["bard", 2]:
+			return Bard.whispers(m, actor, target, alt)
+		["bard", 3]:
+			return Bard.pattern(m, actor, aim)
+		["bard", 4]:
+			return _healing_word(m, actor, target, alt)
 	if number == 5:
 		return _potion(m, actor, target)
 	return "Такого умения нет"
@@ -528,6 +565,8 @@ static func rest(m: Node) -> void:
 			"barbarian":
 				hero.rages = mini(C.RAGES, hero.rages + 1)
 				hero.hatchets = C.HATCHETS
+			"bard":
+				hero.verses = C.VERSES
 			"priest":
 				hero.sparks = mini(C.SPARKS, hero.sparks + 1)
 			"wizard":
@@ -858,6 +897,8 @@ static func guards_reach(m: Node, actor: Actor) -> bool:
 			return actor.react == "on"
 		"barbarian":
 			return actor.react == "all"
+		"bard":
+			return actor.react == "attack"
 		"guard", "keeper":
 			return m.guard_attacks
 	return false

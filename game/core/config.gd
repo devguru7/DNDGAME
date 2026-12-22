@@ -1,7 +1,7 @@
 extends RefCounted
 ## Shared constants. One world unit is one metre; the server runs 30 ticks per second.
 
-const VERSION := "0.7-c"
+const VERSION := "0.7-d"
 const PORT := 7777
 const TPS := 30
 const SNAPSHOT_EVERY := 2
@@ -79,34 +79,40 @@ const SPAWN_GUARD := Vector3(6.0, 0.0, 1.5)
 
 const HEROES := {
 	"fighter": {
-		"name": "Воин", "max_hp": 49, "ac": 18, "str_save": 7, "dex_save": 1, "con_save": 6,
+		"name": "Воин", "max_hp": 49, "ac": 18, "str_save": 7, "dex_save": 1, "con_save": 6, "int_save": 0, "wis_save": 1, "cha_save": -1,
 		"athletics": 7, "attack": 7,
 		"abilities": {"str": 18, "dex": 12, "con": 16, "int": 10, "wis": 13, "cha": 8},
 		"hit_die": 10, "skills": ["athletics", "perception"], "expertise": [],
 	},
 	"wizard": {
-		"name": "Волшебник", "max_hp": 32, "ac": 13, "str_save": -1, "dex_save": 3, "con_save": 2,
+		"name": "Волшебник", "max_hp": 32, "ac": 13, "str_save": -1, "dex_save": 3, "con_save": 2, "int_save": 7, "wis_save": 4, "cha_save": 0,
 		"athletics": -1, "attack": 7,
 		"abilities": {"str": 8, "dex": 16, "con": 14, "int": 18, "wis": 12, "cha": 10},
 		"hit_die": 6, "skills": ["investigation"], "expertise": ["arcana"],
 	},
 	"rogue": {
-		"name": "Плут", "max_hp": 38, "ac": 16, "str_save": 0, "dex_save": 7, "con_save": 2,
+		"name": "Плут", "max_hp": 38, "ac": 16, "str_save": 0, "dex_save": 7, "con_save": 2, "int_save": 4, "wis_save": 1, "cha_save": 0,
 		"athletics": 0, "attack": 7,
 		"abilities": {"str": 10, "dex": 18, "con": 14, "int": 13, "wis": 12, "cha": 10},
-		"hit_die": 8, "skills": ["perception", "acrobatics"], "expertise": ["stealth", "sleight"],
+		"hit_die": 8, "skills": ["perception", "acrobatics"], "expertise": ["stealth", "sleight"], "tools": ["sleight"],
 	},
 	"priest": {
-		"name": "Жрец", "max_hp": 43, "ac": 18, "str_save": 0, "dex_save": 2, "con_save": 3,
+		"name": "Жрец", "max_hp": 43, "ac": 18, "str_save": 0, "dex_save": 2, "con_save": 3, "int_save": -1, "wis_save": 7, "cha_save": 4,
 		"athletics": 0, "attack": 3,
 		"abilities": {"str": 10, "dex": 14, "con": 16, "int": 8, "wis": 18, "cha": 12},
 		"hit_die": 8, "skills": ["medicine", "persuasion"], "expertise": [],
 	},
 	"barbarian": {
-		"name": "Варвар", "max_hp": 55, "ac": 15, "str_save": 7, "dex_save": 2, "con_save": 6,
+		"name": "Варвар", "max_hp": 55, "ac": 15, "str_save": 7, "dex_save": 2, "con_save": 6, "int_save": -1, "wis_save": 1, "cha_save": 0,
 		"athletics": 7, "attack": 7,
 		"abilities": {"str": 18, "dex": 14, "con": 16, "int": 8, "wis": 12, "cha": 10},
 		"hit_die": 12, "skills": ["athletics", "intimidation", "survival"], "expertise": [],
+	},
+	"bard": {
+		"name": "Бард", "max_hp": 38, "ac": 14, "str_save": -1, "dex_save": 5, "con_save": 2, "int_save": 0, "wis_save": 1, "cha_save": 7,
+		"athletics": 0, "attack": 5,
+		"abilities": {"str": 8, "dex": 15, "con": 14, "int": 10, "wis": 12, "cha": 18},
+		"hit_die": 8, "skills": ["deception", "insight", "arcana", "history", "investigation"], "expertise": ["performance", "persuasion"], "jack": true, "tools": ["performance"],
 	},
 }
 const CLASS_HINTS := {
@@ -115,6 +121,7 @@ const CLASS_HINTS := {
 	"rogue": "лук, скрытность и точные удары",
 	"priest": "лечит, благословляет и жжёт светом",
 	"barbarian": "врывается с секирой, в ярости держит удар",
+	"bard": "вдохновляет, сбивает врагов с толку, лечит",
 }
 
 ## What R offers each class; the first entry is the default.
@@ -124,10 +131,12 @@ const REACTIONS := {
 	"rogue": [["all", "уклониться или ударить уходящего"], ["dodge", "только уклоняться"], ["attack", "только бить уходящих"], ["off", "выключена"]],
 	"priest": [["off", "булава на поясе"], ["on", "булава в руке: бить уходящих"]],
 	"barbarian": [["all", "ударить уходящего"], ["off", "выключена"]],
+	"bard": [["save", "острое слово, если отведёт удар"], ["damage", "острое слово против урона"], ["attack", "кинжал: бить уходящих"], ["off", "выключена"]],
 }
 
 const SPELL_DC := 15
 const SLOTS := [4, 3, 2] # circles I, II, III
+const CASTERS := ["wizard", "priest", "bard"]
 const BONUS_TICKS := 180
 const REACTION_TICKS := 180
 const SLOT_LOCK_TICKS := 180
@@ -184,22 +193,32 @@ const HATCHETS := 4
 const HATCHET_RANGE := 6.0
 const HATCHET_LONG := 18.0
 const LIGHT_FEET := 4.0 / 3.0 # Fast Movement: 40 feet instead of 30
+const BARD_INTERVAL := 45
+const BARD_RANGE := 18.0
+const VERSES := 4 # Bardic Inspiration: as many as the Charisma modifier
+const BARDIC_DIE := 8
+const BARDIC_LASTS := 108000 # an hour
+const MOCK_TICKS := 360 # to the end of its next turn
+const FLEE_RANGE := 9.0
+const PATTERN_RANGE := 36.0
+const PATTERN_SIZE := 9.0
+const PATTERN_TICKS := 1800
 const MONSTER_LIMIT := 8
 
 ## radius and speed describe the body; dice is [count, sides, bonus] of the weapon.
 const MONSTERS := {
 	"guard": {
-		"name": "Страж цепи", "max_hp": 44, "ac": 15, "str_save": 3, "dex_save": 2, "con_save": 1, "athletics": 3,
+		"name": "Страж цепи", "max_hp": 44, "ac": 15, "str_save": 3, "dex_save": 2, "con_save": 1, "int_save": 0, "wis_save": 1, "cha_save": 0, "athletics": 3,
 		"perception": 3, "attack": 5, "dice": [1, 8, 3], "windup": GUARD_WINDUP, "interval": GUARD_INTERVAL,
 		"radius": 0.4, "speed": WALK_SPEED, "sight": GUARD_SIGHT,
 	},
 	"lookout": {
-		"name": "Дозорный", "max_hp": 26, "ac": 13, "str_save": 0, "dex_save": 3, "con_save": 1, "athletics": 0,
+		"name": "Дозорный", "max_hp": 26, "ac": 13, "str_save": 0, "dex_save": 3, "con_save": 1, "int_save": 0, "wis_save": 2, "cha_save": 0, "athletics": 0,
 		"perception": 4, "attack": 5, "dice": [1, 6, 3], "windup": 27, "interval": 90,
 		"radius": 0.4, "speed": 4.0, "sight": 20.0,
 	},
 	"keeper": {
-		"name": "Смотритель отлива", "max_hp": KEEPER_HP_PER_HERO, "ac": 16, "str_save": 5, "dex_save": 2, "con_save": 4,
+		"name": "Смотритель отлива", "max_hp": KEEPER_HP_PER_HERO, "ac": 16, "str_save": 5, "dex_save": 2, "con_save": 4, "int_save": 1, "wis_save": 3, "cha_save": 2,
 		"athletics": 5, "perception": 5, "attack": 6, "dice": [2, 6, 3], "windup": 33, "interval": 90,
 		"radius": 0.7, "speed": 3.0, "sight": 30.0,
 	},
@@ -214,6 +233,7 @@ const LOOKS := {
 	"rogue": [["shadow", "Ночной лаз"], ["smuggler", "Контрабандист"], ["scout", "Следопыт отмелей"]],
 	"priest": [["lantern", "Несущий свет"], ["tide", "Жрец прилива"], ["pilgrim", "Паломник"]],
 	"barbarian": [["whaler", "Китобой"], ["drifter", "Ледовый скиталец"], ["breaker", "Волнолом"]],
+	"bard": [["minstrel", "Портовый менестрель"], ["herald", "Глашатай гильдии"], ["skald", "Морской скальд"]],
 }
 
 

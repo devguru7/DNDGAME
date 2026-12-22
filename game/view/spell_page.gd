@@ -84,7 +84,7 @@ func refresh(state: Dictionary, spoken: Node) -> void:
 		return
 	if kind != _kind:
 		_write(kind)
-	_title.text = "Книга заклинаний" if kind == "wizard" else "Молитвенник"
+	_title.text = {"priest": "Молитвенник", "bard": "Песенник"}.get(kind, "Книга заклинаний")
 	var offered: Array = spoken.ids if spoken.stage == "choose" else []
 	for id: String in _names:
 		var entry: Dictionary = Abilities.ALL[id]
@@ -106,6 +106,8 @@ func refresh(state: Dictionary, spoken: Node) -> void:
 static func can_pay(id: String, state: Dictionary) -> bool:
 	if id == "divine_spark":
 		return state.get("sparks", 0) > 0
+	if id == "bardic_inspiration":
+		return state.get("verses", 0) > 0
 	var circle: int = Abilities.ALL[id].get("circle", 0)
 	if circle == 0:
 		return true

@@ -932,6 +932,156 @@ def barbarian(style):
     use('Stowed')
     hatchet((-.27,-.02,.9),-.12)
 
+def strings(at,a,b,z,n=4,w=.022,c=BONE):
+    for i in range(n):
+        x=(i-(n-1)/2)*w
+        rod(at(a,x*.55,z),at(b,x,z),.0028,c,4)
+def soundbox(at,rows,ribs,board,front_z=0.0,n=10):
+    """Bowl at the back, flat board in front. rows: (along, half width, depth)."""
+    ringed=[[at(d,w*cos(pi*i/n),front_z-t*sin(pi*i/n)) for i in range(n+1)] for d,w,t in rows]
+    for j,(a,b) in enumerate(zip(ringed,ringed[1:])):
+        for i in range(n):face([a[i],a[i+1],b[i+1],b[i]],ribs[i%len(ribs)],True)
+        face([a[0],a[-1],b[-1],b[0]],board)
+    face(ringed[0],ribs[0]);face(ringed[-1],ribs[0],True)
+def disc(at,d,z,r,c,n=12,x=0):
+    face([at(d+r*cos(TAU*i/n),x+r*sin(TAU*i/n),z) for i in range(n)],c,True)
+    face([at(d+r*cos(TAU*i/n),x+r*sin(TAU*i/n),z) for i in range(n)],c)
+def instrument(style):
+    """The left hand holds the neck, the right one reaches the strings before the belt."""
+    use('LeftItem')
+    if style==2: # a small harp with a carved prow
+        at=frame(add(HAND_L,(.03,0,.0)),(1,.12,-.2),(0,-1,0))
+        post=[at(.0,.0),at(-.01,.2),at(.02,.36)]
+        strip(post,.021,WOOD,7)
+        neck=[at(.02,.36),at(.13,.33),at(.25,.27),at(.37,.29),at(.45,.25)]
+        strip(neck,.02,WOOD,7)
+        rod(at(.02,.36),at(-.05,.44),.022,BRASS,7,.006)
+        box_=[at(.0,-.02),at(.2,-.03),at(.36,.04),at(.45,.25)]
+        for a,b,r in zip(box_,box_[1:],(.036,.042,.036)):rod(a,b,r,TAN,8)
+        for i in range(8):
+            t=(i+.6)/8.2
+            top=add(lerp(at(.02,.36),at(.45,.25),t),(0,0,-.03 if .2<t<.8 else 0))
+            low=lerp(at(.02,-.0),at(.36,.05),t) if t<.86 else at(.41,.15)
+            rod(top,low,.003,BONE,4)
+            rod(add(top,(0,-.02,0)),add(top,(0,-.032,0)),.007,BRASS,5)
+        return
+    at=frame(HAND_L,(1,.1,-.24),(0,-1,0))
+    if style==0: # a round lute with its pegbox bent back
+        soundbox(at,[(.2,.028,.03),(.27,.075,.07),(.36,.125,.105),(.45,.145,.12),(.53,.12,.1),(.585,.06,.05),(.6,.02,.02)],['8a4b2a','c98a4a'],'e2b878')
+        disc(at,.41,.004,.042,HIDE);disc(at,.41,.006,.026,BRASS);disc(at,.41,.008,.012,HIDE)
+        surface([[at(d,x,z) for x,z in ((-w,-.004),(w,-.004),(w,-.026),(-w,-.026))] for d,w in ((-.17,.02),(.23,.026))],WOOD)
+        rod(at(-.17,0,-.012),at(-.23,.0,-.13),.024,HIDE,6,.018)
+        for i in range(3):
+            for s in (-1,1):rod(at(-.182-i*.016,s*.018,-.036-i*.032),at(-.182-i*.016,s*.05,-.036-i*.032),.006,BONE,5)
+        rod(at(.54,-.05,.006),at(.54,.05,.006),.009,HIDE,5)
+        strings(at,-.17,.54,.012)
+    else: # a long-necked cittern: waisted, flat, bright
+        soundbox(at,[(.27,.03,.045),(.31,.085,.055),(.37,.095,.055),(.42,.07,.055),(.48,.115,.055),(.55,.125,.055),(.6,.1,.055),(.625,.04,.045)],['6d2430','a8443f'],'ecd3a0',0,6)
+        disc(at,.42,.004,.034,'6d2430');disc(at,.42,.006,.022,EDGE)
+        surface([[at(d,x,z) for x,z in ((-w,.004),(w,.004),(w,-.024),(-w,-.024))] for d,w in ((-.3,.017),(.3,.021))],HIDE)
+        for i in range(6):rod(at(-.24+i*.08,-.018,.006),at(-.24+i*.08,.018,.006),.003,BRASS,4)
+        surface([[at(d,x,z) for x,z in ((-w,.006),(w,.006),(w,-.02),(-w,-.02))] for d,w in ((-.41,.024),(-.38,.035),(-.3,.02))],'a8443f')
+        for i in range(3):
+            for s in (-1,1):rod(at(-.32-i*.03,s*.02,-.008),at(-.32-i*.03,s*.055,-.008),.006,EDGE,5)
+        rod(at(.555,-.045,.006),at(.555,.045,.006),.008,HIDE,5)
+        strings(at,-.3,.555,.013)
+def bard(style):
+    c1,c2,edge,deep=[('2f6f5e','d9a441','f0d48a','1f3f3a'),('7a2338','cdb488','e2b455','35202c'),('44566b','8b9aa6','b98a4e','2a333f')][style]
+    trunk(c1,c1,deep)
+    for s in (-1,1):
+        # one leg and one sleeve of the other colour: seen from afar, a player and not a soldier
+        odd=style!=2 and s<0
+        legs(s,c2 if odd and style==0 else deep,HIDE,SHOE,TAN if style!=2 else c2)
+        sleeves(s,c2 if odd else c1,edge if style!=2 else HIDE,style==1,ROSY if style==1 else SKIN)
+        if style!=2:
+            side(s,'Arm')
+            for j in range(3):
+                a=TAU*j/3+.5
+                x=.365*s
+                rod((x+.125*sin(a),-.13*cos(a),1.36),(x+.115*sin(a),-.12*cos(a),1.16),.02,c1 if odd else c2,6,.012)
+            stack(.358*s,0,[(1.3,.135,.143),(1.37,.15,.158),(1.44,.12,.13),(1.475,.05,.065)],c2 if odd else c1,10)
+    skirt([(.58,.285,.238),(.61,.288,.24),(.75,.264,.206),(.89,.245,.18)] if style!=2 else [(.46,.31,.262),(.5,.313,.264),(.7,.275,.216),(.89,.247,.18)],[edge,c1,c1])
+    use('Torso')
+    if style==0: # laced doublet, a scarf, a hat with a long feather
+        front([(-.05,1.36),(.05,1.36),(.035,.97),(-.035,.97)],WHITE,-.214,.03)
+        for j in range(5):
+            z=1.02+j*.07
+            strip([(-.05,-.222,z),(.05,-.222,z+.035)],.006,edge,4);strip([(.05,-.222,z),(-.05,-.222,z+.035)],.006,edge,4)
+        stack(0,.0,[(1.4,.17,.165),(1.44,.185,.175),(1.48,.14,.14)],c2,12)
+        strip([(.12,-.13,1.42),(.17,-.2,1.3),(.15,-.215,1.16)],.034,c2,6)
+        human(SKIN,'6b3f22',"moustache",'4d2c18')
+        use('Head')
+        stack(.02,.0,[(1.735,.3,.27,0,.02),(1.75,.305,.275,0,.02),(1.765,.2,.2,0,.01)],[c1,edge],16)
+        stack(.02,.01,[(1.75,.185,.195),(1.83,.18,.185,.01,.0),(1.885,.13,.14,.03,.02),(1.9,.05,.06,.04,.03)],[edge,c1,c1],14)
+        q=[(.16,-.05,1.79),(.25,.08,1.95),(.27,.25,2.02),(.24,.42,1.96),(.2,.54,1.84)]
+        strip(q,.009,BONE,5)
+        for i,(a,b) in enumerate(zip(q,q[1:])):
+            for k in (0,.5):
+                p=lerp(a,b,k); w=(.035,.06,.07,.05)[i]
+                r=lerp(a,b,min(1,k+.62))
+                for sgn in (-1,1):
+                    tri=[p,add(r,(sgn*w,0,-.01)),r]
+                    face(tri,'e8643c' if k else 'f08a4e');face(tri,'e8643c' if k else 'f08a4e',True)
+        # Seen from behind it is still a musician: a strap, a flute and rolled songs.
+        use('Torso')
+        for s in (-1,1):front([(s*.03,1.38),(s*.12,1.38),(s*.1,.96),(s*.035,.96)],c2,.216,.03)
+        strip([(.2,-.14,1.42),(.235,.05,1.46),(.13,.2,1.36),(-.06,.236,1.16),(-.23,.17,.97),(-.255,.02,.93)],.026,HIDE,6)
+        use('BackItem')
+        rod((-.17,.265,1.44),(.21,.275,1.0),.024,WOOD,8,.03)
+        for k in (.0,.93):
+            p,q=lerp((-.17,.265,1.44),(.21,.275,1.0),k),lerp((-.17,.265,1.44),(.21,.275,1.0),k+.07)
+            rod(p,q,.034,BRASS,8)
+        for i in range(5):
+            p=lerp((-.17,.265,1.44),(.21,.275,1.0),.3+i*.11)
+            rod(add(p,(0,.02,0)),add(p,(0,.032,0)),.009,HIDE,6)
+        for i,(x,z) in enumerate(((.12,1.31),(.17,1.27),(.075,1.35))):
+            rod((x,.25+i*.012,z),(x+.13,.25+i*.012,z+.17),.027,BONE,8)
+            rod((x+.052,.25+i*.012,z+.068),(x+.07,.25+i*.012,z+.091),.031,['b2432f',edge,c1][i],8)
+    elif style==1: # the herald: a stiff tabard with the guild's bell, a pennant on the back
+        for y,rev in ((-.236,False),(.236,True)):
+            front([(-.24,1.36),(0,1.36),(0,.95),(-.255,.95)],c1,y,.02)
+            front([(0,1.36),(.24,1.36),(.255,.95),(0,.95)],c2,y,.02)
+        for s in (-1,1):front([(s*.24,1.36),(s*.2,1.36),(s*.215,.95),(s*.255,.95)],c1,-.248,.014)
+        stack(0,-.25,[(1.1,.075,.016),(1.12,.07,.018),(1.2,.05,.02),(1.24,.02,.014)],BRASS,10)
+        rod((0,-.26,1.1),(0,-.26,1.075),.014,EDGE,6)
+        strip([(-.13,-.252,1.3),(0,-.258,1.285),(.13,-.252,1.3)],.01,edge,5)
+        stack(0,0,[(1.42,.2,.18),(1.455,.215,.195),(1.485,.15,.145)],WHITE,14)
+        use('SkirtFront');front([(-.19,.93),(0,.93),(0,.44),(-.21,.5)],c2,-.272,.02);front([(0,.93),(.19,.93),(.21,.5),(0,.44)],c1,-.272,.02)
+        strip([(-.21,-.282,.5),(0,-.282,.44),(.21,-.282,.5)],.011,edge,5);gem(0,-.29,.68,.045,.06,edge)
+        human(ROSY,'2a1d18',"short",'2a1d18')
+        use('Head') # a soft beret with a badge
+        stack(0,0,[(1.72,.182,.19),(1.76,.19,.198)],edge,14)
+        stack(-.03,.03,[(1.755,.2,.21),(1.79,.27,.265,-.03,.02),(1.835,.25,.25,-.05,.03),(1.875,.12,.13,-.07,.04)],[c1,c1,c1],14)
+        gem(.09,-.205,1.75,.022,.03,EDGE)
+        use('BackItem')
+        rod((.2,.22,.72),(.2,.27,2.3),.014,WOOD,7);rod((.2,.27,2.3),(.2,.272,2.38),.024,BRASS,7,.003)
+        rod((.2,.265,2.24),(-.16,.275,2.24),.009,WOOD,6)
+        for y in (.262,.284):front([(.19,2.235),(-.15,2.235),(-.15,1.76),(.02,1.86),(.19,1.76)],c1,y,.008)
+        star(.02,2.06,.29,.07,edge);star(.02,2.06,.25,.07,edge)
+    else: # the skald: sealskin, a grey braid and a silver torc
+        stack(0,.01,[(1.27,.345,.235),(1.31,.355,.245),(1.4,.28,.21),(1.46,.17,.155)],[c2,c2,deep],14)
+        tuft(0,.01,1.29,.345,.235,.09,c2,17,.025)
+        strip([(.12*sin(TAU*i/12)*1.15,-.13*cos(TAU*i/12)*1.15,1.445-.012*cos(TAU*i/12)) for i in range(1,12)],.015,LIGHT,6)
+        for i in range(3):strip([(-.16+.1*i,-.205,1.2),(-.11+.1*i,-.21,1.14),(-.06+.1*i,-.205,1.2)],.007,edge,4)
+        human(SKIN,'b9b4a8',"long",'a39d90')
+        use('Head')
+        for z in (1.4,1.32):rod((0,-.205,z-.012),(0,-.205,z+.012),.05,edge,8)
+        stack(0,0,[(1.69,.182,.19),(1.72,.186,.194)],HIDE,14)
+        gem(0,-.2,1.705,.016,.02,FROST)
+        for s in (-1,1):strip([(s*.155,-.02,1.66),(s*.19,-.04,1.52),(s*.185,-.07,1.36),(s*.17,-.09,1.26)],.026,'b9b4a8',6)
+        cape(deep,c2,.42)
+        for z,w,d,r,c in ((.455,.357,.325,.008,LIGHT),(.53,.352,.316,.006,edge),(.6,.347,.308,.006,LIGHT)):
+            strip([(w*sin(1.95*k/9),-.012+d*cos(1.95*k/9),z) for k in range(-9,10)],r,c,5)
+        for k in range(-3,4): # a wave between the bands
+            a=.42*k
+            strip([(.351*sin(a+j*.07),-.01+.315*cos(a+j*.07),.565+.018*sin(j*pi/2+pi/4)) for j in range(-3,4)],.006,FROST,4)
+    belt(HIDE,BRASS)
+    use('Hips')
+    box(.27,.03,.79,.07,.17,.15,TAN) # a case for strings and songs
+    rod((-.26,-.06,.9),(-.29,-.02,.62),.02,HIDE,7,.012) # the dagger in its sheath
+    rod((-.26,-.06,.9),(-.25,-.075,.99),.014,BRASS,6)
+    instrument(style)
+
 def mechanic(style):
     c1,c2,edge,deep=('7a6448','a88a5c',BRASS,'3c3124')
     trunk(c2,c2,deep)
@@ -974,6 +1124,7 @@ CAST={"fighter_channel":(warrior,0),"fighter_veteran":(warrior,1),"fighter_beaco
     "rogue_shadow":(rogue,0),"rogue_smuggler":(rogue,1),"rogue_scout":(rogue,2),
     "priest_lantern":(priest,0),"priest_tide":(priest,1),"priest_pilgrim":(priest,2),
     "barbarian_whaler":(barbarian,0),"barbarian_drifter":(barbarian,1),"barbarian_breaker":(barbarian,2),
+    "bard_minstrel":(bard,0),"bard_herald":(bard,1),"bard_skald":(bard,2),
     "guard":(guard,0),"lookout":(lookout,0),"keeper":(keeper,0),"mechanic":(mechanic,0)}
 
 def export(name):

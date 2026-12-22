@@ -127,6 +127,14 @@ func think(match_node: Node, body: Actor, tick: int) -> void:
 	body.running = false
 	if not body.can_act() or body.windup_until > tick:
 		return
+	if body.flee_until > tick:
+		intent = "бежит прочь"
+		target_id = 0
+		if body.flat_distance(body.flee_to) > 0.5:
+			steer(match_node, body, body.flee_to, tick)
+		else:
+			body.flee_until = 0
+		return
 	if tick % 6 == body.id % 6:
 		notice(match_node, body, tick)
 		choose_target(match_node, body, tick)
@@ -147,6 +155,15 @@ func think(match_node: Node, body: Actor, tick: int) -> void:
 		target_id = 0
 		if body.flat_distance(retreat_to) > 0.5:
 			steer(match_node, body, retreat_to, tick)
+		return
+	# A dreaming colleague is worth an action, unless a hero stands closer.
+	var dreamer: Actor = match_node.Bard.dreamer_beside(match_node, body, 6.0)
+	if dreamer != null and (target == null or body.flat_distance(target.position) > body.flat_distance(dreamer.position)):
+		intent = "будит: %s" % dreamer.stats["name"]
+		if body.flat_distance(dreamer.position) > C.REACH + dreamer.radius:
+			_walk(match_node, body, dreamer.position, tick, false)
+		elif tick >= body.attack_ready_at:
+			match_node.Bard.shake(match_node, body, dreamer)
 		return
 	match body.kind:
 		"lookout":

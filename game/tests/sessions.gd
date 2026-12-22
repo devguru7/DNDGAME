@@ -9,7 +9,8 @@ const Map := preload("res://core/map.gd")
 const Match := preload("res://sim/match.gd")
 const Actor := preload("res://sim/actor.gd")
 
-const REACH := {"fighter": 1.5, "barbarian": 1.5, "rogue": 14.0, "wizard": 14.0, "priest": 13.0}
+const REACH := {"fighter": 1.5, "barbarian": 1.5, "rogue": 14.0, "wizard": 14.0, "priest": 13.0, "bard": 13.0}
+const HEALS := {"priest": 1, "bard": 4} # the key of the healing word
 const FASTER := 20
 const LIMIT := 30 * 60 * 9 # nine minutes of play
 
@@ -178,7 +179,7 @@ func _play(hero: Actor) -> void:
 	# Someone on the floor: words from afar, hands when close.
 	for other: Actor in _heroes():
 		if other.dying and now:
-			if hero.kind == "priest" and sim.command(hero.id, "skill", {"n": 1, "alt": false, "target": other.id, "aim": other.position}) == "":
+			if HEALS.has(hero.kind) and sim.command(hero.id, "skill", {"n": HEALS[hero.kind], "alt": false, "target": other.id, "aim": other.position}) == "":
 				return
 			if hero.position.distance_to(other.position) < C.REACH and sim.command(hero.id, "skill", {"n": 5, "alt": false, "target": other.id, "aim": Vector3.ZERO}) == "":
 				return
@@ -203,11 +204,15 @@ func _play(hero: Actor) -> void:
 				sim.command(hero.id, "skill", {"n": 3, "alt": false, "target": 0, "aim": Vector3.ZERO})
 		if hero.flat_distance(foe.position) <= REACH[hero.kind] + foe.radius * 0.5 and sim.line_clear(hero.eye(), foe.eye()):
 			_face(hero, foe.position)
-			if now and hero.kind == "wizard" and hero.flat_distance(foe.position) > 7.0:
+			var ready := sim.tick >= hero.attack_ready_at
+			if ready and hero.kind == "wizard" and hero.flat_distance(foe.position) > 7.0:
 				sim.command(hero.id, "skill", {"n": 1, "alt": false, "target": foe.id, "aim": foe.position + Vector3(0, 0.9, 0)})
+			elif ready and hero.kind == "bard":
+				_sing(hero, foe)
 			elif now and hero.kind == "fighter":
 				sim.command(hero.id, "skill", {"n": 3, "alt": false, "target": foe.id, "aim": foe.position})
-			sim.command(hero.id, "attack", {"target": foe.id, "rope": false, "brace": "", "aim": foe.position + Vector3(0, 1, 0)})
+			if ready or hero.kind not in C.CASTERS: # an attack asked for early waits in a queue and would always come before the spells
+				sim.command(hero.id, "attack", {"target": foe.id, "rope": false, "brace": "", "aim": foe.position + Vector3(0, 1, 0)})
 		else:
 			_go(hero, foe.position)
 		return
@@ -218,6 +223,19 @@ func _play(hero: Actor) -> void:
 			_face(hero, hero.position + hero.forward())
 		_:
 			_go(hero, Map.ring_point(145.0 + hero.id * 12.0, 9.8))
+
+
+## A die for a friend without one, the pattern over a group or before a lone bard, whispers
+## to whoever comes near. Dreamers cannot act, so _play leaves them alone.
+func _sing(hero: Actor, foe: Actor) -> void:
+	for other: Actor in _standing():
+		if other != hero and other.bardic_until <= sim.tick and sim.command(hero.id, "skill", {"n": 1, "alt": false, "target": other.id, "aim": Vector3.ZERO}) == "":
+			break
+	var crowd: Array = sim.actors.values().filter(func(one: Actor) -> bool: return not one.is_hero() and one.can_act() and one.flat_distance(foe.position) < 4.0)
+	if (crowd.size() > 1 or _standing().size() == 1) and foe.id not in hero.conc.get("targets", []) and _standing().all(func(one: Actor) -> bool: return one.flat_distance(foe.position) > 5.5):
+		sim.command(hero.id, "skill", {"n": 3, "alt": false, "target": 0, "aim": foe.position})
+	elif hero.flat_distance(foe.position) < 5.0:
+		sim.command(hero.id, "skill", {"n": 2, "alt": false, "target": foe.id, "aim": foe.position})
 
 
 ## The first two still standing work at the mirrors, one each; a lone hero does both.
@@ -235,9 +253,9 @@ func _mirror(hero: Actor, now: bool) -> bool:
 	var point: Vector3 = Map.BRACES[id]["point"]
 	_face(hero, point)
 	if sim.mission.braces[id] > 0:
-		if hero.kind == "priest" and now: # holy light does not break iron: work the lock
+		if HEALS.has(hero.kind) and now: # neither light nor laughter breaks iron: work the lock
 			sim.command(hero.id, "use", {})
-		elif hero.kind != "priest":
+		elif not HEALS.has(hero.kind):
 			sim.command(hero.id, "attack", {"target": 0, "rope": false, "brace": id, "aim": point})
 	elif now:
 		sim.command(hero.id, "use", {})

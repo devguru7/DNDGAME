@@ -9,7 +9,7 @@ const Look := preload("res://view/look.gd")
 const Motion := preload("res://view/motion.gd")
 
 const PAINT := {"fighter": Color(0.62, 0.20, 0.16), "wizard": Color(0.17, 0.30, 0.62), "guard": Color(0.33, 0.36, 0.34),
-	"rogue": Color(0.28, 0.20, 0.34), "barbarian": Color(0.55, 0.40, 0.28), "priest": Color(0.82, 0.76, 0.60),
+	"rogue": Color(0.28, 0.20, 0.34), "barbarian": Color(0.55, 0.40, 0.28), "bard": Color(0.18, 0.44, 0.37), "priest": Color(0.82, 0.76, 0.60),
 	"lookout": Color(0.24, 0.36, 0.22), "keeper": Color(0.10, 0.27, 0.30), "mechanic": Color(0.45, 0.33, 0.22)}
 const SIZE := {"guard": 1.12, "keeper": 1.75}
 const SKIN := Color(0.78, 0.60, 0.43)
@@ -45,6 +45,8 @@ var _stone: StandardMaterial3D # petrified: laid over everything
 var _frozen := false
 var _faint := 0.0
 var _back_shield: Node3D # where the shield hangs while both hands hold the sword
+var _die: MeshInstance3D # the bard's gift floats by the shoulder until it is thrown
+var _dream: Node3D # splinters of the hypnotic pattern before the eyes
 
 
 func _part(parent: Node3D, size: Vector3, at: Vector3, color: Color, emission := 0.0) -> MeshInstance3D:
@@ -140,6 +142,11 @@ func _plain() -> void:
 			_part(trunk, Vector3(0.72, 0.18, 0.44), Vector3(0, 1.4, 0), paint.darkened(0.45))
 			_part(arm_right, Vector3(0.06, 0.06, 1.3), Vector3(0, -0.56, -0.4), Arena.WOOD)
 			_part(arm_right, Vector3(0.05, 0.46, 0.26), Vector3(0, -0.6, -0.9), STEEL)
+		"bard":
+			var lute := _part(trunk, Vector3(0.3, 0.28, 0.12), Vector3(0.06, 1.0, -0.26), Color(0.8, 0.58, 0.32))
+			lute.rotation.z = -0.25
+			_part(lute, Vector3(0.5, 0.05, 0.04), Vector3(-0.38, 0.02, 0), Arena.WOOD)
+			_part(trunk, Vector3(0.5, 0.05, 0.46), Vector3(0, 1.77, 0), paint.darkened(0.3))
 		"wizard":
 			_part(trunk, Vector3(0.62, 0.5, 0.44), Vector3(0, 0.62, 0), paint.darkened(0.15))
 			_part(trunk, Vector3(0.56, 0.05, 0.56), Vector3(0, 1.77, 0), paint.darkened(0.3))
@@ -224,8 +231,9 @@ func apply(state: Dictionary) -> void:
 	_fade(state.get("hidden", false) or "invisible" in ailing)
 	_turn_to_stone("petrified" in ailing)
 	_frozen = "petrified" in ailing or "paralyzed" in ailing
-	_motion.dazed = "stunned" in ailing or "incapacitated" in ailing
+	_motion.dazed = Conditions.helpless(state) != "" and not _frozen
 	_motion.angry = kind == "barbarian" and state.get("rage", 0) > 0
+	_show_gifts(state)
 	var status := ""
 	if state.get("captured", false):
 		status = " · взят живым"
@@ -236,7 +244,7 @@ func apply(state: Dictionary) -> void:
 	elif state["stable"]:
 		status = " · без сознания"
 	elif not Conditions.present(state).is_empty():
-		status = " · " + ", ".join(Array(Conditions.present(state)).slice(0, 2).map(func(kind: String) -> String: return Conditions.ALL[kind]["name"]))
+		status = " · " + ", ".join(Array(Conditions.present(state)).slice(0, 2).map(func(ailment: String) -> String: return Conditions.title(state, ailment)))
 	elif state.get("hidden", false):
 		status = " · скрыт"
 	elif state.get("rage", 0) > 0:
@@ -255,6 +263,49 @@ func _turn_to_stone(on: bool) -> void:
 		_stone.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	for mesh: Node in _body.find_children("*", "MeshInstance3D", true, false):
 		(mesh as MeshInstance3D).material_overlay = _stone
+
+
+## Eight flat sides: the die of the bard and the splinters of the pattern.
+static func _gem(size: float, color: Color) -> MeshInstance3D:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var around := [Vector3.RIGHT, Vector3.BACK, Vector3.LEFT, Vector3.FORWARD]
+	for i in 4:
+		for tip: Vector3 in [Vector3.UP, Vector3.DOWN]:
+			var corners := [tip * 1.25, around[(i + 1) % 4], around[i]] if tip == Vector3.UP else [tip * 1.25, around[i], around[(i + 1) % 4]]
+			tool.set_normal((corners[0] + corners[1] + corners[2]).normalized())
+			for corner: Vector3 in corners:
+				tool.add_vertex(corner * size)
+	var node := MeshInstance3D.new()
+	node.mesh = tool.commit()
+	node.material_override = Arena.material(color, 0.7)
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return node
+
+
+func dreaming() -> bool:
+	return _dream != null and _dream.visible
+
+
+func _show_gifts(state: Dictionary) -> void:
+	var holds: bool = state.get("bardic", 0) > 0 and state["hp"] > 0
+	if holds and _die == null:
+		_die = _gem(0.085, Color(1.0, 0.78, 0.25))
+		_die.position = Vector3(-0.5 if own else 0.44, 1.72, 0.05) # the own one keeps clear of the crosshair
+		_body.add_child(_die)
+	if _die != null:
+		_die.visible = holds and not _first_person
+	var dreams: bool = state["hp"] > 0 and Conditions.spellbound(state, "hypnotic")
+	if dreams and _dream == null:
+		_dream = Node3D.new()
+		for i in 3:
+			var splinter := _gem(0.06, [Color(0.95, 0.4, 0.75), Color(0.35, 0.75, 1.0), Color(1.0, 0.85, 0.35)][i])
+			splinter.position = Vector3(0.36, 0, 0).rotated(Vector3.UP, TAU * i / 3.0)
+			_dream.add_child(splinter)
+		_dream.position = Vector3(0, 1.72, 0)
+		_body.add_child(_dream)
+	if _dream != null:
+		_dream.visible = dreams
 
 
 ## A hidden hero is drawn faintly: the team sees them, the monsters do not. So is anyone
@@ -307,13 +358,21 @@ func set_first_person(on: bool) -> void:
 		if side[1] < 0 and kind == "wizard": # the open pages stay above the lines of the interface
 			out = 0.35
 			high = 0.44
+		if kind == "bard": # both hands stay at the strings
+			out = 0.3
+			high = 0.47 if side[1] < 0 else 0.4
 		arm.position = Vector3(out * side[1], high, -0.42) if on else Vector3(0.36 * side[1], 0.43, 0)
-		arm.scale = Vector3.ONE * ((0.6 if side[1] > 0 else 0.5) if on else 1.0)
+		arm.scale = Vector3.ONE * ((0.6 if side[1] > 0 or kind == "bard" else 0.5) if on else 1.0)
 
 
 ## Both hands come forward to shape a spell; a priest lifts the open hand.
 func cast() -> void:
-	_motion.play("cast" if kind != "priest" else "raise")
+	_motion.play({"priest": "raise", "bard": "sweep"}.get(kind, "cast"))
+
+
+## A short tune: for a friend, or under a whispered word.
+func strum() -> void:
+	_motion.play("strum")
 
 
 ## The shield or the empty hand comes up: a reaction.
@@ -356,6 +415,8 @@ func swing() -> void:
 			clip = "smash"
 		"priest":
 			clip = "smash" if data.get("react", "") == "on" else "raise"
+		"bard":
+			clip = "jeer"
 		"barbarian":
 			clip = "chop" if _swings % 2 == 1 else "mow"
 	_motion.play(clip)
@@ -396,6 +457,13 @@ func _process(delta: float) -> void:
 	_body.rotation.x = lerp_angle(_body.rotation.x, PI / 2 if down and not _first_person else 0.0, 1.0 - exp(-delta * 12.0))
 	_body.rotation.z = _body.rotation.z + delta * 6.0 if falling and not _first_person else 0.0
 	_body.position.y = lerpf(_body.position.y, 0.27 * _body.scale.x if down else 0.0, 1.0 - exp(-delta * 12.0))
+	if _die != null and _die.visible:
+		_die.rotation.y += delta * 2.0
+		_die.position.y = 1.72 + 0.03 * sin(Time.get_ticks_msec() * 0.003)
+	if dreaming():
+		_dream.rotation.y += delta * 2.6
+		for splinter: Node3D in _dream.get_children():
+			splinter.rotation.y -= delta * 5.0
 	_flinch = maxf(0.0, _flinch - delta)
 	_windup = maxf(0.0, _windup - delta)
 	_body.position.z = 0.18 * (_flinch / 0.25)

@@ -93,7 +93,7 @@ func _contract() -> void:
 			var seen: String = "%.3f %.3f" % [shape.radius, shape.height]
 			t.check(sizes.get(entry[0], seen) == seen, "clothes do not change the body: " + label)
 			sizes[entry[0]] = seen
-			for call: String in ["swing", "swing", "cast", "defend", "shove", "flinch", "answer"]:
+			for call: String in ["swing", "swing", "cast", "strum", "defend", "shove", "flinch", "answer"]:
 				figure.call(call)
 				for i in 9:
 					figure._process(STEP)

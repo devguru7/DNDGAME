@@ -20,9 +20,12 @@ const Landing := preload("res://core/landing.gd")
 const Abilities := preload("res://core/abilities.gd")
 const Spoken := preload("res://view/spoken.gd")
 const Cover := preload("res://core/cover.gd")
+const Bard := preload("res://sim/bard.gd") # only the shape of the pattern: the page and the server must agree
+const WEAVE := preload("res://view/weave.gdshader")
 
 const MOUSE_SPEED := 0.0028
 const SHOWN_FIRST := 0.15 # seconds a place is shown before a quick tap spends anything
+const CONC := {"bless": "Благословение", "faith": "Щит веры", "ice": "Ледяная полоса", "hypnotic": "Гипнотический узор"}
 
 var main: Node
 var client: Node
@@ -588,11 +591,15 @@ func _on_event(event: Dictionary) -> void:
 			_float_text(actor, "!R", Color(0.55, 0.9, 1.0))
 			_sfx.play("block")
 		"heal":
-			if figures.has(actor):
+			var sung: bool = figures.has(actor) and figures[actor].kind == "bard" and data["what"] == "Лечащее слово"
+			if sung:
+				figures[actor].strum()
+				_notes(actor, data["target"], Color(0.5, 1.0, 0.65), 3)
+			elif figures.has(actor):
 				figures[actor].cast()
 			_hud.add_log("%s · %s » %s: +%d HP" % [_who(actor), data["what"], _who(data["target"]), data["amount"]])
 			_float_text(data["target"], "+%d" % data["amount"], Color(0.45, 1.0, 0.55))
-			_sfx.play("heal")
+			_sfx.play("song_heal" if sung else "heal")
 		"surge":
 			_hud.add_log("%s: всплеск действий" % _who(actor))
 			_float_text(actor, "Всплеск!", Color(1.0, 0.8, 0.3))
@@ -677,8 +684,68 @@ func _on_event(event: Dictionary) -> void:
 			else:
 				_hud.add_log("%s: %s · спасбросок %d + %d против СЛ %d · %s" % [_who(actor), move, data["face"], data["bonus"], data["dc"], "устоял" if data["saved"] else "подействовало"])
 				_float_text(data["target"], "устоял" if data["saved"] else {"trip": "сбит с ног", "poison": "отравлен"}[data["trick"]], Color(0.8, 1.0, 0.5))
+		"bardic":
+			if figures.has(actor):
+				figures[actor].strum()
+				_notes(actor, data["target"], Color(1.0, 0.82, 0.35))
+			_hud.add_log("%s вдохновляет: %s получает кость d%d" % [_who(actor), _who(data["target"]), C.BARDIC_DIE])
+			_float_text(data["target"], "+ кость d%d" % C.BARDIC_DIE, Color(1.0, 0.85, 0.4))
+			if data["target"] == _my_id():
+				_hud.toast("У вас кость барда d%d: сама добавится к провалу. %s — приберечь" % [C.BARDIC_DIE, Settings.key_name("reserve")])
+			_sfx.play("song_inspire")
+		"bardic_slot":
+			_hud.add_log("%s возвращает кость вдохновения за ячейку %s круга" % [_who(actor), ["I", "II", "III"][data["circle"] - 1]])
+			_sfx.play("song_retort")
+		"bardic_used":
+			_hud.add_log("%s бросает кость барда: +%d, не хватало %d · %s" % [_who(actor), data["extra"], data["missing"], "получилось" if data["success"] else "мало"])
+			_float_text(actor, "+%d" % data["extra"], Color(1.0, 0.82, 0.35))
+			_sfx.play("bell" if data["success"] else "deny")
+		"retort":
+			_notes(actor, data["target"], Color(1.0, 0.5, 0.35), 2)
+			_hud.add_log("%s: острое слово, %s −%d %s" % [_who(actor), _who(data["target"]), data["extra"], "к урону" if data["damage"] else ("к броску · удар сбит" if data["success"] else "к броску · не помогло")])
+			_float_text(data["target"], "−%d" % data["extra"], Color(1.0, 0.7, 0.45))
+			_sfx.play("song_retort")
+		"mock":
+			_swing(actor)
+			_notes(actor, data["target"], Color(0.95, 0.45, 0.4), 3)
+			if figures.has(data["target"]) and not data["saved"]:
+				figures[data["target"]].flinch()
+			_hud.add_log("%s » %s · Злая насмешка · спасбросок МУД %d + %d против СЛ %d · %s" % [_who(actor), _who(data["target"]), data["face"], data["bonus"], data["dc"],
+				"не слушает" if data["saved"] else "урон %d, следующий удар с помехой" % data["damage"]])
+			_float_text(data["target"], "не слушает" if data["saved"] else "-%d" % data["damage"], Color(1.0, 0.6, 0.55))
+			_sfx.play("song_mock")
+		"whispers":
+			if figures.has(actor):
+				figures[actor].strum()
+			_notes(actor, data["target"], Color(0.62, 0.45, 0.95), 5)
+			if figures.has(data["target"]):
+				figures[data["target"]].flinch()
+			_hud.add_log("%s » %s · Шёпот разлада · спасбросок МУД %d + %d против СЛ %d · %s: -%d" % [_who(actor), _who(data["target"]), data["face"], data["bonus"], data["dc"],
+				"половина" if data["saved"] else "полный урон", data["damage"]])
+			_float_text(data["target"], "-%d" % data["damage"], Color(0.8, 0.65, 1.0))
+			_sfx.play("song_whispers")
+		"flees":
+			_hud.add_log("%s бежит прочь от шёпота" % _who(actor))
+			_float_text(actor, "бежит!", Color(0.8, 0.65, 1.0))
+		"pattern":
+			if figures.has(actor):
+				figures[actor].cast()
+			_weave(data["at"], data["dir"])
+			_hud.add_log("%s: Гипнотический узор, спасбросок МУД против СЛ %d" % [_who(actor), data["dc"]])
+			for victim: Dictionary in data["victims"]:
+				_hud.add_log("  %s: %d + %d · %s" % [_who(victim["actor"]), victim["face"], victim["bonus"] + victim["bless"], "отводит глаза" if victim["saved"] else "смотрит на узор"])
+				if victim["saved"]:
+					_float_text(victim["actor"], "отводит глаза", Color(0.85, 0.85, 0.9))
+			if data["victims"].is_empty():
+				_hud.add_log("  Никто не смотрел на узор")
+			_sfx.play("song_pattern")
+		"shaken":
+			if figures.has(actor):
+				figures[actor].shove()
+			_hud.add_log("%s расталкивает: %s приходит в себя" % [_who(actor), _who(data["target"])])
+			_sfx.play("block")
 		"afflicted":
-			var condition: Dictionary = Conditions.ALL[data["kind"]]
+			var condition: Dictionary = Conditions.SPELLS.get(data.get("spell", ""), Conditions.ALL[data["kind"]])
 			var level := " %d" % data["level"] if data.has("level") else ""
 			_hud.add_log("%s %s%s: %s" % [_who(actor), condition["name"], level, condition["text"]])
 			_float_text(actor, condition["name"] + level, Color(0.85, 0.7, 1.0))
@@ -739,8 +806,8 @@ func _on_event(event: Dictionary) -> void:
 			_hud.add_log("%s: Щит веры на %s, КД +2" % [_who(actor), _who(data["target"])])
 			_sfx.play("heal")
 		"conc_end":
-			var spell: String = {"bless": "Благословение", "faith": "Щит веры", "ice": "Ледяная полоса"}[data["spell"]]
-			_hud.add_log("%s: «%s» заканчивается" % [_who(actor), spell])
+			if data["reason"] != "nobody": # nobody was caught: the lines above have said so
+				_hud.add_log("%s: «%s» заканчивается" % [_who(actor), CONC[data["spell"]]])
 		"concentration":
 			_hud.add_log("%s держит заклинание: %d + %d против СЛ %d · %s" % [_who(actor), data["face"], data["bonus"], data["dc"], "удержал" if data["kept"] else "сорвалось"])
 		"fall":
@@ -785,6 +852,59 @@ func _on_event(event: Dictionary) -> void:
 			var line := "%s: %s%s" % [_who(actor), verdict, "" if note == "" else " — " + note]
 			_hud.add_log(line)
 			_hud.toast(line)
+
+
+## Notes fly from the bard to the listener, one after another.
+func _notes(from: int, to: int, color: Color, count := 4) -> void:
+	if not figures.has(from) or not figures.has(to):
+		return
+	var start: Vector3 = figures[from].position + Vector3(0, 1.35, 0)
+	for i in count:
+		var note := Node3D.new()
+		var glow := 1.6 if Settings.read("flashes") else 0.4
+		var head := Arena.box_mesh(Vector3(0.13, 0.09, 0.09), color, Vector3.ZERO, glow)
+		head.rotation.z = 0.35
+		note.add_child(head)
+		note.add_child(Arena.box_mesh(Vector3(0.022, 0.3, 0.022), color, Vector3(0.06, 0.15, 0), glow))
+		note.add_child(Arena.box_mesh(Vector3(0.1, 0.035, 0.022), color, Vector3(0.1, 0.27, 0), glow))
+		note.position = start
+		note.scale = Vector3.ZERO
+		add_child(note)
+		var side := (i % 2) * 2.0 - 1.0
+		var fly := func(k: float) -> void:
+			var goal: Vector3 = figures[to].position + Vector3(0, 1.5, 0) if figures.has(to) else start
+			note.position = start.lerp(goal, k) + Vector3(0, sin(k * PI) * 0.7 + 0.12 * sin(k * 18.0 + i), 0) + (goal - start).cross(Vector3.UP).normalized() * side * 0.35 * sin(k * PI)
+			note.rotation = Vector3(0, k * 5.0 * side, 0.3 * sin(k * 14.0))
+			note.scale = Vector3.ONE * clampf(minf(k, 1.0 - k) * 7.0, 0.001, 1.0)
+		var tween := note.create_tween()
+		tween.tween_interval(0.09 * i)
+		tween.tween_method(fly, 0.0, 1.0, clampf(start.distance_to(figures[to].position) / 14.0, 0.35, 0.9))
+		tween.tween_callback(note.queue_free)
+
+
+## The hypnotic pattern itself hangs for a moment; what it did shows on those who looked.
+func _weave(at: Vector3, dir: Vector3) -> void:
+	var bright: bool = Settings.read("flashes")
+	for layer: Array in [[0.07, 1.0, 1.0], [1.9, 0.62, -0.7]]: # on the floor and a smaller one at the height of the eyes
+		var sheet := MeshInstance3D.new()
+		var plane := PlaneMesh.new()
+		plane.size = Vector2.ONE * C.PATTERN_SIZE * float(layer[1])
+		sheet.mesh = plane
+		sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var paint := ShaderMaterial.new()
+		paint.shader = WEAVE
+		paint.set_shader_parameter("turn", float(layer[2]) * (1.0 if bright else 0.35))
+		paint.set_shader_parameter("strength", 0.0)
+		sheet.material_override = paint
+		sheet.position = Vector3(at.x, _floor(at) + float(layer[0]), at.z)
+		sheet.rotation.y = atan2(-dir.x, -dir.z)
+		add_child(sheet)
+		var tween := sheet.create_tween()
+		var show_it := func(k: float) -> void: paint.set_shader_parameter("strength", k)
+		tween.tween_method(show_it, 0.0, (0.95 if bright else 0.4) * (1.0 if layer[0] < 1.0 else 0.55), 0.35)
+		tween.tween_interval(1.3)
+		tween.tween_method(show_it, (0.95 if bright else 0.4) * (1.0 if layer[0] < 1.0 else 0.55), 0.0, 0.9)
+		tween.tween_callback(sheet.queue_free)
 
 
 ## A short flash that grows to the radius of an effect.
@@ -1106,7 +1226,7 @@ func _attack(aim: Dictionary) -> void:
 ## An ability that needs no place on the floor.
 func _use(number: int, alt: bool, aim: Dictionary) -> void:
 	var kind: String = _my_state()["kind"]
-	var target: int = aim["ally"] if kind == "priest" else aim["target"]
+	var target: int = aim["ally"] if kind == "priest" or kind == "bard" and number in [1, 4] else aim["target"]
 	if kind == "priest" and number == 4 and target == 0:
 		target = aim["target"]
 	if (kind == "fighter" or kind == "barbarian" and number == 1) and target == 0:
@@ -1158,10 +1278,10 @@ func may_cast() -> bool:
 
 ## Why a spell needs a second word, or "".
 func danger_of(id: String, aim: Dictionary, yaw: float) -> String:
-	if id != "fireball":
+	if id not in ["fireball", "hypnotic_pattern"]:
 		return ""
-	var shown := _place(1, false, aim, yaw)
-	return "" if shown["friends"].is_empty() or shown["reason"] != "" else "Огонь заденет своих: %s. ЛКМ — бросить, ПКМ — отмена" % ", ".join(shown["friends"])
+	var shown := _place(Abilities.ALL[id]["key"], false, aim, yaw)
+	return "" if shown["friends"].is_empty() or shown["reason"] != "" else "%s заденет своих: %s. ЛКМ — бросить, ПКМ — отмена" % ["Огонь" if id == "fireball" else "Узор", ", ".join(shown["friends"])]
 
 
 func perform(id: String, alt: bool, aim: Dictionary, yaw: float) -> void:
@@ -1179,7 +1299,7 @@ func perform(id: String, alt: bool, aim: Dictionary, yaw: float) -> void:
 
 
 func _placed_ability(kind: String, number: int) -> bool:
-	return (kind == "wizard" and number in [1, 2, 3]) or (kind == "priest" and number == 2)
+	return (kind == "wizard" and number in [1, 2, 3]) or (kind == "priest" and number == 2) or (kind == "bard" and number == 3)
 
 
 func _drop_held() -> void:
@@ -1245,7 +1365,7 @@ func _show_spoken(id: String, aim: Dictionary, yaw: float) -> void:
 		_shown = _place(entry["key"], false, aim, yaw)
 		return
 	_shown = {}
-	var friend: int = aim["ally"] if entry["aim"] in ["ally", "any"] else 0
+	var friend: int = aim["ally"] if entry["aim"] in ["ally", "any", "friend"] else 0
 	if entry["aim"] == "ally" and friend == 0:
 		friend = _my_id()
 	var target: int = friend if friend != 0 else (aim["target"] if entry["aim"] in ["foe", "any"] else 0)
@@ -1253,6 +1373,8 @@ func _show_spoken(id: String, aim: Dictionary, yaw: float) -> void:
 		_marker.ring(figures[target].position, 0.6, Color(0.6, 0.95, 1.0) if target == friend else Color(1.0, 0.7, 0.2))
 	elif entry["aim"] == "foe" and aim["rope"]:
 		_shown["note"] = "Цель: верёвка груза"
+	elif entry["aim"] == "friend":
+		_shown["note"] = "Наведите на союзника"
 
 
 ## Draws where an ability would act: {"aim", "reason" it cannot, "note", "friends" in danger}.
@@ -1274,22 +1396,26 @@ func _place(number: int, alt: bool, aim: Dictionary, yaw: float) -> Dictionary:
 			var far := eye.distance_to(goal) > C.FIREBALL_RANGE
 			shown["reason"] = "Слишком далеко" if far else ""
 			_marker.ball(center, C.FIREBALL_RADIUS, Marker.BAD if far else Color(1.0, 0.55, 0.2))
-			var names := PackedStringArray()
-			for id: int in figures:
-				var other: Node = figures[id]
-				var foe := _is_foe(other)
-				if other.data["dead"] or other.data["captured"] or (not foe and id != _my_id() and not client.snap.get("friendly", true)):
-					continue
+			_caught(shown, func(other: Node) -> bool:
 				var body: float = float(C.MONSTERS[other.data["kind"]]["radius"]) if C.MONSTERS.has(other.data["kind"]) else C.ACTOR_RADIUS
-				if center.distance_to(other.position + Vector3(0, 0.9, 0)) > C.FIREBALL_RADIUS + body:
-					continue
-				if not Landing.clear(space, center, other.position + Vector3(0, 1.5, 0)) and not Landing.clear(space, center, other.position + Vector3(0, 0.4, 0)):
-					continue
-				names.append(str(other.data["name"]) + ("" if foe else " (СВОЙ)"))
-				if not foe:
-					shown["friends"].append("вас" if id == _my_id() else str(other.data["name"]))
-				_marker.ring(other.position, 0.55, Color(1.0, 0.7, 0.2) if foe else Marker.BAD)
-			shown["note"] = "Заденет: " + (", ".join(names) if not names.is_empty() else "никого")
+				return center.distance_to(other.position + Vector3(0, 0.9, 0)) <= C.FIREBALL_RADIUS + body \
+					and (Landing.clear(space, center, other.position + Vector3(0, 1.5, 0)) or Landing.clear(space, center, other.position + Vector3(0, 0.4, 0))))
+		["bard", 3]:
+			var goal: Vector3 = aim["aim"]
+			if figures.has(aim["target"]):
+				goal = figures[aim["target"]].position
+			shown["aim"] = goal
+			var dir := Vector3(-sin(yaw), 0, -cos(yaw))
+			var center := Bard.middle(space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, goal, C.SOLID)), goal)
+			if eye.distance_to(goal) > C.PATTERN_RANGE:
+				shown["reason"] = "Слишком далеко"
+			elif Bard.in_square(center, dir, me.position):
+				shown["reason"] = "Вы сами окажетесь в узоре: цельтесь дальше"
+			_marker.strip(Vector3(center.x, _floor(center), center.z) - dir * C.PATTERN_SIZE / 2, dir, C.PATTERN_SIZE, C.PATTERN_SIZE,
+				Marker.BAD if shown["reason"] != "" else Color(0.95, 0.6, 1.0))
+			_caught(shown, func(other: Node) -> bool:
+				return other.data["hp"] > 0 and "blinded" not in Conditions.present(other.data) and Bard.in_square(center, dir, other.position) \
+					and Landing.clear(space, center + Vector3(0, 0.6, 0), other.position + Vector3(0, 1.5, 0)))
 		["wizard", 2]:
 			var place := _landing(me.position, space, aim["aim"])
 			if place.has("goal"):
@@ -1312,6 +1438,27 @@ func _place(number: int, alt: bool, aim: Dictionary, yaw: float) -> Dictionary:
 				_marker.ring(figures[id].position, 0.55, Color(1.0, 0.9, 0.5))
 			shown["note"] = "Благословение получат: " + ", ".join(names)
 	return shown
+
+
+## Who stands where a spell will act: rings, names and the friends among them.
+func _caught(shown: Dictionary, inside: Callable) -> void:
+	var names := PackedStringArray()
+	for id: int in figures:
+		var other: Node = figures[id]
+		var foe := _is_foe(other)
+		if other.data["dead"] or other.data["captured"] or (not foe and id != _my_id() and not client.snap.get("friendly", true)) or not inside.call(other):
+			continue
+		names.append(str(other.data["name"]) + ("" if foe else " (СВОЙ)"))
+		if not foe:
+			shown["friends"].append("вас" if id == _my_id() else str(other.data["name"]))
+		_marker.ring(other.position, 0.55, Color(1.0, 0.7, 0.2) if foe else Marker.BAD)
+	shown["note"] = "Заденет: " + (", ".join(names) if not names.is_empty() else "никого")
+
+
+## The floor under a point, unless the point hangs too high above it.
+func _floor(at: Vector3) -> float:
+	var ground := Map.height_at(at.x, at.z)
+	return ground if absf(ground - at.y) < C.PATTERN_SIZE / 2 else at.y
 
 
 ## The aimed spot, or the nearest free one back towards the hero.
@@ -1406,13 +1553,14 @@ func _sheet() -> String:
 		return "Мастер: камера WASD, поворот правой кнопкой, колесо — высота. %s — реплики и миссия, %s — импровизация, средняя кнопка — метка." % [Settings.key_name("director"), Settings.key_name("tools")] + journal
 	var text: String = {
 		"barbarian": "Варвар 5 уровня · HP 55 · КД 15 без доспеха, ходит на треть быстрее\nСекира +7, 1d12+4; раз в раунд задевает второго врага рядом. Толчок и сбивание: СЛ 15.\nЯрость (3 раза): урон +2, удары, стрелы и падения вполовину, преимущество Силы. Длится, пока вы атакуете: 12 с после удара.\nБезрассудно: преимущество вам и по вам; в ярости первый удар раунда ещё +2d6.\nТопорик +7, 1d6+4, до 6 м (до 18 с помехой). Чутьё опасности: преимущество спасбросков ЛОВ. Реакция: удар уходящему.",
+		"bard": "Бард 5 уровня · HP 38 · КД 14\nЗлая насмешка 2d6, спасбросок МУД СЛ 15, до 18 м: следующий удар врага с помехой. Ячейки 4/3/2.\nВдохновение (4 кости d8, до 18 м): союзник добавит кость к проваленной атаке, проверке или спасброску. Shift — вернуть кость за ячейку.\nШёпот разлада (I) 3d6: кто провалит спасбросок, бежит прочь. Гипнотический узор (III) 9×9 м, до минуты: заворожённый не действует, пока его не ранят или не растолкают.\nЛечащее слово 2d4+4. Мастер на все руки: +1 к навыкам без владения. Выступление под свой инструмент — с преимуществом.\nРеакция: острое слово отнимает d8 у удара или урона врага, или кинжал вслед уходящему.",
 		"fighter": "Воин 5 уровня · HP 49 · КД 18\nМеч +7, 1d8+4. Толчок, сбивание и захват: СЛ 15. Атлетика +7.\nХват двумя руками: 1d10, КД 16 и свободная рука для захвата.\nТактический ум: +1d10 к проваленной проверке за счёт дыхания.\nВторое дыхание 1d10+5 (3 раза). Всплеск действий: два быстрых удара, один раз.\nРеакция: щит прикрывает соседа или удар по уходящему.",
 		"wizard": "Волшебник 5 уровня · HP 32 · КД 13\nОгненный снаряд +7, 2d10, до 36 м. Ячейки 4/3/2.\nОгненный шар (III) 8d6, радиус 6 м, СЛ 15 — задевает и своих.\nТуманный шаг (II) до 9 м. Лёд (II) 3×9 м, 12 с. Волшебная стрела (I): 3 снаряда 1d4+1 без промаха. Реакция: Щит (I), КД +5.",
-		"rogue": "Плут 5 уровня · HP 38 · КД 16\nЛук или меч +7, 1d6+4; скрытая атака +3d6: при преимуществе или союзнике рядом с целью.\nОтход или рывок на 3 с. Спрятаться: вне взгляда всех врагов, Скрытность +10.\nСкрытый удар может вместо одной d6 сбить с ног, отравить (СЛ 15) или дать отскочить.\nРеакция: вдвое уменьшить урон или ударить уходящего мечом.",
+		"rogue": "Плут 5 уровня · HP 38 · КД 16\nЛук или меч +7, 1d6+4; скрытая атака +3d6: при преимуществе или союзнике рядом с целью.\nОтход или рывок на 3 с. Спрятаться: вне взгляда всех врагов, Скрытность +10. Замки открывает отмычками с преимуществом.\nСкрытый удар может вместо одной d6 сбить с ног, отравить (СЛ 15) или дать отскочить.\nРеакция: вдвое уменьшить урон или ударить уходящего мечом.",
 		"priest": "Жрец 5 уровня · HP 43 · КД 18\nСвященное пламя 2d8, спасбросок ЛОВ СЛ 15, до 18 м. Ячейки 4/3/2.\nЛечащее слово 2d4+4 и выше. Благословение +1d4 к атакам и спасброскам.\nЩит веры +2 КД. Держать можно только одно. Божественная искра 1d8+4: лечит или жжёт, 2 раза. Реакция: булава по уходящему (R).",
 	}.get(_my_state().get("kind", ""), "")
 	for kind in Conditions.present(_my_state()):
-		text += "\n%s: %s." % [Conditions.ALL[kind]["noun"], Conditions.ALL[kind]["text"]]
+		text += "\n%s: %s." % [Conditions.ALL[kind]["noun"], Conditions.meaning(_my_state(), kind)]
 	return text + "\nПервая помощь: %s рядом с умирающим. Зелье 2d4+2: %s, себе или соседу.\nУкрытие: +2 или +5 к КД и спасброску ЛОВ. Полный список клавиш: Esc » Настройки." % [Settings.key_name("use"), Settings.key_name("potion")] + journal
 
 
@@ -1490,7 +1638,8 @@ func _update_aim() -> void:
 	var mission: Dictionary = client.snap.get("mission", {})
 	var braces: Dictionary = mission.get("braces", {})
 	var rope_there: bool = client.snap.get("cargo", "") == "intact"
-	if _aim["target"] == 0 and rope_there and Geometry3D.get_closest_point_to_segment(C.ROPE_POINT, origin, end).distance_to(C.ROPE_POINT) < 0.55:
+	var bow_or_blade: bool = me.data["kind"] not in ["priest", "bard"] # words and holy light cannot hurt hemp
+	if _aim["target"] == 0 and rope_there and bow_or_blade and Geometry3D.get_closest_point_to_segment(C.ROPE_POINT, origin, end).distance_to(C.ROPE_POINT) < 0.55:
 		_aim["rope"] = true
 		goal = C.ROPE_POINT
 	if _aim["target"] == 0 and not _aim["rope"]:
@@ -1518,7 +1667,7 @@ func _update_aim() -> void:
 	if goal != Vector3.ZERO:
 		var eye: Vector3 = me.position + Vector3(0, 1.5, 0)
 		_aim["blocked"] = not space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, goal, C.SOLID)).is_empty()
-		if figures.has(_aim["target"]) and not _aim["blocked"] and me.data["kind"] != "priest": # holy light ignores it
+		if figures.has(_aim["target"]) and not _aim["blocked"] and me.data["kind"] not in ["priest", "bard"]: # holy light and words ignore it
 			var foe: Node3D = figures[_aim["target"]]
 			_aim["cover"] = Cover.behind(space, eye, foe.position, 1.5 if foe.kind == "keeper" else 1.0)
 			if _aim["cover"] == 0 and (me.data["kind"] == "wizard" or me.data["weapon"] == "bow"):
@@ -1699,7 +1848,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 		if figures.has(seat):
 			var state: Dictionary = figures[seat].data
 			var who: String = state["name"] if state["name"] == state["title"] else "%s (%s)" % [state["name"], state["title"]]
-			line += "%s  %d/%d" % [who, state["hp"], state["max_hp"]]
+			line += "%s  %d/%d%s" % [who, state["hp"], state["max_hp"], " · d%d" % C.BARDIC_DIE if state["bardic"] > 0 else ""]
 		if phase == "lobby":
 			line += " · готов" if person["ready"] else " · не готов"
 		group.append(line + " · " + link)
@@ -1731,7 +1880,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 		var ailing := Conditions.present(state)
 		_hud.set_blind("blinded" in ailing and state["hp"] > 0)
 		_sfx.deaf = "deafened" in ailing
-		var helpless := Array(ailing).filter(func(kind: String) -> bool: return Conditions.brings(kind, "no_act"))
+		var helpless := Conditions.helpless(state)
 		_hud.set_health(state["hp"], state["max_hp"])
 		abilities = _abilities(state, tick)
 		if phase == "lobby":
@@ -1742,8 +1891,8 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 			prompt = "Вы выбыли и наблюдаете"
 		elif state["falling"]:
 			prompt = "Вы падаете… сейчас выберетесь по лестнице"
-		elif not helpless.is_empty():
-			prompt = "Вы не можете действовать: %s" % Conditions.ALL[helpless[0]]["name"]
+		elif helpless != "":
+			prompt = "Вы не можете действовать: %s" % helpless
 		elif state["prone"]:
 			prompt = Settings.key_name("dodge") + " — встать"
 		elif state["channel"] > tick:
@@ -1755,9 +1904,11 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 			prompt = str(_shown["reason"]) if _shown.get("reason", "") != "" else str(_shown.get("note", ""))
 		elif _dying_near(state):
 			prompt = "%s — первая помощь (Медицина СЛ %d)   ·   %s — влить зелье" % [Settings.key_name("use"), C.AID_DC, Settings.key_name("potion")]
+		elif _dreamer_near(state) != "":
+			prompt = "%s — растолкать: %s" % [Settings.key_name("use"), _dreamer_near(state)]
 		elif _aim["blocked"]:
 			prompt = "Преграда на линии удара"
-		elif snap["cargo"] == "intact" and state["kind"] in ["fighter", "rogue", "barbarian"] and state["pos"].y < 1.0 and Vector2(state["pos"].x - C.ROPE_POINT.x, state["pos"].z - C.ROPE_POINT.z).length() <= C.REACH + 0.2:
+		elif snap["cargo"] == "intact" and state["kind"] in ["fighter", "rogue", "barbarian", "bard"] and state["pos"].y < 1.0 and Vector2(state["pos"].x - C.ROPE_POINT.x, state["pos"].z - C.ROPE_POINT.z).length() <= C.REACH + 0.2:
 			prompt = "%s — перерезать (1 с)   ·   %s — рвануть руками (Атлетика СЛ 20)" % [Settings.key_name("use"), Settings.key_name("force")]
 		elif _hand_prompt(state, mission) != "":
 			prompt = _hand_prompt(state, mission)
@@ -1769,9 +1920,9 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 			prompt = figures[_aim["target"]].data["name"] + _condition(figures[_aim["target"]].data, tick)
 			if _aim.get("cover", 0) > 0:
 				prompt += "\nза укрытием: КД +%d" % _aim["cover"]
-		elif figures.has(_aim["ally"]) and state["kind"] == "priest":
+		elif figures.has(_aim["ally"]) and state["kind"] in ["priest", "bard"]:
 			var ally: Dictionary = figures[_aim["ally"]].data
-			prompt = "Союзник: %s %d/%d" % [ally["name"], ally["hp"], ally["max_hp"]]
+			prompt = "Союзник: %s %d/%d%s" % [ally["name"], ally["hp"], ally["max_hp"], " · кость барда уже есть" if ally["bardic"] > 0 and state["kind"] == "bard" else ""]
 		if phase == "running":
 			abilities += "\n%s %s    %s Действие    %s Зелье ×%d    %s Живым: %s    %s Своё действие    %s Чат" % [Settings.key_name("react"), _reaction_name(state),
 				Settings.key_name("use"), Settings.key_name("potion"), state["potions"], Settings.key_name("mercy"), "ДА" if state["mercy"] else "нет", Settings.key_name("propose"), Settings.key_name("chat")]
@@ -1784,7 +1935,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 	_hud.set_status(status)
 	_hud.show_page(state if not master and phase == "running" else {}, _spoken)
 	_hud.set_texts(top, "\n".join(group), mine, abilities, prompt)
-	var marked: bool = _aim["ally"] != 0 and state.get("kind", "") == "priest" or _aim["target"] != 0 or _aim["rope"] or _aim["brace"] != ""
+	var marked: bool = _aim["ally"] != 0 and state.get("kind", "") in ["priest", "bard"] or _aim["target"] != 0 or _aim["rope"] or _aim["brace"] != ""
 	var color := Color(1.0, 0.3, 0.2) if _aim["blocked"] else (Color(1.0, 0.75, 0.35) if marked else Color.WHITE)
 	_hud.set_crosshair(not master, color)
 	var outcome := ""
@@ -1799,6 +1950,10 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 
 func _condition(state: Dictionary, tick: float) -> String:
 	var words := Conditions.words(state, tick, C.TPS)
+	if state.get("flees", 0) > tick:
+		words.append("бежит прочь")
+	if state.get("sapped", 0) > tick:
+		words.append("следующий удар с помехой")
 	return "" if words.is_empty() else " · " + ", ".join(words)
 
 
@@ -1808,6 +1963,16 @@ func _dying_near(me: Dictionary) -> bool:
 		if id != _my_id() and other.get("dying", false) and Vector2(other["pos"].x - me["pos"].x, other["pos"].z - me["pos"].z).length() <= C.REACH:
 			return true
 	return false
+
+
+## A companion under the hypnotic pattern within an arm's reach.
+func _dreamer_near(me: Dictionary) -> String:
+	for id: int in figures:
+		var other: Dictionary = figures[id].data
+		if id != _my_id() and C.HEROES.has(other["kind"]) and figures[id].dreaming() and Vector2(other["pos"].x - me["pos"].x, other["pos"].z - me["pos"].z).length() <= C.REACH + C.ACTOR_RADIUS \
+				and absf(other["pos"].y - me["pos"].y) < 1.2:
+			return other["name"]
+	return ""
 
 
 func _reaction_name(state: Dictionary) -> String:
@@ -1821,8 +1986,10 @@ func _reaction_name(state: Dictionary) -> String:
 ## Slots, charges and the states that matter right now.
 func _resources(state: Dictionary, tick: float) -> String:
 	var lines := PackedStringArray()
-	if state["kind"] in ["wizard", "priest"]:
+	if state["kind"] in C.CASTERS:
 		lines.append("Ячейки  I %d · II %d · III %d" % state["slots"])
+	if state["kind"] == "bard":
+		lines.append("Кости вдохновения  %d из %d" % [state["verses"], C.VERSES])
 	var states := Conditions.words(state, tick, C.TPS)
 	for i in states.size():
 		states[i] = states[i].left(1).to_upper() + states[i].substr(1)
@@ -1845,7 +2012,9 @@ func _resources(state: Dictionary, tick: float) -> String:
 	if state["disengage"] > tick:
 		states.append("Отход")
 	if state["conc"] != "":
-		states.append("Держит: %s\n(%s — отпустить)" % [{"bless": "Благословение", "faith": "Щит веры", "ice": "лёд"}[state["conc"]], Settings.key_name("drop")])
+		states.append("Держит: %s\n(%s — отпустить)" % [CONC[state["conc"]], Settings.key_name("drop")])
+	if state["bardic"] > 0:
+		states.append("Кость барда d%d (%s: %s)" % [C.BARDIC_DIE, Settings.key_name("reserve"), "спасёт провал" if state["use_inspiration"] else "бережёт"])
 	if state["inspiration"]:
 		states.append("Вдохновение (%s: %s)" % [Settings.key_name("reserve"), "перебросит провал" if state["use_inspiration"] else "бережёт"])
 	lines.append_array(states) # a narrow column, clear of the abilities in the middle
@@ -1867,6 +2036,9 @@ func _abilities(state: Dictionary, tick: float) -> String:
 		"barbarian":
 			return "ЛКМ Секира%s    %s Толкнуть (Shift — сбить)    %s Ярость ×%d%s    %s Безрассудно: %s    %s Топорик ×%d    %s" % [main, k.call(1), k.call(2), state["rages"], bonus,
 				k.call(3), "ДА" if state["reckless"] else "нет", k.call(4), state["hatchets"], dodge]
+		"bard":
+			return "ЛКМ Насмешка%s    %s Вдохновить ×%d (Shift: ячейка » кость)%s    %s Шёпот разлада (Shift — сильнее)    %s Узор    %s Лечащее слово    %s" % [main, k.call(1), state["verses"], bonus,
+				k.call(2), k.call(3), k.call(4), dodge]
 		"wizard":
 			return "ЛКМ Снаряд%s    %s Огненный шар    %s Туманный шаг%s    %s Лёд    %s Волшебная стрела    %s" % [main, k.call(1), k.call(2), bonus, k.call(3), k.call(4), dodge]
 		"rogue":
@@ -1888,7 +2060,7 @@ func _hand_prompt(state: Dictionary, mission: Dictionary) -> String:
 		if braces[id] > 0 and _beside(at, Map.BRACES[id]["point"]):
 			if mission.get("key", false):
 				return use + " — открыть ключом (1 с)"
-			return use + " — открыть замок (Ловкость рук СЛ %d, 4 с) · или разбить" % C.LOCK_DC
+			return use + " — открыть замок (Ловкость рук СЛ %d%s, 4 с) · или разбить" % [C.LOCK_DC, ", отмычки: преимущество" if Skills.handy(C.HEROES[state["kind"]], "sleight") else ""]
 	for id: String in Map.MIRRORS:
 		var handle: Vector3 = Map.MIRRORS[id]["handle"]
 		if id not in mission.get("turned", []) and braces.get(id, 0) <= 0 and _beside(at, handle + Vector3(0, 1.0, 0)):

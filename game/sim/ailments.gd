@@ -31,16 +31,16 @@ static func afflict(m: Node, actor: Actor, kind: String, source: int, ticks: int
 		entry["next"] = m.tick + C.ESCAPE_TICKS
 	# The same source renews its own condition; it never piles up.
 	for i in actor.ailments.size():
-		if actor.ailments[i]["kind"] == kind and actor.ailments[i]["source"] == source:
+		if actor.ailments[i]["kind"] == kind and actor.ailments[i]["source"] == source and actor.ailments[i].get("spell", "") == entry.get("spell", ""):
 			if until != 0:
 				entry["until"] = 0 if actor.ailments[i]["until"] == 0 else maxi(until, actor.ailments[i]["until"])
 			actor.ailments[i] = entry
 			return ""
 	actor.ailments.append(entry)
-	m.emit("afflicted", {"actor": actor.id, "kind": kind, "source": source, "until": until})
-	if Conditions.brings(kind, "no_act"):
+	m.emit("afflicted", {"actor": actor.id, "kind": kind, "source": source, "until": until, "spell": entry.get("spell", "")})
+	if Conditions.entry_brings(entry, "no_act"):
 		m.interrupt(actor)
-	if Conditions.brings(kind, "still"):
+	if Conditions.entry_brings(entry, "still"):
 		actor.dodge_until = 0
 	if kind == "unconscious":
 		actor.fall_out()
@@ -57,6 +57,15 @@ static func cure(m: Node, actor: Actor, kind: String, source := -1) -> bool:
 		m.emit("condition_end", {"actor": actor.id, "kind": kind, "still": actor.exhaustion > 0})
 		return true
 	return _drop(m, actor, func(entry: Dictionary) -> bool: return entry["kind"] == kind and (source == -1 or entry["source"] == source))
+
+
+## One spell from one caster, or that spell from everybody when source is -1.
+static func lift(m: Node, actor: Actor, spell: String, source := -1) -> bool:
+	return _drop(m, actor, func(entry: Dictionary) -> bool: return entry.get("spell", "") == spell and (source == -1 or entry["source"] == source))
+
+
+static func spellbound(actor: Actor, spell: String, source := -1) -> bool:
+	return actor.ailments.any(func(entry: Dictionary) -> bool: return entry.get("spell", "") == spell and (source == -1 or entry["source"] == source))
 
 
 static func _drop(m: Node, actor: Actor, gone: Callable) -> bool:
@@ -102,6 +111,11 @@ static func broke_cover(m: Node, actor: Actor) -> void:
 	_drop(m, actor, func(entry: Dictionary) -> bool: return entry.get("breaks", "") == "attack")
 
 
+## Any damage breaks the spells that say so.
+static func struck(m: Node, actor: Actor) -> void:
+	_drop(m, actor, func(entry: Dictionary) -> bool: return Conditions.SPELLS.get(entry.get("spell", ""), {}).get("breaks", "") == "damage")
+
+
 static func sees(viewer: Actor, target: Actor) -> bool:
 	return not viewer.has("blinded") and not target.has("invisible")
 
@@ -140,4 +154,7 @@ static func reason(actor: Actor) -> String:
 	for kind: String in Conditions.ALL:
 		if Conditions.brings(kind, "no_act") and actor.has(kind) and actor.in_fight():
 			return "Герой %s и не может действовать" % Conditions.ALL[kind]["name"]
+	for entry: Dictionary in actor.ailments:
+		if Conditions.entry_brings(entry, "no_act") and actor.in_fight():
+			return "Герой %s и не может действовать" % Conditions.SPELLS[entry["spell"]]["name"]
 	return "Герой не может действовать"

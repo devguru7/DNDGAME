@@ -3,7 +3,8 @@ extends "res://tests/test_heroes.gd"
 
 const Server := preload("res://net/server.gd")
 const Client := preload("res://net/client.gd")
-const KINDS := ["fighter", "wizard", "rogue", "priest"]
+
+var _kinds: Array = C.HEROES.keys()
 
 
 func run(tree: SceneTree) -> void:
@@ -46,35 +47,50 @@ func _apart(sim: Match) -> bool:
 	return true
 
 
-## All 1364 ordered groups of one to five heroes, in both scenes. One match is enough:
-## the room is emptied and filled again, as real rooms are.
+## Every party of one to five heroes there can be, in both scenes, each time seated in
+## another order. One match is enough: the room is emptied and filled again, as real rooms are.
 func _starts() -> void:
 	var bad := {"yard": 0, "mission": 0}
-	var seen := 0
+	var parties := _parties(_kinds.size())
 	var sim := _quick([], "")
-	for size in range(1, 6):
-		for index in 1 << (size * 2):
-			for scene: String in bad:
-				sim.game_master("lobby", {})
-				for seat in range(1, 6):
-					sim.remove_hero(seat)
-				for j in size:
-					sim.add_hero(j + 1, KINDS[(index >> (2 * j)) & 3])
-				var reason := sim.game_master("start", {"scene": scene})
-				if reason != "" or sim.phase != "running" or not _apart(sim):
-					bad[scene] += 1
-			seen += 1
-			if seen % 40 == 0:
-				await t.process_frame
+	for index in parties.size():
+		var party: Array = parties[index]
+		for scene: String in bad:
+			sim.game_master("lobby", {})
+			for seat in range(1, 6):
+				sim.remove_hero(seat)
+			for j in party.size():
+				sim.add_hero(j + 1, _kinds[party[(j + index) % party.size()]])
+			var reason := sim.game_master("start", {"scene": scene})
+			if reason != "" or sim.phase != "running" or not _apart(sim):
+				bad[scene] += 1
+		if index % 40 == 0:
+			await t.process_frame
 	sim.get_parent().free()
-	t.check(seen == 1364 and bad["yard"] == 0, "every group starts apart in the courtyard: %d bad of %d" % [bad["yard"], seen])
+	var expected := 1 # (n + 5)! / (n! 5!) - 1 different parties of n classes
+	for i in range(1, 6):
+		expected = expected * (_kinds.size() + i) / i
+	t.check(parties.size() == expected - 1 and bad["yard"] == 0, "every party starts apart in the courtyard: %d bad of %d" % [bad["yard"], parties.size()])
 	t.check(bad["mission"] == 0, "and on the pier: %d bad" % bad["mission"])
 	t.groups_done += 1
 
 
+func _parties(kinds: int) -> Array:
+	var out: Array = []
+	var last: Array = [[]]
+	for size in range(1, 6):
+		var next: Array = []
+		for party: Array in last:
+			for kind in range(party[-1] if not party.is_empty() else 0, kinds):
+				next.append(party + [kind])
+		out.append_array(next)
+		last = next
+	return out
+
+
 ## Leaving from the middle, coming back, places already taken — nobody else is moved.
 func _seats_refilled() -> void:
-	for kind: String in KINDS:
+	for kind: String in _kinds:
 		for scene: String in ["", "yard", "mission"]:
 			var sim := _quick([kind, kind, kind, kind, kind], scene)
 			t.check(_apart(sim), "five of %s start apart %s" % [kind, scene])
@@ -84,7 +100,7 @@ func _seats_refilled() -> void:
 				for id: int in sim.actors:
 					before[id] = sim.actors[id].position
 				sim.remove_hero(seat)
-				sim.add_hero(seat, KINDS[(KINDS.find(kind) + seat) % 4])
+				sim.add_hero(seat, _kinds[(_kinds.find(kind) + seat) % _kinds.size()])
 				good = good and _apart(sim)
 				for id: int in before:
 					good = good and (id == seat or sim.actors[id].position == before[id])

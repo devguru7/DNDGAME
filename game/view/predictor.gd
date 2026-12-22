@@ -56,7 +56,7 @@ func _copy(state: Dictionary) -> void:
 	body.grappled_by = state["grappled"]
 	body.exhaustion = state["exhaustion"]
 	body.fears.assign(state["fears"])
-	body.ailments.assign((state["ailments"] as Array).map(func(entry: Array) -> Dictionary: return {"kind": entry[0], "until": entry[1], "source": entry[2]}))
+	body.ailments.assign((state["ailments"] as Array).map(func(entry: Array) -> Dictionary: return {"kind": entry[0], "until": entry[1], "source": entry[2], "spell": entry[3]}))
 	body.falling_until = 1 if state["falling"] else 0
 
 

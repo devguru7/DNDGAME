@@ -6,7 +6,6 @@ signal ruling(kind: String, data: Dictionary)
 const Skills := preload("res://core/skills.gd")
 const Mission := preload("res://sim/mission.gd")
 
-const TALK_SKILLS := ["persuasion", "deception", "intimidation", "insight"]
 const HINT_LINE := "Пусть сам выбьет засов. Встань перед ним и вовремя отойди."
 
 var _state := Label.new()
@@ -53,7 +52,7 @@ func _init() -> void:
 		_talk_controls.append(_button(stances, entry[1], func() -> void: ruling.emit("stance", {"value": entry[0]})))
 	var who := _row(box)
 	who.add_child(_hero)
-	for skill: String in TALK_SKILLS:
+	for skill: String in Mission.TALK_SKILLS:
 		_skill.add_item(Skills.title(skill))
 		_skill.set_item_metadata(-1, skill)
 	who.add_child(_skill)

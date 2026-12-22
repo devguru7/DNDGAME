@@ -14,6 +14,7 @@ const FRIEND := 4
 const HERE := Vector3(-3.0, 0, 3.2) # the dummy, the rope and the friend are all in sight
 const PLACES := {100: Vector3(4.6, 0, 3.4), FRIEND: Vector3(1.0, 0, 7.0)}
 const REHANG := 5.0 # seconds the fallen load stays on the floor
+const AWAY := 9.0 # and the dummy may stay where it was chased
 
 ## [what to do, the event that proves it, a condition on its data]. "%s" is the spoken way.
 const LESSONS := {
@@ -34,6 +35,13 @@ const LESSONS := {
 		["Подойдите к стражу и ударьте: ЛКМ", "", "attack", "guard"],
 		["%3 включает безрассудный удар: и вам, и по вам бьют точнее. Метните топорик в стража: %4", "", "hatchet", ""],
 		["Срежьте секирой верёвку под краном: ЛКМ или %e", "", "rope_cut", ""]],
+	"bard": [
+		["Наведите прицел на стража. %s", "vicious_mockery", "mock", "guard"],
+		["Дайте Асе кость вдохновения: посмотрите на неё. %s", "bardic_inspiration", "bardic", "friend"],
+		["Ася ранена: снова на неё. %s", "bard_healing", "heal", "friend"],
+		["Прогоните стража. %s", "dissonant_whispers", "whispers", "guard"],
+		["Заворожите стража: квадрат на полу не должен задеть вас и Асю. %s", "hypnotic_pattern", "pattern", ""],
+		["Отмена: зажмите %m, скажите что-нибудь и нажмите Esc", "", "cancel", ""]],
 	"rogue": [["Наведите прицел на стража и выстрелите: ЛКМ", "", "attack", "guard"], ["Смените оружие: %1", "", "swap", ""],
 		["Попадите в светящуюся верёвку или перережьте её: %e", "", "rope_cut", ""]],
 }
@@ -46,6 +54,8 @@ var step := 0
 var _kind := ""
 var _lying := 0.0
 var _hurt := 0.0
+var _astray := 0.0
+var _held := 0.0
 var _set := false
 
 
@@ -66,7 +76,7 @@ func lessons() -> Array:
 
 func text() -> String:
 	if step >= lessons().size():
-		return "Готово! Пробуйте что угодно: ячейки, груз и цель восстанавливаются. Esc — меню"
+		return "Готово! Пробуйте что угодно: силы, груз и цель восстанавливаются. Esc — меню"
 	var lesson: Array = lessons()[step]
 	var line: String = lesson[0]
 	line = line.replace("%m", Settings.key_name("magic")).replace("%1", Settings.key_name("skill1")).replace("%2", Settings.key_name("skill2")).replace("%3", Settings.key_name("skill3")).replace("%4", Settings.key_name("skill4")).replace("%e", Settings.key_name("use"))
@@ -124,18 +134,26 @@ func _physics_process(delta: float) -> void:
 			sim.actors[id].face_towards(hero.position)
 		sim.actors[FRIEND].hp = sim.actors[FRIEND].max_hp - 15
 		_hurt = 0.0
-	hero.slots = C.SLOTS.duplicate()
+	hero.refill()
 	if hero.hp <= hero.max_hp / 2:
 		hero.hp = hero.max_hp
 	var guard: Node = sim.actors.get(100)
 	if guard != null and guard.hp <= 12:
 		guard.hp = guard.max_hp
+	if guard != null: # chased or pushed away, the dummy comes back to its place
+		_astray = _astray + delta if guard.flee_until <= sim.tick and guard.flat_distance(PLACES[100]) > 3.0 else 0.0
+		if _astray > AWAY:
+			guard.position = Vector3(PLACES[100].x, Map.height_at(PLACES[100].x, PLACES[100].z), PLACES[100].z)
+			guard.face_towards(hero.position)
 	var friend: Node = sim.actors.get(FRIEND)
 	if friend != null: # always a little hurt, never lost
 		_hurt += delta
 		if friend.hp <= 5 or (friend.hp >= friend.max_hp - 4 and _hurt > 6.0):
 			friend.hp = friend.max_hp - 15
 			_hurt = 0.0
+		_held = _held + delta if friend.bardic_until > 0 else 0.0
+		if _held > REHANG: # so that the die can be given again
+			friend.bardic_until = 0
 	_lying = _lying + delta if sim.cargo == "landed" else 0.0
 	if _lying > REHANG:
 		sim.cargo = "intact"

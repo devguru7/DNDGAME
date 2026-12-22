@@ -10,6 +10,7 @@ const Skills := preload("res://core/skills.gd")
 const HINT := "Механик: «Разверните оба зеркала — смотритель узнает старый сигнал и остановится»."
 const MARK := "Второе клеймо на оправе: линзу заказал откупщик отмелей Эдмар Солт."
 const TRUTH := "Я поставил стекло точно по чертежу. Только вот на чертеже море было с другой стороны."
+const TALK_SKILLS := ["persuasion", "deception", "intimidation", "insight", "performance"]
 const SPEAKERS := ["Ведущий", "Механик", "Страж", "Дозорный", "Смотритель"]
 
 var scene := "yard"
@@ -167,7 +168,7 @@ func _persuade(match_node: Node, seat: int, skill: String, mode: int) -> String:
 	var hero: Actor = match_node.actors.get(seat)
 	if hero == null or not hero.is_hero() or not hero.can_act():
 		return "Выберите героя"
-	if skill not in ["persuasion", "deception", "intimidation", "insight"]:
+	if skill not in TALK_SKILLS:
 		return "Выберите способ разговора"
 	var dc := maxi(15, C.MECHANIC_INT)
 	var roll: Dictionary = match_node.Powers.check(match_node, hero, skill, dc, mode)
@@ -239,7 +240,7 @@ func finish_channel(match_node: Node, actor: Actor) -> void:
 	if kind == "key" and lock_key and braces.get(id, 0) > 0 and _reaches(match_node, actor, Map.BRACES[id]["point"]):
 		break_brace(match_node, id, str(actor.stats["name"]))
 	elif kind == "pick" and braces.get(id, 0) > 0 and _reaches(match_node, actor, Map.BRACES[id]["point"]):
-		var roll: Dictionary = match_node.Powers.check(match_node, actor, "sleight", C.LOCK_DC)
+		var roll: Dictionary = match_node.Powers.check(match_node, actor, "sleight", C.LOCK_DC, 1 if Skills.handy(actor.stats, "sleight") else 0) # thieves' tools
 		match_node.emit("check", {"actor": actor.id, "skill": Skills.title("sleight"), "face": roll["face"], "bonus": roll["bonus"], "dc": C.LOCK_DC, "success": roll["success"]})
 		if roll["success"]:
 			break_brace(match_node, id, str(actor.stats["name"]))
@@ -279,7 +280,7 @@ func _save_checkpoint(match_node: Node) -> void:
 				"arrows": actor.arrows, "inspiration": actor.inspiration, "weapon": actor.weapon, "react": actor.react,
 				"use_inspiration": actor.use_inspiration, "grip": actor.grip, "trick": actor.trick, "sparks": actor.sparks,
 				"potions": actor.potions, "hit_dice": actor.hit_dice, "recovered": actor.recovered, "rages": actor.rages, "exhaustion": actor.exhaustion,
-				"hatchets": actor.hatchets, "reckless": actor.reckless}})
+				"hatchets": actor.hatchets, "reckless": actor.reckless, "verses": actor.verses, "bardic_until": actor.bardic_until}})
 	checkpoint = {"bodies": bodies, "braces": braces.duplicate(), "turned": turned.duplicate(), "gate_open": gate_open,
 		"talk": talk, "stance": stance, "clues": clues.duplicate(), "lock_key": lock_key,
 		"cargo": "intact" if match_node.cargo == "intact" else "landed", "rope_hp": match_node.rope_hp}

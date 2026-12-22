@@ -7,7 +7,7 @@ const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
 const Server := preload("res://net/server.gd")
 
-var options := {"cls": "fighter", "look": "", "frames": "menu,wardrobe,room,yard,left,eyes,fight,pier,gallery", "name": "photo", "seat": "hero"}
+var options := {"cls": "fighter", "look": "", "frames": "menu,wardrobe,room,yard,left,eyes,fight,pier,gallery", "name": "photo", "seat": "hero", "with": "fighter,wizard,rogue,priest,barbarian"}
 var main: Node
 var server: Server
 
@@ -73,7 +73,7 @@ func _run() -> void:
 	var master: bool = options["seat"] == "gm"
 	main.join({"address": "127.0.0.1", "port": port, "code": "gm" if master else "hero", "cls": options["cls"], "look": options["look"], "name": "Мирон", "certificate": ""})
 	await _wait(1.0)
-	var others := ["fighter", "wizard", "rogue", "priest"].filter(func(kind: String) -> bool: return kind != options["cls"] or master)
+	var others := Array((options["with"] as String).split(",")).filter(func(kind: String) -> bool: return kind != options["cls"] or master).slice(0, 4)
 	for i in others.size():
 		server.sim.add_hero(5 - i, others[i], ["Ася", "Лев", "Нина", "Пётр"][i], str(C.LOOKS[others[i]][i % 3][0]))
 	await _wait(0.8)
@@ -146,6 +146,51 @@ func _run() -> void:
 			await _look_at(Vector3(-9.5 + away, 1.0, 4.6))
 			await _wait(0.2)
 			await _snap(shot)
+	if "holder" in shots: # what a hero with a bard's die sees
+		_put(1, Vector3(-3, 0, 4.5), Vector3(4, 0, 3))
+		_put(100, Vector3(4.6, 0, 3.4), Vector3(-3, 0, 4))
+		server.sim.actors[1].bardic_until = server.sim.tick + 9000
+		server.sim.actors[5].bardic_until = server.sim.tick + 9000
+		await _look_at(server.sim.actors[100].position + Vector3(0, 1.2, 0))
+		await _wait(0.6)
+		await _snap("holder")
+	for shot: String in ["inspire", "mock", "whispers", "weaveaim", "weave", "dream"]: # the bard at work
+		if shot not in shots:
+			continue
+		var sim: Node = server.sim
+		_put(1, Vector3(-3, 0, 4.5), Vector3(4, 0, 3))
+		_put(100, Vector3(4.6, 0, 3.4), Vector3(-3, 0, 4))
+		_put(5, Vector3(0.2, 0, 6.6), Vector3(4, 0, 3))
+		var hero: Node = sim.actors[1]
+		hero.attack_ready_at = 0
+		hero.bonus_ready_at = 0
+		hero.slot_lock_until = 0
+		await _look_at((sim.actors[5] if shot == "inspire" else sim.actors[100]).position + Vector3(0, 1.2, 0))
+		sim.dice.script_faces([4, 5, 5, 5] if shot == "whispers" else [5, 5, 5, 5])
+		match shot:
+			"inspire":
+				view._use(1, false, view._aim)
+				await _wait(0.45)
+			"mock":
+				view._attack(view._aim)
+				await _wait(0.42)
+			"whispers":
+				view._use(2, false, view._aim)
+				await _wait(0.5)
+			"weaveaim":
+				view._held = 3
+				await _wait(0.4)
+			"weave":
+				view._drop_held()
+				view._use_place(3, false, view._aim, view._place(3, false, view._aim, view._yaw))
+				await _wait(0.75)
+			"dream":
+				_put(1, Vector3(1.2, 0, 3.8), Vector3(4.6, 0, 3.4))
+				await _wait(3.2)
+				await _look_at(sim.actors[100].position + Vector3(0, 1.2, 0))
+		await _snap(shot)
+		if shot == "whispers":
+			await _wait(2.5) # it runs and is put back
 	for shot: String in ["spell", "spelleyes", "book", "bookback", "run"]: # the open book and the raised page
 		if shot not in shots:
 			continue
