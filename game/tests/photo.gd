@@ -101,6 +101,24 @@ func _run() -> void:
 		await _snap(shot)
 	if not master:
 		view._first = false
+	for shot: String in ["far5", "far15"]: # do the figures read against the place
+		if shot in shots:
+			var away := 5.0 if shot == "far5" else 15.0
+			_put(1, Vector3(-9.5, 0, 5.2), Vector3(5, 0, 5.2))
+			view._distance = 1.6
+			var row := [5, 4, 3, 100]
+			for i in row.size():
+				_put(row[i], Vector3(-9.5 + away, 0, 1.8 + i * 1.9), Vector3(-9.5, 0, 5))
+			await _wait(0.6)
+			await _look_at(Vector3(-9.5 + away, 1.0, 4.6))
+			await _wait(0.2)
+			await _snap(shot)
+	if "settings" in shots:
+		view._hud.set_menu(true)
+		view._hud.open_settings()
+		await _wait(0.3)
+		await _snap("settings")
+		view._hud.set_menu(false)
 	if "pier" in shots:
 		server.sim.game_master("lobby", {})
 		await _wait(0.3)

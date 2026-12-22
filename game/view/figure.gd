@@ -277,8 +277,8 @@ func set_first_person(on: bool) -> void:
 	# Smaller and farther from the eyes: hands at the edges, the view in the middle.
 	for side: Array in [["Left", -1.0], ["Right", 1.0]]:
 		var arm: Node3D = _joints[side[0] + "Arm"]
-		arm.position = Vector3(0.46 * side[1], 0.36, -0.42) if on else Vector3(0.36 * side[1], 0.43, 0)
-		arm.scale = Vector3.ONE * (0.6 if on else 1.0)
+		arm.position = Vector3((0.46 if side[1] > 0 or kind not in ["fighter", "priest"] else 0.62) * side[1], 0.36 if side[1] > 0 else 0.30, -0.42) if on else Vector3(0.36 * side[1], 0.43, 0)
+		arm.scale = Vector3.ONE * ((0.6 if side[1] > 0 else 0.5) if on else 1.0)
 
 
 ## Both hands come forward to shape a spell; a priest lifts the open hand.

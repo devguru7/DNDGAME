@@ -10,6 +10,7 @@ const Predictor := preload("res://view/predictor.gd")
 const Skills := preload("res://core/skills.gd")
 const Map := preload("res://core/map.gd")
 const Scenery := preload("res://view/scenery.gd")
+const Decor := preload("res://view/decor.gd")
 const Proposals := preload("res://sim/proposals.gd")
 const Stage := preload("res://view/stage_light.gd")
 const Settings := preload("res://view/settings.gd")
@@ -55,6 +56,7 @@ var _first := false # the camera sits in the hero's eyes
 var _welcomed := false
 var _meter: Label # F3: frame times, for measuring on real hardware
 var _frames := PackedFloat32Array()
+var _stage: Dictionary = {}
 var _precise := false # the right button: a closer look, a slower mouse and no running
 var _marker := Marker.new()
 var _held := 0 # the ability whose place is being shown
@@ -121,7 +123,11 @@ func _build_world() -> void:
 	add_child(_arena)
 	_arena.build() # static colliders also serve the camera and aiming rays
 	add_child(_scenery)
-	Stage.light(self)
+	_stage = Stage.light(self)
+	Stage.open_sky(_stage)
+	var decor := Decor.new()
+	add_child(decor)
+	decor.build()
 
 	for part: Array in [[Vector3(1.3, 0.8, 1.3), Vector3.ZERO, Arena.WOOD], [Vector3(1.36, 0.1, 1.36), Vector3(0, 0.2, 0), Arena.BRASS], [Vector3(0.9, 0.5, 0.9), Vector3(0, 0.6, 0), Arena.WOOD.darkened(0.2)]]:
 		_cargo.add_child(Arena.box_mesh(part[0], part[2], part[1]))
@@ -1400,6 +1406,7 @@ func _notification(what: int) -> void:
 
 func _update_camera(delta: float) -> void:
 	var wide: float = Settings.read("fov")
+	Stage.follow(_stage, _camera.global_position.x)
 	_camera.fov = lerpf(_camera.fov, wide * 0.55 if _precise and _controls_body() else wide, 1.0 - exp(-delta * 14.0))
 	_shake = maxf(0.0, _shake - delta * 2.2)
 	_camera.h_offset = randf_range(-1.0, 1.0) * _shake * 0.06

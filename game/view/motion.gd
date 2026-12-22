@@ -86,7 +86,7 @@ const HOLD := {
 	"windup": {"RightArm": Vector3(2.55, 0, 0.35), "RightForearm": Vector3(0.75, 0, 0), "RightItem": Vector3(0.1, 0, 0), "LeftArm": Vector3(0.6, 0, -0.1), "LeftForearm": Vector3(0.8, 0, 0), "Torso": Vector3(0.18, -0.4, 0), "Head": Vector3(-0.1, 0.35, 0)},
 	"draw": {"LeftArm": Vector3(1.5, 0, 0.12), "LeftForearm": Vector3(0.07, 0, 0), "RightArm": Vector3(1.3, 0, 0.75), "RightForearm": Vector3(2.1, 0.9, 0), "Torso": Vector3(0.0, -0.35, 0), "Head": Vector3(0.0, 0.35, 0)},
 	"work": {"LeftArm": Vector3(0.95, 0, 0.15), "LeftForearm": Vector3(0.75, 0, 0), "RightArm": Vector3(0.95, 0, -0.1), "RightForearm": Vector3(0.8, 0, 0), "RightItem": Vector3(-1.3, 0, 0), "Torso": Vector3(-0.35, 0, 0), "Head": Vector3(-0.15, 0, 0)},
-	"down": {"LeftArm": Vector3(0.35, 0, -0.8), "LeftForearm": Vector3(0.5, 0, 0), "RightArm": Vector3(0.15, 0, 0.7), "RightForearm": Vector3(0.3, 0, 0), "Head": Vector3(0, 0.35, 0)},
+	"down": {"LeftArm": Vector3(0.35, 0, -0.8), "LeftForearm": Vector3(0.5, 0, 0), "RightArm": Vector3(0.15, 0, 0.7), "RightForearm": Vector3(0.3, 0, 0), "RightItem": Vector3(-1.5, 0, 0), "Head": Vector3(0, 0.35, 0)},
 	"two": {"RightArm": Vector3(0.55, 0, -0.3), "RightForearm": Vector3(1.0, 0, 0), "RightItem": Vector3(-0.55, 0, 0), "LeftArm": Vector3(0.6, 0, 0.5), "LeftForearm": Vector3(0.95, 0, 0), "Torso": Vector3(-0.05, 0.12, 0)},
 	"grip": {"LeftArm": Vector3(1.35, 0, 0.1), "LeftForearm": Vector3(0.25, 0, 0), "RightArm": Vector3(0.1, 0, 0.35), "RightForearm": Vector3(0.9, 0, 0), "Torso": Vector3(-0.12, -0.3, 0)},
 	"sneak": {"Torso": Vector3(-0.38, 0, 0), "Head": Vector3(0.3, 0, 0)},

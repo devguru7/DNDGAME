@@ -72,6 +72,18 @@ func _label(node: Label, preset: Control.LayoutPreset, size: int = 17) -> Label:
 	return node
 
 
+## Light stone and bright sky lie behind the words now.
+func _backdrop(node: Label) -> void:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.03, 0.06, 0.09, 0.55)
+	style.set_corner_radius_all(5)
+	style.content_margin_left = 10
+	style.content_margin_right = 10
+	style.content_margin_top = 3
+	style.content_margin_bottom = 3
+	node.add_theme_stylebox_override("normal", style)
+
+
 func _button(parent: Control, text: String, name: String) -> Button:
 	var button := Button.new()
 	button.text = text
@@ -108,8 +120,8 @@ func setup(master: bool) -> void:
 	_subtitle.add_theme_color_override("font_color", Color(1.0, 0.92, 0.7))
 	_label(_self, Control.PRESET_BOTTOM_LEFT, 20)
 	_self.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_self.offset_bottom -= 84 # above the two lines of abilities
-	_self.offset_top -= 84
+	_self.offset_bottom -= 94 # above the two lines of abilities
+	_self.offset_top -= 94
 	_health.show_percentage = false
 	_health.custom_minimum_size = Vector2(240, 14)
 	for pair: Array in [["background", Color(0.12, 0.05, 0.05, 0.85)], ["fill", Color(0.78, 0.22, 0.18)]]:
@@ -118,12 +130,14 @@ func setup(master: bool) -> void:
 		_health.add_theme_stylebox_override(pair[0], style)
 	_root.add_child(_health)
 	_health.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 16)
-	_health.offset_top -= 56
-	_health.offset_bottom -= 56
+	_health.offset_top -= 68
+	_health.offset_bottom -= 68
 	_health.visible = not master
 	_label(_abilities, Control.PRESET_CENTER_BOTTOM, 18)
 	_abilities.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_abilities.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_backdrop(_abilities)
+	_backdrop(_prompt)
 	_label(_prompt, Control.PRESET_CENTER, 18)
 	_prompt.offset_top += 70
 	_prompt.offset_bottom += 70
@@ -386,7 +400,9 @@ func set_texts(top: String, group: String, mine: String, abilities: String, prom
 	_group.text = group
 	_self.text = mine
 	_abilities.text = abilities
+	_abilities.visible = abilities != ""
 	_prompt.text = prompt
+	_prompt.visible = prompt != ""
 
 
 func set_health(value: int, maximum: int) -> void:
