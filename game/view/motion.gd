@@ -15,7 +15,7 @@ const PACE := 0.36 # how far a planted foot travels from the hip, each way
 
 const REST := {
 	"fighter": {"LeftArm": Vector3(0.28, 0.0, -0.05), "LeftForearm": Vector3(0.55, 0.0, 0.0), "RightArm": Vector3(0.05, 0, 0.12), "RightForearm": Vector3(0.45, 0, 0), "RightItem": Vector3(-0.25, 0, 0)},
-	"wizard": {"LeftArm": Vector3(0.05, 0, -0.1), "LeftForearm": Vector3(0.45, 0.2, 0), "RightArm": Vector3(0.35, 0, 0.12), "RightForearm": Vector3(0.75, 0, 0)},
+	"wizard": {"LeftArm": Vector3(0.3, 0, -0.08), "LeftForearm": Vector3(1.2, 0, 0), "RightArm": Vector3(0.35, 0, 0.12), "RightForearm": Vector3(0.75, 0, 0)},
 	"rogue": {"LeftArm": Vector3(0.1, 0, -0.12), "LeftForearm": Vector3(0.45, 0, 0), "RightArm": Vector3(0.0, 0, 0.12), "RightForearm": Vector3(0.5, 0, 0), "Torso": Vector3(-0.1, 0, 0), "Head": Vector3(0.08, 0, 0)},
 	"priest": {"LeftArm": Vector3(0.22, 0, -0.05), "LeftForearm": Vector3(0.5, 0, 0), "RightArm": Vector3(0.1, 0, 0.1), "RightForearm": Vector3(0.5, 0, 0)},
 	"guard": {"LeftArm": Vector3(0.0, 0, -0.18), "LeftForearm": Vector3(0.45, 0, 0), "RightArm": Vector3(0.0, 0, 0.18), "RightForearm": Vector3(0.5, 0, 0), "RightItem": Vector3(0.1, 0, 0), "Torso": Vector3(-0.08, 0, 0), "Head": Vector3(0.06, 0, 0)},
@@ -53,13 +53,13 @@ const CLIPS := {
 		[0.07, {"LeftArm": Vector3(1.53, 0, 0.12), "LeftForearm": Vector3(0.05, 0, 0), "RightArm": Vector3(1.0, 0, 1.15), "RightForearm": Vector3(1.8, 0.4, 0), "Torso": Vector3(0.05, -0.45, 0), "Head": Vector3(0.0, 0.45, 0)}],
 		[0.35, {"LeftArm": Vector3(1.4, 0, 0.1), "LeftForearm": Vector3(0.1, 0, 0), "RightArm": Vector3(0.6, 0, 0.7), "RightForearm": Vector3(1.2, 0, 0), "Torso": Vector3(0, -0.3, 0), "Head": Vector3(0, 0.3, 0)}],
 		[0.6, {}]],
-	"staff": [[0.0, {"RightArm": Vector3(0.9, 0, 0.1), "RightForearm": Vector3(1.3, 0, 0), "LeftArm": Vector3(1.0, 0, 0.2), "LeftForearm": Vector3(1.0, 0, 0), "Torso": Vector3(0.12, -0.3, 0)}],
-		[0.09, {"RightArm": Vector3(1.45, 0, -0.05), "RightForearm": Vector3(0.15, 0, 0), "LeftArm": Vector3(1.2, 0, -0.4), "LeftForearm": Vector3(0.3, 0, 0), "Torso": Vector3(-0.2, 0.35, 0)}],
-		[0.26, {"RightArm": Vector3(1.35, 0, -0.05), "RightForearm": Vector3(0.25, 0, 0), "LeftArm": Vector3(0.9, 0, -0.4), "LeftForearm": Vector3(0.4, 0, 0), "Torso": Vector3(-0.15, 0.25, 0)}],
+	"staff": [[0.0, {"RightArm": Vector3(0.9, 0, 0.1), "RightForearm": Vector3(1.3, 0, 0), "LeftArm": Vector3(0.6, 0, 0.0), "LeftForearm": Vector3(1.15, 0, 0), "Torso": Vector3(0.12, -0.3, 0)}],
+		[0.09, {"RightArm": Vector3(1.45, 0, -0.05), "RightForearm": Vector3(0.15, 0, 0), "LeftArm": Vector3(0.45, 0, -0.1), "LeftForearm": Vector3(1.25, 0, 0), "Torso": Vector3(-0.2, 0.35, 0)}],
+		[0.26, {"RightArm": Vector3(1.35, 0, -0.05), "RightForearm": Vector3(0.25, 0, 0), "LeftArm": Vector3(0.4, 0, -0.1), "LeftForearm": Vector3(1.25, 0, 0), "Torso": Vector3(-0.15, 0.25, 0)}],
 		[0.5, {}]],
-	"cast": [[0.0, {"RightArm": Vector3(1.7, 0, 0.5), "RightForearm": Vector3(1.0, 0, 0), "LeftArm": Vector3(1.9, 0, -0.5), "LeftForearm": Vector3(0.9, 0, 0), "Torso": Vector3(0.18, 0, 0), "Head": Vector3(0.2, 0, 0)}],
-		[0.2, {"RightArm": Vector3(1.6, 0, 0.1), "RightForearm": Vector3(0.3, 0, 0), "LeftArm": Vector3(1.6, 0, -0.1), "LeftForearm": Vector3(0.3, 0, 0), "Torso": Vector3(-0.15, 0, 0)}],
-		[0.45, {"RightArm": Vector3(1.3, 0, 0.1), "RightForearm": Vector3(0.4, 0, 0), "LeftArm": Vector3(1.4, 0, -0.1), "LeftForearm": Vector3(0.4, 0, 0), "Torso": Vector3(-0.1, 0, 0)}],
+	"cast": [[0.0, {"RightArm": Vector3(2.1, 0, 0.45), "RightForearm": Vector3(0.8, 0, 0), "LeftArm": Vector3(0.8, 0, 0.05), "LeftForearm": Vector3(1.15, 0, 0), "Torso": Vector3(0.18, -0.15, 0), "Head": Vector3(0.12, 0.1, 0)}],
+		[0.2, {"RightArm": Vector3(1.55, 0, 0.05), "RightForearm": Vector3(0.2, 0, 0), "LeftArm": Vector3(0.55, 0, 0.0), "LeftForearm": Vector3(1.2, 0, 0), "Torso": Vector3(-0.15, 0.2, 0)}],
+		[0.45, {"RightArm": Vector3(1.3, 0, 0.1), "RightForearm": Vector3(0.4, 0, 0), "LeftArm": Vector3(0.45, 0, -0.05), "LeftForearm": Vector3(1.2, 0, 0), "Torso": Vector3(-0.1, 0.1, 0)}],
 		[0.7, {}]],
 	"raise": [[0.0, {"RightArm": Vector3(2.2, 0, 0.35), "RightForearm": Vector3(0.6, 0, 0), "Torso": Vector3(0.12, -0.15, 0), "Head": Vector3(0.18, 0, 0)}],
 		[0.35, {"RightArm": Vector3(2.1, 0, 0.3), "RightForearm": Vector3(0.4, 0, 0), "Torso": Vector3(0.05, -0.1, 0), "Head": Vector3(0.1, 0, 0)}],
@@ -67,8 +67,8 @@ const CLIPS := {
 	"guard": [[0.0, {"LeftArm": Vector3(0.62, 0, 0.42), "LeftForearm": Vector3(0.65, 0, 0), "LeftItem": Vector3(0, -0.1, 0), "Torso": Vector3(-0.12, -0.3, 0), "Head": Vector3(0.05, 0.25, 0)}],
 		[0.4, {"LeftArm": Vector3(0.62, 0, 0.42), "LeftForearm": Vector3(0.65, 0, 0), "LeftItem": Vector3(0, -0.1, 0), "Torso": Vector3(-0.15, -0.3, 0), "Head": Vector3(0.05, 0.25, 0)}],
 		[0.65, {}]],
-	"ward": [[0.0, {"LeftArm": Vector3(1.55, 0, 0.05), "LeftForearm": Vector3(0.3, 0, 0), "Torso": Vector3(0.05, -0.2, 0), "Head": Vector3(0.0, 0.2, 0)}],
-		[0.4, {"LeftArm": Vector3(1.55, 0, 0.05), "LeftForearm": Vector3(0.3, 0, 0), "Torso": Vector3(0.05, -0.2, 0)}],
+	"ward": [[0.0, {"LeftArm": Vector3(1.2, 0, 0.1), "LeftForearm": Vector3(0.7, 0, 0), "Torso": Vector3(0.05, -0.2, 0), "Head": Vector3(0.0, 0.2, 0)}],
+		[0.4, {"LeftArm": Vector3(1.2, 0, 0.1), "LeftForearm": Vector3(0.7, 0, 0), "Torso": Vector3(0.05, -0.2, 0)}],
 		[0.65, {}]],
 	"answer": [[0.0, {}], [0.25, {"LeftArm": Vector3(0.55, 0, -0.35), "LeftForearm": Vector3(1.3, -0.3, 0), "Head": Vector3(-0.15, 0.1, 0)}],
 		[0.55, {"LeftArm": Vector3(0.7, 0, -0.55), "LeftForearm": Vector3(1.0, -0.5, 0), "Head": Vector3(0.12, -0.08, 0.05)}],
@@ -97,6 +97,7 @@ var kind := ""
 var jointed := false # the carved models bend; the plain figure swings its limbs
 var on_map := true # follow the floor of the lighthouse
 var first_person := false
+var focus := false # the wizard's book is raised and a page answers
 
 var _turns: Dictionary = {} # joint -> current angles
 var _clip := ""
@@ -111,6 +112,10 @@ var _last_yaw := 0.0
 var _clock := randf() * 10.0
 var _sink := 0.0
 var _flap := 0.0
+var _raise := 0.0 # the book: 0 at the belt … 1 before the eyes
+var _shut := 0.0 # 0 open … 1 closed and carried along the leg
+var _rune := 0.0
+var _rune_left := 0.0
 
 
 func setup(figure_kind: String, parts: Dictionary, carved: bool) -> void:
@@ -124,6 +129,8 @@ func setup(figure_kind: String, parts: Dictionary, carved: bool) -> void:
 func play(clip: String) -> void:
 	_clip = clip
 	_clip_at = 0.0
+	if clip in ["staff", "cast", "ward"]:
+		_rune_left = 0.45
 
 
 func hit() -> void:
@@ -193,6 +200,8 @@ func step(delta: float, at: Vector3, yaw: float, hold: String, scale_up: float) 
 	if hold != "":
 		for name: String in HOLD[hold]:
 			pose[name] = HOLD[hold][name] if hold != "sneak" else (pose.get(name, Vector3.ZERO) as Vector3) + HOLD[hold][name]
+	if joints.has("Leaf"):
+		_book(pose, delta, hold)
 	var fast := false
 	if _clip != "":
 		_clip_at += delta
@@ -212,6 +221,9 @@ func step(delta: float, at: Vector3, yaw: float, hold: String, scale_up: float) 
 	if kind == "wizard" and not lying: # the staff stays upright unless a clip points it
 		var tilt := 0.0 if _clip in ["staff", "cast"] else 1.0
 		pose["RightItem"] = Vector3(-(chest.x + pose["RightArm"].x + pose["RightForearm"].x) - (1.0 - tilt) * 1.15, 0, 0)
+	if joints.has("Leaf") and not lying: # the pages face the reader however the arm bends
+		var slope := lerpf(lerpf(0.5, 0.85, _raise), 1.45, _shut) + (0.7 if _clip == "ward" else 0.0)
+		pose["LeftItem"] = Vector3(-(chest.x + pose["LeftArm"].x + pose["LeftForearm"].x) + slope, 0, 0)
 	if kind in ["fighter", "priest"] and not lying: # a shield hangs upright however the arm bends
 		var turn: float = (pose.get("LeftItem", Vector3.ZERO) as Vector3).y
 		pose["LeftItem"] = Vector3(-(chest.x + pose["LeftArm"].x + pose["LeftForearm"].x) * 0.9, turn, 0)
@@ -222,6 +234,29 @@ func step(delta: float, at: Vector3, yaw: float, hold: String, scale_up: float) 
 		_turns[name] = (_turns[name] as Vector3).lerp(pose.get(name, Vector3.ZERO), ease)
 		joints[name].rotation = _turns[name]
 	_legs(delta, at, yaw, hips_yaw, stride, turned / maxf(delta, 0.0001), lying, hold == "sneak", scale_up)
+
+
+## The wizard's book: lowered and shut on the run, raised with a lifted page and a rune
+## while a spell is being prepared, turned over when the spell goes.
+func _book(pose: Dictionary, delta: float, hold: String) -> void:
+	var away := hold in ["work", "down"] or (_speed > 4.6 and _going > 0.5 and not focus)
+	_shut = move_toward(_shut, 1.0 if away else 0.0, delta * 5.0)
+	_raise = move_toward(_raise, 1.0 if focus and not away else 0.0, delta * 6.0)
+	_rune_left = maxf(0.0, _rune_left - delta)
+	_rune = move_toward(_rune, 1.0 if (focus or _rune_left > 0.0) and not away else 0.0, delta * 9.0)
+	if hold == "":
+		var arm := (pose["LeftArm"] as Vector3).lerp(Vector3(0.62, 0, 0.02), _raise)
+		var fore := Vector3(1.2, 0, 0).lerp(Vector3(1.12, 0, 0), _raise)
+		var swing: float = pose["LeftArm"].x - REST["wizard"]["LeftArm"].x
+		pose["LeftArm"] = Vector3(arm.x - swing * 0.8 * (1.0 - _shut), arm.y, arm.z).lerp(Vector3(0.02 + swing * 0.6, 0, -0.16), _shut)
+		pose["LeftForearm"] = fore.lerp(Vector3(0.3, 0, 0), _shut)
+	pose["Leaf"] = Vector3(0, 0, lerpf(0.12, PI - 0.02, _shut))
+	var page := lerpf(0.16, 0.85 + 0.07 * sin(_clock * 8.0), _raise)
+	if _rune_left > 0.0 and not focus:
+		page = lerpf(0.16, 2.4, sin(clampf(_rune_left / 0.45, 0.0, 1.0) * PI))
+	pose["Page"] = Vector3(0, 0, lerpf(page, PI * 0.98, _shut))
+	joints["Rune"].visible = _rune > 0.02
+	joints["Rune"].scale = Vector3.ONE * maxf(0.02, _rune * (1.0 + 0.06 * sin(_clock * 11.0)))
 
 
 func _add(pose: Dictionary, name: String, turn: Vector3) -> void:

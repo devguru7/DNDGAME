@@ -28,6 +28,7 @@ var channel_until := 0
 var channel_kind := "" # "cut", "pick:<brace>" or "turn:<mirror>"
 var captured := false # taken alive: out of the fight but not dead
 var mercy := false # this hero's melee hits spare instead of killing
+var focus := false # a weapon or a book is raised; nothing depends on it
 var order := "" # the game master's standing order to a monster
 var prone := false
 var stands_at := 0
@@ -223,7 +224,7 @@ func state() -> Dictionary:
 		"stable": stable, "dead": dead, "windup": windup_until, "attack_ready": attack_ready_at,
 		"dodge_ready": dodge_ready_at, "channel": channel_until, "title": stats.get("title", stats["name"]),
 		"dodge_until": dodge_until, "dodge_dir": dodge_dir, "stands_at": stands_at,
-		"captured": captured, "channel_kind": channel_kind if channel_until > 0 else "", "mercy": mercy,
+		"captured": captured, "channel_kind": channel_kind if channel_until > 0 else "", "mercy": mercy, "focus": focus,
 		"react": react, "slots": slots.duplicate(), "winds": winds, "surges": surges, "surge_swings": surge_swings,
 		"arrows": arrows, "weapon": weapon, "bonus_ready": bonus_ready_at, "reaction_ready": reaction_ready_at,
 		"slot_lock": slot_lock_until, "shield": shield_until, "hidden": hidden > 0, "conc": conc.get("kind", ""),

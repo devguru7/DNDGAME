@@ -1,0 +1,169 @@
+extends RefCounted
+## Decides what was said. Two recognisers hear every phrase: "formula" knows only the
+## formulas and a few everyday words, "speech" knows the whole language. An ability is
+## chosen only when the whole phrase is a formula; the nearest spell is never guessed.
+
+const Abilities := preload("res://core/abilities.gd")
+
+const SURE := 0.6 # the least confidence of any word
+const EXTRA := 2 # syllables the open recogniser may hear beyond the formula
+const TALK := 0.97 # the open recogniser is this certain of a longer, different sentence
+const NOISE := "0" # how a sound that is no known word is written down
+const GUESSED := 0.5 # below this the open recogniser itself does not believe the word
+const NOT := ["не", "нет", "без"]
+## Everyday phrases that sound like a formula: known to the recogniser so as not to be one.
+const DECOYS := {"wizard": ["пламя свечи"], "priest": ["раны затянулись", "раны затянутся"]}
+const CANCEL := ["отмена", "отменить"]
+## Everyday words give ordinary speech somewhere to go instead of a formula.
+const COMMON := "не ни нет как где кто что это мне меня у на в и а ну да он она мы ты я его если или уже был была было надо сейчас потом может давай скажи сказать говорю говорить кидай хочу дай с из за по под сюда там тут еще какой почему когда когда-нибудь пожалуйста будет вот вчера кончились нас мой моя твой только очень бы же"
+
+
+## What the narrow recogniser listens for. Words missing from its dictionary are left out.
+static func grammar(kind: String, knows := Callable()) -> PackedStringArray:
+	var out := PackedStringArray()
+	for id: String in Abilities.spoken(kind):
+		var entry: Dictionary = Abilities.ALL[id]
+		for phrase: String in entry["voice"] + entry["heard"] + ([entry["word"]] if entry.has("word") else []):
+			out.append(phrase.to_lower().replace(",", ""))
+	for start: String in starts(kind):
+		out.append(start)
+	out.append_array(PackedStringArray(DECOYS.get(kind, [])))
+	out.append_array(PackedStringArray(CANCEL))
+	out.append_array(COMMON.split(" "))
+	if knows.is_valid():
+		var known := PackedStringArray()
+		for phrase in out:
+			if Array(phrase.split(" ")).all(func(word: String) -> bool: return knows.call(word)):
+				known.append(phrase)
+		out = known
+	out.append("[unk]")
+	return out
+
+
+## First words shared by two abilities: {"огненный": ["fire_bolt", "fireball"]}.
+static func starts(kind: String) -> Dictionary:
+	var found := {}
+	for id: String in Abilities.spoken(kind):
+		for phrase: String in Abilities.ALL[id]["voice"]:
+			var words := Abilities.normal(phrase).split(" ")
+			if words.size() > 1:
+				var owners: Array = found.get_or_add(words[0], [])
+				if id not in owners:
+					owners.append(id)
+	for word: String in found.keys():
+		if found[word].size() < 2:
+			found.erase(word)
+	return found
+
+
+static func exact(kind: String, text: String) -> String:
+	for id: String in Abilities.spoken(kind):
+		for phrase: String in Abilities.ALL[id]["voice"] + Abilities.ALL[id]["heard"]:
+			if Abilities.normal(phrase) == text:
+				return id
+	return ""
+
+
+static func syllables(text: String) -> int:
+	var count := 0
+	for letter in text:
+		count += int(letter in "аеиоуыэюя")
+	return count
+
+
+## What the page may answer to while the player still speaks. It never casts anything.
+static func guess(kind: String, parts: Array) -> Array:
+	var text := _joined(parts, "partial")
+	var id := exact(kind, text)
+	return [id] if id != "" else starts(kind).get(text, [])
+
+
+## heard: {"formula": [{"text", "result": [{"conf"}]}], "speech": [{"text"}]}.
+## between: two abilities on offer, so that one word is enough to choose.
+## Returns {"verdict": "cast", "id"}, {"verdict": "choose", "ids"}, {"verdict": "cancel"} or
+## {"verdict": "none", "why": "silence" | "refusal" | "unsure" | "other"}, always with "text".
+static func judge(kind: String, heard: Dictionary, between: Array = []) -> Dictionary:
+	var text := _joined(heard.get("formula", []), "")
+	var speech := _joined(heard.get("speech", []), "")
+	var shown := speech if speech != "" else text
+	if text == "" and speech == "":
+		return {"verdict": "none", "why": "silence", "text": ""}
+	var words := speech.split(" ", false)
+	for word: String in NOT:
+		if word in text.split(" ", false) or _heard(heard.get("speech", []), word):
+			return {"verdict": "none", "why": "refusal", "text": shown}
+	var bare := text.trim_prefix(NOISE + " ").trim_suffix(" " + NOISE)
+	if bare != text and syllables(speech) - syllables(bare) <= 1: # a clang beside the phrase, not a word
+		text = bare
+	if text in CANCEL:
+		return {"verdict": "cancel", "text": text}
+	var id := exact(kind, text)
+	var ids: Array = starts(kind).get(text, [])
+	if id == "":
+		for other: String in between:
+			if Abilities.ALL[other].get("word", "") == text:
+				id = other
+				ids = []
+	if id == "" and ids.is_empty():
+		return {"verdict": "none", "why": "other", "text": shown}
+	if syllables(speech) - syllables(text) > EXTRA:
+		return {"verdict": "none", "why": "other", "text": speech}
+	if words.size() > 2 and _mean(heard.get("speech", [])) >= TALK and distance(speech, text) >= 0.5:
+		return {"verdict": "none", "why": "other", "text": speech}
+	if _least(heard["formula"]) < SURE:
+		return {"verdict": "none", "why": "unsure", "text": shown}
+	if id == "":
+		return {"verdict": "choose", "ids": ids, "text": text}
+	return {"verdict": "cast", "id": id, "text": text}
+
+
+static func _joined(parts: Array, key: String) -> String:
+	var out := PackedStringArray()
+	for part: Variant in parts:
+		if part is Dictionary:
+			var text: Variant = part.get("text", part.get(key, "") if key != "" else "")
+			if text is String and text != "":
+				out.append(text)
+	return Abilities.normal(" ".join(out).replace("[unk]", NOISE)) # an unknown word stays a word: "огненный 0" is no formula
+
+
+static func _heard(parts: Array, word: String) -> bool:
+	for part: Variant in parts:
+		if part is Dictionary:
+			if not part.has("result") and word in Abilities.normal(str(part.get("text", ""))).split(" "):
+				return true
+			for one: Dictionary in part.get("result", []):
+				if Abilities.normal(str(one.get("word", ""))) == word and float(one.get("conf", 1.0)) >= GUESSED:
+					return true
+	return false
+
+
+static func _mean(parts: Array) -> float:
+	var sum := 0.0
+	var count := 0
+	for part: Variant in parts:
+		for word: Variant in (part.get("result", []) if part is Dictionary else []):
+			sum += float(word.get("conf", 0.0))
+			count += 1
+	return sum / count if count > 0 else 0.0
+
+
+## How many letters have to change, as a share of the formula.
+static func distance(said: String, formula: String) -> float:
+	var a := said.replace(" ", "")
+	var b := formula.replace(" ", "")
+	var row := range(b.length() + 1)
+	for i in a.length():
+		var next: Array = [i + 1]
+		for j in b.length():
+			next.append(mini(mini(next[j] + 1, row[j + 1] + 1), row[j] + int(a[i] != b[j])))
+		row = next
+	return float(row[b.length()]) / maxi(b.length(), 1)
+
+
+static func _least(parts: Array) -> float:
+	var least := 1.0
+	for part: Variant in parts:
+		for word: Variant in (part.get("result", []) if part is Dictionary else []):
+			least = minf(least, float(word.get("conf", 1.0)))
+	return least

@@ -139,7 +139,6 @@ func _courtyard() -> void:
 	var beam_length := C.CARGO_CENTER.z - post.z + 0.4
 	_decor(Vector3(0.3, 0.3, beam_length), Vector3(post.x, C.CARGO_HEIGHT + 1.2, post.z + beam_length / 2), WOOD)
 	_decor(Vector3(0.7, 0.7, 0.25), post + Vector3(0, 0.9, 0.3), BRASS)
-	_decor(Vector3(1.4, 0.02, 1.4), C.SPAWN_WIZARD + Vector3(0, 0.01, 0), BRASS)
 	_door = _span(Map.WICKET_X - Map.WICKET_HALF, Map.WICKET_X + Map.WICKET_HALF, -hz - 0.4, -hz - 0.1, 0.0, 2.2, WOOD.darkened(0.25))
 
 

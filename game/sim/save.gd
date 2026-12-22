@@ -24,7 +24,7 @@ const ACTOR_FIELDS := ["seat", "hp", "max_hp", "yaw", "attack_ready_at", "dodge_
 	"disengage_until", "slow_until", "falling_until", "inspiration", "use_inspiration", "grip", "trick", "grappling",
 	"grappled_by", "escape_at", "poisoned_until", "poison_save_at", "sparks", "potions", "hit_dice", "recovered", "clock"]
 # Identity, data rebuilt from the config, and whatever keys were held before the pause.
-const ACTOR_SKIPPED := ["id", "kind", "look", "stats", "moving", "radius", "base_speed", "buffered", "slowed",
+const ACTOR_SKIPPED := ["id", "focus", "kind", "look", "stats", "moving", "radius", "base_speed", "buffered", "slowed",
 	"wish", "running", "input_until"]
 
 const BRAIN_FIELDS := ["target_id", "held_since", "intent", "last_seen", "search_until", "home", "post", "wave_at",

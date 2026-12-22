@@ -49,11 +49,11 @@ func setup(size_px: Vector2i) -> void:
 	_viewport.add_child(_camera)
 	var row := HBoxContainer.new()
 	add_child(row)
-	_button(row, "◀", func() -> void: _step(-1))
+	_button(row, "‹", func() -> void: _step(-1))
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	row.add_child(_title)
-	_button(row, "▶", func() -> void: _step(1))
+	_button(row, "›", func() -> void: _step(1))
 	_button(self, "Показать в движении", play)
 
 

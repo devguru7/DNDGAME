@@ -2,11 +2,14 @@ extends RefCounted
 ## What each player sets for themselves. Kept in one file next to the saves, without
 ## invitations or codes. Nothing here reaches the server or changes a rule.
 
+const Voice := preload("res://voice/voice.gd")
+
 static var path := "user://settings.cfg"
 
 const DEFAULTS := {"fov": 70.0, "mouse": 1.0, "invert": false, "volume": 0.8, "text": 1.0, "flashes": true, "shake": true,
-	"shadows": true, "quality": 1, "fullscreen": false}
-const LIMITS := {"fov": [55.0, 100.0, 1.0], "mouse": [0.2, 3.0, 0.05], "volume": [0.0, 1.0, 0.05], "text": [0.8, 1.3, 0.05]}
+	"shadows": true, "quality": 1, "fullscreen": false,
+	"mic": false, "mic_device": "Default", "mic_gain": 1.0, "mic_auto": false}
+const LIMITS := {"fov": [55.0, 100.0, 1.0], "mouse": [0.2, 3.0, 0.05], "volume": [0.0, 1.0, 0.05], "text": [0.8, 1.3, 0.05], "mic_gain": [0.5, 4.0, 0.1]}
 
 ## Physical keys, so they stay in place with a Russian layout. Esc, Enter, F3 and the
 ## mouse buttons are fixed.
@@ -14,6 +17,7 @@ const ACTIONS := {
 	"forward": ["Вперёд", KEY_W], "back": ["Назад", KEY_S], "left": ["Влево", KEY_A], "right": ["Вправо", KEY_D],
 	"run": ["Бег", KEY_SHIFT], "dodge": ["Уход, встать", KEY_SPACE],
 	"skill1": ["Умение 1", KEY_1], "skill2": ["Умение 2", KEY_2], "skill3": ["Умение 3", KEY_3], "skill4": ["Умение 4", KEY_4],
+	"magic": ["Книга и голос (держать)", KEY_CTRL],
 	"potion": ["Зелье лечения", KEY_5], "grip": ["Сменить хват (воин)", KEY_B],
 	"use": ["Действие", KEY_E], "force": ["Рвануть верёвку", KEY_G], "react": ["Режим реакции", KEY_R],
 	"mercy": ["Брать живым", KEY_C], "propose": ["Своё действие", KEY_F], "drop": ["Отпустить заклинание", KEY_Z],
@@ -51,7 +55,7 @@ static func action_of(code: int) -> String:
 
 static func key_name(action: String) -> String:
 	var code := key(action)
-	return {KEY_SPACE: "Пробел", KEY_SHIFT: "Shift"}.get(code, OS.get_keycode_string(code)) as String
+	return {KEY_SPACE: "Пробел", KEY_SHIFT: "Shift", KEY_CTRL: "Ctrl", KEY_ALT: "Alt"}.get(code, OS.get_keycode_string(code)) as String
 
 
 ## Two actions never share a key: the other one takes the old key instead.
@@ -114,6 +118,7 @@ static func apply(tree: SceneTree) -> void:
 	AudioServer.set_bus_mute(0, volume <= 0.0)
 	var window := tree.root
 	window.content_scale_factor = values["text"]
+	hear()
 	var quality: int = values["quality"]
 	window.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][quality]
 	window.scaling_3d_scale = [0.7, 1.0, 1.0][quality]
@@ -123,3 +128,16 @@ static func apply(tree: SceneTree) -> void:
 		var mode := Window.MODE_FULLSCREEN if values["fullscreen"] else Window.MODE_WINDOWED
 		if (window.mode == Window.MODE_FULLSCREEN) != values["fullscreen"]:
 			window.mode = mode
+
+
+## The microphone opens only when the player asked for it.
+static func hear() -> void:
+	var voice: Node = Voice.current
+	if voice == null:
+		return
+	voice.gain = values["mic_gain"]
+	voice.auto = values["mic_auto"]
+	if values["mic"]:
+		voice.start(values["mic_device"])
+	elif voice.state != "off":
+		voice.stop()

@@ -24,6 +24,7 @@ var solid := true # the server has a body here
 
 var look := "" # the outfit, chosen by the player and stored by the server
 var on_map := true # false on the turntable of the wardrobe
+var focus := false # aiming or preparing a spell
 var busy := false # hands at a lock, a mirror or a rope
 
 var _collider: CollisionShape3D
@@ -266,7 +267,7 @@ func set_first_person(on: bool) -> void:
 	_first_person = on
 	_motion.first_person = on
 	for name: String in _joints:
-		if name == "root" or name.ends_with("Forearm") or name.ends_with("Item") and name != "BackItem":
+		if name == "root" or name.ends_with("Forearm") or name.ends_with("Item") and name != "BackItem" or name in ["Leaf", "Page", "Rune"]:
 			continue
 		for child: Node in _joints[name].get_children():
 			if child is VisualInstance3D or str(child.name).ends_with("Shape"):
@@ -277,7 +278,12 @@ func set_first_person(on: bool) -> void:
 	# Smaller and farther from the eyes: hands at the edges, the view in the middle.
 	for side: Array in [["Left", -1.0], ["Right", 1.0]]:
 		var arm: Node3D = _joints[side[0] + "Arm"]
-		arm.position = Vector3((0.46 if side[1] > 0 or kind not in ["fighter", "priest"] else 0.62) * side[1], 0.36 if side[1] > 0 else 0.30, -0.42) if on else Vector3(0.36 * side[1], 0.43, 0)
+		var out := 0.46 if side[1] > 0 or kind not in ["fighter", "priest"] else 0.62
+		var high := 0.36 if side[1] > 0 else 0.30
+		if side[1] < 0 and kind == "wizard": # the open pages stay above the lines of the interface
+			out = 0.35
+			high = 0.44
+		arm.position = Vector3(out * side[1], high, -0.42) if on else Vector3(0.36 * side[1], 0.43, 0)
 		arm.scale = Vector3.ONE * ((0.6 if side[1] > 0 else 0.5) if on else 1.0)
 
 
@@ -372,4 +378,5 @@ func _process(delta: float) -> void:
 	elif data.get("hidden", false) and kind == "rogue":
 		hold = "sneak"
 	_motion.on_map = on_map and not falling
+	_motion.focus = focus
 	_motion.step(delta, position, rotation.y, hold, _body.scale.x)

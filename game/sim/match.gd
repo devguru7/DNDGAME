@@ -592,6 +592,9 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 		if phase != "running" or not actor.is_hero():
 			return "Сцена не запущена"
 		return proposals.add(self, actor_id, str(data.get("about", "")), str(data.get("text", "")))
+	if kind == "focus" and actor.is_hero(): # only a pose: the others see that a spell is coming
+		actor.focus = bool(data.get("value", false))
+		return ""
 	if kind == "mercy" and actor.is_hero():
 		actor.mercy = bool(data.get("value", false))
 		return ""

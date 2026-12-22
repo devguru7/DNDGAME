@@ -10,6 +10,7 @@ const Landing := preload("res://core/landing.gd")
 func run(tree: SceneTree) -> void:
 	t = tree
 	Settings.path = "user://settings-test-%d.cfg" % OS.get_process_id()
+	_letters("res://")
 	await _settings()
 	_main = Main.new()
 	_server = Server.new()
@@ -25,6 +26,26 @@ func run(tree: SceneTree) -> void:
 	Settings.apply(t)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.path))
 	await _frames(3)
+
+
+## Windows has no fallback fonts here: a sign the built-in font lacks is an empty box.
+func _letters(folder: String) -> void:
+	var font := ThemeDB.fallback_font
+	var strings := RegEx.create_from_string("\"(?:[^\"\\\\]|\\\\.)*\"")
+	for sub: String in ["core", "net", "sim", "view", "voice", ""]:
+		var files := DirAccess.get_files_at(folder.path_join(sub))
+		var missing := {}
+		for file: String in files:
+			if not file.ends_with(".gd"):
+				continue
+			for line: String in FileAccess.get_file_as_string(folder.path_join(sub).path_join(file)).split("\n"):
+				if line.strip_edges().begins_with("#"):
+					continue
+				for found: RegExMatch in strings.search_all(line):
+					for sign: String in found.get_string():
+						if sign.unicode_at(0) > 127 and not font.has_char(sign.unicode_at(0)):
+							missing[sign] = file
+		t.check(files.size() > 0 and missing.is_empty(), "the font has every sign used in %s: %s" % [sub if sub != "" else "main", missing])
 
 
 func _settings() -> void:

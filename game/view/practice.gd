@@ -1,0 +1,139 @@
+extends Node
+## The practice yard: one player, a local room and nobody who hits back. The usual server
+## runs the usual rules; this node only puts things back in place: the dummy heals, the
+## load hangs again, spell slots return. Lessons watch what the server reports, so a step
+## is done only when it really happened, by voice or by key.
+
+const C := preload("res://core/config.gd")
+const Map := preload("res://core/map.gd")
+const Abilities := preload("res://core/abilities.gd")
+const Settings := preload("res://view/settings.gd")
+const SpellPage := preload("res://view/spell_page.gd")
+
+const FRIEND := 4
+const HERE := Vector3(-3.0, 0, 3.2) # the dummy, the rope and the friend are all in sight
+const PLACES := {100: Vector3(4.6, 0, 3.4), FRIEND: Vector3(1.0, 0, 7.0)}
+const REHANG := 5.0 # seconds the fallen load stays on the floor
+
+## [what to do, the event that proves it, a condition on its data]. "%s" is the spoken way.
+const LESSONS := {
+	"wizard": [
+		["Наведите прицел на стража. %s", "fire_bolt", "attack", "guard"],
+		["Смените цель: светящаяся верёвка под краном. %s", "fire_bolt", "attack", "rope"],
+		["Посмотрите на пол в нескольких шагах. %s", "misty_step", "misty", ""],
+		["Отмена: зажмите %m, скажите что-нибудь и нажмите Esc", "", "cancel", ""],
+		["Наведите на Асю и огонь спросит согласия: ЛКМ — бросить, ПКМ — отмена. %s", "fireball", "ask", ""]],
+	"priest": [
+		["Наведите прицел на стража. %s", "sacred_flame", "flame", ""],
+		["Ася ранена: посмотрите на неё. %s", "healing_word", "heal", "friend"],
+		["Снова на Асю. %s", "shield_of_faith", "faith", "friend"],
+		["Отмена: зажмите %m, скажите что-нибудь и нажмите Esc", "", "cancel", ""]],
+	"fighter": [["Подойдите к стражу и ударьте: ЛКМ", "", "attack", "guard"], ["Толкните его под груз: %1", "", "shove", ""],
+		["Подойдите к столбу с верёвкой и перережьте её: %e", "", "rope_cut", ""]],
+	"rogue": [["Наведите прицел на стража и выстрелите: ЛКМ", "", "attack", "guard"], ["Смените оружие: %1", "", "swap", ""],
+		["Попадите в светящуюся верёвку или перережьте её: %e", "", "rope_cut", ""]],
+}
+
+var server: Node
+var view: Node
+var client: Node
+var step := 0
+
+var _kind := ""
+var _lying := 0.0
+var _hurt := 0.0
+var _set := false
+
+
+func setup(game_server: Node, game_view: Node, game_client: Node, kind: String) -> void:
+	server = game_server
+	view = game_view
+	client = game_client
+	_kind = kind
+	client.event_received.connect(_on_event)
+	view._spoken.ended.connect(func(how: String) -> void:
+		if how in ["cancel", "ask"]:
+			_did(how, {}))
+
+
+func lessons() -> Array:
+	return LESSONS[_kind]
+
+
+func text() -> String:
+	if step >= lessons().size():
+		return "Готово! Пробуйте что угодно: ячейки, груз и цель восстанавливаются. Esc — меню"
+	var lesson: Array = lessons()[step]
+	var line: String = lesson[0]
+	line = line.replace("%m", Settings.key_name("magic")).replace("%1", Settings.key_name("skill1")).replace("%e", Settings.key_name("use"))
+	if lesson[1] != "":
+		var by_key := SpellPage.key_of(lesson[1])
+		var ready: bool = view._spoken.voice != null and view._spoken.voice.state == "ready"
+		var phrases: Array = Abilities.ALL[lesson[1]]["voice"]
+		line = line.replace("%s", ("Зажмите %s, скажите «%s» или «%s» и отпустите. Без голоса: %s" % [Settings.key_name("magic"), phrases[0], phrases[1], by_key]) if ready
+			else "Нажмите %s. Чтобы произносить формулы, включите микрофон: Esc, «Настройки», «Голос»" % by_key)
+	return "Тренировка %d из %d. %s" % [step + 1, lessons().size(), line]
+
+
+func _did(what: String, data: Dictionary) -> void:
+	if step >= lessons().size():
+		return
+	var lesson: Array = lessons()[step]
+	if lesson[2] != what:
+		return
+	var goal: Variant = data.get("target", 0)
+	if (lesson[3] == "guard" and not (goal is int and goal == 100)) or (lesson[3] == "rope" and not (goal is String and goal == "rope")) or (lesson[3] == "friend" and not (goal is int and goal == FRIEND)):
+		return
+	step += 1
+
+
+func _on_event(event: Dictionary) -> void:
+	var data: Dictionary = event["data"]
+	if data.get("actor", client.seat) == client.seat:
+		_did(event["kind"], data)
+
+
+func _physics_process(delta: float) -> void:
+	if not is_instance_valid(server) or client.seat < 1:
+		return
+	var sim: Node = server.sim
+	var hero: Node = sim.actors.get(client.seat)
+	if hero == null:
+		return
+	if sim.phase == "lobby":
+		sim.game_master("start", {"scene": "yard"})
+		_set = false
+	elif sim.phase == "ended":
+		sim.game_master("replay", {})
+		_set = false
+	if not _set:
+		_set = true
+		sim.brains.clear()
+		sim.guard_attacks = false
+		if not sim.actors.has(FRIEND):
+			sim.add_hero(FRIEND, "fighter" if _kind != "fighter" else "priest", "Ася")
+		hero.position = Vector3(HERE.x, Map.height_at(HERE.x, HERE.z), HERE.z)
+		hero.face_towards(PLACES[100])
+		for id: int in PLACES:
+			var at: Vector3 = PLACES[id]
+			sim.actors[id].position = Vector3(at.x, Map.height_at(at.x, at.z), at.z)
+			sim.actors[id].face_towards(hero.position)
+		sim.actors[FRIEND].hp = sim.actors[FRIEND].max_hp - 15
+		_hurt = 0.0
+	hero.slots = C.SLOTS.duplicate()
+	if hero.hp <= hero.max_hp / 2:
+		hero.hp = hero.max_hp
+	var guard: Node = sim.actors.get(100)
+	if guard != null and guard.hp <= 12:
+		guard.hp = guard.max_hp
+	var friend: Node = sim.actors.get(FRIEND)
+	if friend != null: # always a little hurt, never lost
+		_hurt += delta
+		if friend.hp <= 5 or (friend.hp >= friend.max_hp - 4 and _hurt > 6.0):
+			friend.hp = friend.max_hp - 15
+			_hurt = 0.0
+	_lying = _lying + delta if sim.cargo == "landed" else 0.0
+	if _lying > REHANG:
+		sim.cargo = "intact"
+		sim.rope_hp = C.ROPE_HP
+		sim.cargo_hit_at = 0

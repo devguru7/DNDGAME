@@ -2,12 +2,14 @@ extends PanelContainer
 ## The settings window, the same in the main menu and during a game.
 
 const Settings := preload("res://view/settings.gd")
+const VoicePanel := preload("res://view/voice_panel.gd")
 
 signal closed
 
 var _waiting := "" # the action whose new key is awaited
 var _buttons: Dictionary = {}
 var _refresh: Array[Callable] = []
+var _voice: VoicePanel
 
 
 func _init() -> void:
@@ -44,8 +46,12 @@ func _init() -> void:
 		_refresh.append(func() -> void: check.set_pressed_no_signal(Settings.read(entry[0])))
 		view.add_child(check)
 
+	var tabs := TabContainer.new()
+	tabs.focus_mode = Control.FOCUS_NONE
+	sides.add_child(tabs)
 	var keys := VBoxContainer.new()
-	sides.add_child(keys)
+	keys.name = "Клавиши"
+	tabs.add_child(keys)
 	_head(keys, "Клавиши: нажмите на строку, затем на новую клавишу")
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(380, 360)
@@ -67,6 +73,10 @@ func _init() -> void:
 	hint.text = "Мышь: левая — удар, правая — точное наведение,\nсредняя — метка союзникам. Esc, Enter и F3 не меняются."
 	hint.add_theme_font_size_override("font_size", 13)
 	keys.add_child(hint)
+	_voice = VoicePanel.new()
+	_voice.name = "Голос"
+	tabs.add_child(_voice)
+	_slider(_voice.sliders, "Чувствительность микрофона", "mic_gain", "%d%%", 100.0)
 	var row := HBoxContainer.new()
 	column.add_child(row)
 	_button(row, "Клавиши по умолчанию", func() -> void:
@@ -133,11 +143,13 @@ func open() -> void:
 	for update in _refresh:
 		update.call()
 	_names()
+	_voice.refresh()
 	visible = true
 
 
 func close() -> void:
 	_waiting = ""
+	_voice.leave()
 	visible = false
 	closed.emit()
 

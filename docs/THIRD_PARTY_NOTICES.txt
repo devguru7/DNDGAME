@@ -8,6 +8,8 @@ This work includes material from the System Reference Document 5.2.1 (“SRD 5.2
 
 Фигурки героев, врагов и механика (game/assets/figures/*.glb) собраны программой tools/figures/build.py. Основа облика воина: эскизы A, B и C из набора DNDGAME-Review, переданного заказчиком. Чужих моделей, текстур и анимаций в них нет.
 
+Распознавание речи (папка voice рядом с игрой для Windows): Vosk 0.3.45 и модель vosk-model-small-ru-0.22, Alpha Cephei Inc., Apache License 2.0. Полный состав папки и тексты лицензий лежат в voice/LICENSES.txt. На сервере этой папки нет.
+
 2. Godot Engine 4.8-stable (official)
 
 Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md).

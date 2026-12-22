@@ -8,6 +8,7 @@ const Client := preload("res://net/client.gd")
 const Invite := preload("res://net/invite.gd")
 const Identity := preload("res://net/identity.gd")
 const Settings := preload("res://view/settings.gd")
+const Voice := preload("res://voice/voice.gd")
 
 const SESSION_FILE := "user://session.cfg"
 
@@ -21,7 +22,9 @@ func _ready() -> void:
 	for argument in OS.get_cmdline_user_args():
 		var pair := argument.trim_prefix("--").split("=", true, 1)
 		_options[pair[0]] = pair[1] if pair.size() > 1 else ""
-	if not _options.has("server") and not _options.has("bot"):
+	if not _options.has("server") and not _options.has("bot") and not OS.has_feature("dedicated_server"):
+		Voice.current = Voice.new()
+		add_child(Voice.current)
 		Settings.restore()
 		Settings.apply(get_tree())
 	if _options.has("server") or OS.has_feature("dedicated_server"):
@@ -180,6 +183,28 @@ func host(port: int) -> void:
 		{"invite": invite, "code": tokens["hero"], "port": port})
 
 
+## A yard for one: the same server and rules, a dummy and a patient friend, no master.
+func practice(cls: String, look: String) -> void:
+	_clear()
+	server = Server.new()
+	add_child(server)
+	var tokens := {"gm": Server.make_token(), "hero": Server.make_token()}
+	var port := 0
+	for attempt in 20: # any free port: nobody else joins
+		port = 41000 + randi() % 20000
+		if server.start(port, tokens) == OK:
+			break
+		port = 0
+	if port == 0:
+		show_menu("Не удалось открыть порт для тренировки")
+		return
+	_play({"address": "127.0.0.1", "port": port, "code": tokens["hero"], "cls": cls, "look": look, "name": "", "certificate": "", "alone": true}, {})
+	var lessons: Node = (load("res://view/practice.gd") as Script).new()
+	_screen.add_child(lessons)
+	lessons.setup(server, _screen, client, cls)
+	_screen.practice = lessons
+
+
 ## target: address, port, code, cls, look, name, certificate (empty in LAN mode).
 func join(target: Dictionary) -> void:
 	_clear()
@@ -215,6 +240,8 @@ func _play(target: Dictionary, host_info: Dictionary) -> void:
 	var key := _session_key(target)
 	var resume := str(sessions.get_value(key, "key", ""))
 	client.welcomed.connect(func(_seat: int) -> void:
+		if target.has("alone"): # nothing to come back to
+			return
 		var stored := ConfigFile.new()
 		stored.load(SESSION_FILE)
 		stored.set_value(key, "key", client.resume_key)

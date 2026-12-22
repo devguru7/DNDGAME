@@ -13,6 +13,7 @@ const Saves := preload("res://view/save_panel.gd")
 const Wardrobe := preload("res://view/wardrobe.gd")
 const Settings := preload("res://view/settings.gd")
 const SettingsPanel := preload("res://view/settings_panel.gd")
+const SpellPage := preload("res://view/spell_page.gd")
 
 var _root := Control.new()
 var _group := Label.new()
@@ -57,6 +58,7 @@ var _saves := Saves.new()
 var _closet: PanelContainer # built when first opened
 var _wardrobe: Wardrobe
 var _settings := SettingsPanel.new()
+var _page := SpellPage.new()
 var _chat := Label.new()
 var _chat_lines: Array = [] # [text, seconds left]
 
@@ -184,6 +186,10 @@ func setup(master: bool) -> void:
 	_ask.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_ask.visible = false
 
+	_root.add_child(_page)
+	_page.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT, Control.PRESET_MODE_MINSIZE, 16)
+	_page.grow_vertical = Control.GROW_DIRECTION_BOTH
+
 	_root.add_child(_judge)
 	_judge.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 12)
 	_judge.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -211,8 +217,8 @@ func setup(master: bool) -> void:
 	_foe_scroll.add_child(_foes)
 	_foes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for entry: Array in [["release", "Вернуть ИИ  (%s)" % Settings.key_name("release")], ["hold", "Приказ: всем стоять"], ["unhold", "Снять приказы"],
-			["release_cargo", "Освободить груз"], ["director", "Реплики и миссия (%s) ▸" % Settings.key_name("director")], ["tools", "Импровизация (%s) ▸" % Settings.key_name("tools")],
-			["saves", "Сохранения ▸"],
+			["release_cargo", "Освободить груз"], ["director", "Реплики и миссия (%s)…" % Settings.key_name("director")], ["tools", "Импровизация (%s)…" % Settings.key_name("tools")],
+			["saves", "Сохранения…"],
 			["replay", "Повторить"], ["lobby", "В комнату"]]:
 		gm_buttons[entry[0]] = _button(column, entry[1], entry[0])
 	_gm_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -421,6 +427,11 @@ func set_alarm(text: String) -> void:
 
 func set_gm_info(text: String) -> void:
 	_gm_info.text = text
+
+
+## The open book: formulas, keys and what the recogniser is doing.
+func show_page(state: Dictionary, spoken: Node) -> void:
+	_page.refresh(state, spoken)
 
 
 func toast(text: String) -> void:

@@ -24,6 +24,11 @@ for _name,_s in (("Left",-1),("Right",1)):
     JOINTS[_name+"Leg"]=("Hips",(.14*_s,0,.76))
     JOINTS[_name+"Shin"]=(_name+"Leg",(.14*_s,0,.43))
     JOINTS[_name+"Foot"]=(_name+"Shin",(.14*_s,0,.11))
+# The wizard's open book: the left cover lies on the palm, the right one ("Leaf") closes over
+# it, a loose page turns between them and carries the rune of the spell being prepared.
+JOINTS["Leaf"]=("LeftItem",(-.41,-.18,.965))
+JOINTS["Page"]=("LeftItem",(-.41,-.18,.967))
+JOINTS["Rune"]=("Page",(-.325,-.18,.974))
 PIVOTS={name:item[1] for name,item in JOINTS.items()}
 STEEL='9bb1bc'; DARK='3b4959'; BLUE='547184'; LIGHT='d2e3df'; INK='152133'; BLACK='0b1421'
 BRASS='d69c42'; EDGE='ffd680'; OXIDE='865125'; WOOD='653727'; TAN='ad6137'; HIDE='3b2525'; SHOE='35252b'
@@ -481,6 +486,67 @@ def star(x,z,y,r,c,points=5):
         a=TAU*i/points
         front([(x+r*sin(a),z+r*cos(a)),(x+r*.36*sin(a-pi/points),z+r*.36*cos(a-pi/points)),(x,z),(x+r*.36*sin(a+pi/points),z+r*.36*cos(a+pi/points))],c,y,.008)
 
+def slab(x0,x1,z0,z1,y0,y1,c,lift=0.0):
+    """A board or a block of pages; lift raises the outer edge."""
+    surface([[(x0,y,z0),(x1,y,z0+lift),(x1,y,z1+lift),(x0,y,z1)] for y in (y1,y0)],c)
+def book(style):
+    """0: folded star charts, 1: the journal of storms bound in brass, 2: a worn sea atlas."""
+    X,Y,Z=PIVOTS['Leaf']
+    long_,wide=[(.17,.155),(.135,.165),(.125,.195)][style]
+    cover,inner,line=[('16264f','22386f','f3e2a8'),('3a2030','efe0bd','4a3b6a'),('6b3a26','ecd9ac','2c6f7c')][style]
+    for joint,s in (('LeftItem',-1),('Leaf',1)):
+        use(joint)
+        def b(x0,x1,z0,z1,y0,y1,c,lift=0.0):
+            a,d=X+s*x0,X+s*x1
+            if s>0:slab(a,d,Z+z0,Z+z1,Y+y0,Y+y1,c,lift)
+            else:surface([[(d,y,Z+z0+lift),(a,y,Z+z0),(a,y,Z+z1),(d,y,Z+z1+lift)] for y in (Y+y1,Y+y0)],c)
+        def mark(x,y,w,h,c):b(x-w*.5,x+w*.5,-.002,.0012,y-h*.5,y+h*.5,c)
+        if style==0: # four stiff panels folded like a fan, brass along the edges
+            half=wide*.5
+            for i in range(2):
+                up=.022
+                b(half*i,half*(i+1),-.026 if i==0 else -.026+up,-.004-up if i==0 else -.004,-long_,long_,inner,up if i==0 else -up)
+                b(half*i,half*(i+1),-.034 if i==0 else -.034+up,-.026 if i==0 else -.026+up,-long_-.006,long_+.006,cover,up if i==0 else -up)
+            b(wide-.004,wide+.007,-.034,-.002,-long_-.006,long_+.006,EDGE)
+            dots=[(.035,-.1),(.06,-.03),(.045,.06),(.105,.1),(.12,-.06),(.1,.02)]
+            for i,(x,y) in enumerate(dots):
+                z=Z-.004-abs(x/half-1)*.022+.003
+                r=.011 if i%3 else .017
+                face([(X+s*(x-r),Y+y,z),(X+s*x,Y+y-r,z),(X+s*(x+r),Y+y,z),(X+s*x,Y+y+r,z)],line,s<0)
+            strip([(X+s*x,Y+y,Z-.004-abs(x/half-1)*.022+.002) for x,y in (dots if s>0 else dots[:4])],.0022,'8fb0e0',4)
+        else:
+            thick=.036 if style==1 else .026
+            b(0,wide+.012,-thick-.009,-thick,-long_-.012,long_+.012,cover)
+            b(.004,wide,-thick,-.002,-long_,long_,BONE)
+            b(.012,wide-.004,-.003,0,-long_+.004,long_-.004,inner)
+            if style==2: # loose sheets, a coast and soundings
+                b(.05,wide+.02,-.016,-.012,-long_-.02,-long_+.09,WHITE)
+                b(.03,wide+.012,-.022,-.018,long_-.1,long_+.022,'dcc48e')
+                mark(.1,.0,.13,.2,'9cc7bf' if s>0 else 'e3cd98')
+                for x,y,w,h in ((.06,-.055,.05,.05),(.1,-.02,.07,.045),(.135,.035,.05,.06),(.085,.06,.04,.03)):
+                    b(x-w*.5,x+w*.5,-.002,.0024,y-h*.5,y+h*.5,'c79a55' if s>0 else line)
+                for y in (-.095,.095):mark(.1,y,.12,.006,'7a2f2a')
+            else: # lines of weather, a drawn lightning and brass corners
+                for i in range(6):
+                    if s<0 or i in (0,5):mark(.09,-.1+.04*i,.12 if i%2 else .095,.008,line)
+                if s>0:
+                    for a,c in (((.075,-.075),(.105,-.02)),((.105,-.02),(.075,-.01)),((.075,-.01),(.115,.07))):
+                        rod((X+a[0],Y+a[1],Z+.002),(X+c[0],Y+c[1],Z+.002),.006,'c96a2a',4)
+                for y in (-1,1):
+                    b(wide-.03,wide+.018,-thick-.014,-thick+.004,y*(long_-.012)-.025,y*(long_-.012)+.025,BRASS)
+                b(wide+.008,wide+.02,-thick-.012,-.004,-.02,.02,BRASS)
+    use('LeftItem') # the back of the binding rests in the hand
+    rod((X,Y-long_-.01,Z-.034),(X,Y+long_+.01,Z-.034),.017,cover if style!=1 else BRASS,8)
+    if style==2:strip([(X+.01,Y+long_,Z-.004),(X+.02,Y+long_+.05,Z-.03),(X+.015,Y+long_+.06,Z-.1)],.007,'7a2f2a',4)
+    use('Page')
+    slab(X,X+wide-.012,PIVOTS['Page'][2]-.001,PIVOTS['Page'][2]+.0016,Y-long_+.008,Y+long_-.008,inner if style==0 else 'f7ecd0')
+    use('Rune') # unlit: a ring with a tongue of flame inside
+    x,y,z=PIVOTS['Rune']
+    for side_,c in ((0,EMBER),(-.014,EMBER)): # on both faces of the page
+        ring_=[(x+.052*cos(TAU*i/14),y+.052*sin(TAU*i/14),z+side_) for i in range(15)]
+        strip(ring_,.0045,c,4)
+        strip([(x-.022,y+.03,z+side_),(x+.012,y+.008,z+side_),(x-.012,y-.008,z+side_),(x+.018,y-.036,z+side_)],.0055,AMBER,4)
+
 def wizard(style):
     c1,c2,edge,deep=[('27428f','4a6fc4','e6c36b','16264f'),('3d2f63','6a55a0','8fd8e8','221a3d'),('6b4a2c','a8794a','e8d2a0','3b2818')][style]
     trunk(c1,c2,deep)
@@ -490,10 +556,10 @@ def wizard(style):
     robe(c1,c2,edge)
     belt(WOOD,BRASS)
     use('Hips')
-    # A book on a chain and two phials make the belt worth looking at.
-    box(-.285,.02,.79,.07,.19,.235,'7a2f2a' if style!=2 else PINE)
-    box(-.285,.02,.79,.05,.2,.215,BONE)
-    box(-.322,.02,.79,.006,.06,.06,EDGE)
+    # A satchel for the book and two phials make the belt worth looking at.
+    box(-.285,.02,.78,.07,.2,.19,TAN)
+    box(-.29,.02,.84,.078,.206,.075,WOOD)
+    box(-.332,.02,.81,.008,.03,.04,EDGE)
     for i,c in ((0,FROST),(1,EMBER)):
         stack(.2+.07*i,-.16+.06*i,[(.74,.024,.024),(.8,.026,.026),(.815,.012,.012),(.84,.013,.013)],[c,c,WOOD],7)
     mantle(c1 if style!=1 else deep,c2,edge)
@@ -524,6 +590,7 @@ def wizard(style):
         for i,z in enumerate((1.12,1.2,1.27)):
             rod((-.34+.03*i,.27,z),(.34-.02*i,.27,z+.08),.036,BONE,8)
             rod((-.03,.27,z+.036),(.03,.27,z+.043),.04,'7a2f2a',8)
+    book(style)
     use('RightItem')
     x,y,_=HAND
     if style==0:

@@ -2,7 +2,7 @@ extends SceneTree
 ## godot --headless --path game --script res://tests/run.gd
 
 ## Loaded at run time: a script that does not compile must fail the run, not hang it.
-const SUITES := ["test_sim", "test_mission", "test_heroes", "test_regressions", "test_save", "test_net", "test_view", "test_looks", "test_moves", "test_window", "test_processes"]
+const SUITES := ["test_sim", "test_mission", "test_heroes", "test_regressions", "test_save", "test_net", "test_view", "test_looks", "test_moves", "test_window", "test_voice", "test_processes"]
 
 ## A script error anywhere fails the run, even inside a signal handler.
 class Watch extends Logger:
@@ -17,7 +17,7 @@ var checks := 0
 var failures := 0
 # A script error silently aborts a test group, so every group has to report its end.
 var groups_done := 0
-const GROUPS := 53
+const GROUPS := 58
 
 
 func check(condition: bool, label: String) -> void:

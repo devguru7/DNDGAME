@@ -81,6 +81,9 @@ func setup(main: Node, error: String) -> void:
 		target["name"] = last["name"]
 		_main.join.call_deferred(target))
 	box.add_child(HSeparator.new())
+	_button(box, "Тренировка в одиночку: удары, груз и формулы", func() -> void:
+		last["cls"] = classes.selected
+		_main.practice.call_deferred(C.HEROES.keys()[classes.selected], wardrobe.look))
 	var settings := SettingsPanel.new()
 	add_child(settings)
 	settings.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)

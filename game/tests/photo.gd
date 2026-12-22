@@ -52,6 +52,19 @@ func _run() -> void:
 	if "menu" in shots:
 		await _wait(0.6)
 		await _snap("menu")
+	if "practice" in shots: # the yard for one, with its own server
+		main.practice(options["cls"], options["look"])
+		await _wait(2.0)
+		main._screen._capture(true)
+		await _look_at(main.server.sim.actors[100].position + Vector3(0, 1.2, 0))
+		await _wait(0.2)
+		await _snap("practice")
+		main._screen._hud.set_menu(true)
+		main._screen._hud.open_settings()
+		main._screen._hud._settings._voice.get_parent().current_tab = 1
+		await _wait(0.3)
+		await _snap("voice")
+		main.show_menu("")
 	server = Server.new()
 	root.add_child(server)
 	var port := 20000 + randi() % 20000
@@ -113,6 +126,32 @@ func _run() -> void:
 			await _look_at(Vector3(-9.5 + away, 1.0, 4.6))
 			await _wait(0.2)
 			await _snap(shot)
+	for shot: String in ["spell", "spelleyes", "book", "bookback", "run"]: # the open book and the raised page
+		if shot not in shots:
+			continue
+		_put(1, Vector3(-3, 0, 4.5), Vector3(4, 0, 3))
+		_put(100, Vector3(2.6, 0, 3.4), Vector3(-3, 0, 4))
+		view._first = shot == "spelleyes"
+		await _look_at(server.sim.actors[100].position + Vector3(0, 1.2, 0))
+		view._spoken.page = shot != "run"
+		view._magic_down = shot != "run"
+		if shot in ["spell", "spelleyes"]:
+			view._spoken.ability = "fire_bolt"
+			view._spoken.note = "Слушаю…"
+			view._spoken._note_left = 9.0
+		if shot.begins_with("book"): # another player's view, close
+			view._spoken.page = false
+			view._magic_down = false
+			_put(4 if options["cls"] != "wizard" else 1, Vector3(0.2, 0, 4.4), Vector3(-3, 0, 4.5) if shot == "book" else Vector3(4, 0, 4.4))
+			server.sim.actors[4].focus = true
+			view._distance = 2.0
+			await _look_at(Vector3(0.2, 1.15, 4.4))
+		await _wait(0.5)
+		await _snap(shot)
+		view._spoken.ability = ""
+		view._spoken.note = ""
+		view._spoken.page = false
+		view._magic_down = false
 	if "settings" in shots:
 		view._hud.set_menu(true)
 		view._hud.open_settings()
