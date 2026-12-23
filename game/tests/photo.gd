@@ -7,7 +7,7 @@ const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
 const Server := preload("res://net/server.gd")
 
-var options := {"cls": "fighter", "look": "", "frames": "menu,wardrobe,room,yard,left,eyes,fight,pier,gallery", "name": "photo", "seat": "hero", "with": "fighter,wizard,rogue,priest,barbarian"}
+var options := {"cls": "fighter", "look": "", "frames": "menu,wardrobe,room,yard,left,eyes,fight,pier,gallery", "name": "photo", "seat": "hero", "kin": "", "gift": "", "after": "0.35", "with": "fighter,wizard,rogue,priest,barbarian"}
 var main: Node
 var server: Server
 
@@ -55,11 +55,18 @@ func _run() -> void:
 	root.add_child(main)
 	await _wait(0.4)
 	var shots: PackedStringArray = (options["frames"] as String).split(",")
+	var origin: String = (options["kin"] as String).replace("-", ":")
 	if "menu" in shots:
+		if origin != "": # what the player would have chosen before
+			var menu := load("res://view/menu.gd")
+			menu.last["kin"] = origin.get_slice(":", 0)
+			menu.last["lines"][menu.last["kin"]] = origin.get_slice(":", 1) if ":" in origin else ""
+			menu.last["cls"] = preload("res://core/config.gd").HEROES.keys().find(options["cls"])
+			main.show_menu("")
 		await _wait(0.6)
 		await _snap("menu")
 	if "practice" in shots: # the yard for one, with its own server
-		main.practice(options["cls"], options["look"])
+		main.practice(options["cls"], options["look"], origin)
 		await _wait(2.0)
 		main._screen._capture(true)
 		await _look_at(main.server.sim.actors[100].position + Vector3(0, 1.2, 0))
@@ -77,7 +84,7 @@ func _run() -> void:
 	server.start(port, {"gm": "gm", "hero": "hero"})
 	server.sim.guard_attacks = false
 	var master: bool = options["seat"] == "gm"
-	main.join({"address": "127.0.0.1", "port": port, "code": "gm" if master else "hero", "cls": options["cls"], "look": options["look"], "name": "Мирон", "certificate": ""})
+	main.join({"address": "127.0.0.1", "port": port, "code": "gm" if master else "hero", "cls": options["cls"], "look": options["look"], "origin": origin, "name": "Мирон", "certificate": ""})
 	await _wait(1.0)
 	var others := Array((options["with"] as String).split(",")).filter(func(kind: String) -> bool: return kind != options["cls"] or master).slice(0, 4)
 	for i in others.size():
@@ -651,6 +658,64 @@ func _run() -> void:
 		view._spoken.note = ""
 		view._spoken.page = false
 		view._magic_down = false
+	for shot: String in ["kin", "kineyes", "kinsheet", "gifthint", "gift", "giftside", "gifteyes"]: # a species and what its gift looks like; gift= names it
+		if shot not in shots:
+			continue
+		var sim: Node = server.sim
+		var hero: Node = sim.actors[1]
+		if sim.phase != "running":
+			sim.game_master("start", {"scene": "yard"})
+		sim.brains.clear()
+		_put(1, Vector3(-3, 0, 4.5), Vector3(4, 0, 4.5))
+		_put(100, Vector3(1.0, 0, 4.2), Vector3(-3, 0, 4))
+		_put(5, Vector3(-3.6, 0, 7.4), Vector3(2, 0, 4))
+		_put(4, Vector3(-6, 0, 2.5), Vector3(2, 0, 3))
+		view._first = shot.ends_with("eyes")
+		view._distance = 3.4
+		await _wait(0.6)
+		var foe: Vector3 = sim.actors[100].position + Vector3(0, 1.2, 0)
+		var gift: String = options["gift"]
+		var spot: Vector3 = Vector3(0.6, 0.02, 6.4) if gift in ["step", "jaunt", "illusion"] else sim.actors[100].position + Vector3(0, 0.05, 0) if gift in ["faerie", "darkness"] else foe
+		if shot.begins_with("kin"):
+			if shot == "kinsheet":
+				view._hud.toggle_sheet(view._sheet())
+			if shot == "kin":
+				view._shoulder = 0.0
+				view._distance = 2.6
+			await _look_at(foe)
+			await _wait(0.3)
+			await _snap(shot)
+			view._shoulder = 0.55
+			if shot == "kinsheet":
+				view._hud.toggle_sheet("")
+			continue
+		hero.kin_used = {}
+		hero.conc = {}
+		hero.bonus_ready_at = 0
+		hero.attack_ready_at = 0
+		while view._blood.gift(view.hero()) != gift:
+			view._gift(true)
+		if shot == "giftside": # somebody else's eyes, from the side
+			view.set_process(false)
+			var eye := Camera3D.new()
+			view.add_child(eye)
+			eye.look_at_from_position(Vector3(-1.2, 1.9, 9.2), Vector3(-1.2, 1.1, 4.4))
+			eye.make_current()
+		await _look_at(spot)
+		await _wait(0.5)
+		if shot == "gifthint":
+			view._gift(false)
+			await _wait(0.5)
+			await _snap(shot)
+			view._held = 0
+			continue
+		Engine.time_scale = 0.15
+		sim.dice.script_faces([14, 6, 7, 8, 5, 6, 7])
+		sim.command(1, "kin", {"id": gift, "target": 100, "aim": spot, "yaw": hero.yaw})
+		await _wait(float(options["after"]))
+		await _snap(shot)
+		Engine.time_scale = 1.0
+		view.set_process(true)
 	if "settings" in shots:
 		view._hud.set_menu(true)
 		view._hud.open_settings()

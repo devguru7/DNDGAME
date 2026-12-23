@@ -6,6 +6,7 @@ const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
 const Server := preload("res://net/server.gd")
 const Client := preload("res://net/client.gd")
+const Kin := preload("res://core/kin.gd")
 
 const TICKS := 1800 # one minute; minutes=5 watches the memory longer, with the clock four times faster
 
@@ -22,11 +23,12 @@ func _run() -> void:
 	var port := 27000 + randi() % 2000
 	server.start(port, {"gm": "perf-master", "hero": "perf-hero"})
 	var clients: Array[Client] = []
-	var classes := ["ranger", "sorcerer", "druid", "ranger", "paladin"] # two hounds looking for a way, an aura to ask about at every save
+	var classes := ["ranger", "warlock", "druid", "ranger", "paladin"] # two hounds looking for a way, an aura to ask about at every save
+	var origins := ["dwarf", "tiefling:infernal", "goliath:stone", "gnome:rock", "elf:drow"] # one of them always listens to the steps of all the others
 	for i in 6:
 		var client := Client.new()
 		root.add_child(client)
-		client.start("127.0.0.1", port, "perf-master" if i == 0 else "perf-hero", "fighter" if i == 0 else classes[i - 1])
+		client.start("127.0.0.1", port, "perf-master" if i == 0 else "perf-hero", "fighter" if i == 0 else classes[i - 1], "", null, "", "", "" if i == 0 else origins[i - 1])
 		clients.append(client)
 		while client.seat == -1:
 			await physics_frame
@@ -71,6 +73,10 @@ func _run() -> void:
 			var foe: Node = sim.nearest_foe(sim.actors[i])
 			if foe != null and tick % 12 == i:
 				client.send_command("attack", {"target": foe.id, "rope": false, "brace": "", "aim": foe.position + Vector3.UP})
+			if foe != null and tick % 90 == i * 11:
+				var gifts: Array = Kin.gifts(sim.actors[i].kin, sim.actors[i].line)
+				sim.actors[i].kin_used = {}
+				client.send_command("kin", {"id": gifts[rng.randi() % gifts.size()], "target": foe.id, "aim": foe.position, "yaw": 0.0})
 			if foe != null and tick % 90 == i * 7:
 				client.send_command("skill", {"n": 1 + rng.randi() % 4, "alt": false, "target": foe.id, "aim": foe.position})
 		var before := Time.get_ticks_usec()

@@ -23,24 +23,24 @@ static func path_of(kind: String, look: String) -> String:
 	return folder + (kind if not C.LOOKS.has(kind) else kind + "_" + C.look_or_default(kind, look)) + ".glb"
 
 
-static func _scene(path: String) -> PackedScene:
+static func scene(path: String) -> PackedScene:
 	if not _scenes.has(path):
-		var scene: PackedScene = null
+		var found: PackedScene = null
 		if ResourceLoader.exists(path, "PackedScene"):
-			scene = load(path) as PackedScene
-		if scene == null:
+			found = load(path) as PackedScene
+		if found == null:
 			print("Облик: нет модели %s — показана простая фигура" % path)
-		_scenes[path] = scene
+		_scenes[path] = found
 	return _scenes[path]
 
 
 ## {"root": Node3D, joint name: Node3D, ...}, or {} when the plain figure has to do.
 static func make(kind: String, look: String) -> Dictionary:
 	var path := path_of(kind, look)
-	var scene := _scene(path)
-	if scene == null:
+	var found := scene(path)
+	if found == null:
 		return {}
-	var root := scene.instantiate() as Node3D
+	var root := found.instantiate() as Node3D
 	if root == null:
 		return {}
 	var joints := {"root": root}

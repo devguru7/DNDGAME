@@ -30,6 +30,8 @@ JOINTS["OffItem"]=("LeftForearm",(-.41,-.126,.887)) # the second blade of a rang
 JOINTS["Leaf"]=("LeftItem",(-.41,-.18,.965))
 JOINTS["Page"]=("LeftItem",(-.41,-.18,.967))
 JOINTS["Rune"]=("Page",(-.325,-.18,.974))
+JOINTS["Tail"]=("Hips",(0,.17,.86)); JOINTS["Tail2"]=("Tail",(0,.4,.59)); JOINTS["Tail3"]=("Tail2",(0,.59,.333)) # tieflings
+JOINTS["Jaw"]=("Head",(0,-.03,1.54)) # dragonborn
 PIVOTS={name:item[1] for name,item in JOINTS.items()}
 PEOPLE=JOINTS
 STEEL='9bb1bc'; DARK='3b4959'; BLUE='547184'; LIGHT='d2e3df'; INK='152133'; BLACK='0b1421'
@@ -349,8 +351,16 @@ def frame(grip,axis,up=(0,0,1)):
 HAND=(.41,-.126,.887)
 HAND_L=(-.41,-.126,.887)
 
+# What the game may repaint for another species: the skin everywhere, the hair on the head.
+# The mark travels in the alpha of the vertex colour, which the opaque materials ignore.
+SKIN_TAG,SHADE_TAG,HAIR_TAG=.8,.6,.4
+marks={}
+hairs={}
 def human(skin,hair,beard=None,brows=None,blush=ROSY):
     use('Head')
+    for h in (brows,hair):
+        if h:hairs[color(h)]=HAIR_TAG
+    marks.setdefault(color(blush),SHADE_TAG); marks[color(skin)]=SKIN_TAG
     stack(0,0,[(1.36,.105,.1),(1.5,.09,.095)],skin,10)
     stack(0,-.01,[(1.475,.07,.08,0,-.03),(1.515,.12,.13,0,-.018),(1.6,.15,.163),(1.7,.155,.17),(1.77,.13,.145),(1.815,.06,.07)],skin,14)
     rod((0,-.16,1.655),(0,-.205,1.588),.013,blush,6,.027)
@@ -2202,6 +2212,110 @@ def warlock(style):
         strip([(-.02,-.19,1.7),(-.06,-.19,1.64),(-.085,-.175,1.58)],.006,'7d4136',4)
     relic(style); pactblade(style); shadowbook(style)
 
+# --- the species: what is laid over the head of any figure ----------------------------
+
+PELT='c08050'; SHADE='a06040'; HAIR='503020' # repainted by the game, see view/physique.gd
+CLAW='3a3230'
+def curve(points,radii,c,n=8,flat=1.0,ref=(0,0,1)):
+    """A tapering tube along a curve; flat squeezes it along the second axis: ears, horns, snouts."""
+    rows=[]
+    for i,p in enumerate(points):
+        axis=unit(sub(points[min(i+1,len(points)-1)],points[max(i-1,0)]))
+        v=unit(cross(axis,ref)); u=cross(v,axis)
+        rows.append([add(p,add(mul(u,flat*radii[i]*cos(TAU*k/n)),mul(v,radii[i]*sin(TAU*k/n)))) for k in range(n)])
+    surface(rows,c)
+def ball(x,y,z,r,c,n=8,tall=1.0):
+    stack(x,y,[(z-r*tall,r*.3,r*.3),(z-r*tall*.6,r*.8,r*.8),(z,r,r),(z+r*tall*.6,r*.8,r*.8),(z+r*tall,r*.3,r*.3)],c,n)
+def ear(s,points,radii,inner=.62):
+    q=[(s*x,y,z) for x,y,z in points]
+    curve(q,radii,PELT,8,.34,(0,1,0))
+    curve([add(p,(0,-.012-.1*r,0)) for p,r in zip(q[1:],radii[1:])],[r*inner for r in radii[1:]],SHADE,6,.22,(0,1,0))
+def kin(style):
+    marks.update({color(PELT):SKIN_TAG,color(SHADE):SHADE_TAG,color(HAIR):HAIR_TAG})
+    use('Head')
+    if style=="elf": # long ears that stand out of any hood or helmet, high cheekbones
+        for s in (-1,1):
+            ear(s,[(.135,.0,1.625),(.19,.02,1.655),(.255,.055,1.705),(.33,.105,1.785)],[.03,.044,.031,.003])
+            curve([(s*.05,-.166,1.606),(s*.1,-.146,1.618),(s*.142,-.09,1.634)],[.006,.013,.004],PELT,6)
+    elif style=="dwarf": # the beard lies over any collar, two braids with rings
+        stack(0,-.02,[(1.12,.02,.018,0,-.232),(1.2,.075,.036,0,-.226),(1.33,.128,.06,0,-.196),(1.44,.158,.1,0,-.125),(1.54,.168,.125,0,-.06),(1.6,.162,.11,0,-.035)],HAIR,12)
+        for s in (-1,1):
+            curve([(s*.012,-.208,1.572),(s*.07,-.212,1.56),(s*.135,-.19,1.52),(s*.16,-.175,1.46)],[.024,.03,.022,.006],HAIR,7)
+            curve([(s*.085,-.262,1.42),(s*.105,-.284,1.3),(s*.095,-.29,1.17),(s*.09,-.288,1.08)],[.026,.032,.026,.008],HAIR,7)
+            for z in (1.35,1.17):rod((s*.1,-.284,z-.014),(s*.1,-.286,z+.014),.037,BRASS,9)
+            strip([(s*.018,-.196,1.684),(s*.07,-.193,1.7),(s*.128,-.158,1.676)],.022,HAIR,6)
+        curve([(0,-.15,1.668),(0,-.196,1.63),(0,-.226,1.592)],[.02,.03,.036],SHADE,8)
+    elif style=="gnome": # all ears, nose and brows
+        for s in (-1,1):
+            ear(s,[(.13,.0,1.6),(.2,.02,1.625),(.285,.055,1.672),(.355,.09,1.73)],[.034,.066,.05,.006])
+            strip([(s*.018,-.186,1.692),(s*.07,-.19,1.728),(s*.15,-.17,1.724)],.02,HAIR,6)
+            ball(s*.098,-.138,1.578,.036,SHADE,8)
+            curve([(s*.142,-.05,1.55),(s*.186,-.045,1.6),(s*.2,-.01,1.665)],[.012,.034,.01],HAIR,7)
+        ball(0,-.206,1.596,.042,SHADE,9)
+    elif style=="halfling": # curls under every hat, round cheeks
+        for s in (-1,1):
+            ear(s,[(.13,.0,1.625),(.18,.012,1.65),(.232,.035,1.69)],[.028,.034,.004])
+            for a,z,r in ((-.55,1.672,.036),(-.15,1.6,.04),(.35,1.55,.044),(.85,1.52,.046),(1.35,1.54,.046),(-.35,1.735,.036),(.3,1.66,.034)):
+                ball(s*.178*cos(a),.182*sin(a)+.01,z,r,HAIR,7)
+            ball(s*.092,-.138,1.584,.038,SHADE,8)
+        ball(0,-.192,1.6,.027,SHADE,8)
+    elif style=="orc": # a heavy jaw with tusks that no visor hides
+        stack(0,-.05,[(1.455,.075,.06,0,-.02),(1.49,.134,.108,0,-.018),(1.55,.15,.125),(1.6,.125,.105)],PELT,12)
+        strip([(-.13,-.142,1.688),(-.06,-.182,1.698),(0,-.19,1.682),(.06,-.182,1.698),(.13,-.142,1.688)],.024,PELT,7)
+        curve([(0,-.15,1.66),(0,-.19,1.62),(0,-.206,1.594)],[.016,.03,.036],SHADE,8,.7)
+        for s in (-1,1):
+            curve([(s*.05,-.18,1.516),(s*.066,-.226,1.53),(s*.074,-.24,1.572),(s*.066,-.234,1.618)],[.016,.017,.013,.002],BONE,7)
+            ear(s,[(.135,.01,1.62),(.185,.04,1.65),(.225,.085,1.7)],[.03,.034,.004])
+        strip([(-.05,-.182,1.522),(0,-.189,1.518),(.05,-.182,1.522)],.008,SHADE,5)
+    elif style=="goliath": # brow and jaw of stone, a trail of plates over the crown
+        strip([(-.135,-.138,1.692),(-.066,-.18,1.7),(.0,-.186,1.692),(.066,-.18,1.7),(.135,-.138,1.692)],.026,PELT,7)
+        stack(0,-.045,[(1.452,.085,.07,0,-.012),(1.49,.13,.105,0,-.008),(1.545,.142,.115)],PELT,9)
+        curve([(0,-.155,1.67),(0,-.198,1.6)],[.018,.03],PELT,7)
+        cells=[]
+        for s in (-1,1):
+            for x,y,z,w,h in ((.045,-.166,1.752,.03,.024),(.1,-.142,1.75,.028,.026),(.146,-.086,1.72,.026,.03),(.142,-.1,1.56,.026,.024),(.162,-.03,1.58,.026,.03)):
+                cells.append(((s*x*1.04,y*1.04,z),unit((s*x,y,(z-1.63)*.9)),w,h))
+        for y,z in ((-.1,1.806),(-.03,1.828),(.045,1.822)):cells.append(((0,y,z),unit((0,y*.6,1)),.034,.036))
+        scales(cells,SHADE,SHADE)
+        for s in (-1,1):ear(s,[(.135,.0,1.625),(.17,.012,1.64)],[.034,.026])
+    elif style.startswith("tiefling"):
+        for s in (-1,1):
+            ear(s,[(.135,.0,1.62),(.18,.02,1.645),(.235,.055,1.69)],[.028,.036,.004])
+            box(s*.058,-.181,1.643,.042,.014,.024,{"tiefling_infernal":EMBER,"tiefling_abyssal":'b07bff',"tiefling_chthonic":'8ff5d8'}[style])
+            if style=="tiefling_infernal": # the horns of a ram
+                curve([(s*.09,-.09,1.74),(s*.17,-.06,1.86),(s*.25,.05,1.88),(s*.285,.15,1.78),(s*.27,.15,1.65),(s*.27,.06,1.59),(s*.3,-.02,1.62)],[.042,.046,.042,.036,.028,.018,.003],CLAW,8)
+            elif style=="tiefling_abyssal": # tall and swept back
+                curve([(s*.08,-.1,1.74),(s*.115,-.09,1.87),(s*.15,-.01,2.0),(s*.145,.13,2.09),(s*.11,.25,2.09)],[.036,.036,.029,.018,.003],CLAW,8)
+            else: # a crown that bends inwards
+                curve([(s*.1,-.08,1.74),(s*.185,-.075,1.84),(s*.2,-.09,1.96),(s*.135,-.12,2.06)],[.034,.034,.024,.003],CLAW,8)
+                curve([(s*.13,.03,1.76),(s*.205,.06,1.83),(s*.225,.07,1.92)],[.024,.022,.003],CLAW,7)
+        use('Tail'); curve([(0,.14,.9),(0,.24,.82),(0,.36,.66),(0,.41,.57)],[.045,.044,.036,.032],PELT,8)
+        use('Tail2'); curve([(0,.4,.6),(0,.45,.47),(0,.53,.37),(0,.6,.33)],[.032,.029,.025,.022],PELT,8)
+        use('Tail3'); curve([(0,.58,.335),(0,.69,.325),(0,.78,.38),(0,.82,.45)],[.022,.018,.014,.01],PELT,7)
+        curve([(0,.81,.43),(0,.835,.475),(0,.85,.52),(0,.86,.6)],[.008,.05,.04,.002],SHADE,8,.3,(0,1,0))
+    elif style=="dragonborn":
+        curve([(0,-.05,1.63),(0,-.15,1.625),(0,-.235,1.6),(0,-.32,1.584),(0,-.375,1.578)],[.135,.128,.104,.082,.048],PELT,10,.66)
+        use('Jaw')
+        curve([(0,-.04,1.52),(0,-.15,1.522),(0,-.26,1.532),(0,-.335,1.542)],[.115,.104,.076,.038],PELT,10,.42)
+        curve([(0,-.06,1.488),(0,-.17,1.492),(0,-.28,1.512)],[.08,.066,.036],SHADE,8,.35)
+        for s in (-1,1):
+            for y,x in ((-.2,.074),(-.25,.066),(-.3,.05)):curve([(s*x,y,1.55),(s*x*1.02,y-.004,1.585)],[.009,.001],BONE,5)
+        use('Head')
+        for s in (-1,1):
+            ball(s*.036,-.362,1.602,.013,INK,6)
+            box(s*.094,-.148,1.672,.05,.05,.034,AMBER)
+            box(s*.098,-.176,1.672,.012,.012,.036,INK)
+            curve([(s*.03,-.21,1.678),(s*.085,-.19,1.71),(s*.15,-.11,1.712),(s*.17,-.02,1.7)],[.016,.027,.027,.012],PELT,7)
+            curve([(s*.095,.0,1.77),(s*.125,.1,1.83),(s*.14,.22,1.855),(s*.13,.35,1.83)],[.04,.036,.024,.003],BONE,8)
+            curve([(s*.14,.0,1.57),(s*.205,.06,1.57),(s*.245,.14,1.59)],[.03,.022,.002],BONE,7)
+            curve([(s*.15,.0,1.66),(s*.205,.07,1.68),(s*.24,.16,1.71)],[.026,.018,.002],BONE,7)
+        for y,z,k in ((-.17,1.745,.8),(-.1,1.795,1.0),(-.02,1.83,1.1),(.07,1.83,1.1),(.15,1.79,1.0),(.19,1.7,.9)):
+            curve([(0,y,z-.02),(0,y+.03,z+.045*k)],[.026*k,.002],SHADE,6,.5,(1,0,0))
+        cells=[]
+        for s in (-1,1):
+            for x,y,z in ((.05,-.24,1.655),(.045,-.3,1.63),(.075,-.12,1.76),(.13,-.06,1.745)):cells.append(((s*x,y,z),unit((s*x*.8,y*.3-.05,.12)),.024,.024))
+        scales(cells,SHADE,SHADE)
+
 # file name: (maker, style). view/look.gd and core/config.gd use the same names.
 CAST={"fighter_channel":(warrior,0),"fighter_veteran":(warrior,1),"fighter_beacon":(warrior,2),
     "wizard_stars":(wizard,0),"wizard_storm":(wizard,1),"wizard_charts":(wizard,2),
@@ -2219,10 +2333,13 @@ CAST={"fighter_channel":(warrior,0),"fighter_veteran":(warrior,1),"fighter_beaco
     "wolf_kelp":(wolf,0),"wolf_antler":(wolf,1),"wolf_thorn":(wolf,2),
     "bear_kelp":(bear,0),"bear_antler":(bear,1),"bear_thorn":(bear,2),
     "cat_kelp":(cat,0),"cat_antler":(cat,1),"cat_thorn":(cat,2),
+    **{"kin_"+k:(kin,k) for k in ("elf","dwarf","gnome","halfling","orc","goliath","tiefling_infernal","tiefling_abyssal","tiefling_chthonic","dragonborn")},
     "guard":(guard,0),"lookout":(lookout,0),"keeper":(keeper,0),"mechanic":(mechanic,0)}
 
 def export(name):
     order=[key for key in JOINTS if objects[key]]
+    if name.startswith("kin_"):order=[key for key in JOINTS if objects[key] or key in ("Hips","Torso","Head")]
+    def painted(key,c):return c+((hairs.get(c) if key in ("Head","Jaw") else None) or marks.get(c,1.0),)
     index={}
     nodes=[]
     for key in order: # a joint and, apart from it, its shape: hiding one keeps the other
@@ -2248,7 +2365,7 @@ def export(name):
             for v in values:binary.extend(struct.pack('<%df'%k,*v))
         i=len(gltf["accessors"])
         gltf["bufferViews"].append({"buffer":0,"byteOffset":start,"byteLength":len(binary)-start,"target":34963 if idx else 34962})
-        acc={"bufferView":i,"count":len(values),"type":"SCALAR" if idx else "VEC3","componentType":5123 if idx else 5126}
+        acc={"bufferView":i,"count":len(values),"type":"SCALAR" if idx else "VEC%d"%k,"componentType":5123 if idx else 5126}
         if extent:
             acc["min"]=[min(struct.unpack('<f',struct.pack('<f',u))[0] for u in col) for col in zip(*values)]
             acc["max"]=[max(struct.unpack('<f',struct.pack('<f',u))[0] for u in col) for col in zip(*values)]
@@ -2256,10 +2373,11 @@ def export(name):
         return i
     total=0
     for key in order:
+        if not objects[key]:continue
         mesh={"name":key,"primitives":[]}
         for kind,(verts,indices) in sorted(objects[key].items()):
             total+=len(indices)//3
-            attrs={"POSITION":accessor([v[:3] for v in verts],extent=True),"NORMAL":accessor([v[3:6] for v in verts]),"COLOR_0":accessor([v[6:9] for v in verts])}
+            attrs={"POSITION":accessor([v[:3] for v in verts],extent=True),"NORMAL":accessor([v[3:6] for v in verts]),"COLOR_0":accessor([painted(key,v[6:9]) for v in verts],4)}
             mesh["primitives"].append({"material":kind,"attributes":attrs,"indices":accessor(indices,1,True)})
         nodes[index[key]]["children"].append(len(nodes))
         nodes.append({"name":key+"Shape","mesh":len(gltf["meshes"])})
@@ -2281,5 +2399,6 @@ if __name__=="__main__":
         JOINTS=beast_joints(maker.__name__) if maker.__name__ in BEASTS else PEOPLE # four legs have joints of their own
         PIVOTS={key:item[1] for key,item in JOINTS.items()}
         objects={key:{} for key in JOINTS}
+        marks.clear(); hairs.clear()
         maker(n)
         export(name)

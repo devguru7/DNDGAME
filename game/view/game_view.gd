@@ -24,6 +24,7 @@ const Bard := preload("res://sim/bard.gd") # only the shape of the pattern: the 
 const Druid := preload("res://sim/druid.gd") # and of the druid's places, for the same reason
 const Ranger := preload("res://sim/ranger.gd") # and of the thorns
 const Forms := preload("res://core/forms.gd")
+const Kin := preload("res://core/kin.gd")
 const Wild := preload("res://view/wild.gd")
 const Oath := preload("res://view/oath.gd")
 const Wind := preload("res://view/wind.gd")
@@ -31,6 +32,7 @@ const Trail := preload("res://view/trail.gd")
 const Surge := preload("res://view/surge.gd")
 const SorcererView := preload("res://view/sorcerer_view.gd")
 const WarlockView := preload("res://view/warlock_view.gd")
+const KinView := preload("res://view/kin_view.gd")
 const Warlock := preload("res://core/pact.gd")
 const Sorcery := preload("res://core/sorcery.gd")
 const Sorcerer := preload("res://sim/sorcerer.gd") # only for the names of two spells
@@ -41,7 +43,7 @@ const PAWS := "Лапами не справиться: %s — вернуть с�
 const SHOWN_FIRST := 0.15 # seconds a place is shown before a quick tap spends anything
 const CONC := {"breath": "Дыхание дракона", "dread": "Ужас", "bless": "Благословение", "faith": "Щит веры", "ice": "Ледяная полоса", "hypnotic": "Гипнотический узор",
 	"entangle": "Цепкие корни", "storm": "Призыв молнии", "shining": "Сияющая кара",
-	"mark": "Метка охотника", "ensnare": "Цепкие лозы", "spikes": "Заросли шипов", "trackless": "Тихий шаг", "hex": "Сглаз", "darkness": "Тьма", "suggestion": "Внушение", "hold": "Удержание личности"}
+	"mark": "Метка охотника", "ensnare": "Цепкие лозы", "spikes": "Заросли шипов", "trackless": "Тихий шаг", "hex": "Сглаз", "darkness": "Тьма", "suggestion": "Внушение", "hold": "Удержание личности", "faerie": "Волшебный огонь", "enfeeble": "Луч слабости"}
 const MENDERS := ["priest", "bard", "druid", "paladin", "ranger", "sorcerer"] # they have something for a friend under the crosshair
 const UNHOLY := {"fiend": "исчадие", "undead": "нежить", "celestial": "небожитель"}
 
@@ -55,6 +57,7 @@ var _sfx := Sfx.new()
 var _predictor := Predictor.new()
 var _magic := SorcererView.new()
 var _abyss := WarlockView.new()
+var _blood := KinView.new()
 var _scenery := Scenery.new()
 var _arena := Arena.new()
 var _camera := Camera3D.new()
@@ -116,6 +119,8 @@ func setup(main_node: Node, client_node: Node, host_info: Dictionary) -> void:
 	_spoken.setup(self)
 	add_child(_magic)
 	_magic.setup(self, _hud)
+	add_child(_blood)
+	_blood.setup(self)
 	add_child(_abyss)
 	_abyss.setup(self, _hud)
 	client.welcomed.connect(_on_welcomed)
@@ -229,6 +234,10 @@ func _my_state() -> Dictionary:
 
 # --- server state ---------------------------------------------------------
 
+static func _origin_of(state: Dictionary) -> String:
+	return Kin.join(state.get("kin", ""), state.get("line", ""))
+
+
 func _on_snapshot(snap: Dictionary) -> void:
 	_snap_age = 0.0
 	if snap["epoch"] != _epoch:
@@ -244,14 +253,14 @@ func _on_snapshot(snap: Dictionary) -> void:
 		var id: int = state["id"]
 		seen.append(id)
 		var turned := false
-		if figures.has(id) and (figures[id].look != C.look_or_default(state["kind"], state.get("look", "")) or figures[id].form != state.get("form", "")):
+		if figures.has(id) and (figures[id].look != C.look_or_default(state["kind"], state.get("look", "")) or figures[id].form != state.get("form", "") or figures[id].origin != _origin_of(state)):
 			turned = figures[id].form != state.get("form", "")
 			figures[id].queue_free() # other clothes in the waiting room, or another body altogether
 			figures.erase(id)
 		if not figures.has(id):
 			var figure := Figure.new()
 			figure.own = not master and id == client.seat
-			figure.build(state["kind"], state.get("look", ""), state.get("form", ""))
+			figure.build(state["kind"], state.get("look", ""), state.get("form", ""), _origin_of(state))
 			figure.position = state["pos"]
 			figure.rotation.y = state["yaw"]
 			add_child(figure)
@@ -436,7 +445,7 @@ func _float_text(id: int, text: String, color: Color, at := Vector3.ZERO, size :
 	label.pixel_size = 0.004
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = true
-	label.position = (figures[id].position + Vector3(0, 3.4 if figures[id].kind == "keeper" else 2.0, 0)) if figures.has(id) else at
+	label.position = (figures[id].position + Vector3(0, 3.4 if figures[id].kind == "keeper" else maxf(1.2, Forms.height(figures[id].data) + 0.2), 0)) if figures.has(id) else at
 	var now := Time.get_ticks_msec()
 	var last: Array = _floats.get(id, [0, 0])
 	last = [now, last[1] + 1 if now - last[0] < 450 else 0]
@@ -471,7 +480,7 @@ func _jolt(at: Vector3, strength: float) -> void:
 func _on_event(event: Dictionary) -> void:
 	var data: Dictionary = event["data"]
 	var actor: int = data.get("actor", 0)
-	if _magic.on_event(event) or _abyss.on_event(event):
+	if _magic.on_event(event) or _abyss.on_event(event) or _blood.on_event(event):
 		return
 	match event["kind"]:
 		"join":
@@ -524,7 +533,7 @@ func _on_event(event: Dictionary) -> void:
 				extras += " · уязвимость: вдвое"
 			if data.get("deflected", 0) > 0:
 				extras += " · отведено %d" % data["deflected"]
-			extras += WarlockView.extras(data)
+			extras += WarlockView.extras(data) + KinView.extras(data)
 			if not smite.is_empty():
 				extras += " · %s (%s): %dd%d = %d" % [C.SMITES[smite["kind"]]["name"], "даром" if smite["free"] else ["", "I", "II"][smite["circle"]], smite["faces"].size(), C.SMITES[smite["kind"]]["die"], smite["damage"]]
 			_hud.add_log("%s » %s · %s · %s%s" % [_who(actor), target_name, data["weapon"], _dice(data), extras])
@@ -1075,8 +1084,8 @@ func _on_event(event: Dictionary) -> void:
 			_hud.add_log("%s: Огненный шар%s, 8d6 = %d" % [_who(actor), "" if element == "fire" else " (%s)" % Sorcery.ELEMENTS[element]["name"], data["total"]])
 			_sfx.play("crash")
 		"blast":
-			if data.get("what", "") == "Дыхание дракона":
-				_hud.add_log("  Дыхание дракона = %d, спасбросок ЛОВ против СЛ %d%s" % [data["total"], data["dc"], "" if not data["victims"].is_empty() else " · никого не задело"])
+			if data.get("what", "") in ["Дыхание дракона", "Адское возмездие"]:
+				_hud.add_log("  %s = %d, спасбросок ЛОВ против СЛ %d%s" % [data["what"], data["total"], data["dc"], "" if not data["victims"].is_empty() else " · никого не задело"])
 			for victim: Dictionary in data["victims"]:
 				if _magic.blast_line(victim):
 					continue
@@ -1087,7 +1096,7 @@ func _on_event(event: Dictionary) -> void:
 		"misty":
 			_burst(data["from"] + Vector3(0, 1.0, 0), 0.9, Color(0.75, 0.85, 1.0))
 			_burst(data["to"] + Vector3(0, 1.0, 0), 0.9, Color(0.75, 0.85, 1.0))
-			_hud.add_log("%s: туманный шаг" % _who(actor))
+			_hud.add_log("%s: %s" % [_who(actor), str(data.get("what", "Туманный шаг")).to_lower()])
 			_sfx.play("creak")
 		"ice":
 			if figures.has(actor):
@@ -1291,7 +1300,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif not event.pressed and _magic_down and Settings.action_of(event.physical_keycode) == "magic":
 			_magic_down = false
 			_spoken.release()
-		elif not event.pressed and _held != 0 and Settings.action_of(event.physical_keycode) == "skill%d" % _held:
+		elif not event.pressed and _held != 0 and Settings.action_of(event.physical_keycode) == ("gift" if _held == KinView.GIFT else "skill%d" % _held):
 			_held_gone = true
 		return
 	if _hud.menu_open() or _hud.asking() or _hud.dressing():
@@ -1405,6 +1414,8 @@ func _key(event: InputEventKey) -> void:
 			_ability(3, event.shift_pressed)
 		"skill4":
 			_ability(4, event.shift_pressed)
+		"gift":
+			_gift(event.shift_pressed)
 		"potion":
 			if playing and not _my_state().is_empty():
 				client.send_command("skill", {"n": 5, "alt": false, "target": _thirsty(), "aim": Vector3.ZERO})
@@ -1456,7 +1467,7 @@ func _dress() -> void:
 		_capture(true)
 	elif not master and client.snap.get("phase", "") == "lobby" and not _hud.menu_open() and not _my_state().is_empty():
 		_capture(false)
-		_hud.open_wardrobe(_my_state()["kind"], _my_state()["look"])
+		_hud.open_wardrobe(_my_state()["kind"], _my_state()["look"], _origin_of(_my_state()))
 
 
 func _toggle_meter() -> void:
@@ -1516,6 +1527,19 @@ func _ability(number: int, alt: bool) -> void:
 		_held_gone = false
 		return
 	_use(number, alt, _aim)
+
+
+## The key of the species: what it does is chosen with Shift.
+func _gift(other: bool) -> void:
+	var state := _my_state()
+	if master or state.is_empty() or _hud.menu_open() or client.snap.get("phase", "") != "running":
+		return
+	_spoken.by_hand()
+	if _blood.press(state, other, _aim):
+		_held = KinView.GIFT
+		_held_alt = false
+		_held_for = 0.0
+		_held_gone = false
 
 
 ## The left button: a second consent, or a blow that takes the unfinished formula back.
@@ -1601,6 +1625,9 @@ func _use_place(number: int, alt: bool, aim: Dictionary, shown: Dictionary) -> v
 		tell(shown["reason"])
 		_sfx.play("deny")
 		return
+	if number == KinView.GIFT:
+		_blood.send(_my_state(), shown, aim)
+		return
 	var kind: String = _my_state()["kind"]
 	client.send_command("skill", {"n": number, "alt": alt or (kind == "wizard" and number == 2),
 		"target": aim["ally"] if kind == "priest" else aim["target"], "aim": shown["aim"], "yaw": float(shown["yaw"])})
@@ -1675,6 +1702,8 @@ func perform(id: String, alt: bool, aim: Dictionary, yaw: float) -> void:
 
 
 func _placed_ability(kind: String, number: int, alt: bool) -> bool:
+	if number == KinView.GIFT:
+		return _blood.placed(_my_state())
 	if kind == "druid": # a beast points only at the storm it already holds
 		var state := _my_state()
 		return number in [2, 3] if state.get("form", "") == "" else number == 3 and state.get("conc", "") == "storm"
@@ -1774,6 +1803,9 @@ func _place(number: int, alt: bool, aim: Dictionary, yaw: float) -> Dictionary:
 	var eye := me.position + Vector3(0, Forms.eyes(state), 0)
 	var space := get_world_3d().direct_space_state
 	var shown := {"aim": aim["aim"], "reason": "", "note": "", "friends": PackedStringArray(), "ids": [], "yaw": yaw}
+	if number == KinView.GIFT:
+		_blood.place(shown, aim, yaw)
+		return shown
 	if state["kind"] == "sorcerer":
 		_magic.place(shown, number, alt, aim, yaw)
 		return shown
@@ -1843,14 +1875,7 @@ func _place(number: int, alt: bool, aim: Dictionary, yaw: float) -> Dictionary:
 				_caught(shown, func(other: Node) -> bool: return other.data["hp"] > 0 and Ranger.thorny(center, other.position))
 				shown["note"] = str(shown["note"]).replace("Заденет", "В круге") + "\nРанят на каждом шаге, кто бы ни шёл"
 		["wizard", 2]:
-			var place := _landing(me.position, space, aim["aim"])
-			if place.has("goal"):
-				shown["aim"] = place["goal"]
-				_marker.ring(place["goal"], 0.45, Marker.GOOD)
-				_marker.strip(place["goal"], Vector3.FORWARD, 0.05, 0.05, Marker.GOOD)
-			else:
-				shown["reason"] = place["reason"]
-				_marker.ring(place["at"], 0.45, Marker.BAD)
+			_place_step(shown, me.position, space, aim["aim"])
 		["wizard", 3]:
 			var dir := Vector3(-sin(yaw), 0, -cos(yaw))
 			var start := me.position + Vector3(0, 0.6, 0)
@@ -1864,6 +1889,18 @@ func _place(number: int, alt: bool, aim: Dictionary, yaw: float) -> Dictionary:
 				_marker.ring(figures[id].position, 0.55, Color(1.0, 0.9, 0.5))
 			shown["note"] = "Благословение получат: " + ", ".join(names)
 	return shown
+
+
+## Where a step through the air ends.
+func _place_step(shown: Dictionary, from: Vector3, space: PhysicsDirectSpaceState3D, aim: Vector3) -> void:
+	var place := _landing(from, space, aim)
+	if place.has("goal"):
+		shown["aim"] = place["goal"]
+		_marker.ring(place["goal"], 0.45, Marker.GOOD)
+		_marker.strip(place["goal"], Vector3.FORWARD, 0.05, 0.05, Marker.GOOD)
+	else:
+		shown["reason"] = place["reason"]
+		_marker.ring(place["at"], 0.45, Marker.BAD)
 
 
 ## The square of roots, on the floor where the server will put it.
@@ -1960,12 +1997,13 @@ func _landing(from: Vector3, space: PhysicsDirectSpaceState3D, aim: Vector3) -> 
 	var reach := minf(flat.length(), C.MISTY_RANGE - 0.3) # the server may see the hero a step behind
 	var first := Vector3.INF
 	var reason := "Нет видимого свободного места"
+	var body := Forms.of(_my_state())
 	while reach > 0.8:
 		var spot := from + flat.normalized() * reach
 		spot.y = Map.height_at(spot.x, spot.z)
 		if not first.is_finite():
 			first = spot
-		var found := Landing.find(space, from, C.ACTOR_RADIUS, [], spot, true)
+		var found := Landing.find(space, from, body["radius"], [], spot, true, body["eyes"], body["height"])
 		if found.has("goal"):
 			return found
 		reach -= 0.4
@@ -2058,6 +2096,7 @@ func _sheet() -> String:
 		"rogue": "Плут 5 уровня · HP 38 · КД 16\nЛук или меч +7, 1d6+4; скрытая атака +3d6: при преимуществе или союзнике рядом с целью.\nОтход или рывок на 3 с. Спрятаться: вне взгляда всех врагов, Скрытность +10. Замки открывает отмычками с преимуществом.\nСкрытый удар может вместо одной d6 сбить с ног, отравить (СЛ 15) или дать отскочить.\nРеакция: вдвое уменьшить урон или ударить уходящего мечом.",
 		"priest": "Жрец 5 уровня · HP 43 · КД 18\nСвященное пламя 2d8, спасбросок ЛОВ СЛ 15, до 18 м. Ячейки 4/3/2.\nЛечащее слово 2d4+4 и выше. Благословение +1d4 к атакам и спасброскам.\nЩит веры +2 КД. Держать можно только одно. Божественная искра 1d8+4: лечит или жжёт, 2 раза. Реакция: булава по уходящему (R).",
 	}.get(_my_state().get("kind", ""), "")
+	text = _blood.sheet(_my_state(), text)
 	for kind in Conditions.present(_my_state()):
 		text += "\n%s: %s." % [Conditions.ALL[kind]["noun"], Conditions.meaning(_my_state(), kind)]
 	return text + "\nПервая помощь: %s рядом с умирающим. Зелье 2d4+2: %s, себе или соседу.\nУкрытие: +2 или +5 к КД и спасброску ЛОВ. Полный список клавиш: Esc » Настройки." % [Settings.key_name("use"), Settings.key_name("potion")] + journal
@@ -2217,6 +2256,7 @@ func _process(delta: float) -> void:
 	_show_focus(delta)
 	_magic.refresh()
 	_abyss.refresh()
+	_blood.refresh()
 	_update_hud(snap, tick)
 
 
@@ -2269,21 +2309,21 @@ func _update_camera(delta: float) -> void:
 		return
 	var tall: bool = me.data.get("kind", "") == "keeper" # look over its shoulders, not into its back
 	if _first and not me.data.get("dead", false) and not me.data.get("falling", false):
-		var eyes := 2.9 if tall else (1.65 if me.data.get("form", "") == "" else Forms.eyes(me.data) + 0.05)
+		var eyes := 2.9 if tall else (Forms.eyes(me.data) * 1.1 if me.data.get("form", "") == "" else Forms.eyes(me.data) + 0.05)
 		if me.data.get("prone", false):
 			eyes = minf(eyes, 0.6)
 		_camera.global_position = me.position + Vector3(0, eyes, 0)
 		_camera.global_rotation = Vector3(_pitch, _yaw, 0)
 		return
 	# Behind a beast the camera sinks, but not to the grass: the yard has to stay in sight.
-	_head = lerpf(_head, 3.5 if tall else (1.75 if me.data.get("form", "") == "" else maxf(1.0, Forms.height(me.data) + 0.3)), 1.0 - exp(-delta * 9.0))
+	_head = lerpf(_head, 3.5 if tall else (maxf(1.0, Forms.height(me.data) - 0.05) if me.data.get("form", "") == "" else maxf(1.0, Forms.height(me.data) + 0.3)), 1.0 - exp(-delta * 9.0))
 	var head: Vector3 = me.position + Vector3(0, _head, 0)
 	var right := Vector3(cos(_yaw), 0, -sin(_yaw))
 	# The shoulder offset must not push the camera through a wall.
 	var side := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(head, head + right * _shoulder * 1.3, C.SOLID))
 	_pivot.global_position = head + right * (_shoulder if side.is_empty() else 0.0)
 	_pivot.rotation = Vector3(_pitch, _yaw, 0)
-	_spring.spring_length = _distance + (2.0 if tall else 0.0)
+	_spring.spring_length = _distance + (2.0 if tall else maxf(0.0, Forms.height(me.data) - 2.0))
 	var back_dir := _pivot.global_basis.z
 	_camera.global_position = _pivot.global_position + back_dir * _spring.get_hit_length()
 	_camera.global_rotation = _pivot.rotation
@@ -2364,6 +2404,8 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 		if phase == "lobby":
 			line += " · готов" if person["ready"] else " · не готов"
 		group.append(line + " · " + link)
+		if phase == "lobby" and figures.has(seat) and figures[seat].data.get("kin", "") != "": # a line of its own, or it runs into the title
+			group.append("      " + Kin.title(figures[seat].data["kin"], figures[seat].data["line"]))
 	if phase == "lobby" and heroes > 0:
 		top += " · готовы %d из %d" % [ready, heroes]
 	var mine := ""
@@ -2435,6 +2477,8 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 			prompt = _hand_prompt(state, mission)
 		elif state.get("breath", "") != "" and state["kind"] != "sorcerer":
 			prompt = _magic.breath_prompt(state)
+		elif _blood.prompt(state) != "":
+			prompt = _blood.prompt(state)
 		elif _aim["rope"]:
 			prompt = "Слабое место верёвки · КД 11, 2 HP"
 		elif _aim["brace"] != "":
@@ -2451,7 +2495,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 		if state["kind"] == "warlock" and phase == "running" and _held == 0 and _abyss.beams_line(state) != "":
 			prompt += ("" if prompt == "" else "\n") + _abyss.beams_line(state)
 		if phase == "running":
-			abilities += "\n%s %s    %s Действие    %s Зелье ×%d    %s Живым: %s    %s Своё действие    %s Чат" % [Settings.key_name("react"), _reaction_name(state),
+			abilities += "\n" + _blood.key_line(state, tick) + "%s %s    %s Действие    %s Зелье ×%d    %s Живым: %s    %s Своё действие    %s Чат" % [Settings.key_name("react"), _reaction_name(state),
 				Settings.key_name("use") + (" Следы," if state["kind"] == "ranger" else ""), Settings.key_name("potion"), state["potions"], Settings.key_name("mercy"), "ДА" if state["mercy"] else "нет", Settings.key_name("propose"), Settings.key_name("chat")]
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not _hud.menu_open() and not _hud.asking() and not _hud.dressing():
 			prompt = "Щёлкните, чтобы управлять мышью"
@@ -2568,6 +2612,7 @@ func _resources(state: Dictionary, tick: float) -> String:
 				lines.append("Приём шквала: " + style[1])
 	if state["kind"] == "druid":
 		lines.append("Облики  %d из %d · %s%s" % [state["shapes"], C.SHAPES, "" if state["form"] == "" else "сейчас ", str(Forms.ALL[state["shape"] if state["form"] == "" else state["form"]]["name"]).to_lower()])
+	lines.append_array(_blood.resources(state, tick))
 	var states := Conditions.words(state, tick, C.TPS)
 	for i in states.size():
 		states[i] = states[i].left(1).to_upper() + states[i].substr(1)

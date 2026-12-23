@@ -89,6 +89,11 @@ static func height_at(x: float, z: float) -> float:
 	return 0.0
 
 
+## Everything but the planks of the pier is laid in stone.
+static func stone(x: float, z: float) -> bool:
+	return x > -12.5 and walkable(x, z)
+
+
 ## True where a body may legitimately stand. Used to catch holes in the walls.
 static func walkable(x: float, z: float) -> bool:
 	if absf(x) <= 12.0 and absf(z) <= 9.0:

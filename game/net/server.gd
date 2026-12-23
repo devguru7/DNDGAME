@@ -6,6 +6,7 @@ const Match := preload("res://sim/match.gd")
 const Proposals := preload("res://sim/proposals.gd")
 const Transport := preload("res://net/transport.gd")
 const Save := preload("res://sim/save.gd")
+const Kin := preload("res://core/kin.gd")
 
 signal event_published(event: Dictionary)
 
@@ -30,7 +31,7 @@ const SCHEMA := {
 	"inspire": {"seat": TYPE_INT}, "roll": {"seat": TYPE_INT}, "friendly": {"value": TYPE_BOOL},
 	"adjust": {"id": TYPE_INT, "delta": TYPE_INT, "reason": TYPE_STRING}, "spawn": {"what": TYPE_STRING, "place": TYPE_INT, "at": TYPE_VECTOR3},
 	"clear": {}, "rest": {}, "chat": {"text": TYPE_STRING}, "ping": {"at": TYPE_VECTOR3},
-	"save": {}, "load": {"slot": TYPE_STRING},
+	"save": {}, "load": {"slot": TYPE_STRING}, "kin": {"id": TYPE_STRING, "target": TYPE_INT, "aim": TYPE_VECTOR3, "yaw": TYPE_FLOAT},
 	"use": {}, "wave": {}, "smite": {"kind": TYPE_STRING}, "hound": {"order": TYPE_STRING, "target": TYPE_INT}, "font": {"circle": TYPE_INT, "undo": TYPE_BOOL}, "learn": {"craft": TYPE_STRING}, "gift": {"id": TYPE_STRING}, "way": {"id": TYPE_STRING}, "mercy": {"value": TYPE_BOOL}, "focus": {"value": TYPE_BOOL},
 	"shove": {"target": TYPE_INT, "knock": TYPE_BOOL},
 	"dodge": {"dir": TYPE_VECTOR2}, "cut": {}, "break": {}, "stand": {},
@@ -123,6 +124,7 @@ func load_game(slot: String) -> String:
 		if seat != GM_SEAT and _seats[seat]["peer"] != null:
 			_seats[seat]["was"] = seat
 			_seats[seat]["look"] = sim.actors[seat].look
+			_seats[seat]["origin"] = Kin.join(sim.actors[seat].kin, sim.actors[seat].line)
 			present.append(_seats[seat])
 		if seat != GM_SEAT:
 			sim.remove_hero(seat)
@@ -148,7 +150,7 @@ func load_game(slot: String) -> String:
 			_refuse(record["peer"], "В сохранённой партии нет свободного места")
 			_peers.erase(record["peer"])
 			continue
-		sim.add_hero(seat, record["cls"], record["name"], record["look"])
+		sim.add_hero(seat, record["cls"], record["name"], record["look"], record["origin"])
 		_seats[seat] = _record(record["cls"], record["name"])
 		_move_to(record, seat)
 	return ""
@@ -383,6 +385,10 @@ func _assign(peer: ENetPacketPeer, message: Dictionary) -> int:
 	if look != "" and not C.has_look(hero_class, look):
 		_refuse(peer, "Неизвестный облик")
 		return -1
+	var origin := str(message.get("origin", ""))
+	if origin != "" and Kin.split(origin)[0] == "":
+		_refuse(peer, "Неизвестный вид")
+		return -1
 	var hero_name := clean_name(str(message.get("name", "")))
 	# A latecomer gets their own loaded body by name. Someone else's body of the class goes
 	# to a newcomer only when no seat is free, or later through the expiry below.
@@ -403,7 +409,7 @@ func _assign(peer: ENetPacketPeer, message: Dictionary) -> int:
 	for candidate in range(1, MAX_HEROES + 1):
 		if not _seats.has(candidate):
 			_seats[candidate] = _record(hero_class, hero_name)
-			sim.add_hero(candidate, hero_class, hero_name, look)
+			sim.add_hero(candidate, hero_class, hero_name, look, origin)
 			return candidate
 	_refuse(peer, "Все пять мест героев заняты (или держатся для вернувшихся)")
 	return -1

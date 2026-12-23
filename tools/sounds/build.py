@@ -527,8 +527,51 @@ def boon(track):  # the deep laughs once, and it is warm
     sunk(track, 0.24, 261.6, 0.45, 2.4, 1.0)
 
 
+# --- the species ---
+
+def stone(track):  # a boot on a flagstone, and the flagstone answers from below
+    thud(track, 0.0, 92.0, 44.0, 0.2, 1.1, 0.5)
+    thud(track, 0.19, 61.0, 34.0, 0.4, 0.8, 0.1)
+    breath(track, [(0.0, 0.0), (0.03, 0.8), (0.3, 0.0)], 120.0, 900.0, 0.8)
+
+
+def defy(track):  # a grunt that turns into a roar with teeth in it
+    throat(track, [(0.0, 82.0), (0.22, 74.0), (0.45, 128.0), (1.1, 88.0)], [(0.0, 0.0), (0.05, 0.6), (0.25, 0.3), (0.45, 1.0), (0.8, 0.7), (1.15, 0.0)],
+           [(420.0, 110.0, 1.0), (900.0, 180.0, 0.7), (2100.0, 350.0, 0.25)], 0.8)
+    thud(track, 0.42, 88.0, 40.0, 0.25, 0.9, 0.3)
+
+
+def luck(track):  # a coin that lands on its edge and falls the right way
+    for at, note, loud in ((0.0, 'B5', 0.5), (0.1, 'E6', 0.5), (0.19, 'B5', 0.25), (0.25, 'E6', 0.25), (0.29, 'E6', 0.18)):
+        tone(track, at, pitch(note), loud, 11.0, ((1.0, 1.0), (2.76, 0.35), (5.4, 0.15)), 0.001)
+
+
+def grow(track):  # bones and beams stretch, the floor takes the weight
+    throat(track, [(0.0, 48.0), (0.8, 104.0)], [(0.0, 0.0), (0.2, 0.7), (0.75, 1.0), (0.95, 0.0)], [(210.0, 80.0, 1.0), (520.0, 140.0, 0.5)], 0.6)
+    thud(track, 0.85, 74.0, 32.0, 0.4, 1.4, 0.6)
+
+
+def toy(track):  # a spring, a ratchet, and a tune that has only four notes
+    for i in range(9):
+        tone(track, 0.03 * i, 2300.0 + 90.0 * (i % 3), 0.16, 90.0, ((1.0, 1.0), (1.7, 0.6)), 0.001)
+    for i, note in enumerate(('E5', 'G5', 'B5', 'G5', 'E5', 'G5', 'B5', 'E6')):
+        tone(track, 0.32 + 0.13 * i, pitch(note), 0.42, 9.0, ((1.0, 1.0), (3.0, 0.4), (5.4, 0.12)), 0.001)
+
+
+def voice(track):  # somebody calls twice from round the corner: no words, only the tune of a call
+    for at, low, high in ((0.0, 190.0, 260.0), (0.5, 180.0, 292.0)):
+        throat(track, [(0.0, low), (0.12, high), (0.34, low * 0.9)], [(0.0, 0.0), (0.04, 0.9), (0.2, 0.8), (0.36, 0.0)], [(560.0, 90.0, 1.0), (1150.0, 130.0, 0.6), (2500.0, 250.0, 0.2)], 0.12, at)
+    echo(track, 0.16, 0.35)
+
+
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
+    write('stone', 0.7, stone, 0.6, False, 'kin')
+    write('defy', 1.2, defy, 0.65, False, 'kin')
+    write('luck', 0.6, luck, 0.35, False, 'kin')
+    write('grow', 1.35, grow, 0.65, False, 'kin')
+    write('toy', 1.7, toy, 0.45, False, 'kin')
+    write('voice', 1.3, voice, 0.5, False, 'kin')
     write('beam', 0.6, beam, 0.6, False, 'abyss')
     write('ray', 0.35, ray, 0.45, False, 'abyss')
     write('curse', 1.3, curse, 0.55, False, 'abyss')

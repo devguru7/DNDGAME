@@ -1,7 +1,7 @@
 extends RefCounted
 ## Shared constants. One world unit is one metre; the server runs 30 ticks per second.
 
-const VERSION := "0.7-j"
+const VERSION := "0.7-k"
 const PORT := 7777
 const TPS := 30
 const SNAPSHOT_EVERY := 2
@@ -51,6 +51,7 @@ const CRATE_SIZE := Vector3(1.6, 1.4, 2.6)
 const LAYER_WORLD := 1 # walls and obstacles: block bodies, sight and navigation
 const LAYER_ACTOR := 2
 const LAYER_FLOOR := 4 # walkable surfaces: bodies ignore them, height comes from the map
+const LAYER_SMALL := 8 # small bodies: a halfling slips between all the others but not these
 const SOLID := LAYER_WORLD | LAYER_FLOOR # what stops a ray
 
 # Finale of the mission, section 9 of the design.
@@ -369,6 +370,17 @@ const VIGOR := 12 # False Life with its dice at their best
 const SHADOW_AC := 15
 const SPARE_RANGE := 9.0
 const RITE_TICKS := 1800
+
+const KIN_LINE := 9.0 # the breath of a dragonborn drawn out into a stripe
+const KIN_LINE_HALF := 0.75
+const KIN_LARGE_TICKS := 18000
+const KIN_TREMOR_RANGE := 18.0
+const KIN_TREMOR_TICKS := 18000
+const KIN_ENDURE_FROM := 5 # a goliath does not spend its endurance on scratches
+const KIN_SOUND_RANGE := 9.0
+const KIN_SOUND_TICKS := 1800
+const KIN_HEARD := 18.0 # how far a false sound calls
+const KIN_TOYS := 3
 
 const HOUND_ID := 50 # the hound of seat 3 is actor 53
 const HOUND := { # SRD 5.2.1, page 357: Mastiff

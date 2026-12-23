@@ -6,7 +6,7 @@ extends SceneTree
 ## suites here, "-- serial" all of them one after another in this process.
 
 ## Loaded at run time: a script that does not compile must fail the run, not hang it.
-const SUITES := ["test_sim", "test_mission", "test_heroes", "test_barbarian", "test_conditions", "test_bard", "test_druid", "test_monk", "test_paladin", "test_ranger", "test_sorcerer", "test_warlock", "test_regressions", "test_save", "test_net", "test_view", "test_looks", "test_moves", "test_window", "test_practice", "test_processes", "test_voice"]
+const SUITES := ["test_sim", "test_mission", "test_heroes", "test_barbarian", "test_conditions", "test_bard", "test_druid", "test_monk", "test_paladin", "test_ranger", "test_sorcerer", "test_warlock", "test_kin", "test_regressions", "test_save", "test_net", "test_view", "test_gifts", "test_looks", "test_moves", "test_window", "test_practice", "test_processes", "test_voice"]
 
 ## A script error anywhere fails the run, even inside a signal handler.
 class Watch extends Logger:
@@ -21,7 +21,7 @@ var checks := 0
 var failures := 0
 # A script error silently aborts a test group, so every group has to report its end.
 var groups_done := 0
-const GROUPS := 178
+const GROUPS := 201
 
 
 func check(condition: bool, label: String) -> void:

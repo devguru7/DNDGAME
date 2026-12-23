@@ -8,6 +8,8 @@ const Conditions := preload("res://core/conditions.gd")
 const Forms := preload("res://core/forms.gd")
 const Sorcery := preload("res://core/sorcery.gd")
 const Pact := preload("res://core/pact.gd")
+const Kin := preload("res://core/kin.gd")
+const Kindred := preload("res://sim/kindred.gd")
 
 var id := 0
 var kind := "fighter"
@@ -21,6 +23,9 @@ var moving := false
 var radius := C.ACTOR_RADIUS
 var base_speed := C.WALK_SPEED
 var tall := Forms.TALL
+var eyes := Forms.EYES
+var kin := "" # the species and the branch of it, see core/kin.gd
+var line := ""
 
 # Every deadline is an absolute simulation tick: ready when tick >= value.
 var attack_ready_at := 0
@@ -153,6 +158,14 @@ var gloom: Array = [] # anybody: the balls of darkness of this match, one list f
 var searing: Dictionary = {} # anybody: {"source", "circle", "next", "until"} while a searing smite burns
 var flee_until := 0 # driven off, no will of its own
 var flee_to := Vector3.ZERO
+var kin_used: Dictionary = {} # how often each gift was used since the last long rest
+var kin_ready := false # a gift that goes off by itself is allowed to
+var large_until := 0 # goliath: twice the size
+var savage_at := 0
+var tremor_until := 0 # dwarf: listening to the stone
+var chilled_until := 0 # anybody: wounds do not close after a chill touch
+var mirage: Dictionary = {} # forest gnome: {"at", "until", "wise"} while a false sound goes on
+var lent := 0 # the circle of a spell cast for free, only while it is being cast
 var clock := 0 # the last tick this body moved, for the timed speed changes
 
 var _capsule := CollisionShape3D.new()
@@ -172,13 +185,12 @@ func setup(actor_id: int, actor_kind: String, data: Dictionary, at: Vector3) -> 
 	hp = max_hp
 	position = at
 	var body: Dictionary = C.HOUND if kind == "hound" else C.MONSTERS.get(kind, {})
+	kin = data.get("kin", "")
+	line = data.get("line", "")
 	radius = float(body.get("radius", C.ACTOR_RADIUS))
 	base_speed = float(body.get("speed", C.WALK_SPEED))
-	if kind in ["barbarian", "monk"]:
-		base_speed *= C.LIGHT_FEET
 	tall = float(body.get("height", Forms.TALL))
-	collision_layer = C.LAYER_ACTOR if kind != "hound" else 0 # a dog slips past legs and blocks no stairs
-	collision_mask = C.LAYER_WORLD | (C.LAYER_ACTOR if kind != "hound" else 0)
+	eyes = float(body.get("eyes", Forms.EYES))
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 	if is_hero():
 		react = C.REACTIONS[kind][0][0]
@@ -205,22 +217,30 @@ func setup(actor_id: int, actor_kind: String, data: Dictionary, at: Vector3) -> 
 		refill()
 	_capsule.shape = CapsuleShape3D.new()
 	add_child(_capsule)
-	_resize()
+	measure()
+	solid()
 
 
 ## Puts on a beast's body, or the own one for "". Health, clocks and spells stay.
 func wear(beast: String) -> void:
 	form = beast if Forms.ALL.has(beast) else ""
 	var own: Dictionary = stats.get("own", stats)
-	var body: Dictionary = Forms.ALL.get(form, {})
 	stats = own if form == "" else Forms.worn(own, form)
-	radius = body.get("radius", C.ACTOR_RADIUS)
-	tall = body.get("height", Forms.TALL)
-	base_speed = C.WALK_SPEED * float(body.get("speed", 1.0))
-	_resize()
+	if form != "":
+		large_until = 0
+	measure()
+	solid()
 
 
-func _resize() -> void:
+## The size and the pace of a hero: the beast's, or the species with what the class adds.
+func measure() -> void:
+	if is_hero():
+		var body: Dictionary = Forms.ALL[form] if form != "" else Kin.body(kin, large_until > 0)
+		radius = body["radius"]
+		tall = body["height"]
+		eyes = body["eyes"]
+		var feet := Kin.feet(kin, line) + (Kin.LARGE["feet"] as int if large_until > 0 else 0) + (2 if kind in ["barbarian", "monk"] else 0)
+		base_speed = C.WALK_SPEED * (float(body["speed"]) if form != "" else 1.0 + feet / 6.0)
 	var capsule := _capsule.shape as CapsuleShape3D
 	capsule.radius = minf(capsule.radius, tall / 2) # the engine keeps the height above two radii
 	capsule.height = tall
@@ -228,11 +248,27 @@ func _resize() -> void:
 	_capsule.position = Vector3(0, tall / 2, 0)
 
 
+## A halfling goes through anybody bigger than itself.
+func nimble() -> bool:
+	return kin == "halfling" and form == "" and grappled_by == 0
+
+
+## Who this body stops and who stops it, while it is up and about.
+func solid() -> void:
+	if kind == "hound": # a dog slips past legs and blocks no stairs
+		collision_layer = 0
+		collision_mask = C.LAYER_WORLD
+		return
+	collision_layer = C.LAYER_ACTOR | (C.LAYER_SMALL if Kin.small(kin) and form == "" else 0)
+	collision_mask = C.LAYER_WORLD | (C.LAYER_SMALL if kin == "halfling" and form == "" else C.LAYER_ACTOR)
+
+
 ## Everything a class spends, as after a long rest.
 func refill() -> void:
 	potions = C.POTIONS
 	hit_dice = C.HIT_DICE
 	slots = C.slots_of(kind)
+	Kindred.refresh(self)
 	match kind:
 		"priest":
 			sparks = C.SPARKS
@@ -332,7 +368,7 @@ func under(rule: String) -> bool:
 
 
 func eye() -> Vector3:
-	return position + Vector3(0, float(Forms.body("hound" if kind == "hound" else form).get("eyes", Forms.EYES)), 0)
+	return position + Vector3(0, eyes, 0)
 
 
 ## A point of the body given by its height on a standing hero.
@@ -425,9 +461,27 @@ func move_tick(tick: int) -> void:
 		direction = _shy(direction)
 	velocity = direction * speed
 	if velocity.length() < 0.01:
+		if nimble():
+			_step_aside()
 		return
 	moving = true
 	slide(velocity / C.TPS)
+
+
+## One may run between somebody's legs, not stand there: a halfling who stops is let out.
+func _step_aside() -> void:
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = _capsule.shape
+	query.transform = Transform3D(Basis.IDENTITY, position + _capsule.position)
+	query.collision_mask = C.LAYER_ACTOR
+	query.exclude = [get_rid()]
+	var away := Vector3.ZERO
+	for hit: Dictionary in get_world_3d().direct_space_state.intersect_shape(query, 4):
+		var from: Vector3 = position - (hit["collider"] as Node3D).global_position
+		from.y = 0.0
+		away += from.normalized() if from.length() > 0.02 else forward()
+	if away.length() > 0.01:
+		slide(away.normalized() * C.WALK_SPEED / C.TPS)
 
 
 ## One may go round what one fears, never nearer to it. Between two fears: stand still.
@@ -487,6 +541,8 @@ func state() -> Dictionary:
 		"smite": smite, "smiting": smiting, "smite_free": smite_free, "lay": lay, "portion": portion, "blade": blade_until, "sense": sense_until, "searing": not searing.is_empty(),
 		"marks": marks, "prey": prey, "prey_used": prey_used, "snaring": snaring, "stride": stride_until, "lamed": lamed_until, "owner": owner_id, "order": order if kind == "hound" else "",
 	}
+	if kin != "":
+		out.merge({"kin": kin, "line": line, "large": large_until, "blood": {"used": kin_used.duplicate(), "ready": kin_ready, "tremor": tremor_until}})
 	if kind == "sorcerer":
 		out["sorcery"] = {"points": points, "innates": innates, "innate": innate_until, "element": element, "known": known.duplicate(), "craft": craft.duplicate(), "crafted": crafted}
 	if kind == "warlock":

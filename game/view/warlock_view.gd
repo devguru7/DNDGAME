@@ -214,11 +214,12 @@ func place(shown: Dictionary, number: int, aim: Dictionary) -> void:
 		view._marker.ball(center, C.GLOOM_RADIUS, Marker.BAD if shown["reason"] != "" else color)
 		view._caught(shown, func(other: Node) -> bool: return center.distance_to(_eye(other)) < C.GLOOM_RADIUS)
 		var blind: PackedStringArray = shown["friends"]
-		if "sight" in state["pact"]["gifts"]:
+		var sees: bool = "sight" in state.get("pact", {}).get("gifts", []) # others borrow this darkness from their blood
+		if sees:
 			blind = PackedStringArray(Array(blind).filter(func(name: String) -> bool: return name != "вас"))
 			shown["friends"] = blind
 		shown["note"] = "Тьма: внутрь и наружу видите только вы" + ("" if blind.is_empty() else "\nОслепит своих: " + ", ".join(blind))
-		if "sight" not in state["pact"]["gifts"]:
+		if not sees:
 			shown["note"] = "Тьма: не видит никто, и вы тоже" + ("" if blind.is_empty() else "\nОслепит своих: " + ", ".join(blind))
 		return
 	if not view.figures.has(aim["target"]):
@@ -235,7 +236,7 @@ func place(shown: Dictionary, number: int, aim: Dictionary) -> void:
 		return
 	shown["ids"].append(aim["target"])
 	var second: Node3D = null
-	for id: int in view.figures:
+	for id: int in view.figures if state["kind"] == "warlock" else {}: # a second one needs a slot of the third circle
 		var other: Node3D = view.figures[id]
 		if other == foe or not view._is_foe(other) or not _human(other) or other.data["hp"] <= 0 or eye.distance_to(_eye(other)) > C.HOLD_RANGE \
 				or not space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, _eye(other), C.SOLID)).is_empty():

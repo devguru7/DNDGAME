@@ -10,6 +10,7 @@ const Map := preload("res://core/map.gd")
 const Actor := preload("res://sim/actor.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Bard := preload("res://sim/bard.gd")
+const Kindred := preload("res://sim/kindred.gd")
 
 const PAWS := "Лапами не справиться: вернитесь в свой облик"
 const NO_WORDS := "В зверином облике не колдуют: сначала вернитесь в свой"
@@ -213,7 +214,7 @@ static func struggle(m: Node, actor: Actor) -> String:
 	if actor.is_hero():
 		roll = m.Powers.check(m, actor, "athletics", dc)
 	else:
-		var face := Rules.d20(m.dice, false, Ailments.weak(m, actor, "str"))
+		var face := Rules.d20(m.dice, false, Ailments.weak(m, actor, "str") or Kindred.enfeebled(m, actor))
 		var bonus := int(actor.stats["athletics"]) - Ailments.burden(actor)
 		if face + bonus >= dc:
 			bonus -= Bard.cut(m, actor, face + bonus - dc)

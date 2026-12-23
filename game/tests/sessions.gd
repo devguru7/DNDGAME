@@ -8,6 +8,8 @@ const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
 const Match := preload("res://sim/match.gd")
 const Actor := preload("res://sim/actor.gd")
+const Kin := preload("res://core/kin.gd")
+const Conditions := preload("res://core/conditions.gd")
 
 const REACH := {"fighter": 1.5, "barbarian": 1.5, "monk": 1.5, "rogue": 14.0, "wizard": 14.0, "priest": 13.0, "bard": 13.0, "druid": 13.0, "paladin": 1.5, "ranger": 16.0, "sorcerer": 14.0, "warlock": 16.0}
 const HEALS := {"priest": 1, "bard": 4, "druid": 4, "paladin": 2, "ranger": 4} # the key of the healing word or touch; the ranger holds Shift
@@ -15,7 +17,7 @@ const FASTER := 20
 const LIMIT := 30 * 60 * 9 # nine minutes of play
 
 var sim: Match
-var options := {"party": "fighter,wizard", "seed": "1", "goal": "mirrors"} # or keeper, alive, wait
+var options := {"party": "fighter,wizard", "seed": "1", "goal": "mirrors", "kin": ""} # goal: or keeper, alive, wait; kin: "any" or a list like elf-wood,dwarf
 var failures := 0
 var checks := 0
 var paths: Dictionary = {}
@@ -24,6 +26,8 @@ var outside := 0
 var fastest := 0.0 # m/s above the hero's own running speed, walking heroes
 var marks: Dictionary = {} # stage -> tick it began
 var seen: Dictionary = {}
+var given: Dictionary = {} # gift of a species -> times
+var kins := PackedStringArray()
 var dice := RandomNumberGenerator.new()
 
 
@@ -56,7 +60,8 @@ func _run() -> void:
 	sim.dice._rng.seed = int(options["seed"])
 	var party: PackedStringArray = (options["party"] as String).split(",")
 	for i in party.size():
-		sim.add_hero(i + 1, party[i], "Герой %d" % (i + 1))
+		kins.append(_origin(i))
+		sim.add_hero(i + 1, party[i], "Герой %d" % (i + 1), "", kins[i])
 	for i in 200:
 		await physics_frame
 		if not _route(C.SPAWN_GUARD, C.SPAWN_FIGHTER).is_empty():
@@ -93,12 +98,13 @@ func _run() -> void:
 		for event: Dictionary in sim.take_events():
 			seen[event["kind"]] = seen.get(event["kind"], 0) + 1
 			names.append(event["kind"])
-			thrown = thrown or event["kind"] in ["wave", "fall", "recover"] # recover: back up the stairs after a fall
+			thrown = thrown or event["kind"] in ["wave", "fall", "recover", "misty"] # recover: back up the stairs after a fall; misty: a leap through the air
 		for hero: Actor in _heroes():
 			if was.has(hero.id) and hero.can_act() and not thrown:
 				var step := hero.flat_distance(was[hero.id])
 				var pace := 2.0 if hero.dash_until >= sim.tick else C.RUN_SPEED / C.WALK_SPEED # a dash doubles the walk
-				var above := step * 30.0 - hero.base_speed * pace
+				var longer := C.WALK_SPEED * Conditions.SLOWER * 2.0 if hero.stride_until >= sim.tick else 0.0 # Longstrider
+				var above := step * 30.0 - (hero.base_speed + longer) * pace
 				if above > 0.35 and fastest < 0.35:
 					print("  9 jump of ", step, " m by ", hero.id, " ", hero.kind, " at tick ", tick, " ", sim.mission.stage, " from ", was[hero.id], " to ", hero.position, " · ", names)
 				fastest = maxf(fastest, above)
@@ -125,9 +131,21 @@ func _run() -> void:
 			print("  ", body.id, " ", body.kind, " hp ", body.hp, " at ", body.position, " path ", paths.get(body.id, {}))
 	print("SESSION party=%s goal=%s seed=%s result=%s time=%d:%02d standing=%d/%d finale=%ds over=%.2fm/s attacks=%d deaths=%d saves=%d checks=%d failures=%d" % [options["party"], options["goal"], options["seed"], result,
 		tick / 1800, tick / 30 % 60, up, party.size(), (tick - marks.get("finale", tick)) / 30, fastest, seen.get("attack", 0), seen.get("death", 0), seen.get("death_save", 0), checks, failures])
+	if not given.is_empty():
+		print("GIFTS ", JSON.stringify(given), " ", " ".join(kins))
 	world.queue_free()
 	await process_frame
 	quit(1 if failures > 0 else 0)
+
+
+func _origin(place: int) -> String:
+	if options["kin"] != "any":
+		var named: PackedStringArray = (options["kin"] as String).split(",")
+		return named[place % named.size()].replace("-", ":")
+	var draw := RandomNumberGenerator.new() # its own: the dice of the mission stay the same with and without species
+	draw.seed = hash("%s %s %d" % [options["party"], options["seed"], place])
+	var kin: String = Kin.ALL.keys()[draw.randi() % Kin.ALL.size()]
+	return Kin.join(kin, Kin.ALL[kin]["lines"].keys()[draw.randi() % Kin.ALL[kin]["lines"].size()])
 
 
 func _heroes() -> Array:
@@ -205,6 +223,8 @@ func _play(hero: Actor) -> void:
 				and (foe == null or hero.flat_distance(other.position) < hero.flat_distance(foe.position)):
 			foe = other
 	if foe != null:
+		if hero.kin != "" and sim.tick % 45 == hero.id:
+			_gift(hero, foe)
 		if hero.kind == "barbarian" and now and hero.flat_distance(foe.position) < 5.0:
 			if hero.rage_until <= sim.tick:
 				sim.command(hero.id, "skill", {"n": 2, "alt": false, "target": 0, "aim": Vector3.ZERO})
@@ -245,6 +265,24 @@ func _play(hero: Actor) -> void:
 			_face(hero, hero.position + hero.forward())
 		_:
 			_go(hero, Map.ring_point(145.0 + hero.id * 12.0, 9.8))
+
+
+## Whatever the blood gives, one gift after another, wherever it may help: a readiness is
+## switched on, a leap goes towards the foe, everything else is pointed at him.
+func _gift(hero: Actor, foe: Actor) -> void:
+	var gifts := Kin.gifts(hero.kin, hero.line).filter(func(id: String) -> bool:
+		return not (Kin.GIFTS[id].get("ready", false) and hero.kin_ready) and not (id == "large" and hero.large_until > sim.tick))
+	if gifts.is_empty():
+		return
+	var id: String = gifts[(sim.tick / 45) % gifts.size()]
+	var to := foe.position - hero.position
+	var aim := foe.eye()
+	if id in ["step", "jaunt"]:
+		aim = hero.position + to * maxf(0.0, 1.0 - 1.5 / maxf(0.1, to.length()))
+	elif id in ["faerie", "illusion"]:
+		aim = foe.position + Vector3(0, 0.05, 0)
+	if sim.command(hero.id, "kin", {"id": id, "target": hero.id if Kin.GIFTS[id]["aim"] == "ally" else foe.id, "aim": aim, "yaw": atan2(-to.x, -to.z)}) == "":
+		given[id] = given.get(id, 0) + 1
 
 
 ## Every part of the monk's art in turn: a flurry with a new technique each time, a stunning

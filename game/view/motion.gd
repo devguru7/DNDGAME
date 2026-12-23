@@ -112,6 +112,12 @@ const CLIPS := {
 		[0.35, {"RightArm": Vector3(1.7, 0, 0.45), "RightForearm": Vector3(0.3, 0, 0), "RightItem": Vector3(0.5, 0, 0), "Torso": Vector3(0.08, 0.3, 0), "Head": Vector3(0.1, -0.2, 0)}],
 		[0.6, {"RightArm": Vector3(1.6, 0, 0.45), "RightForearm": Vector3(0.4, 0, 0), "RightItem": Vector3(0.4, 0, 0), "Torso": Vector3(0.08, 0.28, 0), "Head": Vector3(0.1, -0.2, 0)}],
 		[0.95, {}]],
+	# Refusing to fall: down, then up with the whole chest, fists at the sides.
+	"defy": [[0.0, {"Torso": Vector3(-0.55, 0, 0), "Head": Vector3(-0.4, 0, 0), "LeftArm": Vector3(0.5, 0, 0.1), "LeftForearm": Vector3(0.6, 0, 0), "RightArm": Vector3(0.5, 0, -0.1), "RightForearm": Vector3(0.6, 0, 0)}],
+		[0.28, {"Torso": Vector3(-0.6, 0, 0), "Head": Vector3(-0.45, 0, 0), "LeftArm": Vector3(0.6, 0, 0.1), "LeftForearm": Vector3(0.9, 0, 0), "RightArm": Vector3(0.6, 0, -0.1), "RightForearm": Vector3(0.9, 0, 0)}],
+		[0.5, {"Torso": Vector3(0.26, 0, 0), "Head": Vector3(0.42, 0, 0), "LeftArm": Vector3(-0.25, 0, -0.6), "LeftForearm": Vector3(1.0, 0, 0), "RightArm": Vector3(-0.25, 0, 0.6), "RightForearm": Vector3(1.0, 0, 0)}],
+		[0.9, {"Torso": Vector3(0.2, 0, 0), "Head": Vector3(0.36, 0, 0), "LeftArm": Vector3(-0.2, 0, -0.55), "LeftForearm": Vector3(1.0, 0, 0), "RightArm": Vector3(-0.2, 0, 0.55), "RightForearm": Vector3(1.0, 0, 0)}],
+		[1.25, {}]],
 	"exhale": [[0.0, {"Torso": Vector3(0.28, 0, 0), "Head": Vector3(0.4, 0, 0)}],
 		[0.12, {"Torso": Vector3(-0.42, 0, 0), "Head": Vector3(0.34, 0, 0)}],
 		[0.6, {"Torso": Vector3(-0.38, 0, 0), "Head": Vector3(0.3, 0, 0)}],
@@ -289,6 +295,8 @@ const HOLD := {
 
 var joints: Dictionary = {}
 var kind := ""
+var long_legs := 1.0 # against the outfit, see physique.gd
+var neck := 0.0
 var jointed := false # the carved models bend; the plain figure swings its limbs
 var on_map := true # follow the floor of the lighthouse
 var first_person := false
@@ -394,6 +402,16 @@ func step(delta: float, at: Vector3, yaw: float, hold: String, scale_up: float) 
 	_add(pose, "RightForearm", Vector3(0.3 * _going, 0, 0))
 	if kind == "bard" and _going < 0.4: # quietly trying a tune
 		_add(pose, "RightForearm", Vector3(0.11 * sin(_clock * 6.3) * maxf(0.0, sin(_clock * 0.9)), 0, 0))
+	if neck != 0.0:
+		_add(pose, "Torso", Vector3(minf(neck, 0.0), 0, 0))
+		_add(pose, "Head", Vector3(neck if neck > 0.0 else -neck * 0.6, 0, 0))
+	if joints.has("Tail"): # it lags behind the hips and never quite rests
+		var wag := 0.16 * sin(_clock * 1.4) - 0.3 * clampf(turned / maxf(delta, 0.0001) * 0.1, 0.0, 1.0)
+		pose["Tail"] = Vector3(0.1 + 0.25 * _going, wag, 0)
+		pose["Tail2"] = Vector3(0.12 * sin(_clock * 1.1), wag * 1.3 + 0.1 * sway, 0)
+		pose["Tail3"] = Vector3(0.18 * sin(_clock * 1.7 + 0.8), 0.2 * sin(_clock * 1.4 - 0.9), 0)
+	if joints.has("Jaw") and _clip in ["exhale", "exhale_wide"]:
+		pose["Jaw"] = Vector3(-0.5, 0, 0)
 	if kind in ["guard", "lookout", "keeper"] and _going < 0.1: # the watch looks around
 		_add(pose, "Head", Vector3(0, 0.35 * sin(_clock * 0.55), 0))
 	if hold != "":
@@ -510,7 +528,8 @@ func _add(pose: Dictionary, name: String, turn: Vector3) -> void:
 
 
 func _legs(delta: float, at: Vector3, yaw: float, hips_yaw: float, stride: float, spin: float, lying: bool, low: float, scale_up: float) -> void:
-	var duty := clampf(2.0 * PACE / stride, 0.25, 0.6) # the share of a step the foot carries the body
+	var pace := PACE * long_legs
+	var duty := clampf(2.0 * pace / stride, 0.25, 0.6) # the share of a step the foot carries the body
 	var stepping := maxf(_going, clampf((spin - 1.0) * 0.4, 0.0, 0.7) if not lying else 0.0)
 	var skew := angle_difference(hips_yaw, _heading if absf(_heading) <= 1.75 else angle_difference(PI, _heading)) * _going
 	var robed: bool = kind in ["wizard", "priest", "druid", "keeper"] # low, short steps under a long hem
@@ -522,11 +541,11 @@ func _legs(delta: float, at: Vector3, yaw: float, hips_yaw: float, stride: float
 		var lift := 0.0
 		var pitch := 0.0
 		if p < duty:
-			along = lerpf(PACE, -PACE, p / duty)
+			along = lerpf(pace, -pace, p / duty)
 			pitch = -0.35 * maxf(0.0, p / duty - 0.6) / 0.4
 		else:
 			var u := (p - duty) / (1.0 - duty)
-			along = lerpf(-PACE, PACE, smoothstep(0.0, 1.0, u))
+			along = lerpf(-pace, pace, smoothstep(0.0, 1.0, u))
 			lift = sin(u * PI) * (0.1 + 0.022 * minf(_speed, 7.0))
 			pitch = lerpf(-0.8, 0.25, u)
 		if robed:
@@ -546,12 +565,12 @@ func _legs(delta: float, at: Vector3, yaw: float, hips_yaw: float, stride: float
 		feet[side] = [foot, ground, pitch]
 	var bend := low + 0.05 * _going + 0.03 * _going * absf(sin(_phase * TAU))
 	_sink = lerpf(_sink, bend - lowest if not lying else 0.0, 1.0 - exp(-delta * 16.0))
-	joints["Hips"].position.y = 0.8 - _sink
+	joints["Hips"].position.y = 0.8 - (HIP - ANKLE) * (1.0 - long_legs) - _sink
 	var swing_most := 0.0
 	var swing_least := 0.0
 	for side: String in ["Left", "Right"]:
 		var foot: Vector3 = feet[side][0]
-		var down: float = HIP - _sink - ANKLE - foot.y - float(feet[side][1])
+		var down: float = (HIP - ANKLE) * long_legs - _sink - foot.y - float(feet[side][1])
 		var out := (-1.0 if side == "Left" else 1.0)
 		var thigh := 0.0
 		var knee := 0.0
@@ -564,9 +583,11 @@ func _legs(delta: float, at: Vector3, yaw: float, hips_yaw: float, stride: float
 			var tall := Vector2(foot.x, down).length()
 			var aim := atan2(foot.z, tall)
 			if jointed:
-				var reach := clampf(Vector2(tall, foot.z).length(), 0.25, THIGH + SHIN - 0.002)
-				thigh = aim + acos(clampf((THIGH * THIGH + reach * reach - SHIN * SHIN) / (2.0 * THIGH * reach), -1.0, 1.0))
-				knee = PI - acos(clampf((THIGH * THIGH + SHIN * SHIN - reach * reach) / (2.0 * THIGH * SHIN), -1.0, 1.0))
+				var upper := THIGH * long_legs
+				var lower := SHIN * long_legs
+				var reach := clampf(Vector2(tall, foot.z).length(), 0.25 * long_legs, upper + lower - 0.002)
+				thigh = aim + acos(clampf((upper * upper + reach * reach - lower * lower) / (2.0 * upper * reach), -1.0, 1.0))
+				knee = PI - acos(clampf((upper * upper + lower * lower - reach * reach) / (2.0 * upper * lower), -1.0, 1.0))
 			else:
 				thigh = aim
 		joints[side + "Leg"].basis = Basis(Vector3.BACK, roll) * Basis(Vector3.RIGHT, thigh)

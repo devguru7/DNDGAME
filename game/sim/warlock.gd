@@ -8,6 +8,7 @@ const C := preload("res://core/config.gd")
 const Rules := preload("res://core/rules.gd")
 const Map := preload("res://core/map.gd")
 const Pact := preload("res://core/pact.gd")
+const Kin := preload("res://core/kin.gd")
 const Actor := preload("res://sim/actor.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Bard := preload("res://sim/bard.gd")
@@ -147,8 +148,9 @@ static func _can_cast(m: Node, actor: Actor, bonus := false) -> String:
 
 
 static func _pay(m: Node, actor: Actor, bonus := false) -> void:
-	m.Powers._spend(m, actor, 3)
-	actor.pledged = true
+	# The darkness and the hold are the blood of some tieflings as well, whatever their class.
+	m.Powers._spend(m, actor, 3 if actor.kind == "warlock" else int(m.Powers._slot(m, actor, 2, false)["circle"]))
+	actor.pledged = actor.kind == "warlock"
 	if bonus:
 		actor.bonus_ready_at = m.tick + C.BONUS_TICKS
 	else:
@@ -416,20 +418,22 @@ static func _hold(m: Node, actor: Actor, target: Actor) -> String:
 		reason = "%s — не человек: удержать нельзя" % target.stats["name"]
 	if reason != "":
 		return reason
+	var circle := int(m.Powers._slot(m, actor, 2, false)["circle"])
+	var dc := C.SPELL_DC if actor.kind == "warlock" else Kin.dc(actor.stats["abilities"])
 	_pay(m, actor)
 	var caught: Array[Actor] = [target]
-	var second := second_held(m, actor, target)
+	var second := second_held(m, actor, target) if circle >= 3 else null
 	if second != null:
 		caught.append(second)
 	m.Powers._concentrate(m, actor, {"kind": "hold", "until": m.tick + C.HOLD_TICKS, "targets": []})
 	var victims: Array[Dictionary] = []
 	for other in caught:
-		var roll: Dictionary = m.Powers.save(m, other, "wis", C.SPELL_DC)
+		var roll: Dictionary = m.Powers.save(m, other, "wis", dc)
 		roll["actor"] = other.id
 		victims.append(roll)
-		if not roll["saved"] and Ailments.afflict(m, other, "paralyzed", actor.id, C.HOLD_TICKS, {"spell": "hold", "save": "wis", "dc": C.SPELL_DC}) == "":
+		if not roll["saved"] and Ailments.afflict(m, other, "paralyzed", actor.id, C.HOLD_TICKS, {"spell": "hold", "save": "wis", "dc": dc}) == "":
 			actor.conc["targets"].append(other.id)
-	m.emit("hold", {"actor": actor.id, "dc": C.SPELL_DC, "victims": victims})
+	m.emit("hold", {"actor": actor.id, "dc": dc, "victims": victims})
 	if actor.conc["targets"].is_empty():
 		m.Powers.end_concentration(m, actor, "nobody")
 	return ""

@@ -36,6 +36,7 @@ var _result_buttons := HBoxContainer.new()
 var _menu := PanelContainer.new()
 var _sheet := PanelContainer.new()
 var _sheet_text := Label.new()
+var _sheet_log := Label.new()
 var _lines: PackedStringArray = []
 var _toast_left := 0.0
 var gm_buttons: Dictionary = {}
@@ -293,7 +294,14 @@ func setup(master: bool) -> void:
 	_menu.visible = false
 
 	_root.add_child(_sheet)
-	_sheet.add_child(_sheet_text)
+	var pages := HBoxContainer.new()
+	pages.add_theme_constant_override("separation", 26)
+	_sheet.add_child(pages)
+	for page: Label in [_sheet_text, _sheet_log]:
+		page.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		page.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+		page.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		pages.add_child(page)
 	_sheet.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 	_sheet.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_sheet.grow_vertical = Control.GROW_DIRECTION_BOTH
@@ -368,7 +376,7 @@ func asking() -> bool:
 
 
 ## The outfits, while the room waits for the start.
-func open_wardrobe(kind: String, look: String) -> void:
+func open_wardrobe(kind: String, look: String, origin := "") -> void:
 	if _closet == null:
 		_closet = PanelContainer.new()
 		_opaque(_closet)
@@ -383,7 +391,7 @@ func open_wardrobe(kind: String, look: String) -> void:
 		_closet.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 		_closet.grow_horizontal = Control.GROW_DIRECTION_BOTH
 		_closet.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_wardrobe.wear(kind, look)
+	_wardrobe.wear(kind, look, origin)
 	_closet.visible = true
 
 
@@ -554,9 +562,37 @@ func menu_open() -> bool:
 	return _menu.visible
 
 
+## The hero on the left page, the journal on the right one. The letters shrink until both fit
+## into the window, whatever its size and the size of the text in the settings.
 func toggle_sheet(text: String) -> void:
 	_sheet.visible = not _sheet.visible
-	_sheet_text.text = text + "\n\nЖурнал\n" + "\n".join(_lines.slice(maxi(0, _lines.size() - 18)))
+	if not _sheet.visible:
+		return
+	var room := get_viewport().get_visible_rect().size - Vector2(70, 60)
+	var wide := minf(room.x, 1280.0) - 26.0
+	_sheet_text.text = text
+	for letters in [16, 15, 14, 13, 12, 11, 10]:
+		var tall := 0.0
+		for page: Array in [[_sheet_text, 0.64], [_sheet_log, 0.36]]:
+			var label: Label = page[0]
+			label.add_theme_font_size_override("font_size", letters)
+			label.custom_minimum_size = Vector2(wide * page[1], 0)
+			label.size.x = wide * page[1]
+			if label == _sheet_log: # as much of it as stands beside the hero
+				var last := _lines.size() - 1
+				label.text = "Журнал"
+				var told := ""
+				while last >= 0:
+					told = "\n" + _lines[last] + told
+					label.text = "Журнал" + told
+					if label.get_line_count() * label.get_line_height() > maxf(tall, room.y * 0.6) - 24.0:
+						break
+					last -= 1
+			tall = maxf(tall, label.get_line_count() * label.get_line_height())
+		if tall <= room.y - 24.0:
+			break
+	_sheet.reset_size()
+	_sheet.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 
 
 func _process(delta: float) -> void:

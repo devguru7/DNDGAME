@@ -32,7 +32,7 @@ func clear() -> void:
 
 func _create(state: Dictionary) -> void:
 	body = Actor.new()
-	body.setup(state["id"], state["kind"], {"max_hp": state["max_hp"], "name": state["name"]}, state["pos"])
+	body.setup(state["id"], state["kind"], {"max_hp": state["max_hp"], "name": state["name"], "kin": state.get("kin", ""), "line": state.get("line", "")}, state["pos"])
 	body.collision_layer = 0 # it only collides with others, nothing collides with it
 	body.yaw = state["yaw"]
 	add_child(body)
@@ -41,8 +41,10 @@ func _create(state: Dictionary) -> void:
 
 
 func _copy(state: Dictionary) -> void:
-	if body.form != state["form"]: # another size and another pace from this tick on
+	if body.form != state["form"] or body.large_until != state.get("large", 0): # another size and another pace from this tick on
+		body.large_until = state.get("large", 0)
 		body.wear(state["form"])
+		body.collision_layer = 0
 	body.position = state["pos"]
 	body.hp = state["hp"]
 	body.dead = state["dead"]

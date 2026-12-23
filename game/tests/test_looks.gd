@@ -11,6 +11,8 @@ const Server := preload("res://net/server.gd")
 const Client := preload("res://net/client.gd")
 const Figure := preload("res://view/figure.gd")
 const Look := preload("res://view/look.gd")
+const Kin := preload("res://core/kin.gd")
+const Physique := preload("res://view/physique.gd")
 const Motion := preload("res://view/motion.gd")
 const Wardrobe := preload("res://view/wardrobe.gd")
 
@@ -24,6 +26,7 @@ func run(tree: SceneTree) -> void:
 	_models()
 	await _contract()
 	await _feet()
+	await _species()
 	await _choice()
 	await _joining()
 
@@ -177,6 +180,122 @@ func _feet() -> void:
 		var at: Vector3 = (climber._joints[side] as Node3D).global_position
 		t.check(absf(at.y - Motion.ANKLE - Map.height_at(at.x, at.z)) < 0.06, "%s rests on the slope: %.3f" % [side, at.y - Motion.ANKLE - Map.height_at(at.x, at.z)])
 	climber.free()
+	await t.process_frame
+	t.groups_done += 1
+
+
+## Every outfit on every species: one height with the server, whole joints, nothing before
+## the eyes, feet on the floor. No model is stored for a combination.
+func _species() -> void:
+	var worn := 0
+	for kin: String in Kin.ALL:
+		for line: String in Kin.ALL[kin]["lines"]:
+			t.check(ResourceLoader.exists(Physique.head_path(kin, line)) or kin == "human", "a head for %s %s" % [kin, line])
+		var line: String = Kin.ALL[kin]["lines"].keys()[0]
+		var body := Kin.body(kin)
+		var sound := true
+		var tall := true
+		var hidden := true
+		for entry: Array in _all():
+			if not C.HEROES.has(entry[0]):
+				continue
+			var figure := Figure.new()
+			figure.on_map = false
+			figure.build(entry[0], entry[1], "", Kin.join(kin, line))
+			t.root.add_child(figure)
+			figure.set_process(false)
+			figure.apply(_state(entry[0]).merged({"kin": kin, "line": line, "large": 0}))
+			var shape: CapsuleShape3D = figure._collider.shape
+			tall = tall and is_equal_approx(shape.height, body["height"]) and is_equal_approx(shape.radius, body["radius"]) \
+				and absf(figure._body.scale.y * Physique.crown(kin) / Physique.crown("human") - float(body["height"]) / 1.8) < 0.001
+			for call: String in ["swing", "cast", "exhale", "flinch"]:
+				figure.call(call)
+				for i in 4:
+					figure._process(STEP)
+			for name: String in figure._joints:
+				sound = sound and (figure._joints[name] as Node3D).transform.is_finite()
+			figure.set_first_person(true)
+			for name: String in ["Head", "Torso", "Hips", "Jaw", "Tail", "Tail2", "Tail3"]:
+				for child: Node in (figure._joints[name] as Node).get_children() if figure._joints.has(name) else []:
+					hidden = hidden and not (child is MeshInstance3D and (child as MeshInstance3D).visible)
+			worn += 1
+			figure.free()
+		t.check(tall, "%s stands as tall as on the server in every outfit" % kin)
+		t.check(sound, "%s: every joint stays finite" % kin)
+		t.check(hidden, "%s: nothing of the body blocks the eyes" % kin)
+		await t.process_frame
+	t.check(worn == 324, "twelve classes, three outfits, nine species: %d" % worn)
+	# The colours reach the meshes, once for all who share them.
+	var ids := {}
+	for i in 2:
+		var orc := Figure.new()
+		orc.build("rogue", "shadow", "", "orc")
+		var head: MeshInstance3D = orc._joints["Head"].get_node("HeadShape")
+		ids[head.mesh.get_instance_id()] = true
+		var skins := {}
+		for surface in head.mesh.get_surface_count():
+			for tint: Color in head.mesh.surface_get_arrays(surface)[Mesh.ARRAY_COLOR]:
+				if absf(tint.a - Physique.SKIN) < 0.05:
+					skins[Color(tint, 1.0).to_html(false).left(1)] = true
+		t.check(skins.size() == 1 and skins.has("7"), "the skin of an orc is green: %s" % [skins.keys()])
+		orc.free()
+	t.check(ids.size() == 1, "two orcs share one painted mesh")
+	var dragon := Figure.new()
+	dragon.build("barbarian", "whaler", "", "dragonborn:blue")
+	var strands := 0
+	for name: String in dragon._joints:
+		for child: Node in (dragon._joints[name] as Node).get_children():
+			for surface in (child as MeshInstance3D).mesh.get_surface_count() if child is MeshInstance3D else 0:
+				var arrays := (child as MeshInstance3D).mesh.surface_get_arrays(surface)
+				for corner: int in arrays[Mesh.ARRAY_INDEX]:
+					strands += int(absf(arrays[Mesh.ARRAY_COLOR][corner].a - Physique.HAIR) < 0.05)
+	t.check(strands == 0, "a dragonborn wears no hair or beard: %d" % strands)
+	dragon.free()
+	# A giant grows on the screen as in the simulation, and comes back.
+	var giant := Figure.new()
+	giant.build("fighter", "channel", "", "goliath:stone")
+	t.root.add_child(giant)
+	giant.set_process(false)
+	var state := _state("fighter").merged({"kin": "goliath", "line": "stone", "large": 0})
+	giant.apply(state)
+	var small := giant._body.scale.x
+	giant.apply(state.merged({"large": 999}, true))
+	for i in 180:
+		giant._process(STEP)
+	t.check(absf(giant._body.scale.x / small - 1.3) < 0.01 and is_equal_approx((giant._collider.shape as CapsuleShape3D).height, 2.2 * 1.3), "a grown goliath: x%.2f" % (giant._body.scale.x / small))
+	giant.apply(state.merged({"large": 0}, true))
+	for i in 180:
+		giant._process(STEP)
+	t.check(absf(giant._body.scale.x / small - 1.0) < 0.01, "and its own size again")
+	giant.free()
+	for origin: String in ["dwarf", "gnome:rock", "halfling", "elf:high", "goliath:hill"]:
+		var walker := Figure.new()
+		walker.on_map = false
+		walker.predicted = true
+		walker.build("rogue", "scout", "", origin)
+		t.root.add_child(walker)
+		walker.set_process(false)
+		walker.apply(_state("rogue").merged({"kin": origin.get_slice(":", 0), "large": 0}))
+		var lowest := INF
+		var highest := 0.0
+		for i in 150:
+			walker.position.z -= 4.5 * STEP
+			walker._process(STEP)
+			if i > 60:
+				for side: String in ["LeftFoot", "RightFoot"]:
+					var high: float = (walker._joints[side] as Node3D).global_position.y / walker._body.scale.y - Motion.ANKLE
+					lowest = minf(lowest, high)
+					highest = maxf(highest, high)
+		t.check(lowest > -0.05 and lowest < 0.03 and highest > 0.04, "%s: feet touch the floor and lift from it, %.3f to %.3f" % [origin, lowest, highest])
+		walker.free()
+	# With no models at all the boxes are as tall as the species too.
+	Look.folder = "res://assets/nowhere/"
+	var plain := Figure.new()
+	plain.build("wizard", "stars", "", "gnome:forest")
+	t.check(not plain.is_carved() and is_equal_approx(plain._body.scale.x, 1.1 / 1.8), "the plain figure is as small as the gnome")
+	plain.free()
+	Look.folder = Look.FOLDER
+	Look._scenes.clear()
 	await t.process_frame
 	t.groups_done += 1
 

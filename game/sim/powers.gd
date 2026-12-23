@@ -17,6 +17,8 @@ const Paladin := preload("res://sim/paladin.gd")
 const Ranger := preload("res://sim/ranger.gd")
 const Sorcerer := preload("res://sim/sorcerer.gd")
 const Warlock := preload("res://sim/warlock.gd")
+const Kindred := preload("res://sim/kindred.gd")
+const Kin := preload("res://core/kin.gd")
 const Sorcery := preload("res://core/sorcery.gd")
 
 
@@ -60,14 +62,14 @@ static func rescue(m: Node, actor: Actor, face: int, bonus: int, goal: int, atta
 
 
 ## One saving throw. The helpless fail Strength and Dexterity automatically.
-static func save(m: Node, actor: Actor, ability: String, dc: int, cover := 0, favoured := false, hindered := false) -> Dictionary:
+static func save(m: Node, actor: Actor, ability: String, dc: int, cover := 0, favoured := false, hindered := false, against := "") -> Dictionary:
 	if actor.under("limp") and ability in ["str", "dex"]:
 		return {"face": 0, "bonus": 0, "bless": 0, "saved": false}
 	var bonus := int(actor.stats[ability + "_save"]) + cover + Paladin.aura(m, actor) - Ailments.burden(actor)
 	# Danger Sense helps a barbarian who can act, a rage every barbarian's Strength.
 	var better := actor.kind == "barbarian" and ((ability == "dex" and actor.can_act()) or (ability == "str" and raging(m, actor)))
-	better = better or favoured or ability == "dex" and Monk.evades(m, actor)
-	var face := Rules.d20(m.dice, better, hindered or ability == "dex" and actor.has("restrained"))
+	better = better or favoured or ability == "dex" and Monk.evades(m, actor) or Kin.favours(Kindred.of(actor), ability, against)
+	var face := Kindred.d20(m, actor, better, hindered or ability == "dex" and actor.has("restrained") or ability == "str" and Kindred.enfeebled(m, actor))
 	var extra := bless_die(m, actor)
 	var last := rescue(m, actor, face, bonus + extra, dc)
 	bonus += last["extra"]
@@ -85,7 +87,7 @@ static func check(m: Node, actor: Actor, skill: String, dc: int, mode := 0, list
 		strong = true
 	var fond: bool = listener != null and skill in Skills.SOCIAL and Ailments.charmed_by(listener, actor)
 	var played := skill == "performance" and Skills.handy(actor.stats, skill)
-	var face := Rules.d20(m.dice, mode > 0 or fond or played or strong and raging(m, actor), mode < 0 or Ailments.weak(m, actor, Skills.LIST[skill][0]))
+	var face := Kindred.d20(m, actor, mode > 0 or fond or played or strong and (raging(m, actor) or actor.large_until > m.tick), mode < 0 or Ailments.weak(m, actor, Skills.LIST[skill][0]))
 	var last := rescue(m, actor, face, bonus, dc)
 	face = last["face"]
 	bonus += last["extra"]
@@ -233,6 +235,8 @@ static func _bonus_ready(m: Node, actor: Actor) -> String:
 
 ## A spell cast with an action or a bonus action locks further slots for a while.
 static func _slot(m: Node, actor: Actor, minimum: int, highest: bool) -> Dictionary:
+	if actor.lent > 0: # a gift of the blood, cast for free
+		return {"reason": "", "circle": actor.lent}
 	if m.tick < actor.slot_lock_until:
 		return {"reason": "Ячейку только что тратили"}
 	var circle := free_slot(actor, minimum, highest)
@@ -242,8 +246,9 @@ static func _slot(m: Node, actor: Actor, minimum: int, highest: bool) -> Diction
 
 
 static func _spend(m: Node, actor: Actor, circle: int) -> void:
-	actor.slots[circle - 1] -= 1
-	actor.slot_lock_until = m.tick + C.SLOT_LOCK_TICKS
+	if actor.lent == 0:
+		actor.slots[circle - 1] -= 1
+		actor.slot_lock_until = m.tick + C.SLOT_LOCK_TICKS
 	actor.hidden = 0 # the words give the caster away
 	actor.channel_until = 0
 
@@ -251,7 +256,7 @@ static func _spend(m: Node, actor: Actor, circle: int) -> void:
 # --- health ----------------------------------------------------------------
 
 static func heal(m: Node, target: Actor, amount: int) -> int:
-	if target.dead or target.captured or amount <= 0:
+	if target.dead or target.captured or amount <= 0 or target.chilled_until > m.tick:
 		return 0
 	var before := maxi(0, target.hp)
 	target.hp = mini(target.max_hp, before + amount)
@@ -323,6 +328,7 @@ static func upkeep(m: Node, actor: Actor) -> void:
 	Ranger.upkeep(m, actor)
 	Sorcerer.upkeep(m, actor)
 	Warlock.upkeep(m, actor)
+	Kindred.upkeep(m, actor)
 	if actor.surge_swings > 0 and m.tick >= actor.surge_until:
 		actor.surge_swings = 0
 	actor.slowed = actor.slow_until > m.tick or rough_ground(m, actor)
@@ -344,7 +350,7 @@ static func _held(m: Node, foe: Actor) -> void:
 		foe.escape_at = m.tick + C.ESCAPE_TICKS
 		foe.attack_ready_at = maxi(foe.attack_ready_at, m.tick + C.GUARD_INTERVAL) # its action
 		var strong := int(foe.stats["athletics"]) >= int(foe.stats["dex_save"])
-		var face := Rules.d20(m.dice, false, Ailments.weak(m, foe, "str" if strong else "dex"))
+		var face := Rules.d20(m.dice, false, Ailments.weak(m, foe, "str" if strong else "dex") or strong and Kindred.enfeebled(m, foe))
 		var bonus := maxi(int(foe.stats["athletics"]), int(foe.stats["dex_save"])) - Ailments.burden(foe)
 		var free := face + bonus >= C.FIST_DC
 		if free:
@@ -634,6 +640,7 @@ static func rest(m: Node) -> void:
 							hero.slots[circle - 1] += 1
 							left -= circle
 							hero.recovered = true
+		hero.kin_used.erase("rush")
 		var hound := Ranger.hound_of(m, hero)
 		if hound != null:
 			heal(m, hound, hound.max_hp)
@@ -727,7 +734,7 @@ static func _misty_step(m: Node, actor: Actor, aim: Vector3, exact := false) -> 
 	var slot := _slot(m, actor, 2, false)
 	if slot["reason"] != "":
 		return slot["reason"]
-	var place := Landing.find(m.get_world_3d().direct_space_state, actor.position, actor.radius, [actor.get_rid()], aim, exact)
+	var place := Landing.find(m.get_world_3d().direct_space_state, actor.position, actor.radius, [actor.get_rid()], aim, exact, actor.eyes, actor.tall)
 	if place.has("reason"):
 		return place["reason"]
 	if actor.has("blinded"):
@@ -788,7 +795,7 @@ static func seen_by_foe(m: Node, actor: Actor) -> bool:
 	for other: Actor in m.actors.values():
 		if not other.is_foe() or not other.can_act() or not Ailments.sees(other, actor):
 			continue
-		if m.line_clear(other.eye(), actor.eye()) or m.line_clear(other.eye(), actor.at_height(0.8)):
+		if (m.line_clear(other.eye(), actor.eye()) or m.line_clear(other.eye(), actor.at_height(0.8))) and not Kindred.behind_somebody(m, other, actor):
 			return true
 	return false
 

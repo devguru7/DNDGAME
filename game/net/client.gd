@@ -17,6 +17,7 @@ var snap: Dictionary = {}
 var resume_key := "" # lets this player get the same hero back after a lost connection
 var hero_class := "fighter"
 var look := "" # the outfit asked for when joining
+var origin := "" # the species asked for, "elf:wood"
 var _net := Transport.new()
 var _peer: ENetPacketPeer
 var _token := ""
@@ -36,8 +37,9 @@ var _beat := 0.0
 var _protected := false
 
 
-func start(address: String, port: int, token: String, cls: String, hero_name: String = "", tls: TLSOptions = null, resume: String = "", outfit: String = "") -> bool:
+func start(address: String, port: int, token: String, cls: String, hero_name: String = "", tls: TLSOptions = null, resume: String = "", outfit: String = "", blood: String = "") -> bool:
 	look = outfit
+	origin = blood
 	_token = token
 	_name = hero_name
 	hero_class = cls
@@ -91,7 +93,7 @@ func _process(delta: float) -> void:
 				_reached = true
 				_wait = 0.0
 				_peer.set_timeout(32, 3000, 8000)
-				_net.send(_peer, {"t": "hello", "version": C.VERSION, "token": _token, "cls": hero_class, "name": _name, "look": look, "resume": resume_key})
+				_net.send(_peer, {"t": "hello", "version": C.VERSION, "token": _token, "cls": hero_class, "name": _name, "look": look, "origin": origin, "resume": resume_key})
 			"disconnect":
 				if seat == -1:
 					_fail(_no_answer())

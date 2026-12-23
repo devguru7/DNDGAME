@@ -5,6 +5,7 @@ extends VBoxContainer
 const C := preload("res://core/config.gd")
 const Arena := preload("res://sim/arena.gd")
 const Figure := preload("res://view/figure.gd")
+const Kin := preload("res://core/kin.gd")
 const Stage := preload("res://view/stage_light.gd")
 
 signal chosen(look: String)
@@ -14,6 +15,7 @@ const SHOW := [[0.0, "run"], [1.5, "stop"], [1.9, "swing"], [2.5, "swing"], [3.2
 
 var kind := ""
 var look := ""
+var origin := "" # species and branch
 
 var _viewport := SubViewport.new()
 var _camera := Camera3D.new()
@@ -71,16 +73,17 @@ func _step(by: int) -> void:
 	for i in names.size():
 		if names[i][0] == look:
 			index = i
-	wear(kind, str(names[posmod(index + by, names.size())][0]))
+	wear(kind, str(names[posmod(index + by, names.size())][0]), origin)
 	chosen.emit(look)
 
 
-func wear(hero_class: String, outfit: String) -> void:
+func wear(hero_class: String, outfit: String, blood := "") -> void:
 	outfit = C.look_or_default(hero_class, outfit)
-	if kind == hero_class and look == outfit and _figure != null:
+	if kind == hero_class and look == outfit and origin == blood and _figure != null:
 		return
 	kind = hero_class
 	look = outfit
+	origin = blood
 	if _figure != null:
 		_figure.queue_free()
 	_figure = Figure.new()
@@ -88,13 +91,13 @@ func wear(hero_class: String, outfit: String) -> void:
 	_figure.solid = false
 	_figure.predicted = true
 	_figure.on_map = false
-	_figure.build(kind, look)
+	_figure.build(kind, look, "", origin)
 	_viewport.add_child(_figure)
 	_figure.apply({"name": "", "pos": Vector3.ZERO, "yaw": 0.0, "hp": 1, "max_hp": 1, "dead": false, "dying": false, "stable": false,
 		"prone": false, "moving": false, "weapon": "sword" if kind == "rogue" else "", "react": "on"})
 	for entry: Array in C.LOOKS[kind]:
 		if entry[0] == look:
-			_title.text = entry[1]
+			_title.text = "%s · %s м" % [entry[1], String.num(Kin.body(Kin.split(origin)[0])["height"], 2).replace(".", ",")]
 
 
 func play() -> void:
@@ -123,5 +126,6 @@ func _process(delta: float) -> void:
 		_figure.position.z -= 4.5 * delta
 		if _figure.position.z < -30.0:
 			_figure.position.z = 0.0
-	var at := _figure.position + Vector3(0, 1.02, 0)
-	_camera.look_at_from_position(at + Vector3(sin(_turn), 0.18, cos(_turn)) * 4.5, at)
+	var tall: float = Kin.body(Kin.split(origin)[0])["height"] # the small ones come closer, yet still look small
+	var at := _figure.position + Vector3(0, tall * 0.5 + 0.12, 0)
+	_camera.look_at_from_position(at + Vector3(sin(_turn), 0.18, cos(_turn)) * (2.3 + 1.22 * tall), at)

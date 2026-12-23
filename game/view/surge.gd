@@ -17,6 +17,7 @@ const LOOKS := {
 	"acid": [Color(0.55, 0.90, 0.15), Color(0.88, 1.0, 0.45), "drop", 0.75],
 	"poison": [Color(0.48, 0.62, 0.22), Color(0.62, 0.42, 0.66), "drop", 1.7],
 	"thunder": [Color(0.62, 0.66, 0.78), Color(0.93, 0.95, 1.0), "ring", 1.0],
+	"necrotic": [Color(0.38, 0.30, 0.46), Color(0.62, 0.95, 0.62), "splinter", 0.9],
 	"psychic": [Color(0.95, 0.35, 0.80), Color(0.70, 0.55, 1.0), "splinter", 1.0],
 }
 const HALF := 0.4636 # of the cone: as wide as it is long
@@ -185,8 +186,8 @@ static func _yaw_of(dir: Vector3) -> float:
 	return atan2(-dir.x, -dir.z)
 
 
-## A dragon's breath: it pours from the mouth and fills the whole cone.
-static func exhale(tip: Vector3, dir: Vector3, element: String, bright: bool) -> Node3D:
+## A dragon's breath: it pours from the mouth and fills the whole cone, or a straight line.
+static func exhale(tip: Vector3, dir: Vector3, element: String, bright: bool, shape := "cone") -> Node3D:
 	var place := Node3D.new()
 	place.position = tip
 	place.rotation.y = _yaw_of(dir)
@@ -200,6 +201,10 @@ static func exhale(tip: Vector3, dir: Vector3, element: String, bright: bool) ->
 			var turn := i * 2.39996 + wave
 			var wide := tan(HALF) * k * C.BREATH_LENGTH * (0.35 + 0.6 * fposmod(i * 0.618, 1.0))
 			var at := Vector3(cos(turn) * wide, sin(turn) * wide * 0.75, -k * C.BREATH_LENGTH)
+			if shape == "line":
+				k = (i + 0.5) / 22.0
+				wide = C.KIN_LINE_HALF * fposmod(i * 0.618, 1.0)
+				at = Vector3(cos(turn) * wide, sin(turn) * wide * 0.6, -k * C.KIN_LINE)
 			var aim := Quaternion(Vector3.UP, at.normalized())
 			places.append(Transform3D(Basis(aim).scaled_local(Vector3.ONE * (0.18 + 0.5 * k) * (minf(look[3], 0.9) if round_one else float(look[3]))), at))
 		var pieces := _swarm(element, places, (0.85 if bright else 0.55) * (0.6 if round_one else 1.0))

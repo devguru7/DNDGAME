@@ -4,6 +4,7 @@ extends RefCounted
 ## predicting client and the camera read the same table.
 
 const C := preload("res://core/config.gd")
+const Kin := preload("res://core/kin.gd")
 
 const TALL := 1.8 # a standing hero
 const EYES := 1.5
@@ -34,8 +35,9 @@ static func body(form: String) -> Dictionary:
 	return HOUND if form == "hound" else ALL.get(form, {})
 
 
+## The size of any body from its snapshot: a beast's, or that of the hero's species.
 static func of(state: Dictionary) -> Dictionary:
-	return body(state.get("form", ""))
+	return body(state["form"]) if state.get("form", "") != "" else Kin.body(state.get("kin", ""), state.get("large", 0) > 0)
 
 
 static func eyes(state: Dictionary) -> float:
@@ -56,6 +58,7 @@ static func worn(own: Dictionary, form: String) -> Dictionary:
 	var beast: Dictionary = ALL[form]
 	var out := own.duplicate()
 	out["own"] = own
+	out.erase("resist") # the blood of a species sleeps under the hide
 	out["ac"] = beast["ac"]
 	out["attack"] = beast["attack"]
 	out["beast"] = beast["skills"]

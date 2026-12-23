@@ -397,7 +397,7 @@ static func _dread(m: Node, actor: Actor) -> String:
 		if other.id in kept:
 			victims.append({"actor": other.id, "saved": true, "spared": true})
 			continue
-		var roll: Dictionary = m.Powers.save(m, other, "wis", dc(m, actor), 0, false, other.id == chief)
+		var roll: Dictionary = m.Powers.save(m, other, "wis", dc(m, actor), 0, false, other.id == chief, "frightened")
 		if not roll["saved"]:
 			broken.append(other)
 		roll.merge({"actor": other.id})
@@ -445,7 +445,7 @@ static func _terror(m: Node, actor: Actor) -> void:
 		if m.tick < int(actor.conc["turns"][id]):
 			continue
 		if not Ailments.sees(victim, actor) or not m.line_clear(victim.eye(), actor.eye()):
-			var roll: Dictionary = m.Powers.save(m, victim, "wis", dc(m, actor))
+			var roll: Dictionary = m.Powers.save(m, victim, "wis", dc(m, actor), 0, false, false, "frightened")
 			m.emit("dread_save", {"actor": victim.id, "face": roll["face"], "bonus": roll["bonus"] + roll["bless"], "dc": dc(m, actor), "saved": roll["saved"]})
 			if roll["saved"]:
 				Ailments.lift(m, victim, "dread", actor.id)

@@ -21,6 +21,8 @@ const Ranger := preload("res://sim/ranger.gd")
 const Hound := preload("res://sim/hound.gd")
 const Sorcerer := preload("res://sim/sorcerer.gd")
 const Warlock := preload("res://sim/warlock.gd")
+const Kindred := preload("res://sim/kindred.gd")
+const Kin := preload("res://core/kin.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Conditions := preload("res://core/conditions.gd")
 const Powers := preload("res://sim/powers.gd")
@@ -59,6 +61,7 @@ var cargo := "intact"
 var rope_hp := C.ROPE_HP
 var cargo_hit_at := 0
 var settle_at := 0
+var toys: Array = [] # clockwork boxes of the rock gnomes: {"at", "by"}
 var gm_body := 0 # the monster the game master controls, 0 for none
 
 var hounds: Dictionary = {} # actor id -> its mind
@@ -169,11 +172,13 @@ func _spawn_point(hero_class: String, place: int, body: Actor = null) -> Vector3
 	return best
 
 
-func add_hero(seat: int, hero_class: String, hero_name: String = "", look: String = "") -> Actor:
+## origin: the species and its branch, "elf:wood"; an empty one is a hero without traits.
+func add_hero(seat: int, hero_class: String, hero_name: String = "", look: String = "", origin: String = "") -> Actor:
 	look = C.look_or_default(hero_class, look)
-	_seats[seat] = {"cls": hero_class, "name": hero_name, "look": look}
+	var blood := Kin.split(origin)
+	_seats[seat] = {"cls": hero_class, "name": hero_name, "look": look, "origin": Kin.join(blood[0], blood[1])}
 	var hero := Actor.new()
-	var data: Dictionary = C.HEROES[hero_class].duplicate()
+	var data := Kin.fit(C.HEROES[hero_class], blood[0], blood[1])
 	data["title"] = data["name"]
 	if hero_name != "":
 		data["name"] = hero_name
@@ -281,6 +286,7 @@ func _clear_world(next_phase: String) -> void:
 	burn_at = 0
 	trails.clear()
 	glooms.clear()
+	toys.clear()
 	gm_body = 0
 	hazards.clear()
 	proposals.clear()
@@ -291,7 +297,7 @@ func _seat_heroes() -> void:
 	var seats := _seats.keys()
 	seats.sort()
 	for seat: int in seats:
-		add_hero(seat, _seats[seat]["cls"], _seats[seat]["name"], _seats[seat]["look"])
+		add_hero(seat, _seats[seat]["cls"], _seats[seat]["name"], _seats[seat]["look"], _seats[seat]["origin"])
 
 
 ## A new epoch: the whole scene from its beginning.
@@ -361,15 +367,15 @@ func load_state(data: Dictionary) -> void:
 		var id: int = body["id"]
 		var actor: Actor
 		if C.HEROES.has(body["kind"]):
-			actor = add_hero(id, body["kind"], body["name"], str(body.get("look", ""))) # an unknown look falls back to the first
+			actor = add_hero(id, body["kind"], body["name"], str(body.get("look", "")), str(body.get("origin", ""))) # an unknown look falls back to the first
 		elif body["kind"] == "hound":
 			actor = actors[id] # came with its owner
 		else:
 			actor = _spawn_monster(id, body["kind"], body["pos"], C.SPAWN_FIGHTER,
 				{"name": body["name"], "max_hp": body["fields"]["max_hp"]})
 		Save._give(actor, Save.ACTOR_FIELDS, body["fields"])
-		if actor.form != "":
-			actor.wear(actor.form)
+		if actor.is_hero():
+			actor.wear(actor.form) # and the size a gift has given
 		actor.position = body["pos"]
 		if actor.dead or actor.captured:
 			actor.collision_layer = 0
@@ -755,6 +761,15 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 			return Warlock.take_up(self, actor, str(data.get("id", ""))) if actor.kind == "warlock" else "Умение колдуна"
 		"gift": # a line of the warlock's panel
 			return Warlock.use_gift(self, actor, str(data.get("id", ""))) if actor.kind == "warlock" else "Умение колдуна"
+		"kin": # a gift of the species
+			var whom: Actor = actors.get(int(data.get("target", 0)))
+			var where: Variant = data.get("aim", Vector3.ZERO)
+			var turned: Variant = data.get("yaw")
+			if not actor.is_hero():
+				return "Это могут герои"
+			if turned is float and is_finite(turned):
+				actor.yaw = wrapf(turned, -PI, PI)
+			return Kindred.use(self, actor, str(data.get("id", "")), whom, where if where is Vector3 and (where as Vector3).is_finite() else actor.position)
 		"font": # points into a slot, or back
 			return Sorcerer.font(self, actor, int(data.get("circle", 0)), bool(data.get("undo", false))) if actor.kind == "sorcerer" else "Умение чародея"
 		"hound": # a spoken word to the dog; the key says the same by turns
@@ -791,6 +806,8 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 			var reason: String = mission.use(self, actor)
 			if reason == Mission.NOTHING and actor.kind != "sorcerer" and Sorcerer.breath_of(self, actor) != null: # lent by a friend
 				return Sorcerer.exhale(self, actor)
+			if reason == Mission.NOTHING and Kindred.toy_beside(self, actor) != -1:
+				return Kindred.wind(self, actor, Kindred.toy_beside(self, actor))
 			return Ranger.read_tracks(self, actor) if reason == Mission.NOTHING and actor.kind == "ranger" else reason
 		"break":
 			return _break_by_force(actor)
@@ -1107,6 +1124,10 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 		disadvantage = true
 	if Paladin.shone(self, target):
 		advantage = true
+	if Kindred.outlined(self, target) and Ailments.sees(source, target):
+		advantage = true
+	if not ranged and Kindred.enfeebled(self, source):
+		disadvantage = true
 	if target.shaken_until > tick:
 		advantage = true
 		target.shaken_until = 0
@@ -1118,7 +1139,7 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 		source.vex_until = 0
 	if source.is_foe() and not target.is_foe() and Powers.protect(self, source, target):
 		disadvantage = true
-	var face := Rules.d20(dice, advantage, disadvantage)
+	var face := Kindred.d20(self, source, advantage, disadvantage)
 	var bless := Powers.bless_die(self, source)
 	var to_hit := int(options.get("to_hit", source.stats["attack"])) + bless - Ailments.burden(source)
 	if Paladin.hallowed(self, source) and not ranged:
@@ -1151,6 +1172,11 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 	var total := 0
 	if hit:
 		var rolled := Rules.damage(dice, count, sides, bonus, critical)
+		if Kindred.savage(self, source, "piercing" if options.get("blade", false) else str(options.get("type", HARM.get(source.kind, ""))), options.has("spell")):
+			var again := Rules.damage(dice, count, sides, bonus, critical)
+			data["savage"] = [rolled["total"], again["total"]]
+			if again["total"] > rolled["total"]:
+				rolled = again
 		if options.has("spell"):
 			Sorcerer.temper(self, source, rolled, sides, options["spell"])
 			options["rolled"] = rolled["faces"].slice(0, rolled["first"])
@@ -1214,6 +1240,11 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 		if hunt.has("mark"):
 			data["mark"] = hunt["mark"]
 			total += Powers.soak(self, target, Rules.total(hunt["mark"]), "force")
+		var giant := Kindred.extra(self, source, critical)
+		if not giant.is_empty():
+			data["giant"] = giant
+			total += Powers.soak(self, target, Rules.total(dice_array(giant["faces"])), giant["type"])
+		total = Kindred.weaken(self, source, total)
 		data["damage"] = total
 		if options.get("vex", false) and total > 0:
 			source.vex_target = target.id
@@ -1243,6 +1274,9 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 			target.stands_at = 0
 		if source.kind == "warlock" and target.is_foe() and not target.in_fight():
 			Warlock._boon(self, source)
+		if data.has("giant"):
+			Kindred.after_hit(self, target, data["giant"]["line"])
+		Kindred.answer(self, target, source)
 		Warlock.rebuke(self, target, source)
 		if not options.get("reaction", false):
 			Ranger.bind(self, source, target)
@@ -1271,6 +1305,9 @@ func hurt(target: Actor, amount: int, critical: bool) -> void:
 	target.hidden = 0
 	target.stray = false
 	Ailments.struck(self, target)
+	amount = Kindred.endure(self, target, amount)
+	if amount <= 0:
+		return
 	var taken := amount
 	if target.hp > 0: # temporary hit points go first; the blow still shakes concentration
 		var buffer := mini(target.temp_hp, amount)
@@ -1317,6 +1354,9 @@ func _wound(target: Actor, amount: int, critical: bool) -> void:
 		"dead":
 			_die(target)
 		"dying":
+			if Kindred.relentless(self, target):
+				target.hp = 1
+				return
 			target.hp = 0
 			target.dying = true
 			target.tally = {"successes": 0, "failures": 0}
@@ -1414,7 +1454,8 @@ func _check_fall(actor: Actor, was: float) -> void:
 ## Whoever fell climbs back up by the stairs, hurt and out of breath.
 func _land(actor: Actor) -> void:
 	actor.falling_until = 0
-	actor.collision_layer = C.LAYER_ACTOR if not actor.captured else 0
+	if not actor.captured:
+		actor.solid()
 	for degrees: float in [180.0, 172.0, 188.0, 164.0, 196.0, 156.0, 204.0]:
 		var spot := Map.ring_point(degrees)
 		if room_at(actor, spot):
@@ -1462,9 +1503,10 @@ func _hit_thing(actor: Actor, what: Dictionary, armor: int, weapon: String, coun
 	var strong := actor.kind == "barbarian"
 	if strong and actor.reckless:
 		actor.reckless_until = tick + C.RECKLESS_TICKS
-	var face := Rules.d20(dice, actor.reckless_until > tick or actor.has("invisible"),
-		actor.under("clumsy") or Ailments.scared(self, actor) or (_shoots(actor) and _hostile_adjacent(actor)))
-	var to_hit := int(actor.stats["attack"]) + Powers.bless_die(self, actor) - Ailments.burden(actor) + (C.BLADE_BONUS if Paladin.hallowed(self, actor) else 0) + (C.ARCHERY if weapon == "Длинный лук" else 0)
+	var innate := weapon == "Огненный снаряд" and actor.kind != "wizard" # the bolt of an infernal tiefling
+	var face := Kindred.d20(self, actor, actor.reckless_until > tick or actor.has("invisible"),
+		actor.under("clumsy") or Ailments.scared(self, actor) or ((_shoots(actor) or innate) and _hostile_adjacent(actor)))
+	var to_hit := (Kindred.skill(actor) if innate else int(actor.stats["attack"])) + Powers.bless_die(self, actor) - Ailments.burden(actor) + (C.BLADE_BONUS if Paladin.hallowed(self, actor) else 0) + (C.ARCHERY if weapon == "Длинный лук" else 0)
 	var last := Powers.rescue(self, actor, face, to_hit, armor, true)
 	face = last["face"]
 	to_hit += last["extra"]
@@ -1694,7 +1736,7 @@ func _break_wave(body: Actor, hazard: Dictionary) -> void:
 		var at := along(from, dir, actor.position)
 		if not actor.dead and at.x >= 0.0 and at.x <= C.WAVE_LENGTH and at.y <= C.WAVE_WIDTH / 2 + actor.radius * 0.5 and absf(actor.position.y - from.y) < 1.2 and line_clear(body.eye(), actor.eye()):
 			caught.append(actor)
-	var total := Rules.total(dice.rolls(3, 6))
+	var total := Kindred.weaken(self, body, Rules.total(dice.rolls(3, 6)))
 	if not guard_attacks:
 		caught = []
 	var covers := {}
@@ -1706,6 +1748,7 @@ func _break_wave(body: Actor, hazard: Dictionary) -> void:
 		if not entry["saved"] and not actor.dead:
 			_push(actor, dir * C.WAVE_PUSH)
 		if int(entry["damage"]) > 0:
+			Kindred.answer(self, actor, body)
 			Warlock.rebuke(self, actor, body)
 	emit("wave", {"total": total, "dc": C.WAVE_DC, "victims": victims, "from": from, "dir": dir})
 
@@ -2066,7 +2109,7 @@ func step() -> void:
 
 
 func _death_save(actor: Actor) -> void:
-	var face := dice.roll(20)
+	var face := Kindred.d20(self, actor, false, false)
 	var bless := Powers.bless_die(self, actor)
 	bless += Paladin.aura(self, actor) - Ailments.burden(actor) # it is a saving throw as well
 	if face != 20:
@@ -2182,7 +2225,7 @@ func snapshot(for_master: bool, seat: int = -1, list: Array[Dictionary] = bodies
 	var snap := {
 		"epoch": epoch, "ctl": ctl_for(for_master), "tick": tick, "phase": phase, "paused": paused, "result": result,
 		"cargo": cargo, "cargo_hit_at": cargo_hit_at, "actors": list, "friendly": friendly_fire,
-		"burning": burn_at > 0,
+		"burning": burn_at > 0, "toys": toys,
 		"mission": {"scene": mission.scene, "stage": mission.stage, "time_left": mission.time_left(tick),
 			"gate": mission.gate_open, "braces": mission.braces.duplicate(), "turned": mission.turned.keys(),
 			"key": mission.lock_key, "clues": mission.clues.duplicate(), "phase2": mission.phase2, "checkpoint": not mission.checkpoint.is_empty(),
@@ -2200,6 +2243,8 @@ func snapshot(for_master: bool, seat: int = -1, list: Array[Dictionary] = bodies
 		var mine := proposals.latest_of(seat)
 		if actors.has(seat) and actors[seat].sense_until > tick: # nobody else feels what a paladin feels
 			snap["sensed"] = Paladin.sensed(self, actors[seat])
+		if actors.has(seat) and actors[seat].tremor_until > tick:
+			snap["felt"] = Kindred.felt(self, actors[seat])
 		if not mine.is_empty():
 			snap["mine"] = {"text": mine["text"], "state": "open" if mine["state"] == "rolled" else mine["state"]}
 	return snap

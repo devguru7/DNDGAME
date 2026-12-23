@@ -99,7 +99,7 @@ static func upkeep(m: Node, actor: Actor) -> void:
 	for entry: Dictionary in actor.ailments.duplicate():
 		if entry.has("save") and m.tick >= int(entry["next"]):
 			entry["next"] = m.tick + C.ESCAPE_TICKS
-			if m.Powers.save(m, actor, entry["save"], int(entry["dc"]))["saved"]:
+			if m.Powers.save(m, actor, entry["save"], int(entry["dc"]), 0, false, false, entry["kind"])["saved"]:
 				cure(m, actor, entry["kind"], entry["source"])
 	for entry: Dictionary in actor.ailments:
 		if entry["kind"] == "frightened":

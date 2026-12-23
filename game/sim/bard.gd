@@ -202,7 +202,7 @@ static func pattern(m: Node, actor: Actor, aim: Vector3) -> String:
 		if other == actor or not other.in_fight() or other.falling_until > 0 or (not other.is_foe() and not m.friendly_fire) \
 				or not in_square(center, dir, other.position) or other.has("blinded") or not m.line_clear(center + Vector3(0, 0.6, 0), other.eye()):
 			continue
-		var roll: Dictionary = m.Powers.save(m, other, "wis", C.SPELL_DC)
+		var roll: Dictionary = m.Powers.save(m, other, "wis", C.SPELL_DC, 0, false, false, "charmed")
 		if not roll["saved"]:
 			caught.append(other)
 		roll.merge({"actor": other.id})

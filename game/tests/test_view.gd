@@ -40,13 +40,14 @@ func _until(done: Callable, limit := 240) -> bool:
 	return done.call()
 
 
-func _join(cls: String, token: String, port: int) -> void:
+func _join(cls: String, token: String, port: int, origin := "") -> void:
 	_client = Client.new()
 	t.root.add_child(_client)
 	_view = View.new()
 	t.root.add_child(_view)
 	_view.setup(_main, _client, {})
-	_client.start("127.0.0.1", port, token, cls, cls)
+	_client.failed.connect(func(reason: String) -> void: t.check(false, "%s %s is let in: %s" % [cls, origin, reason]))
+	_client.start("127.0.0.1", port, token, cls, cls + origin.left(3), null, "", "", origin)
 	for i in 200:
 		await _frames(1)
 		if _client.seat >= 0 and not _client.snap.is_empty():
@@ -67,8 +68,9 @@ func _put(id: int, at: Vector3, towards: Vector3) -> void:
 	actor.face_towards(towards)
 
 
-func _press(code: Key) -> void:
+func _press(code: Key, shift := false) -> void:
 	var event := InputEventKey.new()
+	event.shift_pressed = shift
 	event.physical_keycode = code
 	event.pressed = true
 	_view._unhandled_input(event)
@@ -80,7 +82,7 @@ func _press(code: Key) -> void:
 ## Whatever the server reports reaches the player, and one name never means two things.
 func _names() -> void:
 	const QUIET := ["settled"] # for the bots only
-	const SHARED := ["afflicted", "found", "stage", "wall", "check", "blast", "heal", "shot", "tripped", "hound", "stabilised"] # one story told from two files
+	const SHARED := ["misty", "exhale", "rebuke", "afflicted", "found", "stage", "wall", "check", "blast", "heal", "shot", "tripped", "hound", "stabilised"] # one story told from two files
 	var sent := {}
 	var call_of := RegEx.create_from_string("(?:\\bemit\\(|\"event\": )\"(\\w+)\"") # directly or through a shared throw
 	for folder: String in ["res://sim", "res://net"]:
@@ -89,7 +91,7 @@ func _names() -> void:
 				for found: RegExMatch in call_of.search_all(FileAccess.get_file_as_string(folder.path_join(file))):
 					sent.get_or_add(found.get_string(1), {})[file] = true
 	var text := ""
-	for place: Array in [["res://view/game_view.gd", "\nfunc _on_event("], ["res://view/sorcerer_view.gd", "\nfunc on_event("], ["res://view/warlock_view.gd", "\nfunc on_event("]]:
+	for place: Array in [["res://view/game_view.gd", "\nfunc _on_event("], ["res://view/sorcerer_view.gd", "\nfunc on_event("], ["res://view/warlock_view.gd", "\nfunc on_event("], ["res://view/kin_view.gd", "\nfunc on_event("]]:
 		var part := FileAccess.get_file_as_string(place[0])
 		part = part.substr(part.find(place[1]))
 		text += part.left(part.find("\nfunc ", 10))
@@ -133,6 +135,7 @@ func _healing_touch(actor: Node) -> void:
 	t.check(_view._touched(nobody) == actor.id, "a scratched healer without an aim still means himself")
 	sim.actors[7].hp = 0
 	sim.actors[7].dying = true
+	sim.actors[7].next_death_save = sim.tick + 9999
 	await _until(func() -> bool: return seen.call(7, 0))
 	t.check(_view._touched(nobody) == 7, "but never before somebody who is dying")
 	for id in [7, 8, 9]:
@@ -189,6 +192,17 @@ func _classes() -> void:
 		var bar: Label = _view._hud._abilities
 		await _until(func() -> bool: return bar.text.contains("("), 60)
 		t.check(bar.text.contains("(") and bar.get_combined_minimum_size().x <= 1330, "%s: the ability line fits the smallest window (%d: %s)" % [cls, bar.get_combined_minimum_size().x, bar.text.get_slice("\n", 0)])
+		var sheet_text: String = _view._sheet() + "\n" + "Улика, которую нашли в сарае, и рассказ о ней в полстроки. ".repeat(6)
+		for scale: float in [1.0, 1.3]: # the largest letters of the settings leave the least room
+			t.root.content_scale_factor = scale
+			await _frames(2)
+			_view._hud.toggle_sheet(sheet_text)
+			await _frames(2)
+			var room: Vector2 = _view._hud._root.get_viewport_rect().size
+			var paper: Rect2 = _view._hud._sheet.get_global_rect()
+			t.check(room.x > 500 and Rect2(Vector2.ZERO, room).encloses(paper) and "Журнал" in _view._hud._sheet_log.text, "%s: the sheet at x%.1f lies inside the window: %s in %s, letters %d" % [cls, scale, paper, room, _view._hud._sheet_text.get_theme_font_size("font_size")])
+			_view._hud.toggle_sheet("")
+		t.root.content_scale_factor = 1.0
 		var widest := 0.0
 		var worst := ""
 		for style: Array in C.STYLES if cls == "monk" else [["", ""]]: # everything recharging, every choice of words
@@ -580,8 +594,9 @@ func _pact() -> void:
 	_put(12, Vector3(-4, 0, 11.5), Vector3(5, 0, 5))
 	sim.actors[12].hp = 0
 	sim.actors[12].dying = true
+	sim.actors[12].next_death_save = sim.tick + 9999 # a lucky throw must not get him up first
 	await _until(func() -> bool: return pact.fading(_view.hero()) != "")
-	t.check(pact.fading(_view.hero()) != "", "the book sees a dying friend from afar")
+	t.check(pact.fading(_view.hero()) != "", "the book sees a dying friend from afar: %s at %s, seen %s, gifts %s" % [_view.figures[12].data.get("dying"), _view.figures[12].position, _view.figures[12].visible, _view.hero()["pact"]["gifts"]])
 	hero.attack_ready_at = 0
 	_press(KEY_E)
 	await _until(func() -> bool: return sim.actors[12].stable, 60)
@@ -622,6 +637,9 @@ func _hints(kind: String, ways: Array, rounds: int) -> void:
 			sim.actors[id].flee_until = 0
 			sim.actors[id].wish = Vector3.ZERO
 			_put(id, stands[id], Vector3(5, 0, 6))
+		hero.dying = false # his own fireball may have felled him
+		hero.dead = false
+		hero.stable = false
 		hero.hp = hero.max_hp - (dice.randi() % 2) * 20
 		hero.conc = {}
 		hero.refill()

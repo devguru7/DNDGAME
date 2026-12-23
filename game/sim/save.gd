@@ -5,13 +5,14 @@ extends RefCounted
 ## the lists with the scripts, so a new field cannot be forgotten.
 
 const C := preload("res://core/config.gd")
+const Kin := preload("res://core/kin.gd")
 
 const SCHEMA := 2 # raise it when an old file can no longer be read as it is
 const READABLE := [1, 2] # 1: before the looks, heroes get the first one of their class
 const MAGIC := "THIRDBELL-SAVE"
 
 const MATCH_FIELDS := ["tick", "result", "cargo", "rope_hp", "cargo_hit_at", "settle_at", "burn_at",
-	"friendly_fire", "hazards", "_effects", "_next_hazard", "placed", "trails"]
+	"friendly_fire", "hazards", "_effects", "_next_hazard", "placed", "trails", "toys"]
 # Rebuilt, saved in their own part, or tied to this launch of the server.
 const MATCH_SKIPPED := ["dice", "_legs", "actors", "brains", "hounds", "mission", "proposals", "arena", "events", "epoch",
 	"ctrl_ver", "guard_ver", "phase", "paused", "gm_body", "guard_spawn", "guard_attacks", "_next_event", "_seats", "glooms"]
@@ -29,9 +30,10 @@ const ACTOR_FIELDS := ["seat", "hp", "max_hp", "yaw", "attack_ready_at", "dodge_
 	"smite", "smiting", "smite_free", "lay", "portion", "blade_until", "sense_until", "searing",
 	"marks", "prey", "prey_used", "prey_at", "snaring", "nick_at", "offhand", "owner_id", "quarry", "stride_until", "lamed_until", "trodden",
 	"points", "restored", "innates", "innate_until", "element", "known", "craft", "crafted",
-	"gifts", "pledged", "cunning", "rite", "beams", "repel", "wound", "forged", "hexing", "dooming", "doom_at"]
+	"gifts", "pledged", "cunning", "rite", "beams", "repel", "wound", "forged", "hexing", "dooming", "doom_at",
+	"kin_used", "kin_ready", "large_until", "savage_at", "tremor_until", "chilled_until", "mirage"]
 # Identity, data rebuilt from the config, and whatever keys were held before the pause.
-const ACTOR_SKIPPED := ["id", "focus", "kind", "look", "stats", "moving", "radius", "base_speed", "tall", "_capsule", "buffered", "slowed", "fears", "gloom",
+const ACTOR_SKIPPED := ["id", "focus", "kind", "look", "stats", "moving", "radius", "base_speed", "tall", "eyes", "kin", "line", "lent", "_capsule", "buffered", "slowed", "fears", "gloom",
 	"wish", "running", "input_until"]
 
 const BRAIN_FIELDS := ["target_id", "held_since", "intent", "last_seen", "search_until", "home", "post", "wave_at",
@@ -77,7 +79,7 @@ static func capture(m: Node) -> Dictionary:
 	ids.sort()
 	for id: int in ids:
 		var actor: Node3D = m.actors[id]
-		var body := {"id": id, "kind": actor.kind, "look": actor.look, "name": actor.stats["name"], "pos": actor.position,
+		var body := {"id": id, "kind": actor.kind, "look": actor.look, "origin": Kin.join(actor.kin, actor.line), "name": actor.stats["name"], "pos": actor.position,
 			"fields": _take(actor, ACTOR_FIELDS)}
 		if m.brains.has(id):
 			body["brain"] = _take(m.brains[id], BRAIN_FIELDS)

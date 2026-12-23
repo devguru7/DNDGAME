@@ -3,14 +3,15 @@ extends SceneTree
 ##   SHOTS=dir xvfb-run -a -s "-screen 0 1600x900x24" godot --audio-driver Dummy --resolution 1600x900 \
 ##     --path game --script res://tests/gallery.gd -- cast=fighter,guard view=front pose=slash
 ## view: front, side, back, quarter. pose: rest, walk, run, back, strafe, a clip or a HOLD name.
-## With one figure and a clip it shows the moments of the clip side by side.
+## kin: species for the figures in turn, elf-wood,dwarf; one figure stands once for each of them.
+## heads=1 shows portraits. With one figure and a clip it shows the moments of the clip side by side.
 
 const Figure := preload("res://view/figure.gd")
 const Motion := preload("res://view/motion.gd")
 const C := preload("res://core/config.gd")
 const Stage := preload("res://view/stage_light.gd")
 
-var options := {"cast": "", "view": "quarter", "pose": "rest", "name": "shot", "weapon": "bow", "react": "off", "dark": "", "element": "fire", "craft": ""}
+var options := {"cast": "", "view": "quarter", "pose": "rest", "name": "shot", "weapon": "bow", "react": "off", "dark": "", "element": "fire", "craft": "", "kin": "", "heads": ""}
 var _count := -1
 
 
@@ -29,7 +30,8 @@ func _figure(entry: String) -> Figure:
 	figure.predicted = true
 	var kind := entry.get_slice(":", 0)
 	var beast := kind if Figure.Forms.ALL.has(kind) or kind == "hound" else ""
-	figure.build(kind if beast in ["", "hound"] else "druid", entry.get_slice(":", 1) if ":" in entry else "", beast)
+	var bloods: Array = Array((options["kin"] as String).split(","))
+	figure.build(kind if beast in ["", "hound"] else "druid", entry.get_slice(":", 1) if ":" in entry else "", beast, str(bloods[_count % bloods.size()]).replace("-", ":"))
 	figure.apply({"pos": Vector3.ZERO, "yaw": 0.0, "dead": false, "prone": false, "captured": false, "moving": false, "hp": 1, "max_hp": 1,
 		"sorcery": {"element": str(options["element"]).get_slice(",", _count % options["element"].get_slice_count(",")), "craft": ["careful"] if options["craft"] != "" else [], "innate": 0} if kind == "sorcerer" else {},
 		"name": "", "dying": false, "stable": false, "weapon": options["weapon"], "react": options["react"], "hidden": false})
@@ -82,6 +84,8 @@ func _run() -> void:
 		for kind: String in C.LOOKS:
 			for entry: Array in C.LOOKS[kind]:
 				cast.append(kind + ":" + str(entry[0]))
+	while cast.size() < (options["kin"] as String).get_slice_count(","):
+		cast.append(cast[0])
 	var pose: String = options["pose"]
 	var moments: Array = [0.0]
 	var clip := Motion.CLIPS.has(pose) or preload("res://view/beast_motion.gd").CLIPS.has(pose)
@@ -110,7 +114,14 @@ func _run() -> void:
 	var aspect := float(root.size.x) / root.size.y
 	var tall := 3.6 if gap > 2.0 else 2.6
 	camera.size = maxf(tall, count * gap / aspect)
-	camera.look_at_from_position(Vector3(0, camera.size * 0.34 + 1.2, 12.0), Vector3(0, camera.size * 0.34, 0))
+	if options["heads"] != "": # as many portraits in a row, the heads on one line
+		var row := world.get_children().filter(func(node: Node) -> bool: return node is Figure)
+		for i in row.size():
+			(row[i] as Node3D).position = Vector3((i - (row.size() - 1) / 2.0) * 0.95, 1.6 - (row[i] as Figure)._joints["Head"].global_position.y, 0)
+		camera.size = maxf(1.0, row.size() * 0.95 / aspect)
+		camera.look_at_from_position(Vector3(0, 1.75, 12.0), Vector3(0, 1.75, 0))
+	else:
+		camera.look_at_from_position(Vector3(0, camera.size * 0.34 + 1.2, 12.0), Vector3(0, camera.size * 0.34, 0))
 	camera.current = true
 	for i in 4:
 		await process_frame

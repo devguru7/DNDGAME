@@ -19,16 +19,17 @@ const ACTIONS := {
 	"skill1": ["Умение 1", KEY_1], "skill2": ["Умение 2", KEY_2], "skill3": ["Умение 3", KEY_3], "skill4": ["Умение 4", KEY_4],
 	"magic": ["Книга и голос (держать)", KEY_CTRL],
 	"potion": ["Зелье лечения", KEY_5], "grip": ["Сменить хват (воин)", KEY_B],
-	"use": ["Действие", KEY_E], "force": ["Рвануть верёвку", KEY_G], "react": ["Режим реакции", KEY_R],
+	"use": ["Действие", KEY_E], "gift": ["Дар вида (Shift — другой)", KEY_G], "force": ["Рвануть верёвку", KEY_U], "react": ["Режим реакции", KEY_R],
 	"mercy": ["Брать живым", KEY_C], "propose": ["Своё действие", KEY_F], "drop": ["Отпустить заклинание", KEY_Z],
 	"reserve": ["Беречь вдохновение и дыхание", KEY_H], "eyes": ["Вид из глаз", KEY_V], "shoulder": ["Другое плечо", KEY_Q],
 	"sheet": ["Лист и журнал", KEY_TAB], "outfit": ["Облик (в комнате)", KEY_O], "chat": ["Чат", KEY_T],
 	"release": ["Мастер: вернуть ИИ", KEY_X], "director": ["Мастер: миссия", KEY_M], "tools": ["Мастер: импровизация", KEY_N],
 }
+const SPARE := [KEY_U, KEY_Y, KEY_I, KEY_J, KEY_K, KEY_L, KEY_P, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0]
 const FIXED := [KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_F3]
 
 static var values: Dictionary = DEFAULTS.duplicate()
-static var profile := {"name": "", "cls": 0, "looks": {}}
+static var profile := {"name": "", "cls": 0, "looks": {}, "kin": "human", "lines": {}}
 static var _keys: Dictionary = {} # action -> physical key, only what differs from the default
 
 
@@ -84,20 +85,41 @@ static func restore() -> void:
 		if typeof(saved) == typeof(DEFAULTS[name]):
 			put(name, saved)
 	values["quality"] = clampi(values["quality"], 0, 2)
-	var taken := {}
-	for action: String in ACTIONS:
-		var code: Variant = file.get_value("keys", action, ACTIONS[action][1])
-		if code is int and code != 0 and code not in FIXED and not taken.has(code):
-			taken[code] = true
-			if code != ACTIONS[action][1]:
-				_keys[action] = code
-		else: # a damaged file must not leave an action without a key
-			_keys.clear()
-			break
+	_restore_keys(file)
 	for name: String in profile:
 		var saved: Variant = file.get_value("profile", name, profile[name])
 		if typeof(saved) == typeof(profile[name]):
 			profile[name] = saved
+
+
+## What the player chose stays. An action the file does not know yet, because it came with a
+## newer version, takes its usual key, or a spare one when that is busy. A damaged entry
+## brings all the usual keys back: no action may be left without one.
+static func _restore_keys(file: ConfigFile) -> void:
+	var taken := {}
+	var fresh: Array[String] = []
+	for action: String in ACTIONS:
+		if not file.has_section_key("keys", action):
+			fresh.append(action)
+			continue
+		var code: Variant = file.get_value("keys", action)
+		if action == "force" and code is int and code == KEY_G and not file.has_section_key("keys", "gift"):
+			fresh.append(action) # not a choice: that was its usual key before the gifts came
+			continue
+		if not code is int or code == 0 or code in FIXED or taken.has(code):
+			_keys.clear()
+			return
+		taken[code] = true
+		if code != ACTIONS[action][1]:
+			_keys[action] = code
+	for action in fresh:
+		var spare: Array = [ACTIONS[action][1]] + SPARE.filter(func(code: int) -> bool: return not ACTIONS.values().any(func(entry: Array) -> bool: return entry[1] == code))
+		for code: int in spare:
+			if not taken.has(code):
+				taken[code] = true
+				if code != ACTIONS[action][1]:
+					_keys[action] = code
+				break
 
 
 static func store() -> void:

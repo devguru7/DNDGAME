@@ -49,7 +49,7 @@ func _test_resource(path: String) -> Script:
 func _ticket() -> Dictionary:
 	var target := {"address": str(_options.get("address", "127.0.0.1")), "port": _port(),
 		"code": OS.get_environment("TB_TICKET"), "certificate": "", "cls": str(_options.get("class", "fighter")),
-		"name": str(_options.get("name", "")), "look": str(_options.get("look", ""))}
+		"name": str(_options.get("name", "")), "look": str(_options.get("look", "")), "origin": str(_options.get("kin", ""))}
 	if OS.has_environment("TB_INVITE"):
 		target.merge(Invite.decode(OS.get_environment("TB_INVITE")), true)
 	return target
@@ -184,7 +184,7 @@ func host(port: int) -> void:
 
 
 ## A yard for one: the same server and rules, a dummy and a patient friend, no master.
-func practice(cls: String, look: String) -> void:
+func practice(cls: String, look: String, origin := "") -> void:
 	_clear()
 	server = Server.new()
 	add_child(server)
@@ -198,14 +198,14 @@ func practice(cls: String, look: String) -> void:
 	if port == 0:
 		show_menu("Не удалось открыть порт для тренировки")
 		return
-	_play({"address": "127.0.0.1", "port": port, "code": tokens["hero"], "cls": cls, "look": look, "name": "", "certificate": "", "alone": true}, {})
+	_play({"address": "127.0.0.1", "port": port, "code": tokens["hero"], "cls": cls, "look": look, "origin": origin, "name": "", "certificate": "", "alone": true}, {})
 	var lessons: Node = (load("res://view/practice.gd") as Script).new()
 	_screen.add_child(lessons)
 	lessons.setup(server, _screen, client, cls)
 	_screen.practice = lessons
 
 
-## target: address, port, code, cls, look, name, certificate (empty in LAN mode).
+## target: address, port, code, cls, look, origin, name, certificate (empty in LAN mode).
 func join(target: Dictionary) -> void:
 	_clear()
 	_play(target, {})
@@ -246,5 +246,5 @@ func _play(target: Dictionary, host_info: Dictionary) -> void:
 		stored.load(SESSION_FILE)
 		stored.set_value(key, "key", client.resume_key)
 		stored.save(SESSION_FILE))
-	if not client.start(target["address"], target["port"], target["code"], target["cls"], target.get("name", ""), tls, resume, str(target.get("look", ""))):
+	if not client.start(target["address"], target["port"], target["code"], target["cls"], target.get("name", ""), tls, resume, str(target.get("look", "")), str(target.get("origin", ""))):
 		show_menu("Неверный адрес сервера")

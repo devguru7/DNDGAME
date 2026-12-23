@@ -26,7 +26,7 @@ static func room(space: PhysicsDirectSpaceState3D, at: Vector3, radius: float, e
 
 
 ## {"goal": point} or {"reason": text}. aim is a point on the ground the player looks at.
-static func find(space: PhysicsDirectSpaceState3D, from: Vector3, radius: float, exclude: Array[RID], aim: Vector3, exact := false) -> Dictionary:
+static func find(space: PhysicsDirectSpaceState3D, from: Vector3, radius: float, exclude: Array[RID], aim: Vector3, exact := false, eyes := 1.5, tall := 1.8) -> Dictionary:
 	var flat := Vector3(aim.x - from.x, 0, aim.z - from.z)
 	if flat.length() > C.MISTY_RANGE + HAIR:
 		return {"reason": "Туманный шаг — не дальше 9 м"}
@@ -38,6 +38,6 @@ static func find(space: PhysicsDirectSpaceState3D, from: Vector3, radius: float,
 			continue
 		if absf(goal.y - aim.y) > 1.2 or not Map.walkable(goal.x, goal.z):
 			continue
-		if clear(space, from + Vector3(0, 1.5, 0), goal + Vector3(0, 1.0, 0)) and room(space, goal, radius, exclude):
+		if clear(space, from + Vector3(0, eyes, 0), goal + Vector3(0, 1.0, 0)) and room(space, goal, radius, exclude, C.LAYER_WORLD | C.LAYER_ACTOR, tall):
 			return {"goal": goal}
 	return {"reason": "Нет видимого свободного места"}

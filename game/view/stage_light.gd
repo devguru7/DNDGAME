@@ -70,6 +70,7 @@ static func light(parent: Node, dark := false) -> Dictionary:
 	fill.light_energy = 0.35
 	fill.light_color = Color(0.62, 0.78, 1.0)
 	fill.shadow_enabled = false
+	fill.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY # or it hangs in the sky as a black sun
 	parent.add_child(fill)
 	var environment := WorldEnvironment.new()
 	var settings := Environment.new()

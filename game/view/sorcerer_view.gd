@@ -345,7 +345,7 @@ func on_event(event: Dictionary) -> bool:
 		"exhale":
 			if figure != null:
 				figure.exhale()
-			view.add_child(Surge.exhale(data["from"], data["dir"], data["element"], _bright()))
+			view.add_child(Surge.exhale(data["from"], data["dir"], data["element"], _bright(), data.get("shape", "cone")))
 			view._jolt(data["from"], 0.4)
 			hud.add_log("%s выдыхает: %s" % [who, Sorcery.ELEMENTS[data["element"]]["name"]])
 			view._sfx.play("surge_breath")

@@ -5,6 +5,19 @@ extends "res://tests/test_view.gd"
 const Settings := preload("res://view/settings.gd")
 const SettingsPanel := preload("res://view/settings_panel.gd")
 const Landing := preload("res://core/landing.gd")
+const Kin := preload("res://core/kin.gd")
+const Menu := preload("res://view/menu.gd")
+
+
+## Stands where main.gd stands and writes down what the menu asks for.
+class Listener extends Node:
+	var asked: Array = []
+
+	func practice(cls: String, look: String, origin := "") -> void:
+		asked.append(["practice", cls, look, origin])
+
+	func join(target: Dictionary) -> void:
+		asked.append(["join", target])
 
 
 func run(tree: SceneTree) -> void:
@@ -12,6 +25,7 @@ func run(tree: SceneTree) -> void:
 	Settings.path = "user://settings-test-%d.cfg" % OS.get_process_id()
 	_letters("res://")
 	await _settings()
+	await _menu()
 	_main = Main.new()
 	_server = Server.new()
 	t.root.add_child(_server)
@@ -74,6 +88,27 @@ func _settings() -> void:
 	for action: String in Settings.ACTIONS:
 		used[Settings.key(action)] = true
 	t.check(Settings.read("fov") == 70.0 and Settings.read("quality") == 2 and used.size() == Settings.ACTIONS.size(), "a damaged file does no harm")
+	# Files of older builds: the key of the gifts used to tear the rope.
+	for case: Array in [[{"force": KEY_G}, KEY_G, KEY_U, "the usual key moves aside"], [{"force": KEY_H, "mercy": KEY_G}, -1, KEY_H, "a chosen key stays, the newcomer looks for a free one"],
+			[{"use": KEY_U, "force": KEY_G}, KEY_G, -1, "a taken new key is replaced by a free one"]]:
+		var old := ConfigFile.new()
+		for action: String in Settings.ACTIONS:
+			if action != "gift":
+				old.set_value("keys", action, KEY_G if action == "force" else Settings.ACTIONS[action][1])
+		for action: String in case[0]:
+			old.set_value("keys", action, case[0][action])
+		if case[0].get("force") == KEY_H: # H had another owner
+			for action: String in Settings.ACTIONS:
+				if Settings.ACTIONS[action][1] == KEY_H:
+					old.set_value("keys", action, Settings.ACTIONS["mercy"][1])
+		old.save(Settings.path)
+		Settings.reset_keys()
+		Settings.restore()
+		used.clear()
+		for action: String in Settings.ACTIONS:
+			used[Settings.key(action)] = true
+		t.check(used.size() == Settings.ACTIONS.size() and (case[1] == -1 or Settings.key("gift") == case[1]) and (case[2] == -1 or Settings.key("force") == case[2]),
+			"%s: gift %s, rope %s, %d keys" % [case[3], OS.get_keycode_string(Settings.key("gift")), OS.get_keycode_string(Settings.key("force")), used.size()])
 	Settings.values = Settings.DEFAULTS.duplicate()
 	Settings.reset_keys()
 
@@ -98,6 +133,53 @@ func _settings() -> void:
 	Settings.values = Settings.DEFAULTS.duplicate()
 	Settings.apply(t)
 	await _frames(1)
+	t.groups_done += 1
+
+
+func _pick(list: OptionButton, index: int) -> void:
+	list.select(index)
+	list.item_selected.emit(index)
+
+
+## The choice of a class, a species and its branch reaches the game and is still there when
+## the menu comes back, with a name typed or without.
+func _menu() -> void:
+	var listener := Listener.new()
+	t.root.add_child(listener)
+	Menu.last = {"name": "", "invite": "", "address": "127.0.0.1", "port": C.PORT, "code": "", "cls": 0, "looks": {}, "kin": "human", "lines": {}}
+	Menu._known = true
+	for round_number in 2:
+		var menu := Menu.new()
+		t.root.add_child(menu)
+		menu.setup(listener, "")
+		var lists := menu.find_children("*", "OptionButton", true, false).filter(func(list: OptionButton) -> bool: return not menu.find_children("*", "", true, false).any(func(node: Node) -> bool: return node is SettingsPanel and node.is_ancestor_of(list)))
+		t.check(lists.size() == 3, "class, species and branch: %d lists" % lists.size())
+		if round_number == 0:
+			_pick(lists[0], C.HEROES.keys().find("bard"))
+			_pick(lists[1], Kin.ALL.keys().find("halfling"))
+			t.check(not lists[2].visible, "a species without branches shows no second list")
+			_pick(lists[1], Kin.ALL.keys().find("tiefling"))
+			_pick(lists[2], 2)
+			t.check(lists[2].visible and lists[2].item_count == 3, "three legacies of a tiefling")
+		var press := func(starts: String) -> void:
+			for button: Node in menu.find_children("*", "Button", true, false):
+				if (button as Button).text.begins_with(starts):
+					(button as Button).pressed.emit()
+		press.call("Тренировка")
+		await _frames(2)
+		var asked: Array = listener.asked.back()
+		t.check(asked[0] == "practice" and asked[1] == "bard" and asked[3] == "tiefling:chthonic" and C.has_look("bard", asked[2]), "time %d: the yard for one gets the same hero: %s" % [round_number + 1, asked])
+		press.call("Подключиться")
+		await _frames(2)
+		asked = listener.asked.back()
+		t.check(asked[0] == "join" and asked[1]["cls"] == "bard" and asked[1]["origin"] == "tiefling:chthonic", "and so does a server: %s" % [asked[1].get("origin", "")])
+		menu.queue_free()
+		await _frames(2)
+	Settings.profile = {"name": "", "cls": 0, "looks": {}, "kin": "human", "lines": {}}
+	Settings.restore()
+	t.check(Settings.profile["kin"] == "tiefling" and Settings.profile["lines"]["tiefling"] == "chthonic", "the next launch remembers it: %s" % Settings.profile)
+	Settings.profile = {"name": "", "cls": 0, "looks": {}, "kin": "human", "lines": {}}
+	listener.queue_free()
 	t.groups_done += 1
 
 
