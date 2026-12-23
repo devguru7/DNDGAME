@@ -73,7 +73,7 @@ func _apart() -> void:
 	var waiting := SUITES.duplicate() # a constant is read-only
 	waiting.reverse() # the longest are at the end of the list
 	var running := {} # process -> [suite, log file, started]
-	var seats := clampi(OS.get_processor_count(), 2, 6)
+	var seats := clampi(OS.get_processor_count() * 2, 4, 12) # they mostly wait: a third of a core each
 	var line := RegEx.create_from_string("PART (\\S+) checks=(\\d+) failures=(\\d+) script_errors=(\\d+) groups=(\\d+)")
 	var complaint := RegEx.create_from_string("(?m)^(SCRIPT ERROR|ERROR|Parse Error):.*$")
 	while not waiting.is_empty() or not running.is_empty():

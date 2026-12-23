@@ -15,6 +15,8 @@ var server: Node
 var port := 0
 var _events: Dictionary = {} # client -> received events
 var _answers: Dictionary = {} # client -> reasons of refused commands
+var _replies: Dictionary = {} # client -> how many commands were answered
+var _shots: Dictionary = {} # client -> how many snapshots came
 var _failures: Dictionary = {} # client -> failure text
 
 
@@ -97,8 +99,14 @@ func _join(code: String, cls: String = "fighter", hero_name: String = "", resume
 	var answers: Array = []
 	_events[client] = events
 	_answers[client] = answers
+	_replies[client] = 0
+	_shots[client] = 0
+	client.snapshot_received.connect(func(_snap: Dictionary) -> void:
+		if _shots.has(client): # the last ones come while the scene is being taken down
+			_shots[client] += 1)
 	client.event_received.connect(func(event: Dictionary) -> void: events.append(event))
 	client.command_answered.connect(func(ok: bool, reason: String) -> void:
+		_replies[client] = _replies.get(client, 0) + 1
 		if not ok:
 			answers.append(reason))
 	client.failed.connect(func(reason: String) -> void: _failures[client] = reason)
@@ -113,13 +121,22 @@ func _close(clients: Array) -> void:
 	server.queue_free()
 	_events.clear()
 	_answers.clear()
+	_replies.clear()
+	_shots.clear()
 	_failures.clear()
 	await _wait(0.1)
 
 
+## Returns when the server has answered and everybody has seen what came of it: a busy
+## machine may need longer than usual, and a snapshot already on its way is an old one.
 func _send(client: Node, kind: String, data: Dictionary = {}) -> void:
+	var had: int = _replies[client]
 	client.send_command(kind, data)
 	await _wait(0.15)
+	await _until(func() -> bool: return _replies[client] > had, 1.5)
+	var seen := _shots.duplicate()
+	await _until(func() -> bool: return seen.keys().all(func(other: Variant) -> bool:
+		return not is_instance_valid(other) or _failures.has(other) or other.seat == -1 or other.snap.is_empty() or _shots[other] >= seen[other] + 2), 0.6)
 
 
 func _seen(client: Node, kind: String) -> Array:
