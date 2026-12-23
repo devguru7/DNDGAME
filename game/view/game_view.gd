@@ -6,6 +6,7 @@ const Conditions := preload("res://core/conditions.gd")
 const Arena := preload("res://sim/arena.gd")
 const Figure := preload("res://view/figure.gd")
 const Hud := preload("res://view/hud.gd")
+const Floats := preload("res://view/floats.gd")
 const Sfx := preload("res://view/sfx.gd")
 const Predictor := preload("res://view/predictor.gd")
 const Skills := preload("res://core/skills.gd")
@@ -124,7 +125,7 @@ var _focus_wait := 0.0
 var _said := ["", 0] # the last spell cast by voice and when: a click on top of it is the same wish
 var _chatting := false
 var _shake := 0.0
-var _floats: Dictionary = {} # figure -> [when, how many], so numbers do not overlap
+var _floats := Floats.new()
 var _tools_at := Vector3.INF
 
 
@@ -138,6 +139,8 @@ func setup(main_node: Node, client_node: Node, host_info: Dictionary) -> void:
 	add_child(_hud)
 	add_child(_predictor)
 	add_child(_marker)
+	add_child(_floats)
+	_floats.setup(figures, _camera)
 	add_child(_spoken)
 	_spoken.setup(self)
 	add_child(_magic)
@@ -466,24 +469,7 @@ func _dice(data: Dictionary) -> String:
 
 
 func _float_text(id: int, text: String, color: Color, at := Vector3.ZERO, size := 72) -> void:
-	var label := Label3D.new()
-	label.text = text
-	label.modulate = color
-	label.font_size = size
-	label.outline_size = 16
-	label.pixel_size = 0.004
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.no_depth_test = true
-	label.position = (figures[id].position + Vector3(0, 3.4 if figures[id].kind == "keeper" else maxf(1.2, Forms.height(figures[id].data) + 0.2), 0)) if figures.has(id) else at
-	var now := Time.get_ticks_msec()
-	var last: Array = _floats.get(id, [0, 0])
-	last = [now, last[1] + 1 if now - last[0] < 450 else 0]
-	_floats[id] = last
-	label.position.y += 0.34 * last[1]
-	add_child(label)
-	var tween := label.create_tween()
-	tween.tween_property(label, "position:y", label.position.y + 0.9, 1.1)
-	tween.tween_callback(label.queue_free)
+	_floats.say(id, text, color, at, size)
 
 
 ## One word over the target: what stopped the blow, or how much it hurt.
@@ -2247,6 +2233,8 @@ func _sheet() -> String:
 		"priest": "Жрец 5 уровня · HP 43 · КД 18\nСвященное пламя 2d8, спасбросок ЛОВ СЛ 15, до 18 м. Ячейки 4/3/2.\nЛечащее слово 2d4+4 и выше. Благословение +1d4 к атакам и спасброскам.\nЩит веры +2 КД. Держать можно только одно. Божественная искра 1d8+4: лечит или жжёт, 2 раза. Реакция: булава по уходящему (R).",
 	}.get(_my_state().get("kind", ""), "")
 	text = _gear.sheet(_my_state(), _blood.sheet(_my_state(), text))
+	if not _my_state().is_empty(): # all of it: the column on the screen may be too short
+		text += "\nСейчас: %s." % "; ".join(_resources(_my_state(), _estimated_tick()).strip_edges().split("\n", false))
 	for kind in Conditions.present(_my_state()):
 		text += "\n%s: %s." % [Conditions.ALL[kind]["noun"], Conditions.meaning(_my_state(), kind)]
 	return text + "\nПервая помощь: %s рядом с умирающим. Зелье 2d4+2: %s, себе или соседу.\nУкрытие: +2 или +5 к КД и спасброску ЛОВ. Полный список клавиш: Esc » Настройки." % [Settings.key_name("use"), Settings.key_name("potion")] + journal
@@ -2843,13 +2831,14 @@ func _resources(state: Dictionary, tick: float) -> String:
 	if state["disengage"] > tick:
 		states.append("Отход")
 	if state["conc"] != "":
-		states.append("Держит: %s\n(%s — отпустить)" % [conc_name(state["conc"]), Settings.key_name("drop")])
+		states.append("Держит: %s (%s — отпустить)" % [conc_name(state["conc"]), Settings.key_name("drop")])
 	if state["bardic"] > 0:
 		states.append("Кость барда d%d (%s: %s)" % [C.BARDIC_DIE, Settings.key_name("reserve"), "спасёт провал" if state["use_inspiration"] else "бережёт"])
 	if state["inspiration"]:
 		states.append("Вдохновение (%s: %s)" % [Settings.key_name("reserve"), "перебросит провал" if state["use_inspiration"] else "бережёт"])
-	lines.append_array(states) # a narrow column, clear of the abilities in the middle
-	return "" if lines.is_empty() else "\n" + "\n".join(lines)
+	# What is happening now stands above what is kept: the end of a long list goes to the page of the hero.
+	var all := lines.slice(0, 1) + states + lines.slice(1)
+	return "" if all.is_empty() else "\n" + "\n".join(all)
 
 
 func _abilities(state: Dictionary, tick: float) -> String:

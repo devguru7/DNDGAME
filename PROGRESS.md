@@ -9,11 +9,11 @@
 | Ветка | `claude/magical-fermi-b3j83p`. В `main` только первый коммит, pull request не создавался |
 | Версия в коде | **0.7-q «Спутники»** (`VERSION` в `game/core/config.gd`): фамильяр, скакун, поднятые мертвецы |
 | Последняя проверенная и отправленная владельцу сборка | **0.7-p**, коммит `ba54ee6`: 9219 проверок в чистой копии, партия на упакованном сервере прошла в обычной сети и при 100 мс / 2% потерь |
-| Полный прогон 0.7-q | **прошёл** после пункта 0.4: `PASS game checks=9676`, код 0 |
+| Полный прогон 0.7-q | **прошёл** после пункта 0.5: `PASS game checks=9803`, код 0 |
 | Сборки 0.7-q для Windows и Linux | не собирались |
-| Порядок работы сейчас | по `docs/redesign/REDESIGN_TASKS.md`, этап 0. Сделаны пункты 0.1–0.4 (T 1.1, 1.2, 1.4 и половина 1.3: срыв каста Замедлением отложен в 7.3) |
+| Порядок работы сейчас | по `docs/redesign/REDESIGN_TASKS.md`, этап 0. Сделаны пункты 0.1–0.5 (T 1.1, 1.2, 1.4, 1.5 и половина 1.3: срыв каста Замедлением отложен в 7.3) |
 
-**Следующий шаг:** пункт 0.5 в `docs/redesign/REDESIGN_TASKS.md` (T 1.5: надписи не закрывают прицел), дальше по порядку.
+**Следующий шаг:** пункт 0.6 в `docs/redesign/REDESIGN_TASKS.md` (T 1.6 и 1.7: птица в галерее, действия верхом), дальше по порядку.
 Сборка 0.7-q — пункт 0.12. До этого прочитать вопросы в начале `TASKS.md`: владелец мог на них ответить.
 
 Нельзя потерять: файл сохранения читается со схемы 0.5-e; ключи и приглашения не попадают в журналы; тайны мастера отсеиваются на сервере.
@@ -23,12 +23,12 @@
 1. **`gallery.gd` с `pose=fly`** не показывает полёт птицы: в `view/figure.gd` появилась переменная `aloft`, галерея её не ставит.
 2. **`test_grimoire` изредка падает сам** (группа `_everybody`, «druid casts protection_from_energy: Сцена не запущена», 12 сбоев разом): стая из «Призыва животных»
    при высоких костях убивает стража, и бой кончается посреди проверки. Кости там случайные; по замеру это около 2% запусков, и до пункта 0.3 (12 из 542 проб), и после (11 из 534). Не исправлено.
-3. Остальное, что известно по чтению кода и ещё не исправлено, — задания 1.5–1.7 и срыв каста Замедлением (1.3, пункт 7.3).
+3. Остальное, что известно по чтению кода и ещё не исправлено, — задания 1.6–1.7 и срыв каста Замедлением (1.3, пункт 7.3).
 
 Все наборы в последнем прогоне зелёные. Числа для сравнения: test_grimoire 1123, test_voice 2549, test_looks 701, test_situations 481, test_kin 343, test_guise 334,
 test_wonders 273, test_view_gear 108, test_druid 269, test_conditions 263, test_sorcerer 254, test_gear 242, test_bard 219, test_ranger 196, test_warlock 191, test_net 155,
 test_heroes 153, test_gifts 135, test_paladin 135, test_pets 138, test_monk 129, test_regressions 122, test_practice 109, test_mission 96, test_view_pets 131,
-test_view_beast 84, test_moves 81, test_sim 65, test_save 58, test_barbarian 56, test_window 54, test_processes 52, test_view_wonders 42, test_view_grimoire 75.
+test_view 118, test_view_more 127, test_view_beast 85, test_moves 81, test_sim 65, test_save 58, test_barbarian 56, test_window 60, test_processes 52, test_view_wonders 42, test_view_grimoire 75.
 
 ## 3. Чего никто никогда не проверял
 
@@ -101,6 +101,7 @@ victoria, vitaliy, yuriy) и espeak-ng: `echo "Искра, лети" | RHVoice-t
 
     SHOTS=/папка xvfb-run -a -s "-screen 0 1366x768x24" godot --audio-driver Dummy --resolution 1366x768 --path game --script res://tests/photo.gd -- cls=fighter look=channel frames=menu,yard,eyes
 
+Самый занятый экран героя — `frames=busy,words text=1.3` (`text` — размер текста из настроек).
 Так же работают `gallery.gd -- cast=fighter,guard view=front pose=slash`, `photo_book.gd`, `photo_pets.gd`; `clip.gd -- cls=0` добавляет `--fixed-fps 30 --write-movie файл.avi`.
 
 ## 8. Ловушки
@@ -111,4 +112,7 @@ victoria, vitaliy, yuriy) и espeak-ng: `echo "Искра, лети" | RHVoice-t
 - После новых скриптов и моделей нужен `godot --headless --path game --import`: файлы `.uid` и `.import` идут в Git.
 - `cloud.py` проваливает прогон при любой строке `ERROR:`, даже если тесты зелёные.
 - В шрифте интерфейса нет ✔ и →.
+- Надписи экрана пишутся в поля `hud.gd` (`_hint`, `_goal`, …), а место, перенос и размер букв им раз в кадр даёт `_arrange` по правилам `view/fit.gd`. Новую надпись добавлять туда и в список `lines` в `tests/crowd.gd`.
+- Окно тестов без экрана квадратное, 1366×1366: проверяя раскладку, ставь `t.root.size`.
+- Полный прогон занимает 220–230 с из 240 разрешённых `cloud.py`: длинный новый тест может его сорвать.
 - Меняешь протокол или формат — меняй `VERSION`: старые сборки должны получить понятный отказ.

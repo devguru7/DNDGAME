@@ -17,6 +17,7 @@ const Guise := preload("res://core/guise.gd")
 const Settings := preload("res://view/settings.gd")
 const SettingsPanel := preload("res://view/settings_panel.gd")
 const SpellPage := preload("res://view/spell_page.gd")
+const Fit := preload("res://view/fit.gd")
 
 var _root := Control.new()
 var _group := Label.new()
@@ -26,6 +27,23 @@ var _health := ProgressBar.new()
 var _abilities := Label.new()
 var _asked_line := "" # what the ability line was laid out for, and in what width
 var _asked_room := 0.0
+var _asked_own: Array = []
+var _shown_own := ""
+var _covered := false # by the page of the book
+var _master := false
+# What each line has to say; how much of it is written, and how large, depends on the room.
+var _group_text := ""
+var _own := ""
+var _told: Array = []
+var _chatted: Array = []
+var _status_text := ""
+var _heading := ""
+var _goal := ""
+var _clock := ""
+var _danger := ""
+var _toast_text := ""
+var _hint := ""
+var _speech := ""
 var _prompt := Label.new()
 var _log := Label.new()
 var _toast := Label.new()
@@ -98,20 +116,70 @@ func _backdrop(node: Label) -> void:
 	node.add_theme_stylebox_override("normal", style)
 
 
-## Health, state and journal stand above the lines of abilities, however many there are.
-func _stack() -> void:
-	var over := maxf(84.0, _abilities.size.y + 28.0)
-	for entry: Array in [[_health, over], [_self, over + 26.0], [_log, over + 2.0]]:
-		var node: Control = entry[0]
-		var tall := node.offset_bottom - node.offset_top
-		node.offset_bottom = -float(entry[1])
-		node.offset_top = node.offset_bottom - tall
+## Gives every line its place: the group and the hero on the left, talk and the journal on the
+## right, the rest in the middle above and below the crosshair. Each takes the room its
+## neighbours have left, so no two lines meet and the crosshair stays free.
+func _arrange() -> void:
+	var room := get_viewport().get_visible_rect().size
+	var side := Fit.side(room)
+	var middle := Fit.middle(room)
+	var over := room.y - maxf(84.0, _abilities.size.y + 28.0) # above the abilities, however many lines they take
+	_health.position = Vector2(Fit.EDGE, over - _health.size.y)
+
+	var top := over - 26.0
+	if not _covered and _own != "":
+		if _asked_own != [_own, side]: # it changes once a second, not every frame
+			_asked_own = [_own, side]
+			_shown_own = Fit.column(_own, _self, side, "ещё %d — Tab")
+		var own := Fit.write(_self, _shown_own, side, INF, [_self.get_theme_font_size("font_size")])
+		top -= own.y
+		Fit.put(_self, Vector2(Fit.EDGE, top), own)
+	else:
+		_self.visible = false
+	var group := Fit.write(_group, _group_text, side, top - Fit.EDGE - Fit.GAP, [17, 15, 13])
+	Fit.put(_group, Vector2(Fit.EDGE, Fit.EDGE), group)
+	_invite.position = Vector2(Fit.EDGE, Fit.EDGE + group.y + Fit.GAP)
+
+	var right := room.x - Fit.EDGE - side - (300.0 if _master else 0.0) # the right edge belongs to the master's panel
+	var bottom := over - 2.0
+	for entry: Array in [[_log, _told, 14], [_chat, _chatted, 16]]:
+		var label: Label = entry[0]
+		var said := Vector2.ZERO
+		if not _covered or label == _chat:
+			if label.get_meta("told", []) != [entry[1], side]:
+				label.set_meta("told", [entry[1].duplicate(), side])
+				label.set_meta("last", Fit.latest(label, entry[1], side, entry[2]))
+			said = Fit.write(label, label.get_meta("last"), side, INF, [entry[2]])
+		if _master and label == _chat: # its panels are on the right
+			Fit.put(label, Vector2(Fit.EDGE, (room.y - said.y) / 2), said)
+			continue
+		Fit.put(label, Vector2(right, bottom - said.y), Vector2(side if said.y > 0.0 else 0.0, said.y))
+		bottom -= said.y + (Fit.GAP if said.y > 0.0 else 0.0)
+	var asked := Fit.write(_status, _status_text, side, bottom - Fit.EDGE, [15, 13])
+	Fit.put(_status, Vector2(right, bottom - asked.y), Vector2(side if asked.y > 0.0 else 0.0, asked.y))
+
+	var y := Fit.EDGE
+	var high := room.y / 2 - Fit.ABOVE
+	for entry: Array in [[_top, _heading, [20, 18]], [_objective, _goal, [16, 15, 14]], [_countdown, _clock, [30, 26]], [_alarm, _danger, [30, 26, 22]]]:
+		var size := Fit.write(entry[0], entry[1], middle, high - y, entry[2])
+		Fit.put(entry[0], Vector2((room.x - size.x) / 2, y), size)
+		y += size.y + (3.0 if size.y > 0.0 else 0.0)
+	var told := Fit.write(_toast, _toast_text, middle, high - y, [18, 16, 14])
+	Fit.put(_toast, Vector2((room.x - told.x) / 2, high - told.y), told)
+
+	var low := room.y / 2 + Fit.BELOW
+	var floor_at := (_abilities.position.y if _abilities.visible else over) - Fit.GAP
+	var kept := 0.0 if _speech == "" else 32.0 # at least a row for whoever speaks: the journal has all of it
+	var prompt := Fit.write(_prompt, _hint, middle, floor_at - low - kept, [18, 16, 14])
+	Fit.put(_prompt, Vector2((room.x - prompt.x) / 2, low), prompt)
+	var speech := Fit.write(_subtitle, _speech, middle, floor_at - low - (prompt.y + Fit.GAP if prompt.y > 0.0 else 0.0), [20, 18, 16, 14])
+	Fit.put(_subtitle, Vector2((room.x - speech.x) / 2, floor_at - speech.y), speech)
 
 
 ## The page of the book lies where the hero's lines and the journal are. The bar of health stays.
 func make_room(yes: bool) -> void:
-	_self.visible = not yes
-	_log.visible = not yes
+	_covered = yes
+	_arrange()
 
 
 func _button(parent: Control, text: String, name: String) -> Button:
@@ -124,6 +192,7 @@ func _button(parent: Control, text: String, name: String) -> Button:
 
 
 func setup(master: bool) -> void:
+	_master = master
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
@@ -135,26 +204,14 @@ func setup(master: bool) -> void:
 	_label(_group, Control.PRESET_TOP_LEFT)
 	_label(_top, Control.PRESET_CENTER_TOP, 20)
 	_label(_alarm, Control.PRESET_CENTER_TOP, 30)
-	_alarm.offset_top += 104
-	_alarm.offset_bottom += 104
 	_alarm.add_theme_color_override("font_color", Color(1.0, 0.45, 0.25))
 	_label(_objective, Control.PRESET_CENTER_TOP, 16)
-	_objective.offset_top += 30
-	_objective.offset_bottom += 30
 	_objective.add_theme_color_override("font_color", Color(0.85, 0.9, 1.0))
 	_label(_countdown, Control.PRESET_CENTER_TOP, 30)
-	_countdown.offset_top += 58
-	_countdown.offset_bottom += 58
 	_label(_subtitle, Control.PRESET_CENTER_BOTTOM, 20)
-	_subtitle.offset_top -= 130
-	_subtitle.offset_bottom -= 130
-	_subtitle.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_subtitle.custom_minimum_size = Vector2(540, 0)
 	_subtitle.add_theme_color_override("font_color", Color(1.0, 0.92, 0.7))
 	_label(_self, Control.PRESET_BOTTOM_LEFT, 20)
-	_self.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_self.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_health.show_percentage = false
 	_health.custom_minimum_size = Vector2(240, 14)
 	for pair: Array in [["background", Color(0.12, 0.05, 0.05, 0.85)], ["fill", Color(0.78, 0.22, 0.18)]]:
@@ -170,29 +227,16 @@ func setup(master: bool) -> void:
 	_backdrop(_abilities)
 	_backdrop(_prompt)
 	_label(_prompt, Control.PRESET_CENTER, 18)
-	_prompt.offset_top += 70
-	_prompt.offset_bottom += 70
-	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label(_toast, Control.PRESET_CENTER, 18)
-	_toast.offset_top -= 110
-	_toast.offset_bottom -= 110
 	_label(_log, Control.PRESET_BOTTOM_RIGHT, 14)
-	_log.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_log.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_log.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_log.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_log.custom_minimum_size = Vector2(370, 0)
-	_log.offset_left = _log.offset_right - 370
-	if master: # the right edge belongs to the master's panel
-		_log.offset_left -= 300
-		_log.offset_right -= 300
-	_abilities.resized.connect(_stack)
-	_stack()
-	_label(_status, Control.PRESET_CENTER_BOTTOM, 15)
-	_status.offset_top -= 42
-	_status.offset_bottom -= 42
-	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_status.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_label(_status, Control.PRESET_BOTTOM_RIGHT, 15)
+	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	for label: Label in [_top, _objective, _countdown, _alarm, _toast, _prompt, _subtitle]:
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for node: Control in [_group, _self, _health, _log, _status, _top, _objective, _countdown, _alarm, _toast, _prompt, _subtitle]:
+		node.set_anchors_preset(Control.PRESET_TOP_LEFT) # see _arrange
 
 	_root.add_child(_ask)
 	var ask_box := VBoxContainer.new()
@@ -242,7 +286,6 @@ func setup(master: bool) -> void:
 
 	_root.add_child(_invite)
 	_invite.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE, 16)
-	_invite.offset_top += 170
 
 	_root.add_child(_gm_panel)
 	_gm_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
@@ -344,11 +387,10 @@ func setup(master: bool) -> void:
 	_settings.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 	_settings.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_settings.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_label(_chat, Control.PRESET_CENTER_LEFT, 16)
+	_label(_chat, Control.PRESET_TOP_LEFT, 16)
 	_chat.add_theme_color_override("font_color", Color(0.75, 0.95, 1.0))
 	_chat.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_chat.custom_minimum_size = Vector2(340, 0)
-	_chat.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_chat.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if master else HORIZONTAL_ALIGNMENT_RIGHT
 	for panel: PanelContainer in [_result, _director, _tools, _saves, _menu, _sheet, _ask]:
 		_opaque(panel)
 
@@ -446,7 +488,7 @@ func dressing() -> bool:
 
 
 func set_status(text: String) -> void:
-	_status.text = text
+	_status_text = text
 
 
 func show_proposals(queue: Array, tick := 0.0) -> void:
@@ -458,44 +500,24 @@ func set_invite_visible(value: bool) -> void:
 
 
 func set_texts(top: String, group: String, mine: String, abilities: String, prompt: String) -> void:
-	_top.text = top
-	_group.text = group
-	_self.text = mine
+	_heading = top
+	_group_text = group
+	_own = mine
+	_hint = prompt
 	if abilities != _asked_line or _asked_room != get_viewport().get_visible_rect().size.x:
 		_asked_line = abilities
 		_asked_room = get_viewport().get_visible_rect().size.x
 		for size: int in [18, 17, 16, 15]: # a third line would lie on the health and the journal
 			_abilities.add_theme_font_size_override("font_size", size)
-			_abilities.text = _broken(abilities, _asked_room - 48.0)
+			_abilities.text = Fit.broken(_abilities, abilities, "    ", _asked_room - 48.0)
 			if _abilities.text.count("\n") <= maxi(1, abilities.count("\n")):
 				break
 	_abilities.visible = abilities != ""
-	_prompt.text = prompt
-	_prompt.visible = prompt != ""
 
 
 func set_health(value: int, maximum: int) -> void:
 	_health.max_value = maximum
 	_health.value = value
-
-
-## The keys never leave the screen: a line too long goes on below, whole entries at a time.
-func _broken(text: String, room: float) -> String:
-	const GAP := "    "
-	var font := _abilities.get_theme_font("font")
-	var size := _abilities.get_theme_font_size("font_size")
-	var out := PackedStringArray()
-	for line: String in text.split("\n"):
-		var part := ""
-		for entry: String in line.split(GAP, false):
-			var longer := entry if part == "" else part + GAP + entry
-			if part != "" and font.get_string_size(longer, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > room:
-				out.append(part)
-				part = entry
-			else:
-				part = longer
-		out.append(part)
-	return "\n".join(out)
 
 
 func set_crosshair(visible_now: bool, color: Color) -> void:
@@ -504,7 +526,7 @@ func set_crosshair(visible_now: bool, color: Color) -> void:
 
 
 func set_alarm(text: String) -> void:
-	_alarm.text = text
+	_danger = text
 
 
 ## haze: standing in a cloud, where at least the light comes through.
@@ -523,7 +545,7 @@ func show_page(state: Dictionary, spoken: Node) -> void:
 
 
 func toast(text: String) -> void:
-	_toast.text = text
+	_toast_text = text
 	_toast_left = 2.5
 
 
@@ -531,19 +553,19 @@ func add_log(line: String) -> void:
 	_lines.append(line)
 	while _lines.size() > 40:
 		_lines.remove_at(0)
-	_log.text = "\n".join(_lines.slice(maxi(0, _lines.size() - 5)))
+	_told = Array(_lines.slice(maxi(0, _lines.size() - 5)))
 
 
 func clear_log() -> void:
 	_lines.clear()
-	_log.text = ""
-	_subtitle.text = ""
+	_told = []
+	_speech = ""
 
 
 func set_result(text: String, checkpoint: bool = false) -> void:
 	_result.visible = text != ""
 	if _result.visible:
-		_toast.text = ""
+		_toast_text = ""
 	_result_title.text = text
 	if _restore != null:
 		_restore.visible = checkpoint
@@ -552,12 +574,12 @@ func set_result(text: String, checkpoint: bool = false) -> void:
 
 
 func set_mission(objective: String, countdown: String) -> void:
-	_objective.text = objective
-	_countdown.text = countdown
+	_goal = objective
+	_clock = countdown
 
 
 func subtitle(who: String, text: String) -> void:
-	_subtitle.text = "%s: «%s»" % [who, text]
+	_speech = "%s: «%s»" % [who, text]
 	_subtitle_left = 6.0
 
 
@@ -673,11 +695,12 @@ func toggle_sheet(text: String, party := "") -> void:
 func _process(delta: float) -> void:
 	_subtitle_left -= delta
 	if _subtitle_left <= 0.0:
-		_subtitle.text = ""
+		_speech = ""
 	for line: Array in _chat_lines:
 		line[1] -= delta
 	_chat_lines = _chat_lines.filter(func(line: Array) -> bool: return line[1] > 0.0)
-	_chat.text = "\n".join(PackedStringArray(_chat_lines.map(func(line: Array) -> String: return line[0])))
+	_chatted = _chat_lines.map(func(line: Array) -> String: return line[0])
 	_toast_left -= delta
 	if _toast_left <= 0.0:
-		_toast.text = ""
+		_toast_text = ""
+	_arrange()

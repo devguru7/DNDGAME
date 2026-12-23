@@ -6,6 +6,7 @@ extends SceneTree
 const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
 const Server := preload("res://net/server.gd")
+const Crowd := preload("res://tests/crowd.gd")
 
 var options := {"cls": "fighter", "look": "", "frames": "menu,wardrobe,room,yard,left,eyes,fight,pier,gallery", "name": "photo", "seat": "hero", "kin": "", "guise": "", "gift": "", "after": "0.35", "with": "fighter,wizard,rogue,priest,barbarian"}
 var main: Node
@@ -877,6 +878,25 @@ func _run() -> void:
 		await _wait(0.2)
 		await _snap(shot)
 		view._hud.close_ask()
+	if "busy" in shots or "words" in shots: # text=1.3: the largest letters of the settings
+		root.content_scale_factor = float(options.get("text", "1.0"))
+		_put(1, Vector3(-3, 0, 4.5), Vector3(4, 0, 3))
+		_put(100, Vector3(0.6, 0, 3.4), Vector3(-3, 0, 4))
+		_put(5, Vector3(-4.6, 0, 5.0), Vector3(4, 0, 3)) # by the camera
+		await _wait(0.4)
+		await _look_at(server.sim.actors[100].position + Vector3(0, 1.2, 0))
+		if "words" in shots: # several words over one foe, one after another, and a word over a friend by the camera
+			for word: Array in [["-9", 0.0], ["метка", 0.25], ["сбит с ног", 0.4]]:
+				await _wait(word[1])
+				view._float_text(100, word[0], Color(1.0, 0.6, 0.4))
+			view._float_text(5, "ошеломлён", Color(0.85, 0.7, 1.0))
+			await _wait(0.1)
+			await _snap("words")
+		if "busy" in shots:
+			Crowd.fill(view)
+			await _wait(0.3)
+			await _snap("busy")
+			Crowd.leave(view)
 	if "gallery" in shots:
 		if server.sim.mission.scene != "mission":
 			server.sim.game_master("lobby", {})

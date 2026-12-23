@@ -11,6 +11,7 @@ const Main := preload("res://main.gd")
 const Forms := preload("res://core/forms.gd")
 const Ranger := preload("res://sim/ranger.gd")
 const SpellPage := preload("res://view/spell_page.gd")
+const Crowd := preload("res://tests/crowd.gd")
 
 var t: SceneTree
 var _server: Server
@@ -143,6 +144,40 @@ func _point_at(point: Vector3) -> void:
 		await _frames(3)
 
 
+## However much is said at once, the crosshair stays free and no line lies on another, with
+## the usual letters and with the largest.
+func _clear_sight(cls: String) -> void:
+	var hud: Node = _view._hud
+	var window := t.root.size
+	t.root.size = Vector2i(1366, 768) # without a screen it would be a square
+	for scale: float in [1.0, 1.3]:
+		t.root.content_scale_factor = scale
+		await _frames(2)
+		Crowd.fill(_view)
+		for i in 3:
+			await t.process_frame
+		var room := Rect2(Vector2.ZERO, _view.get_viewport().get_visible_rect().size)
+		t.check(room.size.distance_to(Vector2(1366, 768) / scale) < 2.0, "the smallest window: %s" % room.size)
+		var said := Crowd.lines(hud)
+		var sight: Rect2 = hud._crosshair.get_global_rect()
+		t.check(hud._crosshair.visible and sight.grow(4.0).has_point(room.get_center()) and said.size() == 14, "%s x%.1f: the crosshair is in the middle and every line is there: %s" % [cls, scale, said.keys()])
+		var over := said.keys().filter(func(name: String) -> bool: return (said[name] as Rect2).intersects(sight.grow(8.0)))
+		t.check(over.is_empty(), "%s x%.1f: nothing covers the crosshair %s: %s" % [cls, scale, sight, over.map(func(name: String) -> String: return "%s %s" % [name, said[name]])])
+		var clashes := PackedStringArray()
+		for i in said.size():
+			if not room.encloses(said.values()[i]):
+				clashes.append("%s leaves the window" % said.keys()[i])
+			for j in i:
+				if (said.values()[i] as Rect2).intersects(said.values()[j]):
+					clashes.append("%s on %s" % [said.keys()[i], said.keys()[j]])
+		t.check(clashes.is_empty(), "%s x%.1f: the lines lie apart: %s" % [cls, scale, ", ".join(clashes)])
+		t.check(hud._self.get_line_count() <= 8, "%s x%.1f: the hero's own column is short: %d lines" % [cls, scale, hud._self.get_line_count()])
+		Crowd.leave(_view)
+	t.root.size = window
+	t.root.content_scale_factor = 1.0
+	await _frames(2)
+
+
 ## Whom a touch would heal while nobody is under the crosshair.
 func _healing_touch(actor: Node) -> void:
 	var sim: Node = _server.sim
@@ -229,6 +264,7 @@ func _classes(half: Array) -> void:
 			t.check(room.x > 500 and Rect2(Vector2.ZERO, room).encloses(paper) and "Журнал" in _view._hud._sheet_log.text, "%s: the sheet at x%.1f lies inside the window: %s in %s, letters %d" % [cls, scale, paper, room, _view._hud._sheet_text.get_theme_font_size("font_size")])
 			_view._hud.toggle_sheet("")
 		t.root.content_scale_factor = 1.0
+		await _clear_sight(cls)
 		var widest := 0.0
 		var worst := ""
 		for style: Array in C.STYLES if cls == "monk" else [["", ""]]: # everything recharging, every choice of words
@@ -579,6 +615,12 @@ func _pact() -> void:
 	await _until(func() -> bool: return not _view.figures[100].visible)
 	t.check(not _view.figures[100].visible and _view.figures[110].visible, "other eyes lose the one inside and keep the one outside")
 	t.check(not pact._glooms[hero.id]["clear"], "and the ball turns black")
+	# The number of a blow in the dark is in the journal and not over the unseen body.
+	var harm := {"actor": hero.id, "weapon": "Меч", "face": 18, "bonus": 7, "ac": 15, "hit": true, "crit": false, "damage": 37, "faces": [7], "sides": 8, "damage_bonus": 30}
+	for foe: int in [100, 110]:
+		_view._on_event({"kind": "attack", "tick": sim.tick, "data": harm.merged({"target": foe}, true)})
+	var over: Array = _view._floats.shown().filter(func(word: Array) -> bool: return word[1] == "-37").map(func(word: Array) -> Variant: return word[0])
+	t.check(over == [110] and _view._hud._lines[-2].contains("= 37"), "damage to a foe unseen in the dark does not show where they stand: over %s" % [over])
 	await _point_at(sim.actors[100].position + Vector3(0, 1.2, 0))
 	t.check(_view._aim["target"] == 0, "nobody can be aimed at through it")
 	_put(hero.id, Vector3(1.0, 0, 5), Vector3(5, 0, 5))

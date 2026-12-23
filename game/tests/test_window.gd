@@ -289,6 +289,7 @@ func _hero_window(port: int) -> void:
 	_view._precise = true
 	_view._notification(MainLoop.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	t.check(_view._held == 0 and not _view._precise, "nothing stays pressed after Alt+Tab")
+	await _words()
 	# Each outcome has its own word.
 	var words := {}
 	for roll: Array in [[18, true, false, 0, 15], [20, true, true, 0, 15], [2, false, false, 0, 15], [6, false, false, 0, 15], [9, false, false, 2, 17]]:
@@ -299,6 +300,46 @@ func _hero_window(port: int) -> void:
 	_server.sim.remove_hero(seat)
 	_server._seats.erase(seat)
 	t.groups_done += 1
+
+
+## Words over one body stand in a column, over the crosshair and not on it, and a friend at
+## the camera's elbow does not get letters across the whole window.
+func _words() -> void:
+	_put(100, Vector3(-3, 0, 6), Vector3(-6, 0, 6))
+	_view._first = false
+	await _frames(12)
+	var floats: Node = _view._floats
+	var sight: Rect2 = _view._hud._crosshair.get_global_rect()
+	for target: float in [1.1, 2.3]: # at the chest, then above the head, where the words begin
+		await _point_at(_server.sim.actors[100].position + Vector3(0, target, 0))
+		var most := 0
+		var clash := ""
+		var covered := ""
+		var told := 0
+		var begun := Time.get_ticks_msec()
+		while Time.get_ticks_msec() - begun < 1500:
+			if told < 4 and Time.get_ticks_msec() - begun > told * 200:
+				_view._float_text(100, ["-9", "КРИТ -24", "метка", "сбит с ног"][told], Color.WHITE, Vector3.ZERO, [72, 104, 72, 60][told])
+				told += 1
+			await t.process_frame
+			var words: Array = floats.shown().filter(func(word: Array) -> bool: return word[0] is int and word[0] == 100)
+			most = maxi(most, words.size())
+			for i in words.size():
+				if (words[i][2] as Rect2).intersects(sight):
+					covered = "%s %s" % [words[i][1], words[i][2]]
+				for j in i:
+					if (words[i][2] as Rect2).intersects(words[j][2]):
+						clash = "%s on %s" % [words[i][1], words[j][1]]
+		t.check(told == 4 and most >= 3 and clash == "", "%d words over one foe never lie on each other: %s" % [most, clash])
+		t.check(covered == "", "nor on the crosshair at %s: %s" % [sight, covered])
+	await t.create_timer(1.2).timeout
+	t.check(floats._piles.is_empty() and floats.get_child_count() == 0, "and they go away")
+	var camera: Camera3D = _view._camera
+	var tall: Array = []
+	for away: float in [1.2, 5.0]:
+		floats.say(0, "ошеломлён", Color.WHITE, camera.global_position - camera.global_basis.z * away + camera.global_basis.x * 0.4)
+		tall.append((floats.shown().back()[2] as Rect2).size.y)
+	t.check(tall[0] <= tall[1] * 1.05, "a word by the camera is no larger than one five metres away: %s" % [tall])
 
 
 func _master_window(port: int) -> void:
