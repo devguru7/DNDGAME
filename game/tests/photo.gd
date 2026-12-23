@@ -7,7 +7,7 @@ const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
 const Server := preload("res://net/server.gd")
 
-var options := {"cls": "fighter", "look": "", "frames": "menu,wardrobe,room,yard,left,eyes,fight,pier,gallery", "name": "photo", "seat": "hero", "kin": "", "gift": "", "after": "0.35", "with": "fighter,wizard,rogue,priest,barbarian"}
+var options := {"cls": "fighter", "look": "", "frames": "menu,wardrobe,room,yard,left,eyes,fight,pier,gallery", "name": "photo", "seat": "hero", "kin": "", "guise": "", "gift": "", "after": "0.35", "with": "fighter,wizard,rogue,priest,barbarian"}
 var main: Node
 var server: Server
 
@@ -65,6 +65,24 @@ func _run() -> void:
 			main.show_menu("")
 		await _wait(0.6)
 		await _snap("menu")
+	if "editor" in shots or "editor_head" in shots or "editor_body" in shots or "editor_three" in shots: # the hero editor of the main menu
+		if main._screen == null:
+			main.show_menu("")
+		var editor: Control = load("res://view/creator.gd").new()
+		main._screen.add_child(editor)
+		editor.setup()
+		editor.open({"cls": options["cls"], "look": options["look"], "kin": origin.get_slice(":", 0), "line": origin.get_slice(":", 1) if ":" in origin else "",
+			"guise": preload("res://core/guise.gd").read(options["guise"].replace(":", "=").replace("+", ";")), "name": "Мирон", "bio": "Вырос на маяке. Боится тишины."})
+		for page: String in ["hero", "head", "body"]:
+			if ("editor" if page == "hero" else "editor_" + page) in shots:
+				editor.open_page(page)
+				await _wait(0.8)
+				await _snap("editor" if page == "hero" else "editor_" + page)
+		if "editor_three" in shots:
+			editor.offer_random()
+			await _wait(0.6)
+			await _snap("editor_three")
+		editor.queue_free()
 	if "practice" in shots: # the yard for one, with its own server
 		main.practice(options["cls"], options["look"], origin)
 		await _wait(2.0)
@@ -84,7 +102,7 @@ func _run() -> void:
 	server.start(port, {"gm": "gm", "hero": "hero"})
 	server.sim.guard_attacks = false
 	var master: bool = options["seat"] == "gm"
-	main.join({"address": "127.0.0.1", "port": port, "code": "gm" if master else "hero", "cls": options["cls"], "look": options["look"], "origin": origin, "name": "Мирон", "certificate": ""})
+	main.join({"address": "127.0.0.1", "port": port, "code": "gm" if master else "hero", "cls": options["cls"], "look": options["look"], "origin": origin, "guise": options["guise"].replace(":", "=").replace("+", ";"), "name": "Мирон", "certificate": ""})
 	await _wait(1.0)
 	var others := Array((options["with"] as String).split(",")).filter(func(kind: String) -> bool: return kind != options["cls"] or master).slice(0, 4)
 	for i in others.size():

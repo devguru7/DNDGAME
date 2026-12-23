@@ -7,6 +7,7 @@ const Proposals := preload("res://sim/proposals.gd")
 const Transport := preload("res://net/transport.gd")
 const Save := preload("res://sim/save.gd")
 const Kin := preload("res://core/kin.gd")
+const Guise := preload("res://core/guise.gd")
 
 signal event_published(event: Dictionary)
 
@@ -36,7 +37,7 @@ const SCHEMA := {
 	"shove": {"target": TYPE_INT, "knock": TYPE_BOOL},
 	"dodge": {"dir": TYPE_VECTOR2}, "cut": {}, "break": {}, "stand": {},
 	"propose": {"about": TYPE_STRING, "text": TYPE_STRING},
-	"ready": {"value": TYPE_BOOL}, "look": {"id": TYPE_STRING},
+	"ready": {"value": TYPE_BOOL}, "look": {"id": TYPE_STRING, "guise": TYPE_STRING, "bio": TYPE_STRING},
 	"start": {"scene": TYPE_STRING}, "pause": {}, "take": {"id": TYPE_INT}, "release": {}, "release_cargo": {}, "replay": {}, "lobby": {},
 	"order": {"order": TYPE_STRING, "id": TYPE_INT},
 	"say": {"who": TYPE_STRING, "text": TYPE_STRING}, "stance": {"value": TYPE_STRING},
@@ -58,6 +59,7 @@ var _unsaved := 0 # running ticks since the last automatic save
 var _net := Transport.new()
 var _peers: Dictionary = {} # peer -> {"seat", "since", "budget", "address"}
 var _seats: Dictionary = {} # seat -> what survives a lost connection
+var _faces: Dictionary = {} # what the table was last told about looks
 var _tokens: Dictionary = {} # role -> secret
 var _bad: Dictionary = {} # address -> times of wrong codes
 var _queue: Array = []
@@ -125,6 +127,8 @@ func load_game(slot: String) -> String:
 			_seats[seat]["was"] = seat
 			_seats[seat]["look"] = sim.actors[seat].look
 			_seats[seat]["origin"] = Kin.join(sim.actors[seat].kin, sim.actors[seat].line)
+			_seats[seat]["guise"] = sim.actors[seat].guise
+			_seats[seat]["bio"] = sim.actors[seat].bio
 			present.append(_seats[seat])
 		if seat != GM_SEAT:
 			sim.remove_hero(seat)
@@ -150,7 +154,7 @@ func load_game(slot: String) -> String:
 			_refuse(record["peer"], "В сохранённой партии нет свободного места")
 			_peers.erase(record["peer"])
 			continue
-		sim.add_hero(seat, record["cls"], record["name"], record["look"], record["origin"])
+		sim.add_hero(seat, record["cls"], record["name"], record["look"], record["origin"], record["guise"], record["bio"])
 		_seats[seat] = _record(record["cls"], record["name"])
 		_move_to(record, seat)
 	return ""
@@ -409,7 +413,7 @@ func _assign(peer: ENetPacketPeer, message: Dictionary) -> int:
 	for candidate in range(1, MAX_HEROES + 1):
 		if not _seats.has(candidate):
 			_seats[candidate] = _record(hero_class, hero_name)
-			sim.add_hero(candidate, hero_class, hero_name, look, origin)
+			sim.add_hero(candidate, hero_class, hero_name, look, origin, str(message.get("guise", "")), str(message.get("bio", "")))
 			return candidate
 	_refuse(peer, "Все пять мест героев заняты (или держатся для вернувшихся)")
 	return -1
@@ -500,7 +504,7 @@ func _valid(kind: String, data: Variant) -> bool:
 	for key: Variant in data:
 		if not expected.has(key) or typeof(data[key]) != expected[key]:
 			return false
-		if typeof(data[key]) == TYPE_STRING and (data[key] as String).length() > Proposals.TEXT_LIMIT:
+		if typeof(data[key]) == TYPE_STRING and (data[key] as String).length() > (Guise.LINE_LIMIT if key in ["guise", "bio"] else Proposals.TEXT_LIMIT):
 			return false
 	return true
 
@@ -556,7 +560,7 @@ func _perform(seat: int, kind: String, data: Variant, ctl: int) -> String:
 		_seats[seat]["ready"] = bool(data.get("value", false))
 		return ""
 	if kind == "look":
-		return "Облик выбирают герои" if seat == GM_SEAT else sim.set_look(seat, str(data.get("id", "")))
+		return "Облик выбирают герои" if seat == GM_SEAT else sim.set_look(seat, str(data.get("id", "")), data.get("guise"), data.get("bio"))
 	if kind in ["chat", "ping"]:
 		return _speak(seat, kind, data)
 	if kind == "propose":
@@ -616,10 +620,16 @@ func _broadcast() -> void:
 	if snap:
 		people = roster()
 		bodies = sim.bodies()
+	var faces := sim.faces()
+	var redrawn: bool = faces != _faces
+	_faces = faces
 	for peer: ENetPacketPeer in _peers:
 		var seat: int = _peers[peer]["seat"]
 		if seat == -1:
 			continue
+		if redrawn or not _peers[peer].has("faces"):
+			_peers[peer]["faces"] = true
+			_net.send(peer, {"t": "faces", "of": faces})
 		# Secrets are filtered here, before anything leaves the server.
 		var visible: Array = []
 		for event in fresh:

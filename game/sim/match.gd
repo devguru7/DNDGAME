@@ -23,6 +23,7 @@ const Sorcerer := preload("res://sim/sorcerer.gd")
 const Warlock := preload("res://sim/warlock.gd")
 const Kindred := preload("res://sim/kindred.gd")
 const Kin := preload("res://core/kin.gd")
+const Guise := preload("res://core/guise.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Conditions := preload("res://core/conditions.gd")
 const Powers := preload("res://sim/powers.gd")
@@ -173,10 +174,12 @@ func _spawn_point(hero_class: String, place: int, body: Actor = null) -> Vector3
 
 
 ## origin: the species and its branch, "elf:wood"; an empty one is a hero without traits.
-func add_hero(seat: int, hero_class: String, hero_name: String = "", look: String = "", origin: String = "") -> Actor:
+func add_hero(seat: int, hero_class: String, hero_name: String = "", look: String = "", origin: String = "", guise: String = "", bio: String = "") -> Actor:
 	look = C.look_or_default(hero_class, look)
 	var blood := Kin.split(origin)
-	_seats[seat] = {"cls": hero_class, "name": hero_name, "look": look, "origin": Kin.join(blood[0], blood[1])}
+	guise = Guise.clean(guise, blood[0], blood[1])
+	bio = Guise.clean_bio(bio)
+	_seats[seat] = {"cls": hero_class, "name": hero_name, "look": look, "origin": Kin.join(blood[0], blood[1]), "guise": guise, "bio": bio}
 	var hero := Actor.new()
 	var data := Kin.fit(C.HEROES[hero_class], blood[0], blood[1])
 	data["title"] = data["name"]
@@ -185,6 +188,8 @@ func add_hero(seat: int, hero_class: String, hero_name: String = "", look: Strin
 	hero.setup(seat, hero_class, data, _spawn_point(hero_class, seat))
 	hero.seat = seat
 	hero.look = look
+	hero.guise = guise
+	hero.bio = bio
 	hero.face_towards(Map.GALLERY if mission.stage in ["gallery", "finale"] else C.CARGO_CENTER)
 	actors[seat] = hero
 	hero.gloom = glooms
@@ -249,18 +254,32 @@ func rename_hero(seat: int, hero_name: String) -> void:
 
 
 ## Clothes only, and only before the fight.
-func set_look(seat: int, look: String) -> String:
+func set_look(seat: int, look: String, guise: Variant = null, bio: Variant = null) -> String:
 	if not actors.has(seat) or not C.has_look(actors[seat].kind, look):
 		return "Такого облика у этого класса нет"
 	if phase != "lobby":
 		return "Облик меняют в комнате ожидания"
 	actors[seat].look = look
 	_seats[seat]["look"] = look
+	if guise is String:
+		actors[seat].guise = Guise.clean(guise, actors[seat].kin, actors[seat].line)
+		_seats[seat]["guise"] = actors[seat].guise
+	if bio is String:
+		actors[seat].bio = Guise.clean_bio(bio)
+		_seats[seat]["bio"] = actors[seat].bio
 	var hound := Ranger.hound_of(self, actors[seat])
 	if hound != null:
 		hound.look = look
 		hound.stats["name"] = C.HOUND_NAMES[look]
 	return ""
+
+
+## What the snapshots leave out: it is long and almost never changes.
+func faces() -> Dictionary:
+	var out := {}
+	for seat: int in _seats:
+		out[seat] = {"guise": _seats[seat]["guise"], "bio": _seats[seat]["bio"]}
+	return out
 
 
 func remove_hero(seat: int) -> void:
@@ -297,7 +316,7 @@ func _seat_heroes() -> void:
 	var seats := _seats.keys()
 	seats.sort()
 	for seat: int in seats:
-		add_hero(seat, _seats[seat]["cls"], _seats[seat]["name"], _seats[seat]["look"], _seats[seat]["origin"])
+		add_hero(seat, _seats[seat]["cls"], _seats[seat]["name"], _seats[seat]["look"], _seats[seat]["origin"], _seats[seat]["guise"], _seats[seat]["bio"])
 
 
 ## A new epoch: the whole scene from its beginning.
@@ -367,7 +386,7 @@ func load_state(data: Dictionary) -> void:
 		var id: int = body["id"]
 		var actor: Actor
 		if C.HEROES.has(body["kind"]):
-			actor = add_hero(id, body["kind"], body["name"], str(body.get("look", "")), str(body.get("origin", ""))) # an unknown look falls back to the first
+			actor = add_hero(id, body["kind"], body["name"], str(body.get("look", "")), str(body.get("origin", "")), str(body.get("guise", "")), str(body.get("bio", ""))) # an unknown look falls back to the first
 		elif body["kind"] == "hound":
 			actor = actors[id] # came with its owner
 		else:

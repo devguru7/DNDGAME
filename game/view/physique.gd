@@ -6,6 +6,7 @@ extends RefCounted
 ## tools/figures/build.py marks what may be repainted in the alpha of the vertex colours.
 
 const Kin := preload("res://core/kin.gd")
+const Guise := preload("res://core/guise.gd")
 const Look := preload("res://view/look.gd")
 
 ## head: against the body; wide: trunk and limbs; legs: their length; arms: their length;
@@ -46,10 +47,28 @@ const PAINT := {
 	"dragonborn:black": {"skin": "3c3e47"}, "dragonborn:copper": {"skin": "b46a3e"}, "dragonborn:green": {"skin": "41794a"},
 }
 const BALD := ["dragonborn"]
-const SKIN := 0.8 # what the alpha of a vertex says; anything else is left alone
-const SHADE := 0.6
-const HAIR := 0.4
+## What the alpha of a vertex says, in tenths; anything else is left alone.
+const CLOTH := 9
+const SKIN := 8
+const INK := 7
+const SHADE := 6
+const HORN := 5
+const HAIR := 4
+const BROW := 3
+const BEARD := 2
+const IRIS := 1
+const TRIM := "trim.glb" # every piece the editor may put on a head, one joint for each
+const PIECES := {"hair": {"crop": "HairCrop", "side": "HairSide", "long": "HairLong", "tail": "HairTail", "braids": "HairBraids", "bun": "HairBun", "mohawk": "HairMohawk", "curls": "HairCurls", "bob": "HairBob"},
+	"beard": {"goatee": "BeardGoatee", "short": "BeardShort", "long": "BeardLong", "moustache": "BeardMoustache", "braided": "BeardBraided", "sides": "BeardSides"},
+	"horns": {"ram": "HornsRam", "swept": "HornsSwept", "crown": "HornsCrown", "back": "HornsBack", "short": "HornsShort"},
+	"ears": {"long": "EarsLong", "up": "EarsUp", "low": "EarsLow"}, "tip": {"spade": "TipSpade", "fork": "TipFork", "tuft": "TipTuft"},
+	"scar": {"eye": "ScarEye", "cheek": "ScarCheek", "lip": "ScarLip", "freckles": "ScarFreckles"},
+	"ink": {"band": "InkBand", "stripes": "InkStripes", "runes": "InkRunes", "half": "InkHalf"},
+	"face": {"sharp": "FaceSharp", "soft": "FaceSoft", "broad": "FaceBroad", "old": "FaceOld"}}
+const OWN_HORNS := {"infernal": "ram", "abyssal": "swept", "chthonic": "crown"}
+const KEPT := 600 # repainted meshes; the editor makes many
 
+static var _trim: Dictionary = {} # piece -> mesh
 static var _meshes: Dictionary = {} # source mesh + colours -> the repainted copy
 
 
@@ -77,18 +96,140 @@ static func head_path(kin: String, line: String) -> String:
 
 
 ## joints: of a carved figure, as look.gd found them. New ones (a tail, a jaw) are added.
-static func fit(joints: Dictionary, kin: String, line: String) -> void:
-	if not Kin.has(kin, line):
-		return
-	var colours := paint(kin, line)
-	if kin != "human":
+## guise: what the player chose, see core/guise.gd; outfit: "wizard:storm".
+static func fit(joints: Dictionary, kin: String, line: String, guise := {}, outfit := "") -> void:
+	if not Kin.has(kin, line): # from an old save: a human body
+		kin = "human"
+		line = ""
+	var own := _own_colours(joints)
+	var worn := Guise.head(outfit)
+	var bare: bool = guise.get("gear", "") == "off" and worn[1] != ""
+	var open: int = 2 if bare else worn[0]
+	var chosen := guise.duplicate()
+	if bare: # whoever is inside
+		for child: Node in (joints["Head"] as Node).get_children():
+			if child is MeshInstance3D:
+				child.free()
+		chosen["hair"] = str(guise.get("hair", worn[2]))
+		if kin != "dwarf":
+			chosen["beard"] = str(guise.get("beard", worn[3]))
+		_add_piece(joints, "Head", "Bare")
+	if kin not in ["human", "elf"]: # an elf is told by the ears alone
 		_lay_head(joints, kin, line)
-	if not colours.is_empty() or kin in BALD:
-		for name: String in joints:
-			for child: Node in (joints[name] as Node).get_children():
-				if child is MeshInstance3D:
-					(child as MeshInstance3D).mesh = _painted((child as MeshInstance3D).mesh, colours, kin in BALD)
-	_stretch(joints, build(kin))
+	var gone := {} # marks whose surface is taken away
+	if kin in BALD:
+		gone = {HAIR: true, BROW: true, BEARD: true}
+	else:
+		if chosen.get("hair", "") != "" and open == 2:
+			gone[HAIR] = true
+			_choose(joints, "hair", chosen["hair"])
+		if chosen.get("beard", "") != "" and (open >= 1 or kin == "dwarf"):
+			gone[BEARD] = true
+			_choose(joints, "beard", chosen["beard"])
+	if not gone.is_empty():
+		for name: String in ["Head", "Jaw"]:
+			for child: Node in ((joints[name] as Node).get_children() if joints.has(name) else []):
+				if child is MeshInstance3D and not str(child.name).begins_with("Trim"):
+					(child as MeshInstance3D).mesh = _painted((child as MeshInstance3D).mesh, {}, gone)
+	for part: String in ["face", "scar", "ink"]:
+		if chosen.get(part, "") != "" and open >= 1:
+			_choose(joints, part, chosen[part])
+	match kin:
+		"elf":
+			_choose(joints, "ears", chosen.get("ears", "long"))
+		"tiefling":
+			_choose(joints, "horns", chosen.get("horns", OWN_HORNS[line]))
+			_choose(joints, "tip", chosen.get("tip", "spade"))
+		"dragonborn":
+			_choose(joints, "horns", chosen.get("horns", "back"))
+	var wanted := _colours(kin, line, chosen, own)
+	var stand_in := own.merged({HORN: Color("f0d8a9") if kin == "dragonborn" else Color("3a3230"), INK: Color(Guise.INK_COLOURS["blue"][1])}).merged(wanted, true)
+	stand_in.erase(IRIS) # carved with a real colour already
+	if wanted.has(IRIS):
+		stand_in[IRIS] = wanted[IRIS]
+	for name: String in joints:
+		for child: Node in (joints[name] as Node).get_children():
+			if child is MeshInstance3D:
+				var added := str(child.name).begins_with("Trim") or str(child.name).begins_with("Kin")
+				var tones := stand_in if added else wanted
+				if str(child.name).begins_with("TrimScar"): # it has to show on any skin
+					tones = stand_in.merged({SHADE: (stand_in[SKIN] as Color).darkened(0.3 if "Freckles" in str(child.name) else 0.45)}, true)
+				(child as MeshInstance3D).mesh = _painted((child as MeshInstance3D).mesh, tones, {})
+	var of := build(kin).duplicate()
+	of["wide"] *= {"slim": 0.9, "broad": 1.12}.get(chosen.get("build", ""), 1.0)
+	_stretch(joints, of)
+
+
+## Mark -> the colour the species or the player gives it. The pieces laid over an outfit are
+## carved in stand-in colours: what is not here they take from the outfit itself.
+static func _colours(kin: String, line: String, chosen: Dictionary, own: Dictionary) -> Dictionary:
+	var blood := paint(kin, line)
+	var out := {}
+	if blood.has("skin"):
+		out[SKIN] = Color(str(blood["skin"]))
+		out[SHADE] = Color(str(blood["shade"])) if blood.has("shade") else (out[SKIN] as Color).darkened(0.22)
+	if blood.has("hair"):
+		for mark: int in [HAIR, BROW, BEARD]:
+			out[mark] = Color(str(blood["hair"]))
+	if chosen.get("skin", "") != "":
+		var plain := Guise.colour("skin", kin, line, chosen["skin"])
+		if plain != "":
+			out[SKIN] = Color(plain)
+		else: # a dragonborn stays the colour of the ancestor
+			var scales: Color = out.get(SKIN, own[SKIN])
+			out[SKIN] = scales.lightened(0.28) if chosen["skin"] == "pale" else scales.darkened(0.32)
+		out[SHADE] = (out[SKIN] as Color).darkened(0.22)
+	if chosen.get("tint", "") != "":
+		for mark: int in [HAIR, BROW, BEARD]:
+			out[mark] = Color(Guise.colour("tint", kin, line, chosen["tint"]))
+	for entry: Array in [["eyes", IRIS], ["horntint", HORN], ["inktint", INK], ["dye", CLOTH]]:
+		if chosen.get(entry[0], "") != "":
+			out[entry[1]] = Color(Guise.colour(entry[0], kin, line, chosen[entry[0]]))
+	return out
+
+
+## The colours the outfit was carved with, so that a taken-off hat shows the same person.
+static func _own_colours(joints: Dictionary) -> Dictionary:
+	var out := {}
+	for name: String in ["Head", "RightForearm", "RightArm", "Torso"]:
+		for child: Node in (joints[name] as Node).get_children():
+			if child is MeshInstance3D and (child as MeshInstance3D).mesh != null:
+				var mesh := (child as MeshInstance3D).mesh
+				for i in mesh.get_surface_count():
+					var tints: Variant = mesh.surface_get_arrays(i)[Mesh.ARRAY_COLOR]
+					if tints != null:
+						for tint: Color in (tints as PackedColorArray):
+							var mark := roundi(tint.a * 10.0)
+							if mark in [SKIN, SHADE, HAIR, BROW, BEARD, IRIS] and not out.has(mark):
+								out[mark] = Color(tint, 1.0)
+		if out.has(SKIN) and out.has(BROW):
+			break
+	var skin: Color = out.get(SKIN, Color("d9a27c"))
+	var hair: Color = out.get(HAIR, out.get(BROW, Color("4a3524")))
+	out.merge({SKIN: skin, SHADE: skin.darkened(0.12), HAIR: hair, BROW: hair, BEARD: out.get(BROW, hair)})
+	return out
+
+
+static func _choose(joints: Dictionary, part: String, id: String) -> void:
+	if (PIECES[part] as Dictionary).has(id):
+		_add_piece(joints, "Tail3" if part == "tip" else "Head", PIECES[part][id])
+
+
+static func _add_piece(joints: Dictionary, at: String, name: String) -> void:
+	var scene := Look.scene(Look.folder + TRIM)
+	if scene == null or not joints.has(at):
+		return
+	if not _trim.has(name):
+		var root := scene.instantiate() as Node3D
+		for node: Node in root.find_children("*Shape", "MeshInstance3D", true, false):
+			_trim[str(node.name).trim_suffix("Shape")] = (node as MeshInstance3D).mesh
+		root.free()
+	if not _trim.has(name):
+		return
+	var part := MeshInstance3D.new()
+	part.name = "Trim%sShape" % name
+	part.mesh = _trim[name]
+	(joints[at] as Node3D).add_child(part)
 
 
 static func _lay_head(joints: Dictionary, kin: String, line: String) -> void:
@@ -155,46 +296,46 @@ static func _stretch(joints: Dictionary, of: Dictionary) -> void:
 	(joints["Head"] as Node3D).scale = Vector3.ONE * float(of["head"])
 
 
-static func _painted(source: Mesh, colours: Dictionary, bald: bool) -> Mesh:
-	if source == null:
+static func _painted(source: Mesh, colours: Dictionary, gone: Dictionary) -> Mesh:
+	if source == null or (colours.is_empty() and gone.is_empty()):
 		return source
-	var key := "%s %s %s" % [source.get_instance_id(), colours, bald]
+	var key := "%s %s %s" % [source.get_instance_id(), colours, gone.keys()]
 	if _meshes.has(key):
 		return _meshes[key]["mesh"]
-	var skin := Color(str(colours.get("skin", "ffffff")))
-	var shade := Color(str(colours["shade"])) if colours.has("shade") else skin.darkened(0.22)
-	var hair := Color(str(colours.get("hair", "ffffff")))
 	var out := ArrayMesh.new()
 	var changed := false
 	for i in source.get_surface_count():
 		var arrays := source.surface_get_arrays(i)
+		var material := source.surface_get_material(i)
+		var metal := material != null and material.resource_name == "Metal"
 		var tints: PackedColorArray = arrays[Mesh.ARRAY_COLOR] if arrays[Mesh.ARRAY_COLOR] != null else PackedColorArray()
-		var locks := {} # corners that belong to the hair
+		var cut := {} # corners of what is taken away
 		for k in tints.size():
-			var mark := tints[k].a
-			if colours.has("skin") and absf(mark - SKIN) < 0.05:
-				tints[k] = Color(skin, mark)
+			var mark := roundi(tints[k].a * 10.0)
+			if gone.has(mark):
+				cut[k] = true
 				changed = true
-			elif colours.has("skin") and absf(mark - SHADE) < 0.05:
-				tints[k] = Color(shade, mark)
-				changed = true
-			elif absf(mark - HAIR) < 0.05:
-				if bald:
-					locks[k] = true
-				elif colours.has("hair"):
-					tints[k] = Color(hair, mark)
+			elif colours.has(mark) and not metal:
+				tints[k] = Color(_dyed(tints[k], colours[mark]) if mark == CLOTH else colours[mark] as Color, tints[k].a)
 				changed = true
 		arrays[Mesh.ARRAY_COLOR] = tints
-		if not locks.is_empty():
+		if not cut.is_empty():
 			var corners: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 			var kept := PackedInt32Array()
 			for k in range(0, corners.size(), 3):
-				if not locks.has(corners[k]):
+				if not cut.has(corners[k]):
 					kept.append_array(corners.slice(k, k + 3))
 			if kept.is_empty():
 				continue
 			arrays[Mesh.ARRAY_INDEX] = kept
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		out.surface_set_material(out.get_surface_count() - 1, source.surface_get_material(i))
+		out.surface_set_material(out.get_surface_count() - 1, material)
+	if _meshes.size() >= KEPT:
+		_meshes.clear() # what is worn stays alive on the figures
 	_meshes[key] = {"mesh": out if changed else source, "of": source} # the source stays alive, so its number is not reused
 	return _meshes[key]["mesh"]
+
+
+## The folds and borders keep their light and dark, only the colour is new.
+static func _dyed(old: Color, dye: Color) -> Color:
+	return Color.from_hsv(dye.h, dye.s * clampf(0.55 + old.s * 0.6, 0.55, 1.0), clampf(old.v * 0.75 + (dye.v - 0.4) * 0.7, 0.08, 0.97))

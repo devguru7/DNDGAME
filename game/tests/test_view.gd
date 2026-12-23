@@ -196,7 +196,7 @@ func _classes() -> void:
 		for scale: float in [1.0, 1.3]: # the largest letters of the settings leave the least room
 			t.root.content_scale_factor = scale
 			await _frames(2)
-			_view._hud.toggle_sheet(sheet_text)
+			_view._hud.toggle_sheet(sheet_text, "Партия\n" + ("Мирон Долгоимённый — волшебник, драконорождённый (бронзовый). " + "Помнит звон и боится его. ".repeat(10).left(240) + "\n").repeat(5))
 			await _frames(2)
 			var room: Vector2 = _view._hud._root.get_viewport_rect().size
 			var paper: Rect2 = _view._hud._sheet.get_global_rect()

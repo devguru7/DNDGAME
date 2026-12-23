@@ -33,7 +33,7 @@ const ACTOR_FIELDS := ["seat", "hp", "max_hp", "yaw", "attack_ready_at", "dodge_
 	"gifts", "pledged", "cunning", "rite", "beams", "repel", "wound", "forged", "hexing", "dooming", "doom_at",
 	"kin_used", "kin_ready", "large_until", "savage_at", "tremor_until", "chilled_until", "mirage"]
 # Identity, data rebuilt from the config, and whatever keys were held before the pause.
-const ACTOR_SKIPPED := ["id", "focus", "kind", "look", "stats", "moving", "radius", "base_speed", "tall", "eyes", "kin", "line", "lent", "_capsule", "buffered", "slowed", "fears", "gloom",
+const ACTOR_SKIPPED := ["id", "focus", "kind", "look", "guise", "bio", "stats", "moving", "radius", "base_speed", "tall", "eyes", "kin", "line", "lent", "_capsule", "buffered", "slowed", "fears", "gloom",
 	"wish", "running", "input_until"]
 
 const BRAIN_FIELDS := ["target_id", "held_since", "intent", "last_seen", "search_until", "home", "post", "wave_at",
@@ -79,7 +79,7 @@ static func capture(m: Node) -> Dictionary:
 	ids.sort()
 	for id: int in ids:
 		var actor: Node3D = m.actors[id]
-		var body := {"id": id, "kind": actor.kind, "look": actor.look, "origin": Kin.join(actor.kin, actor.line), "name": actor.stats["name"], "pos": actor.position,
+		var body := {"id": id, "kind": actor.kind, "look": actor.look, "origin": Kin.join(actor.kin, actor.line), "guise": actor.guise, "bio": actor.bio, "name": actor.stats["name"], "pos": actor.position,
 			"fields": _take(actor, ACTOR_FIELDS)}
 		if m.brains.has(id):
 			body["brain"] = _take(m.brains[id], BRAIN_FIELDS)

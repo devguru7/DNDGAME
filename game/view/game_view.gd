@@ -238,6 +238,11 @@ static func _origin_of(state: Dictionary) -> String:
 	return Kin.join(state.get("kin", ""), state.get("line", ""))
 
 
+## Face, hair and colours; a beast wears only its fur.
+func _guise_of(state: Dictionary) -> String:
+	return str(client.faces.get(state["id"], {}).get("guise", "")) if state.get("form", "") == "" else ""
+
+
 func _on_snapshot(snap: Dictionary) -> void:
 	_snap_age = 0.0
 	if snap["epoch"] != _epoch:
@@ -253,14 +258,14 @@ func _on_snapshot(snap: Dictionary) -> void:
 		var id: int = state["id"]
 		seen.append(id)
 		var turned := false
-		if figures.has(id) and (figures[id].look != C.look_or_default(state["kind"], state.get("look", "")) or figures[id].form != state.get("form", "") or figures[id].origin != _origin_of(state)):
+		if figures.has(id) and (figures[id].look != C.look_or_default(state["kind"], state.get("look", "")) or figures[id].form != state.get("form", "") or figures[id].origin != _origin_of(state) or figures[id].guise != _guise_of(state)):
 			turned = figures[id].form != state.get("form", "")
 			figures[id].queue_free() # other clothes in the waiting room, or another body altogether
 			figures.erase(id)
 		if not figures.has(id):
 			var figure := Figure.new()
 			figure.own = not master and id == client.seat
-			figure.build(state["kind"], state.get("look", ""), state.get("form", ""), _origin_of(state))
+			figure.build(state["kind"], state.get("look", ""), state.get("form", ""), _origin_of(state), _guise_of(state))
 			figure.position = state["pos"]
 			figure.rotation.y = state["yaw"]
 			add_child(figure)
@@ -403,7 +408,7 @@ func _obey(actor: int, data: Dictionary) -> void:
 
 func _typing() -> bool:
 	var focus := get_viewport().gui_get_focus_owner()
-	return focus is LineEdit
+	return focus is LineEdit or focus is TextEdit
 
 
 func _who(id: int) -> String:
@@ -1373,7 +1378,7 @@ func _key(event: InputEventKey) -> void:
 		"outfit":
 			_dress()
 		"sheet":
-			_hud.toggle_sheet(_sheet())
+			_hud.toggle_sheet(_sheet(), _party())
 		"chat":
 			if not _hud.menu_open():
 				_chatting = true
@@ -1467,7 +1472,7 @@ func _dress() -> void:
 		_capture(true)
 	elif not master and client.snap.get("phase", "") == "lobby" and not _hud.menu_open() and not _my_state().is_empty():
 		_capture(false)
-		_hud.open_wardrobe(_my_state()["kind"], _my_state()["look"], _origin_of(_my_state()))
+		_hud.open_wardrobe(_my_state()["kind"], _my_state()["look"], _origin_of(_my_state()), _guise_of(_my_state()), str(client.faces.get(client.seat, {}).get("bio", "")))
 
 
 func _toggle_meter() -> void:
@@ -2052,8 +2057,8 @@ func _subject() -> String:
 
 func _on_action(name: String) -> void:
 	match name:
-		"wardrobe":
-			_dress()
+		"dressed": # the editor has closed itself
+			_capture(true)
 		"settings":
 			_hud.open_settings()
 		"resume":
@@ -2100,6 +2105,16 @@ func _sheet() -> String:
 	for kind in Conditions.present(_my_state()):
 		text += "\n%s: %s." % [Conditions.ALL[kind]["noun"], Conditions.meaning(_my_state(), kind)]
 	return text + "\nПервая помощь: %s рядом с умирающим. Зелье 2d4+2: %s, себе или соседу.\nУкрытие: +2 или +5 к КД и спасброску ЛОВ. Полный список клавиш: Esc » Настройки." % [Settings.key_name("use"), Settings.key_name("potion")] + journal
+
+
+## Who sits at the table and what they tell about themselves.
+func _party() -> String:
+	var lines := PackedStringArray()
+	for state: Dictionary in client.snap.get("actors", []):
+		if C.HEROES.has(state["kind"]):
+			var story := str(client.faces.get(state["id"], {}).get("bio", ""))
+			lines.append("%s — %s, %s%s" % [state["name"], C.HEROES[state["kind"]]["name"].to_lower(), Kin.title(state.get("kin", ""), state.get("line", "")).to_lower(), "" if story == "" else ". " + story])
+	return "" if lines.is_empty() else "Партия\n" + "\n".join(lines)
 
 
 func _mine_in_roster() -> Dictionary:

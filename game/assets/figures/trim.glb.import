@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bgyan6p53iq3g"
-path="res://.godot/imported/kin_elf.glb-84655ea0ea13def9d3b51936f5caad53.scn"
+uid="uid://3ni0e77v32lf"
+path="res://.godot/imported/trim.glb-9012be3dcb803f6d1e023e8c5d2d682c.scn"
 
 [deps]
 
-source_file="res://assets/figures/kin_elf.glb"
-dest_files=["res://.godot/imported/kin_elf.glb-84655ea0ea13def9d3b51936f5caad53.scn"]
+source_file="res://assets/figures/trim.glb"
+dest_files=["res://.godot/imported/trim.glb-9012be3dcb803f6d1e023e8c5d2d682c.scn"]
 
 [params]
 

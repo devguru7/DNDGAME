@@ -190,7 +190,12 @@ func _species() -> void:
 	var worn := 0
 	for kin: String in Kin.ALL:
 		for line: String in Kin.ALL[kin]["lines"]:
-			t.check(ResourceLoader.exists(Physique.head_path(kin, line)) or kin == "human", "a head for %s %s" % [kin, line])
+			var one := Figure.new()
+			t.root.add_child(one)
+			one.build("fighter", "channel", "", Kin.join(kin, line))
+			var told: Array = one._joints["Head"].get_children().filter(func(child: Node) -> bool: return child is MeshInstance3D and (str(child.name).begins_with("Kin") or str(child.name).begins_with("Trim")))
+			t.check(told.is_empty() == (kin == "human"), "%s %s is told from a human by the head: %d pieces" % [kin, line, told.size()])
+			one.free()
 		var line: String = Kin.ALL[kin]["lines"].keys()[0]
 		var body := Kin.body(kin)
 		var sound := true
@@ -235,7 +240,7 @@ func _species() -> void:
 		var skins := {}
 		for surface in head.mesh.get_surface_count():
 			for tint: Color in head.mesh.surface_get_arrays(surface)[Mesh.ARRAY_COLOR]:
-				if absf(tint.a - Physique.SKIN) < 0.05:
+				if roundi(tint.a * 10.0) == Physique.SKIN:
 					skins[Color(tint, 1.0).to_html(false).left(1)] = true
 		t.check(skins.size() == 1 and skins.has("7"), "the skin of an orc is green: %s" % [skins.keys()])
 		orc.free()
@@ -248,7 +253,7 @@ func _species() -> void:
 			for surface in (child as MeshInstance3D).mesh.get_surface_count() if child is MeshInstance3D else 0:
 				var arrays := (child as MeshInstance3D).mesh.surface_get_arrays(surface)
 				for corner: int in arrays[Mesh.ARRAY_INDEX]:
-					strands += int(absf(arrays[Mesh.ARRAY_COLOR][corner].a - Physique.HAIR) < 0.05)
+					strands += int(roundi(arrays[Mesh.ARRAY_COLOR][corner].a * 10.0) in [Physique.HAIR, Physique.BROW, Physique.BEARD])
 	t.check(strands == 0, "a dragonborn wears no hair or beard: %d" % strands)
 	dragon.free()
 	# A giant grows on the screen as in the simulation, and comes back.

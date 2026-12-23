@@ -4,14 +4,14 @@ extends SceneTree
 ##     --path game --script res://tests/gallery.gd -- cast=fighter,guard view=front pose=slash
 ## view: front, side, back, quarter. pose: rest, walk, run, back, strafe, a clip or a HOLD name.
 ## kin: species for the figures in turn, elf-wood,dwarf; one figure stands once for each of them.
-## heads=1 shows portraits. With one figure and a clip it shows the moments of the clip side by side.
+## guise: face and colours in turn, hair:braids+eyes:green,hair:bun. heads=1 shows portraits. With one figure and a clip it shows the moments of the clip side by side.
 
 const Figure := preload("res://view/figure.gd")
 const Motion := preload("res://view/motion.gd")
 const C := preload("res://core/config.gd")
 const Stage := preload("res://view/stage_light.gd")
 
-var options := {"cast": "", "view": "quarter", "pose": "rest", "name": "shot", "weapon": "bow", "react": "off", "dark": "", "element": "fire", "craft": "", "kin": "", "heads": ""}
+var options := {"cast": "", "view": "quarter", "pose": "rest", "name": "shot", "weapon": "bow", "react": "off", "dark": "", "element": "fire", "craft": "", "kin": "", "heads": "", "guise": ""}
 var _count := -1
 
 
@@ -31,7 +31,8 @@ func _figure(entry: String) -> Figure:
 	var kind := entry.get_slice(":", 0)
 	var beast := kind if Figure.Forms.ALL.has(kind) or kind == "hound" else ""
 	var bloods: Array = Array((options["kin"] as String).split(","))
-	figure.build(kind if beast in ["", "hound"] else "druid", entry.get_slice(":", 1) if ":" in entry else "", beast, str(bloods[_count % bloods.size()]).replace("-", ":"))
+	figure.build(kind if beast in ["", "hound"] else "druid", entry.get_slice(":", 1) if ":" in entry else "", beast, str(bloods[_count % bloods.size()]).replace("-", ":"),
+		str(options["guise"]).get_slice(",", _count % options["guise"].get_slice_count(",")).replace(":", "=").replace("+", ";"))
 	figure.apply({"pos": Vector3.ZERO, "yaw": 0.0, "dead": false, "prone": false, "captured": false, "moving": false, "hp": 1, "max_hp": 1,
 		"sorcery": {"element": str(options["element"]).get_slice(",", _count % options["element"].get_slice_count(",")), "craft": ["careful"] if options["craft"] != "" else [], "innate": 0} if kind == "sorcerer" else {},
 		"name": "", "dying": false, "stable": false, "weapon": options["weapon"], "react": options["react"], "hidden": false})
@@ -84,7 +85,7 @@ func _run() -> void:
 		for kind: String in C.LOOKS:
 			for entry: Array in C.LOOKS[kind]:
 				cast.append(kind + ":" + str(entry[0]))
-	while cast.size() < (options["kin"] as String).get_slice_count(","):
+	while cast.size() < maxi((options["kin"] as String).get_slice_count(","), (options["guise"] as String).get_slice_count(",")):
 		cast.append(cast[0])
 	var pose: String = options["pose"]
 	var moments: Array = [0.0]

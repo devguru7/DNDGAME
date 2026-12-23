@@ -13,8 +13,8 @@ const Menu := preload("res://view/menu.gd")
 class Listener extends Node:
 	var asked: Array = []
 
-	func practice(cls: String, look: String, origin := "") -> void:
-		asked.append(["practice", cls, look, origin])
+	func practice(cls: String, look: String, origin := "", guise := "") -> void:
+		asked.append(["practice", cls, look, origin, guise])
 
 	func join(target: Dictionary) -> void:
 		asked.append(["join", target])
@@ -146,7 +146,7 @@ func _pick(list: OptionButton, index: int) -> void:
 func _menu() -> void:
 	var listener := Listener.new()
 	t.root.add_child(listener)
-	Menu.last = {"name": "", "invite": "", "address": "127.0.0.1", "port": C.PORT, "code": "", "cls": 0, "looks": {}, "kin": "human", "lines": {}}
+	Menu.last = {"name": "", "invite": "", "address": "127.0.0.1", "port": C.PORT, "code": "", "cls": 0, "looks": {}, "kin": "human", "lines": {}, "guise": {}, "bio": ""}
 	Menu._known = true
 	for round_number in 2:
 		var menu := Menu.new()
@@ -175,10 +175,10 @@ func _menu() -> void:
 		t.check(asked[0] == "join" and asked[1]["cls"] == "bard" and asked[1]["origin"] == "tiefling:chthonic", "and so does a server: %s" % [asked[1].get("origin", "")])
 		menu.queue_free()
 		await _frames(2)
-	Settings.profile = {"name": "", "cls": 0, "looks": {}, "kin": "human", "lines": {}}
+	Settings.profile = {"name": "", "cls": 0, "looks": {}, "kin": "human", "lines": {}, "guise": {}, "bio": ""}
 	Settings.restore()
 	t.check(Settings.profile["kin"] == "tiefling" and Settings.profile["lines"]["tiefling"] == "chthonic", "the next launch remembers it: %s" % Settings.profile)
-	Settings.profile = {"name": "", "cls": 0, "looks": {}, "kin": "human", "lines": {}}
+	Settings.profile = {"name": "", "cls": 0, "looks": {}, "kin": "human", "lines": {}, "guise": {}, "bio": ""}
 	listener.queue_free()
 	t.groups_done += 1
 

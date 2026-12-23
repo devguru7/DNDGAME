@@ -6,6 +6,7 @@ const C := preload("res://core/config.gd")
 const Conditions := preload("res://core/conditions.gd")
 const Arena := preload("res://sim/arena.gd")
 const Look := preload("res://view/look.gd")
+const Guise := preload("res://core/guise.gd")
 const Kin := preload("res://core/kin.gd")
 const Physique := preload("res://view/physique.gd")
 const Motion := preload("res://view/motion.gd")
@@ -38,6 +39,7 @@ var solid := true # the server has a body here
 
 var look := "" # the outfit, chosen by the player and stored by the server
 var origin := "" # species and branch, "elf:wood"; "" is a human
+var guise := "" # face, hair and colours, see core/guise.gd
 var kin := ""
 var form := "" # the beast a druid is now; a change of it needs a new figure
 var on_map := true # false on the turntable of the wardrobe
@@ -98,8 +100,9 @@ func _part(parent: Node3D, size: Vector3, at: Vector3, color: Color, emission :=
 	return node
 
 
-func build(actor_kind: String, outfit := "", beast := "", blood := "") -> void:
+func build(actor_kind: String, outfit := "", beast := "", blood := "", chosen := "") -> void:
 	kind = actor_kind
+	guise = chosen
 	origin = blood
 	form = "hound" if kind == "hound" else beast if Forms.ALL.has(beast) else ""
 	kin = Kin.split(origin)[0] if form == "" else ""
@@ -136,8 +139,8 @@ func build(actor_kind: String, outfit := "", beast := "", blood := "") -> void:
 			_body.scale = Vector3.ONE * _size
 	if form != "":
 		_motion = BeastMotion.new()
-	elif kin != "" and carved:
-		Physique.fit(_joints, kin, Kin.split(origin)[1])
+	elif carved and C.HEROES.has(kind) and (kin != "" or guise != ""):
+		Physique.fit(_joints, kin, Kin.split(origin)[1], Guise.read(guise), kind + ":" + look)
 		_motion.long_legs = Physique.build(kin)["legs"]
 		_motion.neck = Physique.build(kin)["neck"]
 	_motion.setup(kind if form == "" else form, _joints, carved)

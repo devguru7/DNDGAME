@@ -29,7 +29,7 @@ const SPARE := [KEY_U, KEY_Y, KEY_I, KEY_J, KEY_K, KEY_L, KEY_P, KEY_6, KEY_7, K
 const FIXED := [KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_F3]
 
 static var values: Dictionary = DEFAULTS.duplicate()
-static var profile := {"name": "", "cls": 0, "looks": {}, "kin": "human", "lines": {}}
+static var profile := {"name": "", "cls": 0, "looks": {}, "kin": "human", "lines": {}, "guise": {}, "bio": ""}
 static var _keys: Dictionary = {} # action -> physical key, only what differs from the default
 
 

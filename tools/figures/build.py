@@ -40,6 +40,8 @@ BONE='f0d8a9'; EYE='82ffff'; PINE='14585c'; IRON='2c3238'; RUST='6d4a38'
 SKIN='d9a27c'; ROSY='c98a6b'; WHITE='f3efe4'; GREY='9a9894'
 EMBER='ff9a3c'; LAMP='ffd27a'; FROST='a8ecff'; AMBER='ffc04a'
 METALS={STEEL,BLUE,LIGHT,DARK,EDGE,BRASS,OXIDE,IRON,RUST}
+RINGS='d69c43' # the metal of a braid: not the brass of the outfit, for the marks below
+METALS.add(RINGS)
 GLOWS={EYE,EMBER,LAMP,FROST,AMBER,'8ff5d8','b07bff'}
 PALETTES=[('163e71','206398','76bdd3','e2bc74'),('6e1c24','b63f2c','e57037','efd199'),('126064','e7d6a8','fff2cf','54c3b5')]
 def use(name):
@@ -354,31 +356,42 @@ HAND_L=(-.41,-.126,.887)
 # What the game may repaint for another species: the skin everywhere, the hair on the head.
 # The mark travels in the alpha of the vertex colour, which the opaque materials ignore.
 SKIN_TAG,SHADE_TAG,HAIR_TAG=.8,.6,.4
+CLOTH_TAG,INK_TAG,HORN_TAG,BROW_TAG,BEARD_TAG,IRIS_TAG=.9,.7,.5,.3,.2,.1
 marks={}
 hairs={}
-def human(skin,hair,beard=None,brows=None,blush=ROSY):
-    use('Head')
-    for h in (brows,hair):
-        if h:hairs[color(h)]=HAIR_TAG
+def near(c,k):
+    """The same colour for the eye, another one for the marks above."""
+    blue=int(c[4:],16)
+    return c[:4]+'%02x'%(blue+k if blue+k<256 else blue-k)
+def beards(kind,c):
+    if kind=="long":
+        stack(0,-.02,[(1.24,.012,.012,0,-.17),(1.34,.06,.04,0,-.165),(1.46,.1,.07,0,-.12),(1.54,.128,.1,0,-.07),(1.585,.13,.09,0,-.05)],c,10)
+        strip([(-.085,-.175,1.558),(0,-.196,1.568),(.085,-.175,1.558)],.021,c,6)
+    elif kind=="short":
+        stack(0,-.01,[(1.455,.05,.05,0,-.09),(1.5,.112,.1,0,-.05),(1.56,.14,.12,0,-.035)],c,10)
+    elif kind=="moustache":
+        for s in (-1,1):strip([(0,-.19,1.57),(s*.05,-.186,1.56),(s*.105,-.165,1.585)],.018,c,6)
+def human(skin,hair,beard=None,brows=None,blush=ROSY,at='Head'):
+    use(at)
+    locks=near(brows or hair,1) if brows or hair else INK
+    whiskers=near(brows or hair,2) if brows or hair else INK
+    iris=near(INK,1)
+    if hair:hairs[color(hair)]=HAIR_TAG
+    elif brows:hairs[color(brows)]=HAIR_TAG # a topknot or a crest of the same colour
+    hairs[color(locks)]=BROW_TAG; hairs[color(whiskers)]=BEARD_TAG; hairs[color(iris)]=IRIS_TAG
     marks.setdefault(color(blush),SHADE_TAG); marks[color(skin)]=SKIN_TAG
     stack(0,0,[(1.36,.105,.1),(1.5,.09,.095)],skin,10)
     stack(0,-.01,[(1.475,.07,.08,0,-.03),(1.515,.12,.13,0,-.018),(1.6,.15,.163),(1.7,.155,.17),(1.77,.13,.145),(1.815,.06,.07)],skin,14)
     rod((0,-.16,1.655),(0,-.205,1.588),.013,blush,6,.027)
     for s in (-1,1):
         box(s*.06,-.168,1.643,.046,.02,.024,WHITE)
-        box(s*.057,-.176,1.643,.02,.018,.026,INK)
-        strip([(s*.022,-.182,1.672),(s*.062,-.18,1.688),(s*.108,-.158,1.676)],.011,brows or hair,5)
+        box(s*.057,-.176,1.643,.02,.018,.026,iris)
+        strip([(s*.022,-.182,1.672),(s*.062,-.18,1.688),(s*.108,-.158,1.676)],.011,locks,5)
         rod((s*.145,0,1.632),(s*.17,.012,1.636),.033,blush,8,.024)
     strip([(-.036,-.162,1.545),(0,-.168,1.539),(.036,-.162,1.545)],.007,'7d4136',5)
     if hair:
         stack(0,.0,[(1.48,.13,.12,0,.055),(1.56,.166,.15,0,.045),(1.7,.176,.168,0,.026),(1.79,.155,.16,0,.008),(1.85,.07,.08)],hair,14)
-    if beard=="long":
-        stack(0,-.02,[(1.24,.012,.012,0,-.17),(1.34,.06,.04,0,-.165),(1.46,.1,.07,0,-.12),(1.54,.128,.1,0,-.07),(1.585,.13,.09,0,-.05)],brows or hair,10)
-        strip([(-.085,-.175,1.558),(0,-.196,1.568),(.085,-.175,1.558)],.021,brows or hair,6)
-    elif beard=="short":
-        stack(0,-.01,[(1.455,.05,.05,0,-.09),(1.5,.112,.1,0,-.05),(1.56,.14,.12,0,-.035)],brows or hair,10)
-    elif beard=="moustache":
-        for s in (-1,1):strip([(0,-.19,1.57),(s*.05,-.186,1.56),(s*.105,-.165,1.585)],.018,brows or hair,6)
+    beards(beard,whiskers)
 def hood(outer,inner,peak=.06):
     use('Head')
     shell(0,0,[(1.40,.215,.2,0,.0),(1.5,.205,.215,0,.012),(1.62,.21,.226,0,.012),(1.74,.2,.222,0,.012),(1.84,.15,.18,0,.02),(1.92,.05,.09,0,.05+peak)],[36,42,48,44,26,2],outer,16,.03,inner)
@@ -2215,6 +2228,7 @@ def warlock(style):
 # --- the species: what is laid over the head of any figure ----------------------------
 
 PELT='c08050'; SHADE='a06040'; HAIR='503020' # repainted by the game, see view/physique.gd
+BROW='503021'; WHISKER='503022'; INKED='28406a'; HORN='3a3231'; LIPS='7d4136'
 CLAW='3a3230'
 def curve(points,radii,c,n=8,flat=1.0,ref=(0,0,1)):
     """A tapering tube along a curve; flat squeezes it along the second axis: ears, horns, snouts."""
@@ -2231,24 +2245,21 @@ def ear(s,points,radii,inner=.62):
     curve(q,radii,PELT,8,.34,(0,1,0))
     curve([add(p,(0,-.012-.1*r,0)) for p,r in zip(q[1:],radii[1:])],[r*inner for r in radii[1:]],SHADE,6,.22,(0,1,0))
 def kin(style):
-    marks.update({color(PELT):SKIN_TAG,color(SHADE):SHADE_TAG,color(HAIR):HAIR_TAG})
+    repainted()
     use('Head')
-    if style=="elf": # long ears that stand out of any hood or helmet, high cheekbones
+    if style=="dwarf": # the beard lies over any collar, two braids with rings
+        stack(0,-.02,[(1.12,.02,.018,0,-.232),(1.2,.075,.036,0,-.226),(1.33,.128,.06,0,-.196),(1.44,.158,.1,0,-.125),(1.54,.168,.125,0,-.06),(1.6,.162,.11,0,-.035)],WHISKER,12)
         for s in (-1,1):
-            ear(s,[(.135,.0,1.625),(.19,.02,1.655),(.255,.055,1.705),(.33,.105,1.785)],[.03,.044,.031,.003])
-            curve([(s*.05,-.166,1.606),(s*.1,-.146,1.618),(s*.142,-.09,1.634)],[.006,.013,.004],PELT,6)
-    elif style=="dwarf": # the beard lies over any collar, two braids with rings
-        stack(0,-.02,[(1.12,.02,.018,0,-.232),(1.2,.075,.036,0,-.226),(1.33,.128,.06,0,-.196),(1.44,.158,.1,0,-.125),(1.54,.168,.125,0,-.06),(1.6,.162,.11,0,-.035)],HAIR,12)
-        for s in (-1,1):
-            curve([(s*.012,-.208,1.572),(s*.07,-.212,1.56),(s*.135,-.19,1.52),(s*.16,-.175,1.46)],[.024,.03,.022,.006],HAIR,7)
-            curve([(s*.085,-.262,1.42),(s*.105,-.284,1.3),(s*.095,-.29,1.17),(s*.09,-.288,1.08)],[.026,.032,.026,.008],HAIR,7)
-            for z in (1.35,1.17):rod((s*.1,-.284,z-.014),(s*.1,-.286,z+.014),.037,BRASS,9)
-            strip([(s*.018,-.196,1.684),(s*.07,-.193,1.7),(s*.128,-.158,1.676)],.022,HAIR,6)
+            curve([(s*.012,-.208,1.572),(s*.07,-.212,1.56),(s*.135,-.19,1.52),(s*.16,-.175,1.46)],[.024,.03,.022,.006],WHISKER,7)
+            curve([(s*.085,-.262,1.42),(s*.105,-.284,1.3),(s*.095,-.29,1.17),(s*.09,-.288,1.08)],[.026,.032,.026,.008],WHISKER,7)
+            hairs[color(RINGS)]=BEARD_TAG # goes away with the beard; metal is never repainted
+            for z in (1.35,1.17):rod((s*.1,-.284,z-.014),(s*.1,-.286,z+.014),.037,RINGS,9)
+            strip([(s*.018,-.196,1.684),(s*.07,-.193,1.7),(s*.128,-.158,1.676)],.022,BROW,6)
         curve([(0,-.15,1.668),(0,-.196,1.63),(0,-.226,1.592)],[.02,.03,.036],SHADE,8)
     elif style=="gnome": # all ears, nose and brows
         for s in (-1,1):
             ear(s,[(.13,.0,1.6),(.2,.02,1.625),(.285,.055,1.672),(.355,.09,1.73)],[.034,.066,.05,.006])
-            strip([(s*.018,-.186,1.692),(s*.07,-.19,1.728),(s*.15,-.17,1.724)],.02,HAIR,6)
+            strip([(s*.018,-.186,1.692),(s*.07,-.19,1.728),(s*.15,-.17,1.724)],.02,BROW,6)
             ball(s*.098,-.138,1.578,.036,SHADE,8)
             curve([(s*.142,-.05,1.55),(s*.186,-.045,1.6),(s*.2,-.01,1.665)],[.012,.034,.01],HAIR,7)
         ball(0,-.206,1.596,.042,SHADE,9)
@@ -2281,18 +2292,12 @@ def kin(style):
     elif style.startswith("tiefling"):
         for s in (-1,1):
             ear(s,[(.135,.0,1.62),(.18,.02,1.645),(.235,.055,1.69)],[.028,.036,.004])
-            box(s*.058,-.181,1.643,.042,.014,.024,{"tiefling_infernal":EMBER,"tiefling_abyssal":'b07bff',"tiefling_chthonic":'8ff5d8'}[style])
-            if style=="tiefling_infernal": # the horns of a ram
-                curve([(s*.09,-.09,1.74),(s*.17,-.06,1.86),(s*.25,.05,1.88),(s*.285,.15,1.78),(s*.27,.15,1.65),(s*.27,.06,1.59),(s*.3,-.02,1.62)],[.042,.046,.042,.036,.028,.018,.003],CLAW,8)
-            elif style=="tiefling_abyssal": # tall and swept back
-                curve([(s*.08,-.1,1.74),(s*.115,-.09,1.87),(s*.15,-.01,2.0),(s*.145,.13,2.09),(s*.11,.25,2.09)],[.036,.036,.029,.018,.003],CLAW,8)
-            else: # a crown that bends inwards
-                curve([(s*.1,-.08,1.74),(s*.185,-.075,1.84),(s*.2,-.09,1.96),(s*.135,-.12,2.06)],[.034,.034,.024,.003],CLAW,8)
-                curve([(s*.13,.03,1.76),(s*.205,.06,1.83),(s*.225,.07,1.92)],[.024,.022,.003],CLAW,7)
+            glow={"tiefling_infernal":EMBER,"tiefling_abyssal":'b07bff',"tiefling_chthonic":'8ff5d8'}[style]
+            hairs[color(glow)]=IRIS_TAG
+            box(s*.058,-.181,1.643,.042,.014,.024,glow)
         use('Tail'); curve([(0,.14,.9),(0,.24,.82),(0,.36,.66),(0,.41,.57)],[.045,.044,.036,.032],PELT,8)
         use('Tail2'); curve([(0,.4,.6),(0,.45,.47),(0,.53,.37),(0,.6,.33)],[.032,.029,.025,.022],PELT,8)
         use('Tail3'); curve([(0,.58,.335),(0,.69,.325),(0,.78,.38),(0,.82,.45)],[.022,.018,.014,.01],PELT,7)
-        curve([(0,.81,.43),(0,.835,.475),(0,.85,.52),(0,.86,.6)],[.008,.05,.04,.002],SHADE,8,.3,(0,1,0))
     elif style=="dragonborn":
         curve([(0,-.05,1.63),(0,-.15,1.625),(0,-.235,1.6),(0,-.32,1.584),(0,-.375,1.578)],[.135,.128,.104,.082,.048],PELT,10,.66)
         use('Jaw')
@@ -2303,10 +2308,10 @@ def kin(style):
         use('Head')
         for s in (-1,1):
             ball(s*.036,-.362,1.602,.013,INK,6)
+            hairs[color(AMBER)]=IRIS_TAG
             box(s*.094,-.148,1.672,.05,.05,.034,AMBER)
             box(s*.098,-.176,1.672,.012,.012,.036,INK)
             curve([(s*.03,-.21,1.678),(s*.085,-.19,1.71),(s*.15,-.11,1.712),(s*.17,-.02,1.7)],[.016,.027,.027,.012],PELT,7)
-            curve([(s*.095,.0,1.77),(s*.125,.1,1.83),(s*.14,.22,1.855),(s*.13,.35,1.83)],[.04,.036,.024,.003],BONE,8)
             curve([(s*.14,.0,1.57),(s*.205,.06,1.57),(s*.245,.14,1.59)],[.03,.022,.002],BONE,7)
             curve([(s*.15,.0,1.66),(s*.205,.07,1.68),(s*.24,.16,1.71)],[.026,.018,.002],BONE,7)
         for y,z,k in ((-.17,1.745,.8),(-.1,1.795,1.0),(-.02,1.83,1.1),(.07,1.83,1.1),(.15,1.79,1.0),(.19,1.7,.9)):
@@ -2315,6 +2320,156 @@ def kin(style):
         for s in (-1,1):
             for x,y,z in ((.05,-.24,1.655),(.045,-.3,1.63),(.075,-.12,1.76),(.13,-.06,1.745)):cells.append(((s*x,y,z),unit((s*x*.8,y*.3-.05,.12)),.024,.024))
         scales(cells,SHADE,SHADE)
+
+# --- what a player chooses in the editor: one small file with every piece ----------------
+
+PIECES={key:"Head" for key in ("Bare","HairCrop","HairSide","HairLong","HairTail","HairBraids","HairBun","HairMohawk","HairCurls","HairBob",
+    "BeardGoatee","BeardShort","BeardLong","BeardMoustache","BeardBraided","BeardSides","HornsRam","HornsSwept","HornsCrown","HornsBack","HornsShort",
+    "EarsLong","EarsUp","EarsLow","ScarEye","ScarCheek","ScarLip","ScarFreckles","InkBand","InkStripes","InkRunes","InkHalf",
+    "FaceSharp","FaceSoft","FaceBroad","FaceOld")}
+PIECES.update({key:"Tail3" for key in ("TipSpade","TipFork","TipTuft")})
+def trim_joints():
+    out={key:JOINTS[key] for key in ("Hips","Torso","Head","Tail","Tail2","Tail3")}
+    out.update({key:(above,JOINTS[above][1]) for key,above in PIECES.items()})
+    return out
+def repainted():
+    marks.update({color(PELT):SKIN_TAG,color(SHADE):SHADE_TAG,color(INKED):INK_TAG,color(HORN):HORN_TAG})
+    hairs.update({color(HAIR):HAIR_TAG,color(BROW):BROW_TAG,color(WHISKER):BEARD_TAG})
+def cheek(x,z,out=.004):
+    """The point of the bare face in front of (x,z), a little above the skin."""
+    rows=[(1.475,.07,.08,-.04),(1.515,.12,.13,-.028),(1.6,.15,.163,-.01),(1.7,.155,.17,-.01),(1.77,.13,.145,-.01),(1.815,.06,.07,-.01)]
+    for a,b in zip(rows,rows[1:]):
+        if a[0]<=z<=b[0]:
+            k=(z-a[0])/(b[0]-a[0]); w,d,y=(a[i]*(1-k)+b[i]*k for i in (1,2,3))
+            return (x,y-(d+out)*sqrt(max(0,1-(x/(w+out))**2)),z)
+def patch(outline,c,out=.004,cells=6):
+    """A painted quad on the face: outline is four (x,z) corners, left bottom first, anticlockwise."""
+    a,b,c_,d=outline
+    def at(u,v):
+        p=[(a[i]*(1-u)+b[i]*u)*(1-v)+(d[i]*(1-u)+c_[i]*u)*v for i in (0,1)]
+        return cheek(p[0],p[1],out)
+    for i in range(cells):
+        for j in range(cells):
+            u,v=i/cells,j/cells; du=dv=1/cells
+            face([at(u,v),at(u+du,v),at(u+du,v+dv),at(u,v+dv)],c)
+def cap(c,low=1.56,k=1.0):
+    stack(0,.0,[(low,.166*k,.15*k,0,.045),(1.7,.176*k,.168*k,0,.026),(1.79,.155*k,.16*k,0,.008),(1.85,.07,.08)],c,14)
+def braid(points,r,c):
+    for i,(p,q) in enumerate(zip(points,points[1:])):
+        curve([p,lerp(p,q,.5),q],[r*.62,r,r*.62],c,7)
+def trim(_):
+    repainted()
+    human(PELT,None,None,HAIR,SHADE,'Bare'); repainted()
+    use('HairCrop'); stack(0,.0,[(1.6,.161,.15,0,.042),(1.7,.169,.166,0,.022),(1.785,.148,.156,0,.008),(1.832,.07,.08)],HAIR,14)
+    use('HairSide'); cap(HAIR,1.58)
+    for x0,x1,z1,y in ((.1,-.02,1.742,-.17),(.06,-.075,1.728,-.166),(.02,-.13,1.712,-.146)):
+        curve([(x0,-.09,1.835),((x0+x1)/2,y+.012,1.8),(x1,y,z1)],[.03,.04,.008],HAIR,7,.6)
+    use('HairLong'); cap(HAIR)
+    stack(0,.0,[(1.16,.1,.018,0,.215),(1.26,.15,.035,0,.2),(1.42,.17,.06,0,.15),(1.56,.176,.12,0,.07),(1.66,.174,.12,0,.07)],HAIR,14)
+    for s in (-1,1):curve([(s*.12,-.1,1.79),(s*.168,-.09,1.68),(s*.182,-.07,1.54),(s*.17,-.09,1.4),(s*.15,-.13,1.27)],[.022,.034,.036,.032,.006],HAIR,7,.7)
+    use('HairTail'); cap(HAIR,1.6,.985)
+    rod((0,.17,1.755),(0,.215,1.765),.04,RINGS,9); curve([(0,.2,1.765),(0,.262,1.762),(0,.312,1.69),(0,.325,1.58),(0,.312,1.46),(0,.285,1.34)],[.03,.05,.062,.06,.045,.004],HAIR,9,.8,(1,0,0))
+    use('HairBraids'); cap(HAIR)
+    for s in (-1,1):
+        braid([(s*.16,-.02,1.62),(s*.184,-.05,1.54),(s*.182,-.095,1.46),(s*.17,-.14,1.38),(s*.156,-.172,1.3),(s*.148,-.186,1.22)],.036,HAIR)
+        rod((s*.147,-.187,1.225),(s*.146,-.19,1.195),.027,RINGS,8); curve([(s*.146,-.19,1.195),(s*.145,-.193,1.15)],[.024,.004],HAIR,6)
+    use('HairBun'); cap(HAIR,1.6,.985); ball(0,.075,1.905,.075,HAIR,9,.85)
+    rod((-.13,.06,1.93),(.13,.09,1.9),.009,RINGS,6,.007)
+    use('HairMohawk')
+    for k in range(9):
+        a=-.62+k*.33; y=-.165*cos(a+.35)*1.02+.0; z=1.655+.17*sin(min(a+.62,2.6)*.62+.55)
+        a=pi*(.16+.092*k); p=(0,-.17*cos(a)*.98,1.66+.165*sin(a)); q=(0,-.27*cos(a-.12),1.66+(.27+.035*sin(k*.8))*sin(a-.04))
+        curve([p,lerp(p,q,.55),q],[.034,.03,.004],HAIR,7,.55,(1,0,0))
+    use('HairCurls'); cap(HAIR,1.58)
+    for ring,(z,r,n,size) in enumerate(((1.6,.17,9,.05),(1.69,.178,10,.054),(1.775,.148,8,.056),(1.85,.075,4,.056))):
+        for i in range(n):
+            a=TAU*(i+.5*(ring%2))/n
+            x,y=r*sin(a),-r*cos(a)+.02
+            if y<-.09 and z<1.74:continue # the face stays free
+            ball(x,y,z,size,HAIR,7)
+    use('HairBob')
+    stack(0,.0,[(1.46,.172,.12,0,.07),(1.5,.188,.14,0,.062),(1.6,.186,.155,0,.05),(1.7,.182,.17,0,.028),(1.79,.158,.162,0,.01),(1.85,.07,.08)],HAIR,14)
+    for x in (-.1,-.05,0,.05,.1):curve([(x*.8,-.13,1.815),(x,-.178+abs(x)*.2,1.765),(x*1.05,-.186+abs(x)*.25,1.712)],[.026,.032,.02],HAIR,6,.6)
+    use('BeardGoatee'); stack(0,-.01,[(1.4,.012,.012,0,-.158),(1.45,.04,.032,0,-.142),(1.505,.056,.045,0,-.125),(1.53,.05,.04,0,-.128)],WHISKER,9)
+    use('BeardShort'); beards("short",WHISKER); beards("moustache",WHISKER)
+    use('BeardLong'); beards("long",WHISKER)
+    use('BeardMoustache')
+    for s in (-1,1):curve([(s*.004,-.19,1.572),(s*.055,-.192,1.558),(s*.11,-.172,1.572),(s*.15,-.15,1.612)],[.016,.023,.016,.003],WHISKER,7)
+    use('BeardBraided'); stack(0,-.014,[(1.4,.05,.04,0,-.13),(1.46,.1,.07,0,-.1),(1.54,.135,.11,0,-.052),(1.585,.138,.1,0,-.04)],WHISKER,11); beards("moustache",WHISKER)
+    for s in (-1,0,1):
+        braid([(s*.052,-.155,1.44),(s*.06,-.19,1.36),(s*.062,-.205,1.28),(s*.06,-.21,1.2)],.026,WHISKER); rod((s*.06,-.21,1.215),(s*.06,-.212,1.185),.022,RINGS,7)
+    use('BeardSides')
+    for s in (-1,1):curve([(s*.152,-.03,1.655),(s*.158,-.055,1.59),(s*.138,-.1,1.525),(s*.09,-.142,1.5)],[.012,.026,.03,.008],WHISKER,7,.7)
+    for s in (-1,1):
+        use('HornsRam'); curve([(s*.09,-.09,1.74),(s*.17,-.06,1.86),(s*.25,.05,1.88),(s*.285,.15,1.78),(s*.27,.15,1.65),(s*.27,.06,1.59),(s*.3,-.02,1.62)],[.042,.046,.042,.036,.028,.018,.003],HORN,8)
+        use('HornsSwept'); curve([(s*.08,-.1,1.74),(s*.115,-.09,1.87),(s*.15,-.01,2.0),(s*.145,.13,2.09),(s*.11,.25,2.09)],[.036,.036,.029,.018,.003],HORN,8)
+        use('HornsCrown'); curve([(s*.1,-.08,1.74),(s*.185,-.075,1.84),(s*.2,-.09,1.96),(s*.135,-.12,2.06)],[.034,.034,.024,.003],HORN,8)
+        curve([(s*.13,.03,1.76),(s*.205,.06,1.83),(s*.225,.07,1.92)],[.024,.022,.003],HORN,7)
+        use('HornsBack'); curve([(s*.095,.0,1.77),(s*.125,.1,1.83),(s*.14,.22,1.855),(s*.13,.35,1.83)],[.04,.036,.024,.003],HORN,8)
+        use('HornsShort'); curve([(s*.085,-.09,1.745),(s*.11,-.105,1.82),(s*.118,-.1,1.875)],[.036,.028,.004],HORN,8)
+        use('EarsLong'); ear(s,[(.135,.0,1.625),(.19,.02,1.655),(.255,.055,1.705),(.33,.105,1.785)],[.03,.044,.031,.003])
+        use('EarsUp'); ear(s,[(.135,.0,1.625),(.175,.012,1.67),(.2,.025,1.735),(.212,.045,1.815)],[.03,.042,.03,.003])
+        use('EarsLow'); ear(s,[(.135,.0,1.63),(.2,.03,1.64),(.275,.07,1.628),(.35,.12,1.592)],[.03,.044,.031,.003])
+    use('ScarEye'); patch([(.028,1.575),(.044,1.572),(.098,1.735),(.084,1.74)],SHADE,.006)
+    use('ScarCheek'); patch([(-.13,1.575),(-.122,1.562),(-.05,1.61),(-.056,1.622)],SHADE,.006); patch([(-.115,1.545),(-.108,1.533),(-.05,1.572),(-.056,1.583)],SHADE,.006)
+    use('ScarLip'); patch([(.012,1.485),(.027,1.485),(.05,1.6),(.038,1.602)],SHADE,.008)
+    use('ScarFreckles')
+    for s in (-1,1):
+        for x,z in ((.03,1.612),(.052,1.6),(.075,1.614),(.096,1.602),(.062,1.622),(.112,1.618),(.084,1.588)):patch([(s*x-.0045,z-.0045),(s*x+.0045,z-.0045),(s*x+.0045,z+.0045),(s*x-.0045,z+.0045)],SHADE,.004,1)
+    use('InkBand'); patch([(-.148,1.622),(.148,1.622),(.148,1.668),(-.148,1.668)],INKED,.003,12)
+    use('InkStripes')
+    for s in (-1,1):
+        for x in (.062,.09,.118):
+            q=[(s*x-.008,1.555+x*.2),(s*x+.008,1.555+x*.2),(s*x+.008,1.612+x*.1),(s*x-.008,1.612+x*.1)]
+            patch(q,INKED,.005,3)
+    use('InkRunes')
+    for x,z,w,h in ((0,1.735,.014,.026),(-.045,1.728,.01,.018),(.045,1.728,.01,.018),(0,1.502,.01,.018)):patch([(x,z-h),(x+w,z),(x,z+h),(x-w,z)],INKED,.005,3)
+    for s in (-1,1):patch([(s*.07-.004,1.715),(s*.07+.004,1.715),(s*.105+.004,1.755),(s*.105-.004,1.755)],INKED,.005,3)
+    use('InkHalf') # a wave that climbs one side of the face
+    for z in (1.512,1.556,1.6,1.7,1.738):patch([(-.07,z+.006),(-.006,z-.012),(-.006,z+.01),(-.07,z+.034)],INKED,.0045,5); patch([(-.132,z+.004),(-.07,z+.006),(-.07,z+.034),(-.132,z+.014)],INKED,.0045,5)
+    use('FaceSharp') # cheekbones, a hawk's nose, a narrow chin
+    for s in (-1,1):
+        a=[(s*.07,1.55),(s*.098,1.556),(s*.132,1.606),(s*.104,1.592)] # hollow cheeks
+        patch(a if s>0 else [a[1],a[0],a[3],a[2]],SHADE,.004,4)
+    curve([(0,-.155,1.684),(0,-.198,1.65),(0,-.219,1.608),(0,-.196,1.584)],[.011,.017,.02,.01],SHADE,8,.75)
+    stack(0,-.014,[(1.462,.035,.03,0,-.085),(1.49,.06,.05,0,-.085),(1.515,.07,.05,0,-.08)],PELT,9)
+    use('FaceSoft') # full lips, lashes, round cheeks
+    patch([(-.036,1.545),(0,1.542),(0,1.557),(-.018,1.561)],LIPS,.0135,3); patch([(0,1.542),(.036,1.545),(.018,1.561),(0,1.557)],LIPS,.0135,3); patch([(-.02,1.526),(.02,1.526),(.036,1.543),(-.036,1.543)],LIPS,.0135,4)
+    for s in (-1,1):
+        strip([(s*.034,-.18,1.655),(s*.062,-.181,1.661),(s*.09,-.168,1.654),(s*.104,-.16,1.663)],.006,near(INK,3),5)
+        patch([(s*.092-.02,1.578),(s*.092+.02,1.578),(s*.092+.02,1.603),(s*.092-.02,1.603)],SHADE,.003,3) # a blush
+    use('FaceBroad') # a square jaw and a broken nose
+    stack(0,-.03,[(1.462,.09,.08,0,-.02),(1.49,.136,.122,0,-.008),(1.54,.152,.142,0,.006),(1.6,.146,.138,0,.018)],PELT,14)
+    curve([(0,-.158,1.68),(.007,-.196,1.65),(-.006,-.206,1.616),(0,-.198,1.588)],[.016,.022,.03,.026],SHADE,8,.75); strip([(-.045,-.183,1.542),(0,-.189,1.537),(.045,-.183,1.542)],.0085,SHADE,5)
+    use('FaceOld') # years: the brow, the corners of the eyes and of the mouth
+    for z,w in ((1.722,.07),(1.742,.05)):patch([(-w,z),(w,z),(w,z+.007),(-w,z+.007)],SHADE,.004,8)
+    for s in (-1,1):
+        for dz in (-.012,.004):patch([(s*.1,1.64+dz),(s*.13,1.636+dz*2),(s*.13,1.642+dz*2),(s*.1,1.646+dz)],SHADE,.005,3)
+        patch([(s*.046,1.545),(s*.054,1.545),(s*.042,1.6),(s*.034,1.6)],SHADE,.005,4); patch([(s*.03,1.612),(s*.085,1.606),(s*.085,1.613),(s*.03,1.62)],SHADE,.005,4)
+    use('TipSpade'); curve([(0,.81,.43),(0,.835,.475),(0,.85,.52),(0,.86,.6)],[.008,.05,.04,.002],SHADE,8,.3,(0,1,0))
+    use('TipFork')
+    for s in (-1,1):curve([(0,.815,.44),(s*.03,.84,.5),(s*.05,.83,.58)],[.011,.014,.002],SHADE,7)
+    use('TipTuft')
+    for i in range(5):curve([(0,.815,.44),(.022*cos(TAU*i/5),.835+.02*sin(TAU*i/5),.5),(.03*cos(TAU*i/5+.5),.85+.026*sin(TAU*i/5+.5),.585)],[.012,.024,.003],near(HAIR,3),6)
+
+def dyed(objects_):
+    """The colours of the outfit a player may dye: the largest patch of coloured cloth and its shades."""
+    from colorsys import rgb_to_hsv
+    area={}
+    keep={color(c) for c in (WOOD,TAN,HIDE,SHOE,BONE,OXIDE,RUST,INK,BLACK,PINE,SKIN,ROSY,WHITE,GREY,'7d4136','d9c08a')}|set(marks)|set(hairs)
+    for key,kinds in objects_.items():
+        if key in ("LeftItem","RightItem","OffItem","Leaf","Page","Rune","Stowed","BackItem","Lens") or 0 not in kinds:continue
+        verts=list(kinds[0][0]); order=kinds[0][1]
+        for i in range(0,len(order),3):
+            a,b,c=(verts[k] for k in order[i:i+3])
+            if a[6:9] in keep:continue
+            n=cross(sub(b[:3],a[:3]),sub(c[:3],a[:3])); area[a[6:9]]=area.get(a[6:9],0)+sqrt(dot(n,n))/2
+    hsv={c:rgb_to_hsv(*c) for c in area}
+    vivid={c:a*hsv[c][1] for c,a in area.items() if hsv[c][1]>.24}
+    if sum(area[c] for c in vivid)<.22*sum(area.values()): # an outfit of white, grey and black
+        return {c for c in area if hsv[c][1]<=.24 and hsv[c][2]>.3}
+    best=max(vivid,key=lambda c:sum(a for o,a in vivid.items() if abs((hsv[o][0]-hsv[c][0]+.5)%1-.5)<.06))
+    return {o for o in area if hsv[o][1]>.2 and abs((hsv[o][0]-hsv[best][0]+.5)%1-.5)<.06}
 
 # file name: (maker, style). view/look.gd and core/config.gd use the same names.
 CAST={"fighter_channel":(warrior,0),"fighter_veteran":(warrior,1),"fighter_beacon":(warrior,2),
@@ -2333,13 +2488,18 @@ CAST={"fighter_channel":(warrior,0),"fighter_veteran":(warrior,1),"fighter_beaco
     "wolf_kelp":(wolf,0),"wolf_antler":(wolf,1),"wolf_thorn":(wolf,2),
     "bear_kelp":(bear,0),"bear_antler":(bear,1),"bear_thorn":(bear,2),
     "cat_kelp":(cat,0),"cat_antler":(cat,1),"cat_thorn":(cat,2),
-    **{"kin_"+k:(kin,k) for k in ("elf","dwarf","gnome","halfling","orc","goliath","tiefling_infernal","tiefling_abyssal","tiefling_chthonic","dragonborn")},
-    "guard":(guard,0),"lookout":(lookout,0),"keeper":(keeper,0),"mechanic":(mechanic,0)}
+    **{"kin_"+k:(kin,k) for k in ("dwarf","gnome","halfling","orc","goliath","tiefling_infernal","tiefling_abyssal","tiefling_chthonic","dragonborn")},
+    "trim":(trim,0),"guard":(guard,0),"lookout":(lookout,0),"keeper":(keeper,0),"mechanic":(mechanic,0)}
 
+WORN=("fighter","wizard","rogue","priest","barbarian","bard","monk","paladin","sorcerer","warlock","ranger","druid")
 def export(name):
     order=[key for key in JOINTS if objects[key]]
     if name.startswith("kin_"):order=[key for key in JOINTS if objects[key] or key in ("Hips","Torso","Head")]
-    def painted(key,c):return c+((hairs.get(c) if key in ("Head","Jaw") else None) or marks.get(c,1.0),)
+    if name=="trim":order=list(JOINTS)
+    if name.split("_")[0] in WORN:
+        for c in dyed(objects):marks.setdefault(c,CLOTH_TAG)
+        print("  cloth of",name,' '.join(''.join('%02x'%round(v*255) for v in c) for c,t in marks.items() if t==CLOTH_TAG))
+    def painted(key,c):return c+((hairs.get(c) if key in ("Head","Jaw") or key in PIECES else None) or marks.get(c,1.0),)
     index={}
     nodes=[]
     for key in order: # a joint and, apart from it, its shape: hiding one keeps the other
@@ -2396,7 +2556,9 @@ if __name__=="__main__":
     ROOT.mkdir(parents=True,exist_ok=True)
     for name,(maker,n) in CAST.items():
         if len(sys.argv)>1 and not any(name.startswith(a) for a in sys.argv[1:]):continue
-        JOINTS=beast_joints(maker.__name__) if maker.__name__ in BEASTS else PEOPLE # four legs have joints of their own
+        JOINTS=PEOPLE
+        if maker.__name__ in BEASTS:JOINTS=beast_joints(maker.__name__) # four legs have joints of their own
+        elif name=="trim":JOINTS=trim_joints()
         PIVOTS={key:item[1] for key,item in JOINTS.items()}
         objects={key:{} for key in JOINTS}
         marks.clear(); hairs.clear()

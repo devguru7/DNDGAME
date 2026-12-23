@@ -6,9 +6,11 @@ const Kin := preload("res://core/kin.gd")
 const Invite := preload("res://net/invite.gd")
 const Wardrobe := preload("res://view/wardrobe.gd")
 const Settings := preload("res://view/settings.gd")
+const Guise := preload("res://core/guise.gd")
+const Creator := preload("res://view/creator.gd")
 const SettingsPanel := preload("res://view/settings_panel.gd")
 
-static var last := {"name": "", "invite": "", "address": "127.0.0.1", "port": C.PORT, "code": "", "cls": 0, "looks": {}, "kin": "human", "lines": {}}
+static var last := {"name": "", "invite": "", "address": "127.0.0.1", "port": C.PORT, "code": "", "cls": 0, "looks": {}, "kin": "human", "lines": {}, "guise": {}, "bio": ""}
 
 static var _known := false # the profile was read into the fields above
 
@@ -66,13 +68,17 @@ func setup(main: Node, error: String) -> void:
 	var origin := func() -> String:
 		var kin: String = Kin.ALL.keys()[kins.selected]
 		return Kin.join(kin, Kin.ALL[kin]["lines"].keys()[maxi(0, lines.selected)])
+	var guise := func() -> String: # the species shows only what it has, the rest waits
+		var pair := Kin.split(origin.call())
+		return Guise.write(Guise.fit(last["guise"], pair[0], pair[1]))
 	var wardrobe := Wardrobe.new()
 	wardrobe.alignment = BoxContainer.ALIGNMENT_CENTER
 	wardrobe.setup(Vector2i(330, 430))
+	wardrobe.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	sides.add_child(wardrobe)
 	var dress := func(index: int) -> void:
 		var kind: String = C.HEROES.keys()[index]
-		wardrobe.wear(kind, str(last["looks"].get(kind, "")), origin.call())
+		wardrobe.wear(kind, str(last["looks"].get(kind, "")), origin.call(), guise.call())
 	var branch := func(_index: int) -> void:
 		var pair := Kin.split(origin.call())
 		last["kin"] = pair[0]
@@ -92,6 +98,30 @@ func setup(main: Node, error: String) -> void:
 	kins.item_selected.connect(descend)
 	lines.item_selected.connect(branch)
 	wardrobe.chosen.connect(func(look: String) -> void: last["looks"][wardrobe.kind] = look)
+	var creator := Creator.new()
+	add_child(creator)
+	creator.setup()
+	creator.visible = false
+	creator.done.connect(func(hero: Dictionary) -> void:
+		hero_name.text = hero["name"]
+		last["name"] = hero["name"]
+		last["bio"] = hero["bio"]
+		last["guise"] = hero["guise"]
+		last["looks"][hero["cls"]] = hero["look"]
+		last["lines"][hero["kin"]] = hero["line"]
+		last["cls"] = C.HEROES.keys().find(hero["cls"])
+		classes.selected = last["cls"]
+		kins.selected = Kin.ALL.keys().find(hero["kin"])
+		descend.call(kins.selected)
+		_remember())
+	var edit := Button.new()
+	edit.text = "Лицо, волосы, цвета, история"
+	edit.focus_mode = Control.FOCUS_ALL
+	wardrobe.add_child(edit)
+	edit.pressed.connect(func() -> void:
+		var pair := Kin.split(origin.call())
+		creator.open({"cls": C.HEROES.keys()[classes.selected], "look": wardrobe.look, "kin": pair[0], "line": pair[1],
+			"guise": last["guise"], "name": hero_name.text, "bio": last["bio"]}))
 	var invite := _field(box, "Вставьте приглашение (начинается с TB1:)", str(last["invite"]))
 	_text(box, "или введите вручную (только локальная сеть):", 13)
 	var row := HBoxContainer.new()
@@ -104,7 +134,8 @@ func setup(main: Node, error: String) -> void:
 	code.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_button(box, "Подключиться", func() -> void:
 		last = {"name": hero_name.text.strip_edges(), "invite": invite.text.strip_edges(), "address": address.text.strip_edges(),
-			"port": port.text.to_int(), "code": code.text.strip_edges(), "cls": classes.selected, "looks": last["looks"], "kin": last["kin"], "lines": last["lines"]}
+			"port": port.text.to_int(), "code": code.text.strip_edges(), "cls": classes.selected, "looks": last["looks"], "kin": last["kin"], "lines": last["lines"],
+			"guise": last["guise"], "bio": last["bio"]}
 		_remember()
 		var target := {"address": last["address"], "port": last["port"], "code": last["code"], "certificate": ""}
 		if last["invite"] != "":
@@ -115,6 +146,8 @@ func setup(main: Node, error: String) -> void:
 		target["cls"] = C.HEROES.keys()[classes.selected]
 		target["look"] = wardrobe.look
 		target["origin"] = origin.call()
+		target["guise"] = guise.call()
+		target["bio"] = last["bio"]
 		target["name"] = last["name"]
 		_main.join.call_deferred(target))
 	box.add_child(HSeparator.new())
@@ -122,7 +155,7 @@ func setup(main: Node, error: String) -> void:
 		last["name"] = hero_name.text.strip_edges()
 		last["cls"] = classes.selected
 		_remember()
-		_main.practice.call_deferred(C.HEROES.keys()[classes.selected], wardrobe.look, origin.call()))
+		_main.practice.call_deferred(C.HEROES.keys()[classes.selected], wardrobe.look, origin.call(), guise.call()))
 	var settings := SettingsPanel.new()
 	add_child(settings)
 	settings.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
@@ -134,7 +167,7 @@ func setup(main: Node, error: String) -> void:
 
 
 func _remember() -> void: # never the code
-	Settings.profile = {"name": last["name"], "cls": last["cls"], "looks": last["looks"], "kin": last["kin"], "lines": last["lines"]}
+	Settings.profile = {"name": last["name"], "cls": last["cls"], "looks": last["looks"], "kin": last["kin"], "lines": last["lines"], "guise": last["guise"], "bio": last["bio"]}
 	Settings.store()
 
 

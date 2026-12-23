@@ -11,6 +11,9 @@ const Director := preload("res://view/director_panel.gd")
 const Tools := preload("res://view/gm_tools.gd")
 const Saves := preload("res://view/save_panel.gd")
 const Wardrobe := preload("res://view/wardrobe.gd")
+const Creator := preload("res://view/creator.gd")
+const Kin := preload("res://core/kin.gd")
+const Guise := preload("res://core/guise.gd")
 const Settings := preload("res://view/settings.gd")
 const SettingsPanel := preload("res://view/settings_panel.gd")
 const SpellPage := preload("res://view/spell_page.gd")
@@ -57,7 +60,7 @@ var _restore: Button
 var _director := Director.new()
 var _tools := Tools.new()
 var _saves := Saves.new()
-var _closet: PanelContainer # built when first opened
+var _closet: Creator # built when first opened
 var _wardrobe: Wardrobe
 var _settings := SettingsPanel.new()
 var _page := SpellPage.new()
@@ -375,24 +378,18 @@ func asking() -> bool:
 	return _ask.visible
 
 
-## The outfits, while the room waits for the start.
-func open_wardrobe(kind: String, look: String, origin := "") -> void:
+## The looks of the hero, while the room waits for the start.
+func open_wardrobe(kind: String, look: String, origin := "", guise := "", bio := "") -> void:
 	if _closet == null:
-		_closet = PanelContainer.new()
-		_opaque(_closet)
+		_closet = Creator.new()
 		_root.add_child(_closet)
-		var box := VBoxContainer.new()
-		_closet.add_child(box)
-		_wardrobe = Wardrobe.new()
-		_wardrobe.setup(Vector2i(340, 420))
-		box.add_child(_wardrobe)
-		_wardrobe.chosen.connect(func(id: String) -> void: ruling.emit("look", {"id": id}))
-		_button(box, "Готово", "wardrobe")
-		_closet.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
-		_closet.grow_horizontal = Control.GROW_DIRECTION_BOTH
-		_closet.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_wardrobe.wear(kind, look, origin)
-	_closet.visible = true
+		_closet.setup(true)
+		_wardrobe = _closet.turntable
+		_closet.changed.connect(func(hero: Dictionary) -> void:
+			ruling.emit("look", {"id": hero["look"], "guise": Creator.line_of(hero), "bio": hero["bio"]}))
+		_closet.done.connect(func(_hero: Dictionary) -> void: action.emit("dressed"))
+	var blood := Kin.split(origin)
+	_closet.open({"cls": kind, "look": look, "kin": blood[0], "line": blood[1], "guise": Guise.read(guise), "bio": bio})
 
 
 func close_wardrobe() -> void:
@@ -562,9 +559,14 @@ func menu_open() -> bool:
 	return _menu.visible
 
 
+## A label knows its lines before it is laid out, but not the gaps between them.
+static func _height_of(label: Label) -> float:
+	return label.get_line_count() * (label.get_line_height() + label.get_theme_constant("line_spacing"))
+
+
 ## The hero on the left page, the journal on the right one. The letters shrink until both fit
 ## into the window, whatever its size and the size of the text in the settings.
-func toggle_sheet(text: String) -> void:
+func toggle_sheet(text: String, party := "") -> void:
 	_sheet.visible = not _sheet.visible
 	if not _sheet.visible:
 		return
@@ -580,15 +582,16 @@ func toggle_sheet(text: String) -> void:
 			label.size.x = wide * page[1]
 			if label == _sheet_log: # as much of it as stands beside the hero
 				var last := _lines.size() - 1
-				label.text = "Журнал"
+				var head := party + ("\n\n" if party != "" else "") + "Журнал"
+				label.text = head
 				var told := ""
 				while last >= 0:
 					told = "\n" + _lines[last] + told
-					label.text = "Журнал" + told
-					if label.get_line_count() * label.get_line_height() > maxf(tall, room.y * 0.6) - 24.0:
+					label.text = head + told
+					if _height_of(label) > maxf(tall, room.y * 0.6) - 24.0:
 						break
 					last -= 1
-			tall = maxf(tall, label.get_line_count() * label.get_line_height())
+			tall = maxf(tall, _height_of(label))
 		if tall <= room.y - 24.0:
 			break
 	_sheet.reset_size()
