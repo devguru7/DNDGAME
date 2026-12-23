@@ -6,6 +6,7 @@ const Rules := preload("res://core/rules.gd")
 const Map := preload("res://core/map.gd")
 const Conditions := preload("res://core/conditions.gd")
 const Forms := preload("res://core/forms.gd")
+const Sorcery := preload("res://core/sorcery.gd")
 
 var id := 0
 var kind := "fighter"
@@ -128,6 +129,14 @@ var quarry := 0 # hound: whom it was sent at
 var stride_until := 0 # anybody: Longstrider
 var lamed_until := 0 # anybody: an arrow in the leg, the mastery of the longbow
 var trodden := 0.0 # anybody: metres walked over thorns since the last prick
+var points := 0 # sorcerer: sorcery points
+var restored := false # Sorcerous Restoration already used
+var innates := 0
+var innate_until := 0
+var element := "" # what the magic is made of now
+var known: Array[String] = [] # the two options of Metamagic
+var craft: Array[String] = [] # those held ready for the next spell
+var crafted := false # one has served, so the choice is made
 var searing: Dictionary = {} # anybody: {"source", "circle", "next", "until"} while a searing smite burns
 var flee_until := 0 # driven off, no will of its own
 var flee_to := Vector3.ZERO
@@ -172,6 +181,9 @@ func setup(actor_id: int, actor_kind: String, data: Dictionary, at: Vector3) -> 
 		if kind == "ranger":
 			weapon = "bow"
 			prey = C.PREY[0][0]
+		if kind == "sorcerer":
+			element = Sorcery.ELEMENTS.keys()[0]
+			known.assign(["careful", "quickened"])
 		refill()
 	_capsule.shape = CapsuleShape3D.new()
 	add_child(_capsule)
@@ -227,6 +239,10 @@ func refill() -> void:
 			arrows = C.ARROWS
 			marks = C.MARKS
 			prey_used = false
+		"sorcerer":
+			points = C.SORCERY_POINTS
+			innates = C.INNATE_USES
+			restored = false
 		"barbarian":
 			rages = C.RAGES
 			hatchets = C.HATCHETS
@@ -372,7 +388,7 @@ func move_tick(tick: int) -> void:
 		speed = C.DODGE_DISTANCE / (float(C.DODGE_TICKS) / C.TPS)
 	elif slowed or grappling != 0:
 		speed *= 0.5
-	if not fears.is_empty():
+	if not fears.is_empty() and flee_until <= tick: # terror itself runs any way that leads out
 		direction = _shy(direction)
 	velocity = direction * speed
 	if velocity.length() < 0.01:
@@ -417,7 +433,7 @@ func slide(motion: Vector3) -> void:
 
 
 func state() -> Dictionary:
-	return {
+	var out := {
 		"id": id, "kind": kind, "look": look, "seat": seat, "name": stats["name"], "pos": position, "yaw": yaw,
 		"hp": hp, "max_hp": max_hp, "moving": moving, "prone": prone, "dying": dying,
 		"stable": stable, "dead": dead, "windup": windup_until, "attack_ready": attack_ready_at,
@@ -438,3 +454,6 @@ func state() -> Dictionary:
 		"smite": smite, "smiting": smiting, "smite_free": smite_free, "lay": lay, "portion": portion, "blade": blade_until, "sense": sense_until, "searing": not searing.is_empty(),
 		"marks": marks, "prey": prey, "prey_used": prey_used, "snaring": snaring, "stride": stride_until, "lamed": lamed_until, "owner": owner_id, "order": order if kind == "hound" else "",
 	}
+	if kind == "sorcerer":
+		out["sorcery"] = {"points": points, "innates": innates, "innate": innate_until, "element": element, "known": known.duplicate(), "craft": craft.duplicate(), "crafted": crafted}
+	return out

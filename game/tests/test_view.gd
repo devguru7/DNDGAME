@@ -88,9 +88,11 @@ func _names() -> void:
 			if file.ends_with(".gd"):
 				for found: RegExMatch in call_of.search_all(FileAccess.get_file_as_string(folder.path_join(file))):
 					sent.get_or_add(found.get_string(1), {})[file] = true
-	var text := FileAccess.get_file_as_string("res://view/game_view.gd")
-	text = text.substr(text.find("\nfunc _on_event("))
-	text = text.left(text.find("\nfunc ", 10))
+	var text := ""
+	for place: Array in [["res://view/game_view.gd", "\nfunc _on_event("], ["res://view/sorcerer_view.gd", "\nfunc on_event("]]:
+		var part := FileAccess.get_file_as_string(place[0])
+		part = part.substr(part.find(place[1]))
+		text += part.left(part.find("\nfunc ", 10))
 	var shown := {}
 	for found: RegExMatch in RegEx.create_from_string("(?m)^\\t\\t(\"\\w+\"(?:, \"\\w+\")*):").search_all(text):
 		for word: String in found.get_string(1).split(", "):
@@ -195,6 +197,7 @@ func _classes() -> void:
 				var late: int = _server.sim.tick + 176
 				state.merge({"attack_ready": late, "bonus_ready": late, "dodge_ready": late, "style": style[0], "stunning": pick % 2 == 0, "renewed": pick > 1,
 					"reckless": pick % 2 == 0, "smite": ["divine", "searing", "shining"][pick % 3], "smiting": pick > 1, "portion": 25, "grip": ["two", "shield"][pick % 2], "shape": ["wolf", "bear", "cat", "bear"][pick], "conc": "storm" if pick > 1 else "",
+					"sorcery": actor.state()["sorcery"].merged({"craft": ["heightened", "transmuted"], "known": ["heightened", "transmuted"]}, true) if cls == "sorcerer" else {},
 					"weapon": ["bow", "sword"][pick % 2], "trick": C.TRICKS[pick % C.TRICKS.size()][0], "snaring": pick % 2 == 0}, true)
 				var line: String = _view._abilities(state, _server.sim.tick)
 				var wide := bar.get_theme_font("font").get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, bar.get_theme_font_size("font_size")).x
@@ -205,6 +208,7 @@ func _classes() -> void:
 		var spent: int = 9 - int(actor.slots[0]) - int(actor.slots[1]) - int(actor.slots[2])
 		var used: bool = {"fighter": actor.winds < C.SECOND_WINDS, "rogue": actor.weapon == "sword", "barbarian": actor.rages < C.RAGES and actor.hatchets < C.HATCHETS, "druid": actor.shapes < C.SHAPES and actor.form == "wolf",
 			"monk": actor.poise < C.POISE and actor.daggers < C.DAGGERS, "paladin": actor.smiting and actor.lay < C.LAY_POOL and actor.sparks < C.SPARKS and actor.slots[0] < 4,
+			"sorcerer": actor.element != "fire" or actor.slots[2] < 2 or actor.craft != [],
 			"ranger": actor.marks < C.MARKS and actor.snaring and _server.sim.actors[C.HOUND_ID + seat].order != "heel" and actor.slots[1] < 2}.get(cls, spent > 0)
 		t.check(used and actor.react != C.REACTIONS[cls][0][0], "%s: the class keys change the hero on the server" % cls)
 		actor.attack_ready_at = 0
@@ -334,6 +338,13 @@ func _beast() -> void:
 	sim.remove_hero(seat)
 	await _leave()
 	_server._seats.erase(seat)
+	await _join("sorcerer", "herocode", port)
+	await _surges()
+	await _hints("sorcerer", [[3, false, []], [3, true, []], [2, false, []], [3, false, ["careful"]], [3, true, ["heightened"]], [3, false, ["distant"]], [3, true, ["careful"]], [3, false, ["transmuted"]]], 80)
+	sim.remove_hero(_client.seat)
+	var last: int = _client.seat
+	await _leave()
+	_server._seats.erase(last)
 	for way: Array in [["wizard", 1], ["bard", 3], ["ranger", 3]]:
 		await _join(way[0], "herocode", port)
 		await _hints(way[0], [[way[1], false]], 30)
@@ -347,6 +358,84 @@ func _beast() -> void:
 	t.groups_done += 1
 
 
+## The sorcerer's list, the words about a readied option and a breath held by a friend.
+func _surges() -> void:
+	var sim: Node = _server.sim
+	var hero: Node = sim.actors[_client.seat]
+	var magic: Node = _view._magic
+	sim.phase = "running"
+	_put(hero.id, Vector3(-3, 0, 6), Vector3(5, 0, 6))
+	_put(100, Vector3(0.4, 0, 6), Vector3(-1, 0, 6))
+	hero.refill()
+	hero.slots = [2, 3, 2]
+	hero.crafted = false
+	hero.known.assign(["careful", "quickened"])
+	hero.craft.clear()
+	hero.element = "cold"
+	await _frames(12)
+	var alt := func(code: Key) -> InputEventKey:
+		var event := InputEventKey.new()
+		event.physical_keycode = code
+		event.pressed = true
+		event.shift_pressed = true
+		return event
+	_view._unhandled_input(alt.call(KEY_4))
+	await _frames(3)
+	t.check(magic.open() and magic._box.visible and "очков 5 из 5" in magic._text.text, "Shift and the fourth key open the list of points")
+	hero.bonus_ready_at = 0
+	_press(KEY_1)
+	await _until(func() -> bool: return hero.slots[0] == 3)
+	t.check(hero.slots[0] == 3 and hero.points == 3, "a digit there makes a slot and is not a spell")
+	_view._unhandled_input(alt.call(KEY_2))
+	await _until(func() -> bool: return hero.points == 5)
+	t.check(hero.slots[1] == 2 and hero.points == 5, "with Shift a slot turns into points")
+	_press(KEY_4)
+	await _frames(3)
+	t.check("Приёмы метамагии" in magic._text.text and magic._text.text.count("»") == 2, "the fourth line leads to the nine options")
+	_press(KEY_5)
+	await _until(func() -> bool: return "heightened" in hero.known)
+	t.check(hero.known == ["quickened", "heightened"], "a digit there learns an option in place of the older: %s" % [hero.known])
+	t.check(magic._box.get_combined_minimum_size().x < 700, "the list leaves the middle of the screen free (%d)" % magic._box.get_combined_minimum_size().x)
+	_press(KEY_ESCAPE)
+	await _frames(3)
+	t.check(not magic.open() and not magic._box.visible and not _view._hud.menu_open(), "Esc closes the list and nothing else")
+	_press(KEY_4)
+	await _until(func() -> bool: return hero.craft == ["quickened"])
+	t.check(hero.craft == ["quickened"], "outside the list the fourth key readies an option")
+	await _until(func() -> bool: return _view.hero()["sorcery"]["craft"] == ["quickened"])
+	var ready: String = magic.ready_line(_view.hero())
+	t.check("Ускоренное наготове" in ready and "ЛКМ" in ready, "and the screen says so and names the spells it fits: %s" % ready)
+	hero.known.assign(["transmuted", "seeking"])
+	hero.craft.assign(["seeking"])
+	hero.element = "fire"
+	await _until(func() -> bool: return _view.hero()["sorcery"]["craft"] == ["seeking"])
+	var shown: Dictionary = _view._place(3, false, {"aim": Vector3(0.4, 0.05, 6), "target": 100, "ally": 0, "blocked": false}, 0.0)
+	t.check("не подойдёт" in shown["note"], "an option that does not fit is named before the spell is wasted: %s" % shown["note"])
+	hero.known.assign(["transmuted", "careful"])
+	hero.craft.assign(["transmuted"])
+	hero.element = "cold"
+	await _until(func() -> bool: return _view.hero()["sorcery"]["element"] == "cold" and _view.hero()["sorcery"]["craft"] == ["transmuted"])
+	shown = _view._place(3, false, {"aim": Vector3(0.4, 0.05, 6), "target": 100, "ally": 0, "blocked": false}, 0.0)
+	t.check("холодом" in shown["note"] and "Превращённое (−1)" in shown["note"], "a ball of frost is announced as one: %s" % shown["note"])
+	shown = _view._place(1, false, {"aim": Vector3(0.4, 1.2, 6), "target": 100, "ally": 0, "blocked": false}, 0.0)
+	t.check(shown["ids"] == [100] and shown["reason"] == "", "the orb names its target: %s" % [shown])
+	shown = _view._place(1, false, {"aim": Vector3(0.4, 1.2, 6), "target": 0, "ally": 0, "blocked": false}, 0.0)
+	t.check(shown["reason"] != "", "and is not thrown at nothing")
+	hero.craft.clear()
+	# The breath of another sorcerer, lent to this hero: E is offered and works.
+	sim.add_hero(12, "sorcerer")
+	sim.actors[12].conc = {"kind": "breath", "until": sim.tick + 900, "targets": [hero.id], "circle": 2, "element": "acid"}
+	hero.kind = "fighter"
+	await _until(func() -> bool: return _view.hero().get("breath", "") == "acid")
+	_view._yaw = -PI / 2
+	await _frames(4)
+	var words: String = magic.breath_prompt(_view.hero())
+	t.check("выдохнуть" in words and "Страж" in words and "кислота" in words, "whoever carries a lent breath is told the key and whom it reaches: %s" % words)
+	hero.kind = "sorcerer"
+	sim.remove_hero(12)
+	await _frames(6)
+
+
 ## The hint and the server, point by point: who is touched, what is refused.
 func _hints(kind: String, ways: Array, rounds: int) -> void:
 	var sim: Node = _server.sim
@@ -354,25 +443,35 @@ func _hints(kind: String, ways: Array, rounds: int) -> void:
 	var hero: Node = sim.actors[seat]
 	var dice := RandomNumberGenerator.new()
 	dice.seed = 5
-	_put(seat, Vector3(-4.5, 0, 5.5), Vector3(5, 0, 3))
-	_put(100, Vector3(1.0, 0, 4.0), Vector3(-1, 0, 6))
-	_put(110, Vector3(3.2, 0, 5.6), Vector3(-1, 0, 6))
-	_put(111, Vector3(-1.4, 0, 3.0), Vector3(-1, 0, 6))
-	_put(7, Vector3(1.8, 0, 5.4), Vector3(5, 0, 6))
-	_put(8, Vector3(-2.2, 0, 6.2), Vector3(5, 0, 6))
+	var stands := {seat: Vector3(-4.5, 0, 5.5) if kind != "sorcerer" else Vector3(0.4, 0, 5.6), 100: Vector3(1.0, 0, 4.0), 110: Vector3(3.2, 0, 5.6), 111: Vector3(-1.4, 0, 3.0),
+		7: Vector3(1.8, 0, 5.4), 8: Vector3(-2.2, 0, 6.2)}
+	for id: int in stands:
+		_put(id, stands[id], Vector3(5, 0, 6))
 	var heard: Array = []
 	_client.event_received.connect(func(event: Dictionary) -> void: heard.append(event))
 	var agreed := 0
 	var touched := 0
 	var refused := 0
+	var spared := 0
 	for round_number in rounds:
 		var way: Array = ways[round_number % ways.size()]
 		for actor: Node in sim.actors.values():
 			actor.ailments.clear()
 			actor.hp = 9000 if actor.is_hero() and actor != hero else actor.max_hp
+		for id: int in stands: # whoever fled from the last spell comes back; there are no brains here to stop the legs
+			sim.actors[id].flee_until = 0
+			sim.actors[id].wish = Vector3.ZERO
+			_put(id, stands[id], Vector3(5, 0, 6))
 		hero.hp = hero.max_hp - (dice.randi() % 2) * 20
 		hero.conc = {}
 		hero.refill()
+		if way.size() > 2: # a sorcerer's spell, changed or not, or the breath already taken
+			hero.known.assign(way[2] if not way[2].is_empty() else ["careful", "quickened"])
+			hero.craft.assign(way[2])
+			hero.element = ["fire", "cold", "thunder"][round_number % 3]
+			if way[0] == 2:
+				hero.conc = {"kind": "breath", "until": sim.tick + 999, "targets": [seat], "circle": 2, "element": hero.element}
+			await _until(func() -> bool: return _view.hero()["sorcery"]["craft"] == way[2] and _view.hero()["sorcery"]["element"] == hero.element and (_view.hero()["conc"] == "breath") == (way[0] == 2))
 		await _frames(5)
 		var at := Vector3(dice.randf_range(-7, 7) if round_number % 5 else 60.0, dice.randf_range(0.0, 2.5) if round_number % 4 == 0 else 0.05, dice.randf_range(-3, 9))
 		var yaw := dice.randf_range(-PI, PI)
@@ -384,10 +483,13 @@ func _hints(kind: String, ways: Array, rounds: int) -> void:
 		var why: String = sim.command(seat, "skill", {"n": way[0], "alt": way[1], "target": 0, "aim": shown["aim"], "yaw": yaw})
 		await _frames(4)
 		var touched_now: Array = []
+		var spared_now: Array = []
 		for event: Dictionary in heard:
-			if event["kind"] in ["entangle", "blast", "pattern"]:
+			if event["kind"] in ["entangle", "blast", "pattern", "dread"]:
 				for victim: Dictionary in event["data"]["victims"]:
 					touched_now.append(victim["actor"])
+					if victim.get("spared", false):
+						spared_now.append(victim["actor"])
 			elif event["kind"] == "heal":
 				touched_now.append(event["data"]["target"])
 			elif event["kind"] == "spikes": # nobody is hurt yet: whoever stands in them is named
@@ -397,11 +499,17 @@ func _hints(kind: String, ways: Array, rounds: int) -> void:
 		touched_now.sort()
 		var ids: Array = shown["ids"].duplicate()
 		ids.sort()
-		if (why == "") == (shown["reason"] == "") and (why != "" or ids == touched_now):
+		var kept: Array = shown.get("spared", []).duplicate()
+		kept.sort()
+		spared_now.sort()
+		spared += spared_now.size()
+		if (why == "") == (shown["reason"] == "") and (why != "" or ids == touched_now and kept == spared_now):
 			agreed += 1
 		else:
 			print("  hint and server differ: %s at %s: '%s' %s / '%s' %s" % ["%s %d" % [kind, way[0]], at, shown["reason"], ids, why, touched_now])
 		touched += touched_now.size()
 		refused += int(why != "")
 	t.check(agreed == rounds, "%s: the place shown is the place used: %d of %d" % [kind, agreed, rounds])
+	if kind == "sorcerer":
+		t.check(spared > 4, "and whom a careful spell spares was shown before it was cast: %d" % spared)
 	t.check(touched > rounds / 2 and refused > rounds / 15, "%s: and the points were worth trying: %d caught, %d refused" % [kind, touched, refused])

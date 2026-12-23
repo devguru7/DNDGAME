@@ -1,12 +1,13 @@
 extends Node
 ## Tiny synthesised sounds, so warnings are heard as well as seen. The bard's phrases, the
-## voices of the druid's beasts, the monk's blows, the paladin's light and the ranger's hunt come from tools/sounds/build.py.
+## voices of the druid's beasts, the monk's blows, the paladin's light, the ranger's hunt and the sorcerer's elements come from tools/sounds/build.py.
 
 const RATE := 22050
 const SONGS := ["inspire", "mock", "whispers", "pattern", "heal", "retort"]
 const WILD := ["howl", "growl", "meow", "shape", "roots", "thunder", "wisp"]
 const OATH := ["smite", "burn", "hallow", "lay", "command"]
 const TRAIL := ["bow", "blade", "mark", "vines", "spikes", "hush", "whistle", "bark", "whine"]
+const SURGE := ["fire", "cold", "lightning", "acid", "poison", "thunder", "psychic", "breath", "dread", "blood", "craft", "spring"]
 const MONK := ["fist", "foot", "parry", "stun", "step", "breath"]
 
 var _streams: Dictionary = {}
@@ -32,6 +33,8 @@ func _ready() -> void:
 		_streams["oath_" + sound] = load("res://assets/sounds/oath_%s.wav" % sound)
 	for sound: String in TRAIL:
 		_streams["trail_" + sound] = load("res://assets/sounds/trail_%s.wav" % sound)
+	for sound: String in SURGE:
+		_streams["surge_" + sound] = load("res://assets/sounds/surge_%s.wav" % sound)
 	for sound: String in MONK:
 		_streams["monk_" + sound] = load("res://assets/sounds/monk_%s.wav" % sound)
 

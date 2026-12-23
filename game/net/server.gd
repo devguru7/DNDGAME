@@ -31,7 +31,7 @@ const SCHEMA := {
 	"adjust": {"id": TYPE_INT, "delta": TYPE_INT, "reason": TYPE_STRING}, "spawn": {"what": TYPE_STRING, "place": TYPE_INT, "at": TYPE_VECTOR3},
 	"clear": {}, "rest": {}, "chat": {"text": TYPE_STRING}, "ping": {"at": TYPE_VECTOR3},
 	"save": {}, "load": {"slot": TYPE_STRING},
-	"use": {}, "wave": {}, "smite": {"kind": TYPE_STRING}, "hound": {"order": TYPE_STRING, "target": TYPE_INT}, "mercy": {"value": TYPE_BOOL}, "focus": {"value": TYPE_BOOL},
+	"use": {}, "wave": {}, "smite": {"kind": TYPE_STRING}, "hound": {"order": TYPE_STRING, "target": TYPE_INT}, "font": {"circle": TYPE_INT, "undo": TYPE_BOOL}, "learn": {"craft": TYPE_STRING}, "mercy": {"value": TYPE_BOOL}, "focus": {"value": TYPE_BOOL},
 	"shove": {"target": TYPE_INT, "knock": TYPE_BOOL},
 	"dodge": {"dir": TYPE_VECTOR2}, "cut": {}, "break": {}, "stand": {},
 	"propose": {"about": TYPE_STRING, "text": TYPE_STRING},

@@ -15,6 +15,8 @@ const Druid := preload("res://sim/druid.gd")
 const Monk := preload("res://sim/monk.gd")
 const Paladin := preload("res://sim/paladin.gd")
 const Ranger := preload("res://sim/ranger.gd")
+const Sorcerer := preload("res://sim/sorcerer.gd")
+const Sorcery := preload("res://core/sorcery.gd")
 
 
 # --- dice ------------------------------------------------------------------
@@ -57,14 +59,14 @@ static func rescue(m: Node, actor: Actor, face: int, bonus: int, goal: int, atta
 
 
 ## One saving throw. The helpless fail Strength and Dexterity automatically.
-static func save(m: Node, actor: Actor, ability: String, dc: int, cover := 0, favoured := false) -> Dictionary:
+static func save(m: Node, actor: Actor, ability: String, dc: int, cover := 0, favoured := false, hindered := false) -> Dictionary:
 	if actor.under("limp") and ability in ["str", "dex"]:
 		return {"face": 0, "bonus": 0, "bless": 0, "saved": false}
 	var bonus := int(actor.stats[ability + "_save"]) + cover + Paladin.aura(m, actor) - Ailments.burden(actor)
 	# Danger Sense helps a barbarian who can act, a rage every barbarian's Strength.
 	var better := actor.kind == "barbarian" and ((ability == "dex" and actor.can_act()) or (ability == "str" and raging(m, actor)))
 	better = better or favoured or ability == "dex" and Monk.evades(m, actor)
-	var face := Rules.d20(m.dice, better, ability == "dex" and actor.has("restrained"))
+	var face := Rules.d20(m.dice, better, hindered or ability == "dex" and actor.has("restrained"))
 	var extra := bless_die(m, actor)
 	var last := rescue(m, actor, face, bonus + extra, dc)
 	bonus += last["extra"]
@@ -282,7 +284,7 @@ static func concentration_damage(m: Node, caster: Actor, amount: int) -> void:
 		end_concentration(m, caster, "down")
 		return
 	var dc := mini(30, maxi(10, Rules.half(amount)))
-	var roll := save(m, caster, "con", dc)
+	var roll := save(m, caster, "con", dc, 0, caster.conc.get("firm", false)) # Extended Spell holds firmer
 	m.emit("concentration", {"actor": caster.id, "dc": dc, "face": roll["face"], "bonus": roll["bonus"] + roll["bless"], "kept": roll["saved"]})
 	if not roll["saved"]:
 		end_concentration(m, caster, "damage")
@@ -316,6 +318,7 @@ static func upkeep(m: Node, actor: Actor) -> void:
 	Druid.upkeep(m, actor)
 	Paladin.upkeep(m, actor)
 	Ranger.upkeep(m, actor)
+	Sorcerer.upkeep(m, actor)
 	if actor.surge_swings > 0 and m.tick >= actor.surge_until:
 		actor.surge_swings = 0
 	actor.slowed = actor.slow_until > m.tick or rough_ground(m, actor)
@@ -423,6 +426,8 @@ static func skill(m: Node, actor: Actor, number: int, alt: bool, target: Actor, 
 		return Paladin.skill(m, actor, number, alt, target)
 	if actor.kind == "ranger" and number >= 1 and number <= 4:
 		return Ranger.skill(m, actor, number, alt, target, aim)
+	if actor.kind == "sorcerer" and number >= 1 and number <= 4:
+		return Sorcerer.skill(m, actor, number, alt, target, aim)
 	if number == 5:
 		return _potion(m, actor, target) if actor.form == "" else Druid.PAWS
 	return "Такого умения нет"
@@ -606,6 +611,10 @@ static func rest(m: Node) -> void:
 			"ranger":
 				hero.prey_used = false
 				hero.prey_at = 0
+			"sorcerer":
+				if not hero.restored and hero.points < C.SORCERY_POINTS:
+					hero.restored = true
+					hero.points = mini(C.SORCERY_POINTS, hero.points + C.RESTORATION)
 			"priest", "paladin":
 				hero.sparks = mini(C.SPARKS, hero.sparks + 1)
 			"wizard":
@@ -659,14 +668,19 @@ static func _fireball(m: Node, actor: Actor, aim: Vector3) -> String:
 		return slot["reason"]
 	if actor.eye().distance_to(aim) > C.FIREBALL_RANGE:
 		return "Слишком далеко"
+	_spend(m, actor, slot["circle"])
+	actor.attack_ready_at = m.tick + C.FIREBOLT_INTERVAL
+	explode(m, actor, aim, Rules.total(m.dice.rolls(8, 6)), C.SPELL_DC)
+	return ""
+
+
+## The burst itself, of whatever it is made. craft: what Metamagic changes in it.
+static func explode(m: Node, actor: Actor, aim: Vector3, total: int, dc: int, element := "fire", craft: Array = []) -> void:
 	var center: Vector3 = aim
 	var wall: Dictionary = m.ray(actor.eye(), aim)
 	if not wall.is_empty(): # it bursts on whatever is in the way
 		center = wall["position"]
 	center -= (center - actor.eye()).normalized() * 0.15
-	_spend(m, actor, slot["circle"])
-	actor.attack_ready_at = m.tick + C.FIREBOLT_INTERVAL
-	var total: int = Rules.total(m.dice.rolls(8, 6))
 	var caught: Array = []
 	for other: Actor in _all(m):
 		if other.dead or other.falling_until > 0 or (not other.is_foe() and other != actor and not m.friendly_fire):
@@ -676,18 +690,23 @@ static func _fireball(m: Node, actor: Actor, aim: Vector3) -> String:
 			continue
 		if m.line_clear(center, other.eye()) or m.line_clear(center, other.at_height(0.4)):
 			caught.append(other)
-	m.emit("fireball", {"actor": actor.id, "from": actor.eye(), "at": center, "total": total, "dc": C.SPELL_DC})
+	m.emit("fireball", {"actor": actor.id, "from": actor.eye(), "at": center, "total": total, "dc": dc, "element": element, "quiet": "subtle" in craft})
+	var kept := Sorcerer.spared(actor, caught) if "careful" in craft else []
+	var chief := Sorcerer.pressed(center, caught) if "heightened" in craft else 0
 	var victims: Array[Dictionary] = []
 	for other: Actor in caught:
-		var roll := save(m, other, "dex", C.SPELL_DC, Cover.behind(m.get_world_3d().direct_space_state, center, other.position, other.tall / 1.8))
-		var amount := soak(m, other, Rules.half(total) if roll["saved"] else total, "fire")
+		if other.id in kept:
+			victims.append({"actor": other.id, "saved": true, "spared": true, "damage": 0})
+			continue
+		var roll := save(m, other, "dex", dc, Cover.behind(m.get_world_3d().direct_space_state, center, other.position, other.tall / 1.8), false, other.id == chief)
+		var amount := soak(m, other, Rules.half(total) if roll["saved"] else total, element)
 		roll.merge({"actor": other.id, "damage": amount})
 		victims.append(roll)
 		m.hurt(other, amount, false)
-	m.emit("blast", {"total": total, "dc": C.SPELL_DC, "victims": victims, "what": "Огненный шар"})
-	m.ignite(center, C.FIREBALL_RADIUS)
+	m.emit("blast", {"total": total, "dc": dc, "victims": victims, "what": "Огненный шар", "element": element})
+	if element == "fire":
+		m.ignite(center, C.FIREBALL_RADIUS)
 	m.alert(center)
-	return ""
 
 
 ## A short teleport: it needs a visible, free spot and passes nobody's blade.
@@ -910,7 +929,7 @@ static func protect(m: Node, source: Actor, target: Actor) -> bool:
 
 ## Shield answers a blow that lands: by default only when +5 AC turns it aside.
 static func shield(m: Node, target: Actor, face: int, total: int, ac: int) -> bool:
-	if target.kind != "wizard" or not can_react(m, target) or target.shield_until > m.tick:
+	if target.kind not in ["wizard", "sorcerer"] or not can_react(m, target) or target.shield_until > m.tick:
 		return false
 	var circle := free_slot(target, 1, false)
 	if circle == 0 or (target.react == "save" and (face == 20 or total >= ac + C.SHIELD_AC)):

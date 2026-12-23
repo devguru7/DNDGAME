@@ -22,7 +22,7 @@ func _run() -> void:
 	var port := 27000 + randi() % 2000
 	server.start(port, {"gm": "perf-master", "hero": "perf-hero"})
 	var clients: Array[Client] = []
-	var classes := ["ranger", "wizard", "druid", "ranger", "paladin"] # two hounds looking for a way, an aura to ask about at every save
+	var classes := ["ranger", "sorcerer", "druid", "ranger", "paladin"] # two hounds looking for a way, an aura to ask about at every save
 	for i in 6:
 		var client := Client.new()
 		root.add_child(client)

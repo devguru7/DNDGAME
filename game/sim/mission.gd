@@ -296,7 +296,8 @@ func _save_checkpoint(match_node: Node) -> void:
 				"hatchets": actor.hatchets, "reckless": actor.reckless, "verses": actor.verses, "bardic_until": actor.bardic_until,
 				"shapes": actor.shapes, "shape": actor.shape, "poise": actor.poise, "renewed": actor.renewed, "style": actor.style, "daggers": actor.daggers,
 				"smite": actor.smite, "smite_free": actor.smite_free, "lay": actor.lay, "portion": actor.portion,
-				"marks": actor.marks, "prey": actor.prey, "prey_used": actor.prey_used}})
+				"marks": actor.marks, "prey": actor.prey, "prey_used": actor.prey_used,
+				"points": actor.points, "restored": actor.restored, "innates": actor.innates, "element": actor.element, "known": actor.known.duplicate(), "crafted": actor.crafted}})
 	checkpoint = {"bodies": bodies, "braces": braces.duplicate(), "turned": turned.duplicate(), "gate_open": gate_open,
 		"talk": talk, "stance": stance, "clues": clues.duplicate(), "lock_key": lock_key,
 		"cargo": "intact" if match_node.cargo == "intact" else "landed", "rope_hp": match_node.rope_hp}

@@ -13,10 +13,11 @@ const Wild := preload("res://view/wild.gd")
 const Wind := preload("res://view/wind.gd")
 const Trail := preload("res://view/trail.gd")
 const Oath := preload("res://view/oath.gd")
+const Surge := preload("res://view/surge.gd")
 const Monk := preload("res://sim/monk.gd") # only for the order of the blows
 
 const PAINT := {"fighter": Color(0.62, 0.20, 0.16), "wizard": Color(0.17, 0.30, 0.62), "guard": Color(0.33, 0.36, 0.34),
-	"rogue": Color(0.28, 0.20, 0.34), "barbarian": Color(0.55, 0.40, 0.28), "bard": Color(0.18, 0.44, 0.37), "priest": Color(0.82, 0.76, 0.60), "druid": Color(0.26, 0.40, 0.24), "monk": Color(0.50, 0.55, 0.57), "ranger": Color(0.36, 0.40, 0.24), "paladin": Color(0.72, 0.68, 0.58),
+	"rogue": Color(0.28, 0.20, 0.34), "barbarian": Color(0.55, 0.40, 0.28), "bard": Color(0.18, 0.44, 0.37), "priest": Color(0.82, 0.76, 0.60), "druid": Color(0.26, 0.40, 0.24), "monk": Color(0.50, 0.55, 0.57), "sorcerer": Color(0.45, 0.24, 0.34), "ranger": Color(0.36, 0.40, 0.24), "paladin": Color(0.72, 0.68, 0.58),
 	"lookout": Color(0.24, 0.36, 0.22), "keeper": Color(0.10, 0.27, 0.30), "mechanic": Color(0.45, 0.33, 0.22)}
 const SHIELDS: Array[String] = ["fighter", "priest", "druid", "paladin"] # the left arm carries one
 const MUZZLE := {"wolf": Vector3(0, -0.2, -0.12), "bear": Vector3(0, -0.2, -0.16), "cat": Vector3(0, -0.09, -0.12)} # out of the crosshair
@@ -70,6 +71,11 @@ var _stars: Node3D # they circle over a stunned head
 var _glow: Node3D # the light that lies on a hallowed blade
 var _flames: Node3D # a searing smite still burning
 var _aura: MeshInstance3D # where the paladin's protection ends
+var _palms: Array[Node3D] = [] # what a sorcerer holds over the open hands
+var _element := ""
+var _power := 0.0
+var _smoke: Node3D # a dragon's breath at the lips, not let out yet
+var _smoke_of := ""
 var _wisp: MeshInstance3D # the little star that shows where a marked one is
 
 
@@ -204,6 +210,11 @@ func _plain() -> void:
 			_part(arm_right, Vector3(0.75, 0.12, 0.12), Vector3(0, -0.56, -1.12), STEEL.darkened(0.3))
 			for side: float in [-0.33, 0.33]:
 				_part(arm_right, Vector3(0.12, 0.12, 0.3), Vector3(side, -0.56, -0.98), STEEL.darkened(0.3))
+		"sorcerer":
+			_part(trunk, Vector3(0.58, 0.44, 0.4), Vector3(0, 0.64, 0), paint.darkened(0.2))
+			_part(trunk, Vector3(0.34, 0.16, 0.36), Vector3(0, 1.79, 0.02), paint.lightened(0.35))
+			for hand: Array in [["LeftItem", arm_left], ["RightItem", arm_right]]: # the magic hangs on these
+				_joint(hand[0], hand[1], Vector3(0, -0.56, 0))
 		"ranger":
 			_part(trunk, Vector3(0.38, 0.22, 0.4), Vector3(0, 1.76, 0.03), paint.darkened(0.25))
 			_part(trunk, Vector3(0.6, 0.1, 0.4), Vector3(0, 1.4, 0), Arena.WOOD)
@@ -433,6 +444,7 @@ func _show_gifts(state: Dictionary) -> void:
 		add_child(_aura)
 	if _aura != null:
 		_aura.visible = guards
+	_show_magic(state)
 	if glowing and _wisp == null:
 		_wisp = _gem(0.07, Color(0.85, 0.93, 1.0))
 		(_wisp.material_override as StandardMaterial3D).emission_energy_multiplier = 2.5
@@ -440,6 +452,59 @@ func _show_gifts(state: Dictionary) -> void:
 		_body.add_child(_wisp)
 	if _wisp != null:
 		_wisp.visible = glowing and not state["dead"]
+
+
+## The element over the palms of a sorcerer, a golden ring round it while a changed spell is
+## ready, and the smoke at the lips of whoever holds a dragon's breath.
+func _show_magic(state: Dictionary) -> void:
+	var magic: Dictionary = state.get("sorcery", {})
+	if not magic.is_empty() and _joints.has("LeftItem") and _joints.has("RightItem"):
+		if _element != magic["element"]:
+			_element = magic["element"]
+			for old in _palms:
+				old.queue_free()
+			_palms.clear()
+			for hand: String in ["LeftItem", "RightItem"]:
+				var light := Surge.palm(_element)
+				light.position = Vector3(0, 0.0, -0.17) # before the palm, so above it when the forearm is level
+				_joints[hand].add_child(light)
+				_palms.append(light)
+			_faint = -1.0 # the new pieces are painted like the rest
+			_repaint()
+		for light in _palms:
+			light.get_node("Craft").visible = not (magic["craft"] as Array).is_empty()
+	var held := str(state.get("breath", "")) if state["hp"] > 0 else ""
+	if held != _smoke_of:
+		_smoke_of = held
+		if _smoke != null:
+			_smoke.queue_free()
+			_smoke = null
+		if held != "":
+			_smoke = Surge.smoke(held)
+			if form == "":
+				_smoke.position = Vector3(0, 0.13, -0.2)
+				_joints["Head"].add_child(_smoke)
+			else:
+				_smoke.position = Vector3(0, float(Forms.body(form)["height"]) * 0.8, -float(Forms.body(form)["height"]) * 0.7)
+				_body.add_child(_smoke)
+			_smoke.visible = not _first_person
+
+
+## How strongly the magic burns over the hands: a spark at rest, full while a spell is made.
+func _burn(delta: float, down: bool) -> void:
+	if not _palms.is_empty():
+		var magic: Dictionary = data["sorcery"]
+		var want := 0.0 if down or busy else 1.35 if _motion.playing() in ["unleash", "launch", "press"] else 1.15 if focus else 0.95 if magic["innate"] > 0 else 0.62
+		_power = move_toward(_power, want, delta * (5.0 if want > _power else 2.2))
+		var clock := Time.get_ticks_msec() * 0.001
+		for i in _palms.size():
+			var light := _palms[i]
+			light.visible = _power > 0.02
+			light.scale = Vector3.ONE * maxf(_power, 0.02) * (1.0 + 0.06 * sin(clock * 7.0 + i))
+			(light.get_node("Motes") as Node3D).rotation.y = clock * (2.2 + _power) * (1.0 if i == 0 else -1.0)
+			(light.get_node("Craft") as Node3D).rotation = Vector3(0.5 * sin(clock * 1.3), clock * -1.6, 0.5 * cos(clock * 1.3))
+	if _smoke != null and _smoke.visible:
+		Surge.drift(_smoke, Time.get_ticks_msec() * 0.001)
 
 
 ## A hidden hero is drawn faintly: the team sees them, the monsters do not. So is anyone
@@ -460,8 +525,8 @@ func _repaint() -> void:
 	if faint == _faint:
 		return
 	_faint = faint
-	for mesh: Node in _body.find_children("*", "MeshInstance3D", true, false):
-		(mesh as MeshInstance3D).transparency = faint
+	for mesh: Node in _body.find_children("*", "GeometryInstance3D", true, false):
+		(mesh as GeometryInstance3D).transparency = faint
 
 
 func _show(joint: String, on: bool) -> void:
@@ -494,6 +559,8 @@ func set_first_person(on: bool) -> void:
 					continue # the plain figure has no separate forearms
 				(child as Node3D).visible = not on
 	_label.visible = not on
+	if _smoke != null:
+		_smoke.visible = not on
 	if form != "": # the end of the own muzzle low in the view and whatever paw is lifted
 		if _joints.has("Snout"):
 			var snout: Node3D = _joints["Snout"]
@@ -523,7 +590,7 @@ func cast(clip := "") -> void:
 	if clip != "":
 		_motion.play(clip)
 		return
-	_motion.play({"priest": "raise", "bard": "sweep", "monk": "breathe", "paladin": "raise", "ranger": "point"}.get(kind, "cast"))
+	_motion.play({"priest": "raise", "bard": "sweep", "monk": "breathe", "paladin": "raise", "ranger": "point", "sorcerer": "launch"}.get(kind, "cast"))
 
 
 ## A short tune: for a friend, or under a whispered word.
@@ -543,6 +610,17 @@ func shove() -> void:
 
 func roar() -> void:
 	_motion.play("roar" if form == "" else "howl")
+
+
+## Where the magic of the hand that threw last is; `otherwise` when there is none.
+func palm_at(otherwise: Vector3) -> Vector3:
+	return _palms[_swings % 2].global_position if not _palms.is_empty() and _palms[0].is_inside_tree() else otherwise
+
+
+## A dragon's breath: the whole body leans into it. Empty hands go back like wings.
+func exhale() -> void:
+	_windup = 0.0
+	_motion.play(("bark" if form == "hound" else "howl") if form != "" else "exhale_wide" if kind == "sorcerer" else "exhale")
 
 
 ## A new body shakes itself.
@@ -584,6 +662,8 @@ func swing(move := "") -> void:
 	match kind:
 		"wizard", "druid":
 			clip = "staff"
+		"sorcerer":
+			clip = "fling" if _swings % 2 == 1 else "fling_left"
 		"rogue":
 			clip = "shoot" if data.get("weapon", "") == "bow" else ("thrust" if _swings % 2 == 1 else "backslash")
 		"lookout":
@@ -678,6 +758,7 @@ func _process(delta: float) -> void:
 		_dream.rotation.y += delta * 2.6
 		for splinter: Node3D in _dream.get_children():
 			splinter.rotation.y -= delta * 5.0
+	_burn(delta, down)
 	_flinch = maxf(0.0, _flinch - delta)
 	_windup = maxf(0.0, _windup - delta)
 	_body.position.z = 0.18 * (_flinch / 0.25)

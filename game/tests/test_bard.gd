@@ -30,14 +30,14 @@ func run(tree: SceneTree) -> void:
 
 
 func _sheet() -> void:
-	const SAVES := {"fighter": ["str", "con"], "wizard": ["int", "wis"], "rogue": ["dex", "int"], "priest": ["wis", "cha"], "barbarian": ["str", "con"], "bard": ["dex", "cha"], "druid": ["int", "wis"], "monk": ["str", "dex"], "paladin": ["wis", "cha"], "ranger": ["str", "dex"]}
+	const SAVES := {"fighter": ["str", "con"], "wizard": ["int", "wis"], "rogue": ["dex", "int"], "priest": ["wis", "cha"], "barbarian": ["str", "con"], "bard": ["dex", "cha"], "druid": ["int", "wis"], "monk": ["str", "dex"], "paladin": ["wis", "cha"], "ranger": ["str", "dex"], "sorcerer": ["con", "cha"]}
 	for kind: String in C.HEROES:
 		var sheet: Dictionary = C.HEROES[kind]
 		for ability: String in ["str", "dex", "con", "int", "wis", "cha"]:
 			var due := Skills.modifier(int(sheet["abilities"][ability])) + (3 if ability in SAVES[kind] else 0)
 			t.check(int(sheet[ability + "_save"]) == due, "%s: the %s save is %d" % [kind, ability, due])
 		var con := Skills.modifier(int(sheet["abilities"]["con"]))
-		t.check(int(sheet["max_hp"]) == int(sheet["hit_die"]) + con + 4 * (int(sheet["hit_die"]) / 2 + 1 + con), "%s: hit points of the fifth level" % kind)
+		t.check(int(sheet["max_hp"]) == int(sheet["hit_die"]) + con + 4 * (int(sheet["hit_die"]) / 2 + 1 + con) + (5 if kind == "sorcerer" else 0), "%s: hit points of the fifth level" % kind) # a dragon's blood adds one a level
 	var bard: Dictionary = C.HEROES["bard"]
 	t.check([Skills.bonus(bard, "persuasion"), Skills.bonus(bard, "deception"), Skills.bonus(bard, "medicine"), Skills.bonus(bard, "athletics")] == [10, 7, 2, 0], "expertise, proficiency, and half of it for all the rest")
 	for kind: String in C.MONSTERS:

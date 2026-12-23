@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Plays the bard's phrases on a plucked string, gives the druid's beasts and spells their
 voices, the monk's blows their weight, the paladin's light its ring, the ranger's bow and
-hound theirs, and writes all of it to game/assets/sounds.
+hound theirs, every element of the sorcerer its own voice, and writes all of it to game/assets/sounds.
 
     python3 tools/sounds/build.py
 
@@ -371,6 +371,95 @@ def whine(track):  # hurt, or lost
            [(900.0, 180.0, 1.0), (1800.0, 260.0, 0.4)], 0.12)
 
 
+# --- the sorcerer: seven elements that can be told apart with closed eyes ---
+
+def fire(track):  # a gust that catches, with sparks in its tail
+    thud(track, 0.0, 180.0, 60.0, 0.16, 0.9, 0.8)
+    breath(track, [(0.0, 0.0), (0.04, 1.0), (0.18, 0.55), (0.5, 0.0)], 160.0, 1700.0, 1.5)
+    dice = random.Random(41)
+    for _ in range(9):
+        thud(track, dice.uniform(0.08, 0.38), dice.uniform(900.0, 1700.0), 350.0, 0.04, 0.28, 2.0)
+
+
+def cold(track):  # glass that freezes and cracks upwards
+    breath(track, [(0.0, 0.0), (0.03, 0.8), (0.16, 0.0), (0.6, 0.0)], 3500.0, 9000.0, 0.8)
+    for at, hz, loud in ((0.0, 1580.0, 0.5), (0.05, 2110.0, 0.42), (0.1, 2820.0, 0.34), (0.15, 3760.0, 0.25)):
+        tone(track, at, hz, loud, 13.0, ((1.0, 1.0), (2.41, 0.3)), 0.001)
+
+
+def spark(track):  # three dry snaps and a buzz between them
+    dice = random.Random(47)
+    for at in (0.0, 0.035, 0.09):
+        thud(track, at, 2600.0, 500.0, 0.03, 1.0, 2.4)
+    for i in range(int(0.02 * RATE), int(0.24 * RATE)):
+        t = i / RATE
+        track[i] += 0.5 * (1.0 - t / 0.24) * math.copysign(1.0, math.sin(TAU * 118.0 * t)) * (0.55 + 0.45 * dice.uniform(-1, 1))
+
+
+def acid(track):  # a wet slap, then it hisses and bubbles
+    thud(track, 0.0, 330.0, 110.0, 0.12, 1.0, 0.3)
+    breath(track, [(0.0, 0.0), (0.06, 0.5), (0.3, 0.7), (0.6, 0.0)], 2600.0, 7000.0, 0.7)
+    dice = random.Random(53)
+    for i in range(8):
+        at = 0.08 + i * 0.05 + dice.uniform(0.0, 0.03)
+        top = dice.uniform(420.0, 900.0)
+        throat(track, [(0.0, top * 0.6), (0.05, top * 1.5)], [(0.0, 0.0), (0.01, 0.8), (0.05, 0.0)], [(top, 200.0, 1.0)], 0.0, at)
+
+
+def poison(track):  # a thick puff and a low sour hum
+    breath(track, [(0.0, 0.0), (0.09, 1.0), (0.3, 0.35), (0.6, 0.0)], 120.0, 700.0, 1.6)
+    for hz, loud in ((138.0, 0.4), (146.5, 0.4), (195.0, 0.2)):
+        tone(track, 0.03, hz, loud, 5.0, ((1.0, 1.0), (2.0, 0.4), (3.0, 0.2)), 0.06)
+
+
+def clap(track):  # one flat blow of air that rolls away
+    thud(track, 0.0, 95.0, 34.0, 0.42, 1.6, 1.1)
+    breath(track, [(0.0, 1.0), (0.05, 0.6), (0.4, 0.15), (0.6, 0.0)], 60.0, 420.0, 1.8)
+
+
+def mind(track):  # two voices sliding through each other, no blow at all
+    for start, end, loud in ((360.0, 910.0, 0.45), (905.0, 372.0, 0.45)):
+        turn = 0.0
+        for i in range(len(track)):
+            t = i / RATE
+            k = min(1.0, t / 0.34)
+            turn += TAU * (start + (end - start) * k) / RATE
+            track[i] += loud * min(1.0, t / 0.02) * math.exp(-5.5 * t) * (math.sin(turn) + 0.3 * math.sin(turn * 1.5))
+
+
+def dragon(track):  # a deep throat opens and pours out
+    throat(track, [(0.0, 70.0), (0.15, 96.0), (0.7, 62.0)], [(0.0, 0.0), (0.08, 1.0), (0.5, 0.7), (0.95, 0.0)],
+           [(260.0, 90.0, 1.0), (640.0, 160.0, 0.6), (1300.0, 300.0, 0.25)], 0.7)
+    breath(track, [(0.0, 0.0), (0.12, 1.0), (0.45, 0.7), (0.95, 0.0)], 200.0, 2400.0, 1.5)
+
+
+def terror(track):  # something very large breathes in, and a chord that does not belong together
+    breath(track, [(0.0, 0.0), (0.22, 1.0), (0.26, 0.1), (1.4, 0.0)], 90.0, 600.0, 1.4)
+    for hz, loud in ((58.0, 0.7), (61.4, 0.7), (87.0, 0.35), (123.0, 0.3), (174.0, 0.16)):
+        tone(track, 0.2, hz, loud, 2.0, ((1.0, 1.0), (2.0, 0.5), (3.0, 0.3), (4.0, 0.2)), 0.05, 0.25)
+
+
+def blood(track):  # a heart beats twice, then the power stands up
+    for at, loud in ((0.0, 1.0), (0.17, 0.8)):
+        thud(track, at, 78.0, 40.0, 0.14, loud, 0.3)
+    breath(track, [(0.0, 0.0), (0.32, 0.0), (0.5, 1.0), (0.75, 0.3), (1.3, 0.0)], 300.0, 3200.0, 1.0)
+    for at, note in ((0.34, 'D3'), (0.42, 'A3'), (0.5, 'E4'), (0.58, 'B4')):
+        tone(track, at, pitch(note), 0.4, 2.2, ((1.0, 1.0), (2.0, 0.4), (3.0, 0.2)), 0.05, 0.1)
+
+
+def craft(track):  # the shape of a spell is turned: two small bells, the second bends
+    tone(track, 0.0, pitch('E5'), 0.5, 9.0, ((1.0, 1.0), (2.76, 0.25)), 0.002)
+    tone(track, 0.09, pitch('A#5'), 0.5, 7.0, ((1.0, 1.0), (2.0, 0.3)), 0.002, 0.25)
+
+
+def spring(track):  # water that is poured from one cup into another
+    dice = random.Random(61)
+    for i in range(9):
+        top = 500.0 + 95.0 * i + dice.uniform(-40.0, 40.0)
+        throat(track, [(0.0, top * 0.8), (0.07, top * 1.3)], [(0.0, 0.0), (0.012, 0.9), (0.07, 0.0)], [(top, 160.0, 1.0)], 0.0, 0.055 * i)
+    tone(track, 0.42, pitch('E5'), 0.45, 6.0, ((1.0, 1.0), (2.0, 0.3)), 0.01)
+
+
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     write('inspire', 1.9, inspire)
@@ -406,3 +495,15 @@ if __name__ == '__main__':
     write('whistle', 0.5, whistle, 0.35, False, 'trail')
     write('bark', 0.45, bark, 0.55, False, 'trail')
     write('whine', 0.85, whine, 0.35, False, 'trail')
+    write('fire', 0.55, fire, 0.55, False, 'surge')
+    write('cold', 0.6, cold, 0.4, False, 'surge')
+    write('lightning', 0.35, spark, 0.45, False, 'surge')
+    write('acid', 0.65, acid, 0.5, False, 'surge')
+    write('poison', 0.65, poison, 0.5, False, 'surge')
+    write('thunder', 0.7, clap, 0.75, False, 'surge')
+    write('psychic', 0.6, mind, 0.4, False, 'surge')
+    write('breath', 1.0, dragon, 0.65, False, 'surge')
+    write('dread', 1.6, terror, 0.6, False, 'surge')
+    write('blood', 1.4, blood, 0.55, False, 'surge')
+    write('craft', 0.5, craft, 0.35, False, 'surge')
+    write('spring', 0.8, spring, 0.4, False, 'surge')

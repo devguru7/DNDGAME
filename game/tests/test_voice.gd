@@ -91,6 +91,18 @@ func _phrases() -> void:
 	t.check(Phrases.judge("priest", _said("щит"))["verdict"] == "none" and Phrases.judge("priest", _said("щит веры")).get("id", "") == "shield_of_faith" \
 		and Phrases.judge("wizard", _said("щит")).get("id", "") == "shield" and Phrases.judge("wizard", _said("щит веры"))["verdict"] == "none", "«Щит» and «Щит веры» are different phrases")
 	t.check(Phrases.judge("wizard", _said("священное пламя"))["verdict"] == "none", "a wizard has no prayers")
+	# «Щит веры» of a friend holds the whole «Щит» of a wizard: the narrow recogniser has to
+	# know the longer phrase, or it hears the short one.
+	for kind: String in C.CASTERS:
+		var grammar := Phrases.grammar(kind)
+		for id: String in Abilities.spoken(kind):
+			for phrase: String in Abilities.ALL[id]["voice"]:
+				var mine := Array(Abilities.normal(phrase).split(" "))
+				for other: String in Abilities.ALL:
+					for foreign: String in Abilities.ALL[other].get("voice", []):
+						var words := Array(Abilities.normal(foreign).split(" "))
+						if Abilities.ALL[other]["class"] != kind and words.size() > mine.size() and mine.all(func(word: String) -> bool: return word in words):
+							t.check(foreign.to_lower().replace(",", "") in grammar, "%s: «%s» would be heard as «%s»" % [kind, foreign, phrase])
 	t.check(Phrases.judge("wizard", _said("отмена"))["verdict"] == "cancel", "a word takes it back")
 	t.check(Phrases.judge("wizard", _said("огненный шар", "", 0.3))["why"] == "unsure", "a doubtful phrase is not a spell")
 	t.check(Phrases.judge("wizard", {})["why"] == "silence" and Phrases.judge("wizard", {"formula": [], "speech": [null, 7]})["why"] == "silence", "nothing heard, nothing cast")
@@ -302,11 +314,16 @@ func _yard() -> void:
 			elif lesson[2] == "attack" and lesson[1] in ["", "divine_smite"]:
 				hero.position = sim.actors[100].position + Vector3(-1.2, 0, 0)
 				await _frames(8)
-			elif lesson[1] in ["call_lightning", "spike_growth"]: # at arm's length it would strike the druid too
+			elif lesson[2] == "exhale":
+				hero.position = sim.actors[100].position + Vector3(-2.5, 0, 0)
+				await _frames(8)
+			elif lesson[1] in ["call_lightning", "spike_growth", "sorcerer_fireball"]: # at arm's length it would strike the druid too
 				hero.position = yard.HERE
 				await _frames(8)
 			if lesson[2] == "pattern": # past the guard: the square must not touch Ася
 				goal = Vector3(6.4, 0, 2.0)
+			if lesson[1] == "sorcerer_fireball":
+				goal = Vector3(7.2, 0, 1.2)
 			if lesson[1] == "spike_growth": # behind the guard, for the same reason
 				goal = Vector3(7.2, 0, 1.2)
 			await _until(func() -> bool: return _view.figures[_client.seat].position.distance_to(hero.position) < 0.05) # the camera has to come along
@@ -322,10 +339,25 @@ func _yard() -> void:
 				if lesson[2] == "attack":
 					_view._strike() # a window without a mouse cannot capture it
 				else:
-					var key := KEY_E if lesson[2] == "tracks" else KEY_1
+					if lesson[2] == "font": # Shift opens the list, then a digit
+						var opener := InputEventKey.new()
+						opener.physical_keycode = KEY_4
+						opener.pressed = true
+						opener.shift_pressed = true
+						_view._unhandled_input(opener)
+						await _frames(3)
+					var key: Key = {"tracks": KEY_E, "exhale": KEY_2}.get(lesson[2], KEY_1)
 					_down(key)
+					await _frames(3)
 					_down(key, false)
+					if lesson[2] == "font":
+						_down(KEY_ESCAPE)
+						_down(KEY_ESCAPE, false)
 			else:
+				if lesson[2] == "craft":
+					_down(KEY_4)
+					_down(KEY_4, false)
+					await _until(func() -> bool: return not hero.craft.is_empty())
 				await _say(Abilities.normal(Abilities.ALL[lesson[1]]["voice"][0]))
 				if lesson[2] == "ask":
 					_mouse(MOUSE_BUTTON_RIGHT)

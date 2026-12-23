@@ -13,6 +13,7 @@ const SpellPage := preload("res://view/spell_page.gd")
 const FRIEND := 4
 const HERE := Vector3(-3.0, 0, 3.2) # the dummy, the rope and the friend are all in sight
 const PLACES := {100: Vector3(4.6, 0, 3.4), FRIEND: Vector3(1.0, 0, 7.0)}
+const DUMMY := 200 # HP of the dummy: the luckiest fireball must not end the scene in the middle of a lesson
 const REHANG := 5.0 # seconds the fallen load stays on the floor
 const AWAY := 9.0 # and the dummy may stay where it was chased
 
@@ -71,6 +72,15 @@ const LESSONS := {
 		["Ася ранена: подойдите к ней вплотную и посмотрите на неё. %s", "ranger_healing", "heal", "friend"],
 		["Прочтите следы: %e там, где рядом ходил враг", "", "tracks", ""],
 		["Пошлите собаку на стража. %s", "hound_attack", "hound", "guard"],
+		["Отмена: зажмите %m, скажите что-нибудь и нажмите Esc", "", "cancel", ""]],
+	"sorcerer": [
+		["Соберите силу в ладони и метните в стража. %s", "sorcerous_burst", "burst", ""],
+		["Смените стихию: Shift+%1. У каждой свой цвет, вид и звук, и у врагов бывают слабости. Потом бросьте сферу в стража. %s", "chromatic_orb", "orb", "guard"],
+		["Приготовьте приём метамагии: %4. Золотое кольцо в ладонях — следующее подходящее заклинание изменится. Удержите %3 и увидите, кого сбережёт пламя. %s", "sorcerer_fireball", "craft", ""],
+		["Превратите очки чародейства в ячейку: Shift+%4, потом цифра 1", "", "font", ""],
+		["Возьмите в грудь дыхание дракона. %s", "dragon_breath", "breath", ""],
+		["Подойдите к стражу на четыре метра и выдохните: %2", "", "exhale", ""],
+		["Высвободите врождённую магию. %s", "innate_sorcery", "unleash", ""],
 		["Отмена: зажмите %m, скажите что-нибудь и нажмите Esc", "", "cancel", ""]],
 	"rogue": [["Наведите прицел на стража и выстрелите: ЛКМ", "", "attack", "guard"], ["Смените оружие: %1", "", "swap", ""],
 		["Попадите в светящуюся верёвку или перережьте её: %e", "", "rope_cut", ""]],
@@ -166,6 +176,8 @@ func _physics_process(delta: float) -> void:
 			sim.actors[id].face_towards(hero.position)
 		sim.actors[FRIEND].hp = sim.actors[FRIEND].max_hp - 15
 		_hurt = 0.0
+		sim.actors[100].max_hp = DUMMY
+		sim.actors[100].hp = DUMMY
 	hero.refill()
 	hero.blade_until = 0 if hero.blade_until > 0 and hero.blade_until < sim.tick + C.BLADE_TICKS - int(REHANG * C.TPS) else hero.blade_until # so that it can be hallowed again
 	_grown = _grown + delta if hero.conc.get("kind", "") == "spikes" else 0.0
@@ -174,7 +186,7 @@ func _physics_process(delta: float) -> void:
 	if hero.hp <= hero.max_hp / 2:
 		hero.hp = hero.max_hp
 	var guard: Node = sim.actors.get(100)
-	if guard != null and guard.hp <= 12:
+	if guard != null and guard.hp <= DUMMY / 2:
 		guard.hp = guard.max_hp
 	if guard != null: # chased or pushed away, the dummy comes back to its place
 		_astray = _astray + delta if guard.flee_until <= sim.tick and guard.flat_distance(PLACES[100]) > 3.0 else 0.0

@@ -443,6 +443,90 @@ func _run() -> void:
 				_put(1, Vector3(-2.2, 0, 4.4), Vector3(4, 0, 3))
 				await _wait(0.4)
 		await _snap(shot)
+	for shot: String in ["palms", "palmseyes", "burst", "bursteyes", "orbhint", "orb", "ballhint", "ball", "careful", "dreadhint", "dread", "breathhint", "exhale", "exhaleeyes", "unleash", "font", "crafts", "lent"]: # the sorcerer
+		if shot not in shots:
+			continue
+		var sim: Node = server.sim
+		var hero: Node = sim.actors[1]
+		var guard: Node = sim.actors[100]
+		Engine.time_scale = 0.15
+		view._first = shot.ends_with("eyes")
+		var close := shot in ["breathhint", "exhale", "exhaleeyes", "lent", "dreadhint", "dread"]
+		_put(1, Vector3(-0.4, 0, 4.4) if close else Vector3(-3.6, 0, 4.8), Vector3(4, 0, 3))
+		_put(100, Vector3(2.8, 0, 3.4) if close else Vector3(4.6, 0, 3.0), Vector3(-3, 0, 4))
+		_put(5, Vector3(3.2, 0, 4.9) if shot in ["ballhint", "careful"] else Vector3(-7.0, 0, 3.0), Vector3(4, 0, 3))
+		hero.refill()
+		hero.conc = {}
+		hero.element = options.get("element", "fire")
+		hero.craft.clear()
+		hero.attack_ready_at = 0
+		hero.bonus_ready_at = 0
+		hero.innate_until = 0
+		guard.prone = false
+		guard.hp = guard.max_hp
+		guard.ailments.clear()
+		guard.flee_until = 0
+		sim.brains.clear()
+		if shot == "lent":
+			_put(5, Vector3(0.9, 0, 4.9), Vector3(4, 0, 3))
+		if shot == "careful":
+			hero.known.assign(["careful", "heightened"])
+			hero.craft.assign(["careful"])
+		if shot in ["breathhint", "exhale", "exhaleeyes"]:
+			view._use(2, false, {"target": 0, "ally": 1, "aim": hero.position, "rope": false, "blocked": false})
+			await _wait(0.3)
+			hero.attack_ready_at = 0
+		await _wait(0.35)
+		await _look_at(guard.position + Vector3(0, 1.2, 0))
+		await _wait(0.1)
+		sim.dice._queue.clear()
+		sim.dice.script_faces([15, 8, 3, 5, 5, 5])
+		match shot:
+			"burst", "bursteyes":
+				view._attack(view._aim)
+				await _wait(0.16)
+			"orbhint":
+				view._ability(1, false)
+				await _wait(0.2)
+			"orb":
+				view._use(1, false, view._aim)
+				await _wait(0.26)
+			"ballhint", "careful":
+				view._ability(3, false)
+				await _wait(0.2)
+			"ball":
+				view._use(3, false, view._aim)
+				await _wait(0.4)
+			"dreadhint":
+				view._ability(3, true)
+				await _wait(0.2)
+			"dread":
+				view._use(3, true, view._aim)
+				await _wait(0.4)
+			"breathhint":
+				view._ability(2, false)
+				await _wait(0.2)
+			"exhale", "exhaleeyes":
+				view._use(2, false, view._aim)
+				await _wait(0.3)
+			"unleash":
+				view._use(2, true, view._aim)
+				await _wait(0.4)
+			"font":
+				view._ability(4, true)
+				await _wait(0.2)
+			"lent": # the breath is in a friend's chest
+				view._use(2, false, {"target": 0, "ally": 5, "aim": hero.position, "rope": false, "blocked": false})
+				await _wait(0.5)
+			"crafts":
+				view._magic._page = "crafts"
+				view._magic.refresh()
+				await _wait(0.2)
+		await _snap(shot)
+		view._held = 0
+		view._marker.begin()
+		view._marker.finish()
+		view._magic.close()
 	Engine.time_scale = 1.0
 	view._first = false
 	for shot: String in ["spell", "spelleyes", "book", "bookback", "run"]: # the open book and the raised page

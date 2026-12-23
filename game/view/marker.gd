@@ -59,6 +59,14 @@ func ball(at: Vector3, radius: float, color: Color) -> void:
 	part.position = at
 
 
+## A breath from the mouth outward: as wide at the end as it is long.
+func cone(tip: Vector3, dir: Vector3, length: float, color: Color) -> void:
+	var part := _part(PrismMesh.new(), color, 0.35)
+	(part.mesh as PrismMesh).size = Vector3(length, length, 0.03)
+	part.basis = Basis((-dir).cross(Vector3.UP), -dir, Vector3.UP)
+	part.position = tip + dir * length / 2.0 + Vector3(0, 0.09, 0)
+
+
 func strip(from: Vector3, dir: Vector3, length: float, width: float, color: Color) -> void:
 	var part := _part(BoxMesh.new(), color, 0.35)
 	(part.mesh as BoxMesh).size = Vector3(length, 0.03, width)

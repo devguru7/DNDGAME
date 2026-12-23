@@ -93,6 +93,25 @@ const ALL := {
 	"shield": {"class": "wizard", "key": -1, "name": "Щит", "aim": "self", "circle": 1,
 		"voice": ["Щит", "Щит, прикрой"], "heard": []},
 
+	"sorcerous_burst": {"class": "sorcerer", "key": 0, "name": "Вспышка силы", "aim": "foe", "circle": 0, "word": "вспышка",
+		"voice": ["Вспышка силы", "Стихия, бей"], "heard": []},
+	"chromatic_orb": {"class": "sorcerer", "key": 1, "name": "Цветная сфера", "aim": "foe", "circle": 1,
+		"voice": ["Цветная сфера", "Сфера, скачи"], "heard": []},
+	"element": {"class": "sorcerer", "key": 1, "alt": true, "name": "Сменить стихию", "aim": "self"},
+	"dragon_breath": {"class": "sorcerer", "key": 2, "name": "Дыхание дракона", "aim": "ally", "circle": 2,
+		"voice": ["Дыхание дракона", "Дракон, дыши"], "heard": []},
+	"innate_sorcery": {"class": "sorcerer", "key": 2, "alt": true, "name": "Врождённая магия", "aim": "self",
+		"voice": ["Врождённая магия", "Кровь, проснись"], "heard": []},
+	"sorcerer_fireball": {"class": "sorcerer", "key": 3, "name": "Огненный шар", "aim": "place", "circle": 3, "word": "шар",
+		"voice": ["Огненный шар", "Пламя, взорвись"],
+		"heard": ["пламя взорви", "пламя взорви с", "пламя взорвите", "пламя зори с"]},
+	"dread": {"class": "sorcerer", "key": 3, "alt": true, "name": "Ужас", "aim": "line", "circle": 3,
+		"voice": ["Волна ужаса", "Ужас, гони"], "heard": []},
+	"metamagic": {"class": "sorcerer", "key": 4, "name": "Приём метамагии", "aim": "self"},
+	"font_of_magic": {"class": "sorcerer", "key": 4, "alt": true, "name": "Источник магии", "aim": "self"},
+	"sorcerer_shield": {"class": "sorcerer", "key": -1, "name": "Щит", "aim": "self", "circle": 1,
+		"voice": ["Щит", "Щит, прикрой"], "heard": []},
+
 	"sacred_flame": {"class": "priest", "key": 0, "name": "Священное пламя", "aim": "foe", "circle": 0,
 		"voice": ["Священное пламя", "Свет, порази"], "heard": []},
 	"healing_word": {"class": "priest", "key": 1, "name": "Лечащее слово", "aim": "ally", "circle": 1,
@@ -164,6 +183,20 @@ static func about(id: String) -> String:
 			return "КД +%d при первом попадании" % C.SHIELD_AC
 		"sacred_flame":
 			return "враг, до %d м, спасбросок ЛОВ" % C.FLAME_RANGE
+		"sorcerous_burst":
+			return "враг, скоба или верёвка, до %d м: 2d8 вашей стихией, восьмёрки добавляют кость" % C.BURST_RANGE
+		"chromatic_orb":
+			return "враг, до %d м: 3d8 вашей стихией; две одинаковые кости — скачет к следующему" % C.ORB_RANGE
+		"dragon_breath":
+			return "касанием: союзник или вы минуту дышите стихией, конус %s м, 3d6" % str(C.BREATH_LENGTH).replace(".", ",")
+		"innate_sorcery":
+			return "минуту: атаки заклинаний с преимуществом, СЛ спасброска +1"
+		"sorcerer_fireball":
+			return "взрыв %d м, до %d м, задевает и своих" % [C.FIREBALL_RADIUS, C.FIREBALL_RANGE]
+		"dread":
+			return "конус %d м, спасбросок МУД или бегут прочь каждый раунд" % C.DREAD_LENGTH
+		"sorcerer_shield":
+			return "КД +%d при первом попадании" % C.SHIELD_AC
 		"healing_word", "bard_healing":
 			return "союзник или вы, до %d м" % C.HEAL_RANGE
 		"bless":

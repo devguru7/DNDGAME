@@ -349,16 +349,16 @@ def frame(grip,axis,up=(0,0,1)):
 HAND=(.41,-.126,.887)
 HAND_L=(-.41,-.126,.887)
 
-def human(skin,hair,beard=None,brows=None):
+def human(skin,hair,beard=None,brows=None,blush=ROSY):
     use('Head')
     stack(0,0,[(1.36,.105,.1),(1.5,.09,.095)],skin,10)
     stack(0,-.01,[(1.475,.07,.08,0,-.03),(1.515,.12,.13,0,-.018),(1.6,.15,.163),(1.7,.155,.17),(1.77,.13,.145),(1.815,.06,.07)],skin,14)
-    rod((0,-.16,1.655),(0,-.205,1.588),.013,ROSY,6,.027)
+    rod((0,-.16,1.655),(0,-.205,1.588),.013,blush,6,.027)
     for s in (-1,1):
         box(s*.06,-.168,1.643,.046,.02,.024,WHITE)
         box(s*.057,-.176,1.643,.02,.018,.026,INK)
         strip([(s*.022,-.182,1.672),(s*.062,-.18,1.688),(s*.108,-.158,1.676)],.011,brows or hair,5)
-        rod((s*.145,0,1.632),(s*.17,.012,1.636),.033,ROSY,8,.024)
+        rod((s*.145,0,1.632),(s*.17,.012,1.636),.033,blush,8,.024)
     strip([(-.036,-.162,1.545),(0,-.168,1.539),(.036,-.162,1.545)],.007,'7d4136',5)
     if hair:
         stack(0,.0,[(1.48,.13,.12,0,.055),(1.56,.166,.15,0,.045),(1.7,.176,.168,0,.026),(1.79,.155,.16,0,.008),(1.85,.07,.08)],hair,14)
@@ -1886,6 +1886,171 @@ def cat(style):
     paws('cat',((.026,.018,.0135,.0185),(.033,.021,.0135,.018)),mid,low,.35)
     use('Head'); token(style,-.128,.24,.05,.054,unit((0,.8,-.6)),.42)
 
+# --- the sorcerer -----------------------------------------------------------------
+
+def palm(s,skin,ring,claw=None):
+    """An open hand with spread fingers: whatever it casts gathers over it."""
+    use(("Left" if s<0 else "Right")+"Forearm")
+    x=.41*s
+    stack(x,-.112,[(.83,.052,.036),(.865,.06,.04),(.92,.05,.044),(.955,.046,.048)],skin,9)
+    for i in range(4): # the palm looks forward, so it looks up when the forearm is level
+        dx=(-.045+.03*i)
+        a=(x+dx,-.118,.842); b=(x+dx*1.55,-.136,.79); c=(x+dx*1.75,-.176,.752-.006*(1-abs(i-1.5)))
+        rod(a,b,.0155,skin,6,.0135); rod(b,c,.0135,skin,6,.009)
+        if claw:rod(c,add(c,(0,-.02,-.022)),.009,claw,5,.001)
+    a=(x-s*.05,-.12,.9); b=(x-s*.085,-.155,.862); c=(x-s*.08,-.19,.83)
+    rod(a,b,.018,skin,6,.015); rod(b,c,.015,skin,6,.01)
+    if claw:rod(c,add(c,(0,-.018,-.022)),.009,claw,5,.001)
+    use(("Left" if s<0 else "Right")+"Item") # a ring that stays with the magic of the hand
+    strip([(x-.015+.02*cos(TAU*i/8),-.126+.02*sin(TAU*i/8),.812) for i in range(9)],.0055,ring,4)
+def scales(cells,c1,c2):
+    """Overlapping lozenges: the dragon in the blood shows through the skin."""
+    for i,(a,out,w,h) in enumerate(cells):
+        u=unit(cross(out,(0,0,1))); v=unit(cross(u,out)); lift=mul(out,.012)
+        q=[add(a,mul(u,-w)),add(a,mul(v,h)),add(a,mul(u,w)),add(a,mul(v,-h))]
+        mid=add(a,lift)
+        for j in range(4):
+            face([q[j],q[(j+1)%4],mid],c1 if j<2 else c2);face([q[j],q[(j+1)%4],mid],c1 if j<2 else c2,True)
+def sheet(rows,c,back=None):
+    """Loose cloth as a grid of points, seen from both sides."""
+    for a,b in zip(rows,rows[1:]):
+        for i in range(len(a)-1):
+            for tri in ([a[i],a[i+1],b[i+1]],[a[i],b[i+1],b[i]]):
+                face(tri,c);face(tri,back or c,True)
+def sorcerer(style):
+    c1,c2,edge,deep=[('1f7d86','f0ead8','ff7f66','0d3b48'),('8c2f22','e0893a','ffd680','2a2024'),('8f86a6','d9d5e6','b9e0d8','3a3350')][style]
+    skin=['c99a7c','a86a48','d8d3dc'][style]
+    scale=[('2fa39c','8fe0cf'),('c4481f','ff9a3c'),('8f86a6','b9e0d8')][style]
+    claw=[None,None,'3a3350'][style]
+    trunk(c1 if style!=1 else deep,c1 if style!=1 else deep,deep)
+    for s in (-1,1):
+        x=.358*s
+        legs(s,deep if style!=0 else c2,['6b4a3a',HIDE,deep][style],SHOE,[edge,BRASS,c2][style])
+        side(s,'Arm')
+        if style==0: # puffed at the shoulder, bound under it
+            stack(x,0,[(1.08,.082,.088,s*.034,-.02),(1.16,.088,.094,s*.026,-.01),(1.2,.135,.145,s*.02,0),(1.33,.158,.165),(1.43,.12,.13),(1.47,.05,.06)],[c2,edge,c2,c2,c2],10)
+        elif style==1: # bare arms under a lamplighter's shoulder glass
+            stack(x,0,[(1.07,.076,.08,s*.034,-.02),(1.2,.092,.098,s*.02,0),(1.32,.108,.114),(1.42,.095,.105),(1.455,.045,.055)],skin,10)
+        else:
+            stack(x,0,[(1.07,.085,.09,s*.034,-.02),(1.2,.1,.108,s*.02,0),(1.34,.112,.12),(1.42,.1,.11),(1.455,.045,.055)],c1,10)
+        side(s,'Forearm')
+        stack(x,0,[(.93,.05,.052,s*.05,-.106),(1.0,.062,.068,s*.045,-.07),(1.09,.073,.079,s*.038,-.03),(1.16,.078,.083,s*.03,-.01)],skin,10)
+        cells=[]
+        for row in range(4 if style!=1 else 5): # scales climb the outside of the forearm
+            for col in range(3):
+                z=.965+.045*row; t=(z-.93)/.23
+                a=(col-1)*.62+(.31 if row%2 else 0)
+                out=(s*cos(a),sin(a),0)
+                y=-.106+.096*t
+                cells.append(((x+s*(.05-.02*t)+out[0]*(.056+.024*t),y+out[1]*(.058+.026*t),z),out,.023,.034))
+        scales(cells,*scale)
+        palm(s,skin,edge if style!=0 else BRASS,claw)
+    use('Head')
+    if style==0: # the child of the tide: a coat like a breaking wave, wet hair combed back by the wind
+        skirt([(.5,.312,.25),(.53,.314,.252),(.72,.292,.218),(.89,.25,.182)],[edge,c1,c1])
+        belt(BONE,edge)
+        use('Torso')
+        shell(0,.0,[(.93,.268,.2),(1.08,.276,.206),(1.24,.33,.222),(1.36,.33,.216),(1.44,.21,.17)],[34,26,30,36,50],[c1,c1,c1,c2],16,.022,c2)
+        stack(0,-.002,[(.95,.238,.174),(1.1,.252,.184),(1.24,.3,.2),(1.36,.28,.18)],c2,14)
+        for s in (-1,1):strip([(s*.06,-.21,1.38),(s*.1,-.226,1.24),(s*.075,-.21,1.08),(s*.08,-.2,.95)],.014,edge,5)
+        use('Cape') # two tails that curl up at the ends like surf
+        for s in (-1,1):
+            rows=[]
+            for i in range(9):
+                t=i/8
+                z=1.0-.78*t+(.16*(max(0,t-.72)/.28)**2); y=.17+.2*t+.24*t*t
+                w=.1+.17*t
+                rows.append([(s*(.05+.05*t),y,z),(s*(.05+.05*t+w*.5),y-.02+.03*t,z-.02*t),(s*(.05+.05*t+w),y-.09*(1-t)-.02,z+.015)])
+            sheet(rows[:-2],c1,deep); sheet(rows[-3:-1],c2,c2); sheet(rows[-2:],edge,edge)
+        use('Torso') # half a shell over the left shoulder
+        for i in range(6):
+            a=-.95+.38*i
+            tip=(-.4-.13*cos(a),.0+.17*sin(a),1.34-.02*abs(a)); root=(-.27,0,1.5)
+            b=(-.4-.13*cos(a+.38),.0+.17*sin(a+.38),1.34-.02*abs(a+.38)); m=lerp(tip,b,.5); m=add(m,(-.018,0,.012))
+            for tri in ([root,tip,m],[root,m,b]):face(tri,edge if i%2 else BONE);face(tri,BONE,True)
+        human(skin,None,None,'14505c')
+        use('Head')
+        stack(0,.0,[(1.5,.13,.12,0,.055),(1.58,.165,.15,0,.042),(1.7,.176,.17,0,.024),(1.79,.158,.162,0,.012),(1.86,.08,.09,0,.02)],'14505c',14)
+        for i,dx in enumerate((-.13,-.075,-.02,.035,.09,.14)): # thick locks: up from the brow, back and down
+            h=.07+.05*(1-abs(dx)/.14); l=.3+.05*(i%3)
+            way=[(dx*.8,-.15,1.745),(dx,-.06,1.86+h),(dx*1.25,.1,1.87+h*.7),(dx*1.5,.1+l*.5,1.74),(dx*1.6,.1+l*.75,1.6-.05*(i%2)),(dx*1.6,.12+l,1.58-.05*(i%2))]
+            for a,b,r,e in zip(way,way[1:],(.03,.046,.044,.036,.024),(.046,.044,.036,.024,.004)):rod(a,b,r,('14505c','1f7d86')[i%2],6,e)
+            rod(way[-2],way[-1],.025,'8fe0cf',6,.004)
+        for s in (-1,1):
+            scales([((s*(.118+.012*j),-.125+.022*j,1.585+.034*j),unit((s*.75,-.65,0)),.016,.023) for j in range(4)],*scale)
+            strip([(s*.17,.0,1.6),(s*.176,-.005,1.55)],.006,BRASS,4); stack(s*.178,-.006,[(1.515,.005,.005),(1.532,.014,.014),(1.55,.005,.005)],EYE,6)
+    elif style==1: # a spark of the lighthouse: a cropped jacket, lens glass, hair that burns
+        skirt([(.6,.3,.24),(.63,.302,.242),(.75,.288,.215),(.89,.25,.182)],[BRASS,c1,c1])
+        belt(HIDE,BRASS)
+        use('Hips')
+        stack(.27,.0,[(.7,.045,.045),(.715,.05,.05),(.725,.036,.036)],BRASS,8); stack(.27,.0,[(.725,.034,.034),(.8,.036,.036)],EMBER,8); stack(.27,0,[(.8,.05,.05),(.825,.036,.036),(.85,.01,.01)],BRASS,8)
+        use('Torso') # an open jacket that ends above the belt, a bare throat
+        stack(0,-.004,[(.93,.23,.166),(1.08,.245,.178),(1.24,.3,.195),(1.33,.26,.17)],deep,14)
+        shell(0,.0,[(1.03,.272,.2),(1.06,.276,.206),(1.24,.332,.224),(1.37,.335,.218),(1.45,.2,.17)],[46,44,40,40,56],[BRASS,c1,c1,c2],16,.022,deep)
+        for s in (-1,1):
+            front([(s*.03,1.33),(s*.13,1.35),(s*.17,1.1),(s*.12,1.05),(s*.05,1.16)],c2,-.226,.02)
+            gem(s*.1,-.25,1.2,.014,.024,EMBER)
+        scales([((0+dx,-.2+.02*abs(dx)*8*.1,1.3-.05*j),(0,-1,0),.02,.03) for j in range(4) for dx in ((-.024,.024) if j%2 else (0,))],*scale)
+        for s in (-1,1): # rings of a lighthouse lens on the shoulders
+            side(s,'Arm'); x=.358*s
+            for k,r in enumerate((.155,.118,.08)):
+                strip([(x+s*(.03+.03*k),r*cos(TAU*i/12),1.4+r*sin(TAU*i/12)+.02) for i in range(13)],.016,(BRASS,EDGE,BRASS)[k],5)
+            stack(x+s*.1,0,[(1.36,.012,.03),(1.42,.024,.055),(1.48,.012,.03)],LAMP,8)
+        use('Cape') # short tails, scorched at the ends
+        for s in (-1,1):
+            rows=[[(s*(.02+.0*i),.2+.05*i,1.03-.16*i),(s*(.13+.01*i),.19+.05*i,1.03-.17*i),(s*(.24-.02*i),.12+.06*i,1.04-.13*i)] for i in range(4)]
+            sheet(rows[:3],c1,deep); sheet(rows[2:],EMBER,EMBER)
+        human(skin,None,None,'5a1d12')
+        use('Head')
+        stack(0,.0,[(1.56,.16,.145,0,.045),(1.7,.176,.168,0,.022),(1.79,.155,.16,0,.008),(1.83,.09,.1)],'5a1d12',14)
+        for i in range(17): # tongues of fire, tallest over the brow
+            a=2.39996*i; r=.135*sqrt((i+.5)/17); x,y=r*sin(a),r*cos(a)*1.05+.01
+            h=.17-.55*r*(1 if y>0 else .5)+.03*(i%3)
+            base_=(x,y,1.78-.5*r*r/.02*.1); mid=(x*1.25,y*1.2+.02,base_[2]+h*.55); tip=(x*1.35,y*1.25+.075,base_[2]+h)
+            c=('ff9a3c','c4481f','ffc04a')[i%3]
+            rod(base_,mid,.034,c,6,.026); rod(mid,tip,.026,c,6,.002)
+        for s in (-1,1):
+            scales([((s*(.115+.012*j),-.13+.022*j,1.58+.034*j),unit((s*.75,-.65,0)),.016,.023) for j in range(4)],*scale)
+            strip([(s*.02,-.186,1.674),(s*.062,-.184,1.694),(s*.115,-.15,1.7)],.008,EMBER,4) # brows that glow
+    else: # misty blood: horns, a veil over the eyes, a gown that melts away at the hem
+        skirt([(.1,.44,.4),(.16,.42,.38),(.45,.345,.3),(.7,.28,.22),(.87,.246,.178)],[c2,c1,c1,c1])
+        use('SkirtFront')
+        for i in range(7): # torn tongues of cloth trail below the edge
+            a=-1.2+.4*i
+            p=lambda k,z,w,y:(.44*sin(a+k*w),-.4*cos(a+k*w)*y,z)
+            q=[p(-1,.13,.17,1),p(1,.13,.17,1),p(0,.015+.03*(i%2),0,1.06)];face(q,c2);face(q,c2,True)
+        use('SkirtBack')
+        for i in range(7):
+            a=pi-1.2+.4*i
+            q=[(.44*sin(a-.17),-.4*cos(a-.17),.13),(.44*sin(a+.17),-.4*cos(a+.17),.13),(.47*sin(a),-.5*cos(a),.012+.03*(i%2))];face(q,c2);face(q,c2,True)
+        belt(c2,edge)
+        use('SkirtFront'); front([(-.05,.86),(.05,.86),(.07,.3),(0,.2),(-.07,.3)],c2,-.33,.07); gem(0,-.42,.42,.022,.04,edge)
+        use('Torso')
+        for z,w,d in ((1.02,.262,.19),(1.12,.275,.2),(1.22,.31,.212)):strip([(w*sin(TAU*i/18),-d*cos(TAU*i/18),z-.03*cos(TAU*i/18)) for i in range(19)],.008,c2,4)
+        shell(0,.03,[(1.37,.24,.2),(1.47,.2,.19),(1.6,.255,.235),(1.72,.31,.27)],[60,74,82,96],[c1,c1,c2],14,.02,deep) # a tall collar
+        gem(0,-.225,1.33,.03,.05,edge)
+        for s in (-1,1): # sleeves that hang like fog
+            side(s,'Forearm'); x=.358*s
+            rows=[]
+            for i in range(6):
+                t=i/5
+                y0,y1=.0-.03*t,.11+.12*t
+                rows.append([(x+s*(.03+.02*t),-.05-.04*t,1.12-.14*t),(x+s*(.13+.05*t),y0+.03,1.08-.25*t),(x+s*(.11+.05*t),y1,1.05-.46*t),(x-s*(.03+.02*t),y1,1.04-.44*t),(x-s*(.06+.01*t),y0+.03,1.08-.24*t),(x+s*.0,-.05-.04*t,1.12-.14*t)])
+            sheet(rows[:-1],c1,deep); sheet(rows[-2:],c2,c2)
+        human(skin,'ece8f2',None,'8f86a6','b9b0c8')
+        use('Head')
+        for s in (-1,1): # horns that sweep back over the skull
+            way=[(s*.09,-.07,1.8),(s*.15,-.03,1.88),(s*.19,.08,1.93),(s*.19,.2,1.91),(s*.16,.3,1.96),(s*.13,.36,2.05)]
+            for j,(a,b) in enumerate(zip(way,way[1:])):rod(a,b,.04-.0075*j,(deep,'5a5078')[j%2],8,.04-.0075*(j+1))
+            for j in range(3):
+                a=lerp(way[j],way[j+1],.5); strip([(a[0]+(.04-.006*j)*cos(TAU*i/8),a[1]+.0,a[2]+(.04-.006*j)*sin(TAU*i/8)) for i in range(9)],.005,edge,4)
+            for k in range(3): # straight white hair to the waist
+                x0=s*(.1+.03*k); strip([(x0,.05+.05*k,1.72),(x0*1.35,.08+.05*k,1.5),(x0*1.6,.13+.04*k,1.25),(x0*1.6,.17+.04*k,1.02-.05*k)],.034-.004*k,('ece8f2','cfc9de')[k%2],6)
+            scales([((s*(.118+.012*j),-.125+.022*j,1.55+.03*j),unit((s*.75,-.65,0)),.015,.021) for j in range(2)],*scale)
+        stack(0,-.012,[(1.612,.158,.17),(1.63,.165,.178),(1.672,.166,.178),(1.69,.16,.172)],c2,14) # the veil
+        for s in (-1,1):gem(s*.062,-.196,1.65,.016,.01,EYE)
+        for dx in (-.05,.05):sheet([[(dx-.03,.17,1.66),(dx+.03,.17,1.66)],[(dx*1.6-.035,.26,1.5),(dx*1.6+.035,.26,1.5)],[(dx*2.4-.03,.33,1.2),(dx*2.4+.03,.33,1.2)]],c2)
+
 # file name: (maker, style). view/look.gd and core/config.gd use the same names.
 CAST={"fighter_channel":(warrior,0),"fighter_veteran":(warrior,1),"fighter_beacon":(warrior,2),
     "wizard_stars":(wizard,0),"wizard_storm":(wizard,1),"wizard_charts":(wizard,2),
@@ -1895,6 +2060,7 @@ CAST={"fighter_channel":(warrior,0),"fighter_veteran":(warrior,1),"fighter_beaco
     "bard_minstrel":(bard,0),"bard_herald":(bard,1),"bard_skald":(bard,2),
     "monk_silence":(monk,0),"monk_pier":(monk,1),"monk_heron":(monk,2),
     "paladin_dawn":(paladin,0),"paladin_harbor":(paladin,1),"paladin_vow":(paladin,2),
+    "sorcerer_tideborn":(sorcerer,0),"sorcerer_ember":(sorcerer,1),"sorcerer_mist":(sorcerer,2),
     "ranger_trail":(ranger,0),"ranger_heron":(ranger,1),"ranger_ice":(ranger,2),
     "hound_trail":(hound,0),"hound_heron":(hound,1),"hound_ice":(hound,2),
     "druid_kelp":(druid,0),"druid_antler":(druid,1),"druid_thorn":(druid,2),

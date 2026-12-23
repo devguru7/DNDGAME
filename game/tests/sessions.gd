@@ -9,7 +9,7 @@ const Map := preload("res://core/map.gd")
 const Match := preload("res://sim/match.gd")
 const Actor := preload("res://sim/actor.gd")
 
-const REACH := {"fighter": 1.5, "barbarian": 1.5, "monk": 1.5, "rogue": 14.0, "wizard": 14.0, "priest": 13.0, "bard": 13.0, "druid": 13.0, "paladin": 1.5, "ranger": 16.0}
+const REACH := {"fighter": 1.5, "barbarian": 1.5, "monk": 1.5, "rogue": 14.0, "wizard": 14.0, "priest": 13.0, "bard": 13.0, "druid": 13.0, "paladin": 1.5, "ranger": 16.0, "sorcerer": 14.0}
 const HEALS := {"priest": 1, "bard": 4, "druid": 4, "paladin": 2, "ranger": 4} # the key of the healing word or touch; the ranger holds Shift
 const FASTER := 20
 const LIMIT := 30 * 60 * 9 # nine minutes of play
@@ -221,6 +221,8 @@ func _play(hero: Actor) -> void:
 			var ready := sim.tick >= hero.attack_ready_at
 			if ready and hero.kind == "wizard" and hero.flat_distance(foe.position) > 7.0:
 				sim.command(hero.id, "skill", {"n": 1, "alt": false, "target": foe.id, "aim": foe.position + Vector3(0, 0.9, 0)})
+			elif ready and hero.kind == "sorcerer":
+				_surge(hero, foe)
 			elif ready and hero.kind == "bard":
 				_sing(hero, foe)
 			elif ready and hero.kind == "druid":
@@ -300,6 +302,36 @@ func _hunt(hero: Actor, foe: Actor) -> void:
 			press.call(2, false)
 	elif dog != null and dog.hp > 0 and dog.quarry != foe.id:
 		press.call(4, false, foe.id)
+
+
+## The blood wakes for every fight; a careful ball when friends stand by the foe, terror for
+## a pair of foes, the orb, the breath up close. Points become slots when those run out, and
+## the element changes when it does nothing.
+func _surge(hero: Actor, foe: Actor) -> void:
+	var press := func(key: int, alt: bool, target := 0) -> bool:
+		return sim.command(hero.id, "skill", {"n": key, "alt": alt, "target": target, "aim": foe.eye()}) == "" # the line that was just found clear: over a crate, not into it
+	var away := hero.flat_distance(foe.position)
+	var foes: Array = sim.actors.values().filter(func(one: Actor) -> bool: return one.is_foe() and one.can_act())
+	if hero.innate_until <= sim.tick and hero.innates > 0 and (foes.size() > 1 or foe.kind == "keeper"):
+		press.call(2, true)
+	if hero.element in foe.stats.get("immune", []) + foe.stats.get("resist", []):
+		press.call(1, true)
+	if hero.slots[2] == 0 and hero.points >= 5:
+		sim.command(hero.id, "font", {"circle": 3, "undo": false})
+	if hero.conc.get("kind", "") == "breath" and away < C.BREATH_LENGTH - 0.5:
+		press.call(2, false)
+	elif hero.slots[2] > 0 and away < C.DREAD_LENGTH - 1.0 and hero.conc.is_empty() and foes.filter(func(one: Actor) -> bool: return one.flat_distance(foe.position) < 4.0).size() > 1:
+		press.call(3, true)
+	elif hero.slots[2] > 0 and away > 3.0:
+		var near := _standing().any(func(one: Actor) -> bool: return one.flat_distance(foe.position) < C.FIREBALL_RADIUS + 1.0)
+		if near and hero.points > 0 and hero.craft.is_empty() and "careful" in hero.known:
+			press.call(4, false)
+		if not near or "careful" in hero.craft:
+			press.call(3, false)
+	elif away < 6.0 and hero.conc.is_empty() and hero.slots[1] > 0:
+		press.call(2, false, hero.id)
+	else:
+		press.call(1, false, foe.id)
 
 
 ## A die for a friend without one, the pattern over a group or before a lone bard, whispers

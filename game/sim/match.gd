@@ -19,6 +19,7 @@ const Monk := preload("res://sim/monk.gd")
 const Paladin := preload("res://sim/paladin.gd")
 const Ranger := preload("res://sim/ranger.gd")
 const Hound := preload("res://sim/hound.gd")
+const Sorcerer := preload("res://sim/sorcerer.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Conditions := preload("res://core/conditions.gd")
 const Powers := preload("res://sim/powers.gd")
@@ -328,7 +329,10 @@ func restore(saved: Dictionary) -> void:
 		var kept: Dictionary = body["kept"]
 		for field: String in kept:
 			var value: Variant = kept[field]
-			actor.set(field, value.duplicate() if value is Array else value)
+			if value is Array: # assign keeps the element type, which a file does not
+				(actor.get(field) as Array).assign(value)
+			else:
+				actor.set(field, value)
 		if body["dead"]:
 			actor.set_dead()
 		elif body["captured"]:
@@ -704,6 +708,8 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 			return "Такой настройки нет"
 		actor.react = mode
 		return ""
+	if kind == "learn" and actor.is_hero(): # part of making the hero, so it may be done on pause
+		return Sorcerer.learn(actor, str(data.get("craft", ""))) if actor.kind == "sorcerer" else "Умение чародея"
 	if kind == "insp" and actor.is_hero():
 		actor.use_inspiration = bool(data.get("value", true))
 		return ""
@@ -714,7 +720,7 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 	if not actor.is_hero() and actor_id != gm_body:
 		return "Этим врагом управляет ИИ"
 	if actor.flee_until > tick:
-		return "Бежит прочь от шёпота"
+		return "Страх гонит прочь" if actor.is_hero() else "Бежит прочь от страха"
 	match kind:
 		"attack":
 			return _attack_command(actor, data)
@@ -732,6 +738,8 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 				aim if aim is Vector3 and (aim as Vector3).is_finite() else actor.position)
 		"smite": # a spoken smite names its kind; the key only turns the chosen one on and off
 			return Paladin.ready_smite(self, actor, str(data.get("kind", ""))) if actor.kind == "paladin" else "Умение паладина"
+		"font": # points into a slot, or back
+			return Sorcerer.font(self, actor, int(data.get("circle", 0)), bool(data.get("undo", false))) if actor.kind == "sorcerer" else "Умение чародея"
 		"hound": # a spoken word to the dog; the key says the same by turns
 			return Ranger.order(self, actor, str(data.get("order", "")), actors.get(int(data.get("target", 0)))) if actor.kind == "ranger" else "Умение следопыта"
 		"drop":
@@ -761,6 +769,8 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 			if actor.kind in C.BLADES and cargo == "intact" and in_reach(actor, C.ROPE_POINT, 0.2) and _level(actor, 0.0):
 				return _start_cut(actor)
 			var reason: String = mission.use(self, actor)
+			if reason == Mission.NOTHING and actor.kind != "sorcerer" and Sorcerer.breath_of(self, actor) != null: # lent by a friend
+				return Sorcerer.exhale(self, actor)
 			return Ranger.read_tracks(self, actor) if reason == Mission.NOTHING and actor.kind == "ranger" else reason
 		"break":
 			return _break_by_force(actor)
@@ -812,7 +822,7 @@ func _attack_command(actor: Actor, data: Dictionary) -> String:
 		else:
 			start_swing(actor, _hero_ahead(actor, C.REACH + 1.0, 75.0))
 		return ""
-	if tick < actor.attack_ready_at:
+	if tick < actor.attack_ready_at and not (actor.kind == "sorcerer" and Sorcerer.hastes(actor, "sorcerous_burst")):
 		# One press shortly before recovery is remembered.
 		if actor.attack_ready_at - tick <= C.INPUT_BUFFER_TICKS:
 			actor.buffered = data.duplicate()
@@ -850,6 +860,8 @@ func _attack_command(actor: Actor, data: Dictionary) -> String:
 			return ""
 		"ranger":
 			return Ranger.attack(self, actor, target, to_rope, brace, aim_point)
+		"sorcerer":
+			return Sorcerer.attack(self, actor, target, to_rope, brace, aim_point)
 	if actor.weapon == "sword":
 		return _melee(actor, target, false, brace, "Короткий меч", 6, 4)
 	return _bow(actor, target, to_rope, brace, aim_point)
@@ -1064,7 +1076,7 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 		if source.reckless and not bool(options.get("reaction", false)):
 			source.reckless_until = tick + C.RECKLESS_TICKS
 		Powers.prolong(self, source)
-	var advantage := states[0] or (target.prone and near) or source.hidden > 0 or source.reckless_until > tick or target.reckless_until > tick
+	var advantage: bool = states[0] or bool(options.get("adv", false)) or (target.prone and near) or source.hidden > 0 or source.reckless_until > tick or target.reckless_until > tick
 	var disadvantage: bool = states[1] or (target.prone and not near) or (ranged and _hostile_adjacent(source)) \
 		or target.hidden > 0 or bool(options.get("dis", false))
 	if source.form == "wolf" and _ally_beside(source, target): # Pack Tactics
@@ -1089,8 +1101,10 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 	var to_hit := int(options.get("to_hit", source.stats["attack"])) + bless - Ailments.burden(source)
 	if Paladin.hallowed(self, source) and not ranged:
 		to_hit += C.BLADE_BONUS
-	var cover := cover_of(source, target, ranged)
+	var cover: int = Cover.behind(get_world_3d().direct_space_state, options["from"], target.position, target.tall / 1.8) if options.has("from") else cover_of(source, target, ranged)
 	var armor := Powers.armor(self, target) + cover
+	if options.has("spell"):
+		face = Sorcerer.seek(self, source, face, to_hit, armor)
 	var last := Powers.rescue(self, source, face, to_hit, armor, true)
 	face = last["face"]
 	to_hit += last["extra"]
@@ -1115,6 +1129,10 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 	var total := 0
 	if hit:
 		var rolled := Rules.damage(dice, count, sides, bonus, critical)
+		if options.has("spell"):
+			Sorcerer.temper(self, source, rolled, sides, options["spell"])
+			options["rolled"] = rolled["faces"].slice(0, rolled["first"])
+			data["first"] = rolled["first"]
 		data["faces"] = rolled["faces"]
 		data["damage_bonus"] = bonus
 		data["sides"] = sides
@@ -1432,7 +1450,7 @@ func _hit_rope(actor: Actor, weapon: String, count: int, sides: int, bonus: int)
 
 
 func _shoots(actor: Actor) -> bool:
-	return actor.kind == "wizard" or (actor.kind in ["rogue", "ranger"] and actor.weapon == "bow") or (actor.kind == "druid" and actor.form == "")
+	return actor.kind in ["wizard", "sorcerer"] or (actor.kind in ["rogue", "ranger"] and actor.weapon == "bow") or (actor.kind == "druid" and actor.form == "")
 
 
 ## Fire takes hold of the rope; it then loses 1d4 every few seconds.
@@ -1992,7 +2010,7 @@ func step() -> void:
 		return
 	for actor_id: int in ids:
 		var actor: Actor = actors.get(actor_id)
-		if actor == null or actor.is_hero():
+		if actor == null or actor.is_hero() and actor.flee_until <= tick:
 			continue
 		if actor.flee_until > tick: # terror obeys nobody and needs no plans of its own
 			(brains[actor_id] if brains.has(actor_id) else _legs).think(self, actor, tick)
@@ -2081,6 +2099,9 @@ func bodies() -> Array[Dictionary]:
 		entry["aura"] = Paladin.aura(self, actor)
 		entry["shone"] = Paladin.shone(self, actor)
 		entry["marked"] = Ranger.hunters(self, actor)
+		var lender := Sorcerer.breath_of(self, actor)
+		if lender != null:
+			entry["breath"] = lender.conc["element"]
 		list.append(entry)
 	return list
 

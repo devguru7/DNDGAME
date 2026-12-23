@@ -21,6 +21,7 @@ func run(tree: SceneTree) -> void:
 	t = tree
 	_pure()
 	await _lobby_and_return()
+	await _one_surge()
 	await _proposals()
 	await _one_die()
 	await _one_shape()
@@ -483,6 +484,72 @@ func _one_hunt() -> void:
 	t.check(back.seat == ranger.seat and mine.get("marks", -1) == C.MARKS - 1 and mine.get("snaring", false) and mine.get("arrows", 0) == arrows - 1 and _body(back, 100).get("marked", []) == [back.seat]
 		and _body(back, dog.id).get("order", "") == "attack" and _body(back, dog.id).get("hp", 0) == 2, "a returning ranger finds the mark, the vines, the arrows and the hound as they were")
 	await _close([gm, ranger, friend, back])
+
+
+## A sorcerer through a real connection: a copied command changes one spell, not two, the
+## friend sees the same element, and points, options and the lent breath survive a return.
+func _one_surge() -> void:
+	_start()
+	var gm: Node = await _join("master-code")
+	var caster: Node = await _join("hero-code", "sorcerer", "Мирон")
+	var friend: Node = await _join("hero-code", "fighter", "Аня")
+	await _send(gm, "start")
+	server.sim.brains.clear()
+	server.sim.guard_attacks = false
+	var body: Node = server.sim.actors[caster.seat]
+	var mate: Node = server.sim.actors[friend.seat]
+	var guard: Node = server.sim.actors[100]
+	guard.max_hp = 9999
+	guard.hp = 9999
+	guard.wish = Vector3.ZERO
+	body.position = Vector3(-6, 0, 6)
+	guard.position = Vector3(3, 0, 6)
+	mate.position = Vector3(1.5, 0, 7)
+	mate.face_towards(guard.position)
+	await _wait(0.2)
+	await _send(friend, "font", {"circle": 1, "undo": false})
+	await _send(friend, "learn", {"craft": "subtle"})
+	t.check(mate.points == 0 and mate.known.is_empty() and _answers[friend].size() == 2, "another class has no such magic: %s" % [_answers[friend]])
+	await _send(caster, "font", {"circle": 9, "undo": true})
+	await _send(caster, "learn", {"craft": "wish"})
+	t.check(body.points == C.SORCERY_POINTS and body.known == ["careful", "quickened"], "unknown circles and options are refused: %s" % [_answers[caster]])
+	await _send(caster, "skill", {"n": 1, "alt": true, "target": 0, "aim": Vector3.ZERO})
+	await _until(func() -> bool: return _body(friend, body.id).get("sorcery", {}).get("element", "") == body.element)
+	t.check(body.element == "cold" and _body(friend, body.id)["sorcery"]["element"] == "cold", "the friend sees the element in the hands change")
+	await _send(caster, "skill", {"n": 4, "alt": false, "target": 0, "aim": Vector3.ZERO})
+	t.check(body.craft == ["careful"] and body.points == C.SORCERY_POINTS, "a readied option costs nothing yet")
+	var health: int = mate.hp
+	caster.send_command("skill", {"n": 3, "alt": false, "target": 0, "aim": Vector3(3, 0.5, 6)})
+	for i in 5:
+		caster.repeat_last_command()
+	await _until(func() -> bool: return _seen(friend, "blast").size() == 1)
+	await _wait(0.4)
+	t.check(body.points == C.SORCERY_POINTS - 1 and body.slots[2] == 1 and _seen(friend, "fireball").size() == 1 and _seen(friend, "craft").size() == 1, "six copies are one ball, one slot and one point")
+	t.check(mate.hp == health and guard.hp < 9999 and (_seen(friend, "blast")[0]["data"]["victims"] as Array).any(func(victim: Dictionary) -> bool: return victim["actor"] == mate.id and victim.get("spared", false)), "the friend stands in the fire unhurt and is told so")
+	body.attack_ready_at = 0
+	body.bonus_ready_at = 0
+	body.slot_lock_until = 0
+	body.position = Vector3(0.4, 0, 7)
+	await _wait(0.2)
+	await _send(caster, "skill", {"n": 2, "alt": false, "target": mate.id, "aim": mate.position})
+	await _until(func() -> bool: return _body(friend, mate.id).get("breath", "") == "cold")
+	t.check(_body(friend, mate.id).get("breath", "") == "cold", "the friend carries the breath and knows of what")
+	mate.attack_ready_at = 0
+	var before: int = guard.hp
+	friend.send_command("use", {})
+	for i in 5:
+		friend.repeat_last_command()
+	await _until(func() -> bool: return _seen(caster, "exhale").size() == 1)
+	await _wait(0.4)
+	t.check(_seen(caster, "exhale").size() == 1 and guard.hp < before, "and breathes it out once with E")
+	var key: String = caster.resume_key
+	caster.leave()
+	await _wait(0.3)
+	var back: Node = await _join("", "sorcerer", "Мирон", key)
+	var mine: Dictionary = _body(back, back.seat).get("sorcery", {})
+	t.check(back.seat == caster.seat and mine.get("points", -1) == body.points and mine.get("element", "") == "cold" and mine.get("known", []) == ["careful", "quickened"] and mine.get("crafted", false)
+		and _body(back, back.seat).get("conc", "") == "breath" and _body(back, mate.id).get("breath", "") == "cold", "a returning sorcerer finds points, element, options and the lent breath")
+	await _close([gm, caster, friend, back])
 
 
 func _proposals() -> void:

@@ -194,7 +194,7 @@ func _mark() -> void:
 	t.check(_skill(sim, HERO, 1, GUARD) == "" and hero.marks == 1 and hero.slots == [4, 2, 0], "the first is free")
 	t.check(hero.bonus_ready_at == sim.tick + C.BONUS_TICKS and hero.attack_ready_at <= sim.tick and hero.hidden == 0, "a bonus action, and the words are heard")
 	t.check(Ranger.marked(hero) == GUARD and sim.snapshot(false)["actors"].filter(func(one: Dictionary) -> bool: return one["id"] == GUARD)[0]["marked"] == [HERO], "everybody sees who is marked")
-	t.check(C.MONSTERS.values().all(func(stats: Dictionary) -> bool: return Ranger.lore(stats) == "ни стойкости, ни слабых мест") \
+	t.check(Ranger.lore(C.MONSTERS["guard"]) == "ни стойкости, ни слабых мест" and Ranger.lore(C.MONSTERS["keeper"]) == "стойкость (холод); неуязвимость (яд)" \
 		and Ranger.lore({"resist": ["slashing", "cold"], "vulnerable": ["fire"]}) == "стойкость (рубящий, холод); уязвимость (огонь)", "the mark tells what the prey is made of")
 	var shot := _hit(sim, [10, 5, 4])
 	t.check(shot["mark"] == [4] and shot["damage"] == 13, "1d8 + 4 + 1d6: %s" % [shot])

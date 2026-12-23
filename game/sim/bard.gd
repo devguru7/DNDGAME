@@ -145,15 +145,22 @@ static func whispers(m: Node, actor: Actor, target: Actor, highest: bool) -> Str
 	return ""
 
 
-## The safest way: whichever walkable spot a full move away ends farthest from the bard.
 static func _drive_off(m: Node, target: Actor, from: Actor) -> bool:
-	if not target.can_act() or target.under("still") or target.prone or m.tick < target.reaction_ready_at:
+	if m.tick < target.reaction_ready_at or not run_from(m, target, from, C.FLEE_RANGE):
+		return false
+	target.reaction_ready_at = m.tick + C.REACTION_TICKS
+	return true
+
+
+## The safest way: whichever walkable spot that far away ends farthest from the terror.
+static func run_from(m: Node, target: Actor, from: Actor, far: float) -> bool:
+	if not target.can_act() or target.under("still") or target.prone:
 		return false
 	var best := target.position
 	var map: RID = m.get_world_3d().navigation_map
 	for i in 16:
 		var way := Vector3(sin(TAU * i / 16.0), 0, cos(TAU * i / 16.0))
-		for reach: float in [C.FLEE_RANGE, C.FLEE_RANGE * 0.5]:
+		for reach: float in [far, far * 0.5]:
 			var spot := NavigationServer3D.map_get_closest_point(map, target.position + way * reach)
 			if absf(spot.y - target.position.y) > 1.5 or spot.distance_to(from.position) <= best.distance_to(from.position) + 0.1:
 				continue
@@ -161,15 +168,14 @@ static func _drive_off(m: Node, target: Actor, from: Actor) -> bool:
 			var length := 0.0
 			for step in range(1, path.size()):
 				length += path[step - 1].distance_to(path[step])
-			if path.size() > 1 and length <= C.FLEE_RANGE + 0.5:
+			if path.size() > 1 and length <= far + 0.5:
 				best = spot
 	if best == target.position:
 		return false
-	target.reaction_ready_at = m.tick + C.REACTION_TICKS
 	target.windup_until = 0
 	target.channel_until = 0
 	target.flee_to = best
-	target.flee_until = m.tick + ceili(C.FLEE_RANGE / target.base_speed * C.TPS)
+	target.flee_until = m.tick + ceili(far / target.base_speed * C.TPS)
 	return true
 
 

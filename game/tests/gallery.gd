@@ -10,7 +10,8 @@ const Motion := preload("res://view/motion.gd")
 const C := preload("res://core/config.gd")
 const Stage := preload("res://view/stage_light.gd")
 
-var options := {"cast": "", "view": "quarter", "pose": "rest", "name": "shot", "weapon": "bow", "react": "off", "dark": ""}
+var options := {"cast": "", "view": "quarter", "pose": "rest", "name": "shot", "weapon": "bow", "react": "off", "dark": "", "element": "fire", "craft": ""}
+var _count := -1
 
 
 func _initialize() -> void:
@@ -20,6 +21,7 @@ func _initialize() -> void:
 
 
 func _figure(entry: String) -> Figure:
+	_count += 1
 	var figure := Figure.new()
 	figure.solid = false
 	figure.own = true
@@ -29,6 +31,7 @@ func _figure(entry: String) -> Figure:
 	var beast := kind if Figure.Forms.ALL.has(kind) or kind == "hound" else ""
 	figure.build(kind if beast in ["", "hound"] else "druid", entry.get_slice(":", 1) if ":" in entry else "", beast)
 	figure.apply({"pos": Vector3.ZERO, "yaw": 0.0, "dead": false, "prone": false, "captured": false, "moving": false, "hp": 1, "max_hp": 1,
+		"sorcery": {"element": str(options["element"]).get_slice(",", _count % options["element"].get_slice_count(",")), "craft": ["careful"] if options["craft"] != "" else [], "innate": 0} if kind == "sorcerer" else {},
 		"name": "", "dying": false, "stable": false, "weapon": options["weapon"], "react": options["react"], "hidden": false})
 	return figure
 

@@ -1,7 +1,7 @@
 extends RefCounted
 ## Shared constants. One world unit is one metre; the server runs 30 ticks per second.
 
-const VERSION := "0.7-h"
+const VERSION := "0.7-i"
 const PORT := 7777
 const TPS := 30
 const SNAPSHOT_EVERY := 2
@@ -138,6 +138,12 @@ const HEROES := {
 		"abilities": {"str": 10, "dex": 18, "con": 14, "int": 10, "wis": 16, "cha": 8},
 		"hit_die": 10, "skills": ["athletics", "perception", "stealth", "animals"], "expertise": ["survival"],
 	},
+	"sorcerer": {
+		"name": "Чародей", "max_hp": 37, "ac": 16, "str_save": -1, "dex_save": 2, "con_save": 5, "int_save": 1, "wis_save": 0, "cha_save": 7,
+		"athletics": -1, "attack": 7,
+		"abilities": {"str": 8, "dex": 14, "con": 14, "int": 13, "wis": 10, "cha": 18},
+		"hit_die": 6, "skills": ["arcana", "insight", "intimidation", "religion"], "expertise": [],
+	},
 }
 const CLASS_HINTS := {
 	"fighter": "держит строй мечом и щитом",
@@ -150,6 +156,7 @@ const CLASS_HINTS := {
 	"monk": "быстрые руки и ноги: оглушает, валит, возвращает удар",
 	"paladin": "карает мечом, лечит касанием, бережёт стоящих рядом",
 	"ranger": "метит добычу, бьёт из длинного лука, читает следы, ходит с собакой",
+	"sorcerer": "меняет стихию и саму форму заклинаний, дышит как дракон",
 }
 
 ## What R offers each class; the first entry is the default.
@@ -164,13 +171,14 @@ const REACTIONS := {
 	"monk": [["all", "отвести и вернуть удар или бить уходящего"], ["deflect", "только отводить, сосредоточение беречь"], ["attack", "только бить уходящих"], ["off", "выключена"]],
 	"paladin": [["all", "ударить уходящего"], ["off", "выключена"]],
 	"ranger": [["all", "ударить уходящего, пока в руках клинки"], ["off", "выключена"]],
+	"sorcerer": [["save", "Щит, если спасёт"], ["first", "Щит при первом попадании"], ["off", "выключена"]],
 }
 
 const SPELL_DC := 15
 const SLOTS := [4, 3, 2] # circles I, II, III
 const HALF_SLOTS := [4, 2, 0] # those who took up magic later
-const BLADES := ["fighter", "rogue", "barbarian", "bard", "druid", "monk", "paladin", "ranger"] # who can cut a rope: a sickle, a dagger or teeth count too
-const CASTERS := ["wizard", "priest", "bard", "druid", "paladin", "ranger"]
+const BLADES := ["fighter", "rogue", "barbarian", "bard", "druid", "monk", "paladin", "ranger", "sorcerer"] # who can cut a rope: a sickle, a dagger or teeth count too
+const CASTERS := ["wizard", "priest", "bard", "druid", "paladin", "ranger", "sorcerer"]
 const ROUND := 180 # six seconds
 const BONUS_TICKS := 180
 const REACTION_TICKS := 180
@@ -310,6 +318,22 @@ const TRACK_REACH := 8.0 # how far from the hero a trail may pass to be found
 const TRACK_STEP := 0.9
 const TRACK_KEEP := 90
 
+const CHARISMA := 4 # the sorcerer's modifier: how many dice, companions and bursts it allows
+const SORCERER_INTERVAL := 45
+const SORCERY_POINTS := 5
+const RESTORATION := 2 # Sorcerous Restoration: half the level, after a short rest
+const INNATE_USES := 2
+const INNATE_TICKS := 1800 # a minute
+const BURST_RANGE := 36.0
+const ORB_RANGE := 27.0
+const ORB_LEAP := 9.0
+const TOUCH_FAR := 9.0 # Distant Spell on a spell with a range of touch
+const BREATH_LENGTH := 4.5
+const BREATH_TICKS := 1800
+const DREAD_LENGTH := 9.0
+const DREAD_TICKS := 1800
+const DREAD_RUN := 18.0 # the Dash of whoever flees
+
 const HOUND_ID := 50 # the hound of seat 3 is actor 53
 const HOUND := { # SRD 5.2.1, page 357: Mastiff
 	"name": "Собака", "title": "Сторожевая собака", "type": "beast", "max_hp": 5, "ac": 12, "str_save": 1, "dex_save": 2, "con_save": 1, "int_save": -4, "wis_save": 3, "cha_save": -2,
@@ -336,6 +360,7 @@ const MONSTERS := {
 		"name": "Смотритель отлива", "type": "construct", "max_hp": KEEPER_HP_PER_HERO, "ac": 16, "str_save": 5, "dex_save": 2, "con_save": 4, "int_save": 1, "wis_save": 3, "cha_save": 2,
 		"athletics": 5, "perception": 5, "attack": 6, "dice": [2, 6, 3], "windup": 33, "interval": 90,
 		"radius": 0.7, "speed": 3.0, "sight": 30.0,
+		"resist": ["cold"], "immune": ["poison"], # it has stood in the winter sea for years and does not breathe
 	},
 }
 
@@ -353,6 +378,7 @@ const LOOKS := {
 	"monk": [["silence", "Послушник тишины"], ["pier", "Причальный борец"], ["heron", "Белая цапля"]],
 	"paladin": [["dawn", "Рыцарь рассвета"], ["harbor", "Щитоносец гавани"], ["vow", "Молчаливый обет"]],
 	"ranger": [["trail", "Смотритель троп"], ["heron", "Птицелов дюн"], ["ice", "Охотник льдов"]],
+	"sorcerer": [["tideborn", "Дитя прилива"], ["ember", "Искра маяка"], ["mist", "Туманная кровь"]],
 }
 
 
