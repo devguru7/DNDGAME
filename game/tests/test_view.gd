@@ -168,7 +168,7 @@ func _classes() -> void:
 				var state: Dictionary = actor.state()
 				var late: int = _server.sim.tick + 176
 				state.merge({"attack_ready": late, "bonus_ready": late, "dodge_ready": late, "style": style[0], "stunning": pick % 2 == 0, "renewed": pick > 1,
-					"reckless": pick % 2 == 0, "grip": ["two", "shield"][pick % 2], "shape": ["wolf", "bear", "cat", "bear"][pick], "conc": "storm" if pick > 1 else "",
+					"reckless": pick % 2 == 0, "smite": ["divine", "searing", "shining"][pick % 3], "smiting": pick > 1, "portion": 25, "grip": ["two", "shield"][pick % 2], "shape": ["wolf", "bear", "cat", "bear"][pick], "conc": "storm" if pick > 1 else "",
 					"weapon": ["bow", "sword"][pick % 2], "trick": C.TRICKS[pick % C.TRICKS.size()][0]}, true)
 				var line: String = _view._abilities(state, _server.sim.tick)
 				var wide := bar.get_theme_font("font").get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, bar.get_theme_font_size("font_size")).x
@@ -178,7 +178,7 @@ func _classes() -> void:
 		t.check(widest <= 1330.0, "%s: so does the longest it can be (%d: %s)" % [cls, widest, worst])
 		var spent: int = 9 - int(actor.slots[0]) - int(actor.slots[1]) - int(actor.slots[2])
 		var used: bool = {"fighter": actor.winds < C.SECOND_WINDS, "rogue": actor.weapon == "sword", "barbarian": actor.rages < C.RAGES and actor.hatchets < C.HATCHETS, "druid": actor.shapes < C.SHAPES and actor.form == "wolf",
-			"monk": actor.poise < C.POISE and actor.daggers < C.DAGGERS}.get(cls, spent > 0)
+			"monk": actor.poise < C.POISE and actor.daggers < C.DAGGERS, "paladin": actor.smiting and actor.lay < C.LAY_POOL and actor.sparks < C.SPARKS and actor.slots[0] < 4}.get(cls, spent > 0)
 		t.check(used and actor.react != C.REACTIONS[cls][0][0], "%s: the class keys change the hero on the server" % cls)
 		actor.attack_ready_at = 0
 		var arrows: int = actor.arrows

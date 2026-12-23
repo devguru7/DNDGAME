@@ -296,10 +296,10 @@ func _yard() -> void:
 				goal = hero.position + Vector3(2, 0, 1)
 			if lesson[2] == "ask":
 				goal = sim.actors[4].position + Vector3(0, 1.1, 0)
-			if lesson[1] == "cure_wounds": # a touch: the hero has to walk up
+			if lesson[1] in ["cure_wounds", "lay_on_hands"]: # a touch: the hero has to walk up
 				hero.position = sim.actors[4].position + Vector3(-1.2, 0, 0)
 				await _frames(8)
-			elif lesson[1] == "" and lesson[2] == "attack":
+			elif lesson[2] == "attack" and lesson[1] in ["", "divine_smite"]:
 				hero.position = sim.actors[100].position + Vector3(-1.2, 0, 0)
 				await _frames(8)
 			elif lesson[1] == "call_lightning": # at arm's length it would strike the druid too
@@ -324,13 +324,16 @@ func _yard() -> void:
 				await _say(Abilities.normal(Abilities.ALL[lesson[1]]["voice"][0]))
 				if lesson[2] == "ask":
 					_mouse(MOUSE_BUTTON_RIGHT)
+				elif lesson[3] == "smite": # words hold it ready, the blow pays for it
+					t.check(await _until(func() -> bool: return hero.smiting, 60) and hero.smite == "divine", "a spoken smite is held")
+					_view._strike()
 			await _until(func() -> bool: return yard.step > index, 60)
 		t.check(yard.step == yard.lessons().size() and yard.text().contains("Готово"), "%s: every lesson can be finished (%d of %d)" % [kind, yard.step, yard.lessons().size()])
 		hero.slots = [0, 0, 0]
 		sim.actors[100].hp = 5
 		sim.actors[4].hp = 1
 		await _frames(5)
-		t.check(hero.slots == Array(C.SLOTS) and sim.actors[100].hp > 30 and sim.actors[4].hp > 5, "the yard mends slots, the dummy and the friend")
+		t.check(hero.slots == C.slots_of(kind) and sim.actors[100].hp > 30 and sim.actors[4].hp > 5, "the yard mends slots, the dummy and the friend")
 		if sim.cargo == "intact":
 			sim.game_master("release_cargo", {})
 		t.check(await _until(func() -> bool: return sim.cargo == "landed", 200), "the load falls")

@@ -84,7 +84,7 @@ func _run() -> void:
 	var clip := Motion.CLIPS.has(pose) or preload("res://view/beast_motion.gd").CLIPS.has(pose)
 	if cast.size() == 1 and (clip or pose in ["walk", "run", "back", "strafe"]):
 		moments = [0.03, 0.08, 0.13, 0.2, 0.3, 0.42] if clip else [0.0, 0.07, 0.14, 0.21, 0.28, 0.35]
-		if pose in ["answer", "cast", "guard", "howl", "plant", "summon", "sow", "breathe", "glide"]:
+		if pose in ["answer", "cast", "guard", "howl", "plant", "summon", "sow", "breathe", "glide", "lay", "bid", "salute"]:
 			moments = [0.05, 0.15, 0.3, 0.45, 0.65, 0.9]
 	var turn: float = {"front": PI, "side": PI / 2, "back": 0.0, "quarter": PI * 0.82}[options["view"]]
 	var count := cast.size() * moments.size()

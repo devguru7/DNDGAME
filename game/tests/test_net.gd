@@ -25,6 +25,7 @@ func run(tree: SceneTree) -> void:
 	await _one_die()
 	await _one_shape()
 	await _one_flurry()
+	await _one_smite()
 	await _prediction()
 	await _mission()
 	t.groups_done += 1
@@ -363,6 +364,61 @@ func _one_flurry() -> void:
 	var mine := _body(back, back.seat)
 	t.check(back.seat == monk.seat and mine.get("poise", -1) == C.POISE - 1 and mine.get("stunning", false), "a returning monk has the same focus and the blow still ready")
 	await _close([gm, monk, friend, back])
+
+
+## A spoken smite, held and paid for once: a miss is free, copies of the command and of the
+## blow spend nothing more, and the player who drops out finds it as it was left.
+func _one_smite() -> void:
+	_start()
+	var gm: Node = await _join("master-code")
+	var paladin: Node = await _join("hero-code", "paladin", "Вера")
+	var friend: Node = await _join("hero-code", "wizard", "Аня")
+	await _send(gm, "start")
+	server.sim.brains.clear()
+	server.sim.guard_attacks = false
+	var body: Node = server.sim.actors[paladin.seat]
+	var guard: Node = server.sim.actors[100]
+	guard.max_hp = 9999
+	guard.hp = 9999
+	guard.wish = Vector3.ZERO
+	body.position = Vector3(-4, 0, 6)
+	guard.position = Vector3(-2.8, 0, 6)
+	body.face_towards(guard.position)
+	server.sim.actors[friend.seat].position = Vector3(-4, 0, 7.5)
+	await _wait(0.2)
+	var blows := func(who: Node) -> Array: return _seen(who, "attack").filter(func(event: Dictionary) -> bool: return event["data"]["actor"] == paladin.seat)
+	await _send(friend, "smite", {"kind": "divine"})
+	t.check(not server.sim.actors[friend.seat].smiting and _answers[friend].has("Умение паладина"), "a wizard holds no smite")
+	await _send(paladin, "smite", {"kind": "holy"})
+	t.check(not body.smiting and _answers[paladin].has("Такой кары нет"), "nor is there one nobody has heard of")
+	await _send(paladin, "smite", {"kind": "searing"})
+	t.check(body.smiting and _body(paladin, paladin.seat).get("smite", "") == "searing" and body.slots == C.HALF_SLOTS, "a spoken smite is held for nothing")
+	var strike := {"target": 100, "rope": false, "brace": "", "aim": Vector3.ZERO}
+	server.sim.dice.script_faces([2])
+	await _send(paladin, "attack", strike)
+	await _until(func() -> bool: return blows.call(friend).size() == 1)
+	t.check(body.smiting and body.slots == C.HALF_SLOTS and not blows.call(friend)[0]["data"].has("smite"), "a miss spends nothing")
+	body.attack_ready_at = 0
+	server.sim.dice.script_faces([15, 4, 3])
+	paladin.send_command("attack", strike)
+	for i in 5:
+		paladin.repeat_last_command()
+	await _until(func() -> bool: return blows.call(friend).size() == 2)
+	await _wait(0.4)
+	var story: Dictionary = blows.call(friend)[1]["data"]
+	t.check(blows.call(paladin).size() == 2 and body.slots == [3, 2, 0] and not body.smiting, "six copies of the blow are one smite for one slot")
+	t.check(story.get("smite", {}).get("kind", "") == "searing" and story["damage"] == 11 and _body(friend, 100).get("searing", false), "the friend sees 4+4 and 3 of fire, and the guard burning: %s" % [story])
+	t.check(_body(friend, friend.seat).get("aura", 0) == C.AURA_BONUS and _body(gm, 100).get("aura", -1) == 0, "the aura is on the friend's screen, and never on a foe")
+	await _send(paladin, "smite", {"kind": "shining"})
+	body.lay = 12
+	var key: String = paladin.resume_key
+	paladin.leave()
+	await _wait(0.3)
+	t.check(_body(friend, friend.seat).get("aura", 0) == C.AURA_BONUS, "the aura does not depend on the player's connection")
+	var back: Node = await _join("", "paladin", "Вера", key)
+	var mine := _body(back, back.seat)
+	t.check(back.seat == paladin.seat and mine.get("smite", "") == "shining" and mine.get("smiting", false) and mine.get("lay", 0) == 12 and mine.get("slots", []) == [3, 2, 0], "a returning paladin has the same smite, hands and slots")
+	await _close([gm, paladin, friend, back])
 
 
 func _proposals() -> void:

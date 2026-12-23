@@ -35,6 +35,13 @@ const LESSONS := {
 		["Подойдите к стражу и ударьте: ЛКМ", "", "attack", "guard"],
 		["%3 включает безрассудный удар: и вам, и по вам бьют точнее. Метните топорик в стража: %4", "", "hatchet", ""],
 		["Срежьте секирой верёвку под краном: ЛКМ или %e", "", "rope_cut", ""]],
+	"paladin": [["Подойдите к стражу и ударьте: ЛКМ", "", "attack", "guard"],
+		["Держите кару наготове и ударьте: ячейка уйдёт только за попадание. Shift+%1 меняет кару. %s", "divine_smite", "attack", "smite"],
+		["Ася ранена: подойдите к ней вплотную и посмотрите на неё. %s", "lay_on_hands", "lay", "friend"],
+		["Освятите меч. %s", "sacred_weapon", "hallowed", ""],
+		["Прикажите стражу упасть на колени. %s", "command", "command", "guard"],
+		["Прикройте Асю. %s", "vow_faith", "faith", "friend"],
+		["Отмена: зажмите %m, скажите что-нибудь и нажмите Esc", "", "cancel", ""]],
 	"monk": [["Подойдите к стражу и ударьте: ЛКМ. Каждый удар другой: кулак, ладонь, нога", "", "attack", "guard"],
 		["Шквал: %1. Очко сосредоточения и бонусное действие дают ещё два удара. Shift+%1 меняет приём, он виден слева", "", "open_hand", ""],
 		["%3 готовит оглушение: следующее попадание его проверит. Включите и ударьте", "", "stun_try", ""],
@@ -110,7 +117,8 @@ func _did(what: String, data: Dictionary) -> void:
 	if lesson[2] != what:
 		return
 	var goal: Variant = data.get("target", 0)
-	if (lesson[3] == "guard" and not (goal is int and goal == 100)) or (lesson[3] == "rope" and not (goal is String and goal == "rope")) or (lesson[3] == "friend" and not (goal is int and goal == FRIEND)):
+	if (lesson[3] == "guard" and not (goal is int and goal == 100)) or (lesson[3] == "rope" and not (goal is String and goal == "rope")) or (lesson[3] == "friend" and not (goal is int and goal == FRIEND)) \
+			or (lesson[3] == "smite" and not data.has("smite")):
 		return
 	step += 1
 
@@ -149,6 +157,7 @@ func _physics_process(delta: float) -> void:
 		sim.actors[FRIEND].hp = sim.actors[FRIEND].max_hp - 15
 		_hurt = 0.0
 	hero.refill()
+	hero.blade_until = 0 if hero.blade_until > 0 and hero.blade_until < sim.tick + C.BLADE_TICKS - int(REHANG * C.TPS) else hero.blade_until # so that it can be hallowed again
 	if hero.hp <= hero.max_hp / 2:
 		hero.hp = hero.max_hp
 	var guard: Node = sim.actors.get(100)

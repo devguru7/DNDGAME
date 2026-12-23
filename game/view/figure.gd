@@ -11,11 +11,13 @@ const BeastMotion := preload("res://view/beast_motion.gd")
 const Forms := preload("res://core/forms.gd")
 const Wild := preload("res://view/wild.gd")
 const Wind := preload("res://view/wind.gd")
+const Oath := preload("res://view/oath.gd")
 const Monk := preload("res://sim/monk.gd") # only for the order of the blows
 
 const PAINT := {"fighter": Color(0.62, 0.20, 0.16), "wizard": Color(0.17, 0.30, 0.62), "guard": Color(0.33, 0.36, 0.34),
-	"rogue": Color(0.28, 0.20, 0.34), "barbarian": Color(0.55, 0.40, 0.28), "bard": Color(0.18, 0.44, 0.37), "priest": Color(0.82, 0.76, 0.60), "druid": Color(0.26, 0.40, 0.24), "monk": Color(0.50, 0.55, 0.57),
+	"rogue": Color(0.28, 0.20, 0.34), "barbarian": Color(0.55, 0.40, 0.28), "bard": Color(0.18, 0.44, 0.37), "priest": Color(0.82, 0.76, 0.60), "druid": Color(0.26, 0.40, 0.24), "monk": Color(0.50, 0.55, 0.57), "paladin": Color(0.72, 0.68, 0.58),
 	"lookout": Color(0.24, 0.36, 0.22), "keeper": Color(0.10, 0.27, 0.30), "mechanic": Color(0.45, 0.33, 0.22)}
+const SHIELDS: Array[String] = ["fighter", "priest", "druid", "paladin"] # the left arm carries one
 const MUZZLE := {"wolf": Vector3(0, -0.2, -0.12), "bear": Vector3(0, -0.2, -0.16), "cat": Vector3(0, -0.09, -0.12)} # out of the crosshair
 const SIZE := {"guard": 1.12, "keeper": 1.75}
 const SKIN := Color(0.78, 0.60, 0.43)
@@ -60,6 +62,9 @@ var _dream: Node3D # splinters of the hypnotic pattern before the eyes
 var _fetters: Node3D # roots around the shins
 var _calm: Node3D # two slow arcs around one who only defends
 var _stars: Node3D # they circle over a stunned head
+var _glow: Node3D # the light that lies on a hallowed blade
+var _flames: Node3D # a searing smite still burning
+var _aura: MeshInstance3D # where the paladin's protection ends
 var _wisp: MeshInstance3D # the little star that shows where a marked one is
 
 
@@ -371,6 +376,25 @@ func _show_gifts(state: Dictionary) -> void:
 		_body.add_child(_stars)
 	if _stars != null:
 		_stars.visible = stunned and not _first_person
+	var hallowed: bool = state.get("blade", 0) > 0 and not state["dead"]
+	if hallowed and _glow == null and _joints.has("RightItem"):
+		_glow = Oath.glow()
+		_joints["RightItem"].add_child(_glow)
+	if _glow != null:
+		_glow.visible = hallowed
+	var burns: bool = state.get("searing", false) and state["hp"] > 0
+	if burns and _flames == null:
+		_flames = Oath.flames(float(C.MONSTERS.get(kind, Forms.ALL.get(form, {})).get("radius", C.ACTOR_RADIUS)))
+		add_child(_flames)
+	if _flames != null:
+		_flames.visible = burns and not _first_person
+	var guards: bool = kind == "paladin" and on_map and state["hp"] > 0 and not state["dead"] and not state.get("captured", false) and Conditions.helpless(state) == ""
+	if guards and _aura == null:
+		_aura = Oath.ring(C.AURA_RADIUS)
+		_aura.position.y = 0.04
+		add_child(_aura)
+	if _aura != null:
+		_aura.visible = guards
 	if glowing and _wisp == null:
 		_wisp = _gem(0.07, Color(0.85, 0.93, 1.0))
 		(_wisp.material_override as StandardMaterial3D).emission_energy_multiplier = 2.5
@@ -441,7 +465,7 @@ func set_first_person(on: bool) -> void:
 	# Smaller and farther from the eyes: hands at the edges, the view in the middle.
 	for side: Array in [["Left", -1.0], ["Right", 1.0]]:
 		var arm: Node3D = _joints[side[0] + "Arm"]
-		var out := 0.46 if side[1] > 0 or kind not in ["fighter", "priest", "druid"] else 0.62
+		var out := 0.46 if side[1] > 0 or kind not in SHIELDS else 0.62
 		var high := 0.36 if side[1] > 0 else 0.30
 		if side[1] < 0 and kind == "wizard": # the open pages stay above the lines of the interface
 			out = 0.35
@@ -461,7 +485,7 @@ func cast(clip := "") -> void:
 	if clip != "":
 		_motion.play(clip)
 		return
-	_motion.play({"priest": "raise", "bard": "sweep", "monk": "breathe"}.get(kind, "cast"))
+	_motion.play({"priest": "raise", "bard": "sweep", "monk": "breathe", "paladin": "raise"}.get(kind, "cast"))
 
 
 ## A short tune: for a friend, or under a whispered word.
@@ -471,12 +495,12 @@ func strum() -> void:
 
 ## The shield or the empty hand comes up: a reaction.
 func defend() -> void:
-	_motion.play("flinch" if form != "" else "guard" if kind in ["fighter", "priest", "druid"] else "parry" if kind == "monk" else "ward")
+	_motion.play("flinch" if form != "" else "guard" if kind in SHIELDS else "parry" if kind == "monk" else "ward")
 
 
 ## The shield goes forward with the whole body behind it.
 func shove() -> void:
-	_motion.play("nod" if form != "" else "bash" if kind in ["fighter", "priest"] else ("heave" if kind == "barbarian" else "thrust"))
+	_motion.play("nod" if form != "" else "bash" if kind in ["fighter", "priest", "paladin"] else ("heave" if kind == "barbarian" else "thrust"))
 
 
 func roar() -> void:
@@ -497,7 +521,7 @@ func hurl() -> void:
 ## A gesture of someone who speaks.
 func answer() -> void:
 	if _motion.playing() == "" and _windup <= 0.0:
-		_motion.play("nod" if kind in ["fighter", "priest"] or form != "" else "answer") # a shield would hide the face
+		_motion.play("nod" if kind in ["fighter", "priest", "paladin"] or form != "" else "answer") # a shield would hide the face
 
 
 func glide() -> void:
@@ -535,6 +559,17 @@ func swing(move := "") -> void:
 		"barbarian":
 			clip = "chop" if _swings % 2 == 1 else "mow"
 	_motion.play(clip)
+
+
+## A confirmed smite: a blow from above, and the light runs along the blade.
+func smite(what: String) -> void:
+	_windup = 0.0
+	_motion.play("judge")
+	if _joints.has("RightItem"):
+		var light := Oath.gleam(what)
+		_joints["RightItem"].add_child(light)
+		if light.is_inside_tree():
+			Oath.run(light)
 
 
 func flinch() -> void:
@@ -592,6 +627,10 @@ func _process(delta: float) -> void:
 	if _calm != null:
 		_calm.visible = calm and not data["dead"]
 		_calm.rotation.y -= delta * 1.6
+	if _flames != null and _flames.visible:
+		Oath.flicker(_flames)
+	if _aura != null and _aura.visible:
+		_aura.rotation.y = -rotation.y + Time.get_ticks_msec() * 0.00012 # it turns slowly, not with the hero
 	if dreaming():
 		_dream.rotation.y += delta * 2.6
 		for splinter: Node3D in _dream.get_children():

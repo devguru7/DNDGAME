@@ -22,6 +22,7 @@ const REST := {
 	"bard": {"LeftArm": Vector3(0.4, 0, -0.1), "LeftForearm": Vector3(1.35, 0, 0), "RightArm": Vector3(0.3, 0, -0.35), "RightForearm": Vector3(1.05, 0.75, 0)},
 	"druid": {"LeftArm": Vector3(0.22, 0, -0.05), "LeftForearm": Vector3(0.5, 0, 0), "RightArm": Vector3(0.35, 0, 0.12), "RightForearm": Vector3(0.75, 0, 0)},
 	"monk": {"LeftArm": Vector3(0.75, 0, 0.12), "LeftForearm": Vector3(1.25, 0, 0), "RightArm": Vector3(0.3, 0, 0.02), "RightForearm": Vector3(1.75, 0, 0), "Torso": Vector3(-0.08, -0.22, 0), "Head": Vector3(0.05, 0.22, 0)},
+	"paladin": {"LeftArm": Vector3(0.3, 0.0, -0.02), "LeftForearm": Vector3(0.6, 0.0, 0.0), "RightArm": Vector3(0.0, 0, 0.14), "RightForearm": Vector3(0.7, 0, 0), "RightItem": Vector3(0.35, 0, 0), "Torso": Vector3(0.03, 0, 0)},
 	"guard": {"LeftArm": Vector3(0.0, 0, -0.18), "LeftForearm": Vector3(0.45, 0, 0), "RightArm": Vector3(0.0, 0, 0.18), "RightForearm": Vector3(0.5, 0, 0), "RightItem": Vector3(0.1, 0, 0), "Torso": Vector3(-0.08, 0, 0), "Head": Vector3(0.06, 0, 0)},
 	"lookout": {"LeftArm": Vector3(0.2, 0, -0.1), "LeftForearm": Vector3(0.5, 0, 0), "RightArm": Vector3(0.0, 0, 0.12), "RightForearm": Vector3(0.6, 0, 0), "Torso": Vector3(-0.08, 0, 0)},
 	"keeper": {"LeftArm": Vector3(0.05, 0, -0.2), "LeftForearm": Vector3(0.5, 0, 0), "RightArm": Vector3(-0.05, 0, 0.2), "RightForearm": Vector3(0.45, 0, 0), "Torso": Vector3(-0.1, 0, 0), "Head": Vector3(0.08, 0, 0)},
@@ -132,6 +133,25 @@ const CLIPS := {
 		[0.18, {"LeftArm": Vector3(1.25, 0, 0.0), "LeftForearm": Vector3(0.3, 0, 0), "Torso": Vector3(-0.2, 0.05, 0)}],
 		[0.36, {"LeftArm": Vector3(1.2, 0, -0.75), "LeftForearm": Vector3(0.2, 0, 0), "Torso": Vector3(-0.15, 0.45, 0), "Head": Vector3(0, -0.25, 0)}],
 		[0.75, {}]],
+	# The paladin: a blow that falls like a sentence, a hand laid on a friend, a sword that
+	# points at the ground a foe should kneel on, and a salute under which the steel lights up.
+	"judge": [[0.0, {"RightArm": Vector3(2.85, 0, 0.05), "RightForearm": Vector3(0.75, 0, 0), "RightItem": Vector3(0.2, 0, 0), "LeftArm": Vector3(0.2, 0, -0.45), "Torso": Vector3(0.24, -0.2, 0), "Head": Vector3(0.1, 0, 0)}],
+		[0.13, {"RightArm": Vector3(1.2, 0, -0.12), "RightForearm": Vector3(0.12, 0, 0), "RightItem": Vector3(-1.45, 0, 0), "LeftArm": Vector3(0.3, 0, -0.55), "Torso": Vector3(-0.42, 0.18, 0), "Head": Vector3(0.12, 0, 0)}],
+		[0.34, {"RightArm": Vector3(0.95, 0, -0.15), "RightForearm": Vector3(0.18, 0, 0), "RightItem": Vector3(-1.35, 0, 0), "LeftArm": Vector3(0.3, 0, -0.5), "Torso": Vector3(-0.4, 0.2, 0), "Head": Vector3(0.12, 0, 0)}],
+		[0.66, {}]],
+	"lay": [[0.0, {"RightArm": Vector3(0.5, 0, 0.35), "RightForearm": Vector3(0.9, 0, 0), "RightItem": Vector3(-2.2, 0, 0), "Torso": Vector3(-0.1, -0.1, 0)}],
+		[0.2, {"RightArm": Vector3(1.3, 0, -0.05), "RightForearm": Vector3(0.3, 0, 0), "RightItem": Vector3(-2.75, 0, 0), "LeftArm": Vector3(0.1, 0, -0.4), "Torso": Vector3(-0.38, 0.25, 0), "Head": Vector3(-0.15, 0, 0)}],
+		[0.62, {"RightArm": Vector3(1.25, 0, -0.05), "RightForearm": Vector3(0.35, 0, 0), "RightItem": Vector3(-2.75, 0, 0), "LeftArm": Vector3(0.1, 0, -0.4), "Torso": Vector3(-0.4, 0.25, 0), "Head": Vector3(-0.2, 0, 0)}],
+		[0.95, {}]],
+	"bid": [[0.0, {"RightArm": Vector3(2.1, 0, 0.25), "RightForearm": Vector3(0.4, 0, 0), "RightItem": Vector3(-0.3, 0, 0), "Torso": Vector3(0.14, -0.2, 0), "Head": Vector3(0.12, 0, 0)}],
+		[0.16, {"RightArm": Vector3(1.5, 0, 0.0), "RightForearm": Vector3(0.08, 0, 0), "RightItem": Vector3(-1.5, 0, 0), "Torso": Vector3(-0.08, 0.2, 0)}],
+		[0.36, {"RightArm": Vector3(0.75, 0, 0.0), "RightForearm": Vector3(0.12, 0, 0), "RightItem": Vector3(-1.4, 0, 0), "Torso": Vector3(-0.2, 0.2, 0), "Head": Vector3(-0.12, 0, 0)}],
+		[0.8, {}]],
+	"salute": [[0.0, {"RightArm": Vector3(0.75, 0, -0.45), "RightForearm": Vector3(1.75, 0, 0), "RightItem": Vector3(-0.95, 0, 0), "Head": Vector3(-0.15, 0, 0)}],
+		[0.3, {"RightArm": Vector3(0.8, 0, -0.45), "RightForearm": Vector3(1.8, 0, 0), "RightItem": Vector3(-0.95, 0, 0), "Head": Vector3(-0.2, 0, 0)}],
+		[0.5, {"RightArm": Vector3(2.5, 0, 0.2), "RightForearm": Vector3(0.35, 0, 0), "RightItem": Vector3(-1.25, 0, 0), "Torso": Vector3(0.14, -0.1, 0), "Head": Vector3(0.25, 0, 0)}],
+		[0.8, {"RightArm": Vector3(2.5, 0, 0.2), "RightForearm": Vector3(0.35, 0, 0), "RightItem": Vector3(-1.25, 0, 0), "Torso": Vector3(0.12, -0.1, 0), "Head": Vector3(0.25, 0, 0)}],
+		[1.1, {}]],
 	# The monk: a straight fist, the heel of the other palm, a foot; both hands turning a
 	# blow aside; a low step; hands together before the breath comes back.
 	"punch": [[0.0, {"RightArm": Vector3(0.15, 0, 0.3), "RightForearm": Vector3(2.0, 0, 0), "LeftArm": Vector3(1.2, 0, 0.1), "LeftForearm": Vector3(0.7, 0, 0), "Torso": Vector3(-0.05, -0.6, 0), "Head": Vector3(0, 0.5, 0)}],
@@ -275,7 +295,7 @@ func step(delta: float, at: Vector3, yaw: float, hold: String, scale_up: float) 
 	var sway := sin(_phase * TAU) * _going
 	_add(pose, "Torso", Vector3(0.012 * breath - 0.05 * _going * clampf(_speed / 4.5, 0.0, 1.4) * (-1.0 if back else 1.0), -0.13 * sway, 0))
 	_add(pose, "Head", Vector3(0.012 * breath, 0.13 * sway, 0))
-	_add(pose, "LeftArm", Vector3((-0.15 if kind in ["fighter", "priest", "druid"] else -0.42 if kind != "bard" else -0.08) * sway + 0.015 * breath, 0, 0))
+	_add(pose, "LeftArm", Vector3((-0.15 if kind in ["fighter", "priest", "druid", "paladin"] else -0.42 if kind != "bard" else -0.08) * sway + 0.015 * breath, 0, 0))
 	_add(pose, "RightArm", Vector3((0.42 if kind != "bard" else 0.2) * sway - 0.015 * breath, 0, 0))
 	_add(pose, "LeftForearm", Vector3(0.3 * _going if kind != "bard" else 0.0, 0, 0))
 	_add(pose, "RightForearm", Vector3(0.3 * _going, 0, 0))
@@ -323,7 +343,7 @@ func step(delta: float, at: Vector3, yaw: float, hold: String, scale_up: float) 
 	if kind == "bard" and not lying: # the neck of the instrument stays level in the hand
 		var held: Vector3 = pose.get("LeftItem", Vector3.ZERO)
 		pose["LeftItem"] = Vector3(-(chest.x + pose["LeftArm"].x + pose["LeftForearm"].x) + held.x, held.y, held.z)
-	if kind in ["fighter", "priest", "druid"] and not lying: # a shield hangs upright however the arm bends
+	if kind in ["fighter", "priest", "druid", "paladin"] and not lying: # a shield hangs upright however the arm bends
 		var turn: float = (pose.get("LeftItem", Vector3.ZERO) as Vector3).y
 		pose["LeftItem"] = Vector3(-(chest.x + pose["LeftArm"].x + pose["LeftForearm"].x) * 0.9, turn, 0)
 	var ease := 1.0 - exp(-delta * (42.0 if fast else 14.0))

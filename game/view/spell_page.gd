@@ -73,7 +73,7 @@ func _write(kind: String) -> void:
 
 
 static func key_of(id: String) -> String:
-	var key: int = Abilities.ALL[id]["key"]
+	var key: int = Abilities.ALL[id].get("with", Abilities.ALL[id]["key"])
 	return "ЛКМ" if key == 0 else ("Shift+" if Abilities.ALL[id].has("alt") else "") + Settings.key_name("skill%d" % key if key > 0 else "react")
 
 
@@ -84,7 +84,7 @@ func refresh(state: Dictionary, spoken: Node) -> void:
 		return
 	if kind != _kind:
 		_write(kind)
-	_title.text = {"priest": "Молитвенник", "bard": "Песенник", "druid": "Травник"}.get(kind, "Книга заклинаний")
+	_title.text = {"priest": "Молитвенник", "bard": "Песенник", "druid": "Травник", "paladin": "Обеты"}.get(kind, "Книга заклинаний")
 	var offered: Array = spoken.ids if spoken.stage == "choose" else []
 	for id: String in _names:
 		var entry: Dictionary = Abilities.ALL[id]
@@ -112,7 +112,11 @@ static func can_pay(id: String, state: Dictionary) -> bool:
 		return state.get("shapes", 0) > 0
 	if id == "call_lightning" and state.get("conc", "") == "storm":
 		return true
-	if id == "divine_spark":
+	if id == "divine_smite" and state.get("smite_free", false):
+		return true
+	if id == "lay_on_hands":
+		return state.get("lay", 0) > 0
+	if id in ["divine_spark", "sacred_weapon"]:
 		return state.get("sparks", 0) > 0
 	if id == "bardic_inspiration":
 		return state.get("verses", 0) > 0

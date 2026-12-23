@@ -33,6 +33,10 @@ func _put(id: int, at: Vector3, towards: Vector3) -> void:
 	actor.face_towards(towards)
 
 
+func client_smite(view: Node, kind: String) -> void:
+	view.client.send_command("smite", {"kind": kind})
+
+
 func _look_at(point: Vector3) -> void:
 	var view: Node = main._screen
 	for i in 6:
@@ -307,6 +311,61 @@ func _run() -> void:
 				sim.dice.script_faces([15, 4, 10, 2, 5, 5])
 				sim.strike(sim.actors[100], hero, "Меч", 1, 8, 3, false)
 				await _wait(0.22)
+		await _snap(shot)
+	for shot: String in ["ready", "smite", "smiteeyes", "searing", "burning", "shining", "hands", "hallow", "hallowed", "kneel"]: # the paladin
+		if shot not in shots:
+			continue
+		var sim: Node = server.sim
+		var hero: Node = sim.actors[1]
+		var guard: Node = sim.actors[100]
+		Engine.time_scale = 0.15
+		view._first = shot.ends_with("eyes")
+		var touch := shot == "hands"
+		_put(1, Vector3(1.4, 0, 3.7) if shot != "kneel" else Vector3(-1.5, 0, 4.5), Vector3(4, 0, 3))
+		_put(100, Vector3(2.8, 0, 3.4) if not touch else Vector3(6.5, 0, 0), Vector3(-3, 0, 4))
+		if touch:
+			_put(5, Vector3(2.5, 0, 3.3), Vector3(-3, 0, 4))
+			sim.actors[5].hp = 12
+		hero.refill()
+		hero.attack_ready_at = 0
+		hero.bonus_ready_at = 0
+		hero.blade_until = sim.tick + C.BLADE_TICKS if shot == "hallowed" else 0
+		guard.prone = false
+		guard.hp = guard.max_hp
+		guard.ailments.clear()
+		guard.searing = {"source": 1, "circle": 1, "next": sim.tick + 900, "until": sim.tick + 1800} if shot == "burning" else {}
+		sim.brains.clear()
+		await _wait(0.3)
+		await _look_at((sim.actors[5] if touch else guard).position + Vector3(0, 0.9, 0))
+		await _wait(0.1)
+		sim.dice._queue.clear()
+		sim.dice.script_faces([15, 4, 6, 5, 5, 5])
+		match shot:
+			"ready":
+				view._use(1, false, view._aim)
+				await _wait(0.4)
+			"smite", "smiteeyes", "searing", "shining":
+				client_smite(view, {"searing": "searing", "shining": "shining"}.get(shot, "divine"))
+				await _wait(0.25)
+				view._attack(view._aim)
+				var struck := [false] # the light lives for a third of a second
+				view.client.event_received.connect(func(event: Dictionary) -> void: struck[0] = struck[0] or event["kind"] == "attack")
+				while not struck[0]:
+					await process_frame
+				await _wait(0.1)
+			"hands":
+				view._use(2, false, view._aim)
+				await _wait(0.4)
+			"hallow":
+				view._use(3, false, view._aim)
+				await _wait(0.75)
+			"hallowed", "burning":
+				await _wait(0.4)
+			"kneel":
+				sim.dice._queue.clear()
+				sim.dice.script_faces([2])
+				view._use(4, false, view._aim)
+				await _wait(0.4)
 		await _snap(shot)
 	Engine.time_scale = 1.0
 	view._first = false

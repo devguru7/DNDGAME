@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Plays the bard's phrases on a plucked string, gives the druid's beasts and spells their
-voices, the monk's blows their weight, and writes all of it to game/assets/sounds.
+voices, the monk's blows their weight and the paladin's light its ring, and writes all of it to game/assets/sounds.
 
     python3 tools/sounds/build.py
 
@@ -267,6 +267,52 @@ def breath_in(track):  # in through the nose, a pause, and out
     breath(track, [(0.0, 0.0), (0.3, 0.8), (0.42, 0.0), (0.52, 0.0), (0.62, 1.0), (1.2, 0.0)], 300.0, 1700.0, 1.2)
 
 
+# --- the paladin ---
+
+def tone(track, at, hz, loud, fade, parts=((1.0, 1.0),), rise=0.004, sway=0.0):
+    """One steady voice with its overtones; a slow rise makes it a hum, a fast one a bell."""
+    for i in range(int(at * RATE), len(track)):
+        t = i / RATE - at
+        level = min(1.0, t / rise) * math.exp(-fade * t) * (1.0 + sway * math.sin(TAU * 5.5 * t))
+        for part, share in parts:
+            track[i] += loud * share * level * math.sin(TAU * hz * part * t)
+
+
+STEEL = ((1.0, 1.0), (2.76, 0.6), (5.4, 0.35), (8.9, 0.2))
+
+
+def smite(track):  # a heavy blow, struck steel, and a fifth of light left in the air
+    thud(track, 0.0, 150.0, 52.0, 0.3, 1.3, 1.4)
+    tone(track, 0.01, 620.0, 0.5, 9.0, STEEL)
+    for at, note, loud in ((0.04, 'D5', 0.5), (0.09, 'A5', 0.42), (0.14, 'D6', 0.3)):
+        tone(track, at, pitch(note), loud, 4.0, ((1.0, 1.0), (2.0, 0.3)), 0.01, 0.12)
+
+
+def burn(track):  # a tongue of fire: a gust with crackles in it
+    breath(track, [(0.0, 0.0), (0.07, 1.0), (0.2, 0.5), (0.55, 0.0)], 180.0, 1500.0, 1.4)
+    dice = random.Random(11)
+    for _ in range(14):
+        thud(track, dice.uniform(0.02, 0.4), dice.uniform(700.0, 1500.0), 300.0, 0.05, 0.25, 2.0)
+
+
+def hallow(track):  # a blade drawn, and three voices joining over it
+    breath(track, [(0.0, 0.0), (0.12, 1.0), (0.28, 0.0), (1.5, 0.0)], 2500.0, 7000.0, 0.7)
+    tone(track, 0.22, 1240.0, 0.22, 3.0, STEEL)
+    for at, note in ((0.25, 'D4'), (0.45, 'A4'), (0.65, 'F#5')):
+        tone(track, at, pitch(note), 0.4, 1.7, ((1.0, 1.0), (2.0, 0.35), (3.0, 0.12)), 0.12, 0.1)
+
+
+def lay(track):  # two warm voices settling into one chord
+    for at, note, loud in ((0.0, 'G3', 0.6), (0.16, 'D4', 0.5), (0.34, 'B4', 0.4)):
+        tone(track, at, pitch(note), loud, 2.0, ((1.0, 1.0), (2.0, 0.25)), 0.14, 0.15)
+
+
+def command(track):  # one low horn call over a drum: nobody mistakes it for a request
+    thud(track, 0.0, 110.0, 42.0, 0.3, 1.2, 0.7)
+    tone(track, 0.02, pitch('D3'), 0.6, 2.6, ((1.0, 1.0), (2.0, 0.7), (3.0, 0.5), (4.0, 0.25), (5.0, 0.12)), 0.05)
+    tone(track, 0.16, pitch('A2'), 0.6, 3.0, ((1.0, 1.0), (2.0, 0.6), (3.0, 0.4), (4.0, 0.2)), 0.05)
+
+
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     write('inspire', 1.9, inspire)
@@ -288,3 +334,8 @@ if __name__ == '__main__':
     write('stun', 1.3, stun, 0.55, False, 'monk')
     write('step', 0.55, step, 0.4, False, 'monk')
     write('breath', 1.25, breath_in, 0.4, False, 'monk')
+    write('smite', 1.1, smite, 0.7, False, 'oath')
+    write('burn', 0.6, burn, 0.5, False, 'oath')
+    write('hallow', 1.9, hallow, 0.5, False, 'oath')
+    write('lay', 1.6, lay, 0.45, False, 'oath')
+    write('command', 1.1, command, 0.6, False, 'oath')

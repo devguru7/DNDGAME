@@ -1,10 +1,11 @@
 extends Node
 ## Tiny synthesised sounds, so warnings are heard as well as seen. The bard's phrases, the
-## voices of the druid's beasts and the monk's blows come from tools/sounds/build.py.
+## voices of the druid's beasts, the monk's blows and the paladin's light come from tools/sounds/build.py.
 
 const RATE := 22050
 const SONGS := ["inspire", "mock", "whispers", "pattern", "heal", "retort"]
 const WILD := ["howl", "growl", "meow", "shape", "roots", "thunder", "wisp"]
+const OATH := ["smite", "burn", "hallow", "lay", "command"]
 const MONK := ["fist", "foot", "parry", "stun", "step", "breath"]
 
 var _streams: Dictionary = {}
@@ -26,6 +27,8 @@ func _ready() -> void:
 		_streams["song_" + song] = load("res://assets/sounds/song_%s.wav" % song)
 	for sound: String in WILD:
 		_streams[sound] = load("res://assets/sounds/wild_%s.wav" % sound)
+	for sound: String in OATH:
+		_streams["oath_" + sound] = load("res://assets/sounds/oath_%s.wav" % sound)
 	for sound: String in MONK:
 		_streams["monk_" + sound] = load("res://assets/sounds/monk_%s.wav" % sound)
 

@@ -6,7 +6,8 @@ extends RefCounted
 ## key: 0 is the left button, 1-4 the ability keys; alt: together with Shift. voice: the game name and the short
 ## formula of a spell; both mean the same action. heard: how the recogniser writes the same
 ## words, because its dictionary lacks some of them. aim: what has to be pointed at; "ally"
-## falls back to the hero, "friend" is somebody else.
+## falls back to the hero, "friend" is somebody else. with: a spell without a key of its own
+## is reached through this one.
 
 const C := preload("res://core/config.gd")
 
@@ -36,6 +37,26 @@ const ALL := {
 	"renewal": {"class": "monk", "key": 3, "alt": true, "name": "Собраться с духом", "aim": "self"},
 	"dagger": {"class": "monk", "key": 4, "name": "Метнуть кинжал", "aim": "foe"},
 
+	"oath_sword": {"class": "paladin", "key": 0, "name": "Удар мечом", "aim": "foe"},
+	"smite": {"class": "paladin", "key": 1, "name": "Кара наготове", "aim": "self"},
+	"smite_choice": {"class": "paladin", "key": 1, "alt": true, "name": "Выбрать кару", "aim": "self"},
+	"divine_smite": {"class": "paladin", "key": -1, "with": 1, "name": "Божественная кара", "aim": "self", "circle": 1,
+		"voice": ["Божественная кара", "Свет, карай"], "heard": []},
+	"searing_smite": {"class": "paladin", "key": -2, "with": 1, "name": "Жгучая кара", "aim": "self", "circle": 1,
+		"voice": ["Жгучая кара", "Огонь, карай"], "heard": []},
+	"shining_smite": {"class": "paladin", "key": -3, "with": 1, "name": "Сияющая кара", "aim": "self", "circle": 2,
+		"voice": ["Сияющая кара", "Заря, карай"], "heard": []},
+	"lay_on_hands": {"class": "paladin", "key": 2, "name": "Наложение рук", "aim": "ally",
+		"voice": ["Наложение рук", "Руки, лечите"], "heard": []},
+	"portion": {"class": "paladin", "key": 2, "alt": true, "name": "Сколько отдать", "aim": "self"},
+	"sacred_weapon": {"class": "paladin", "key": 3, "name": "Священное оружие", "aim": "self",
+		"voice": ["Священное оружие", "Сталь, сияй"], "heard": []},
+	"divine_sense": {"class": "paladin", "key": 3, "alt": true, "name": "Божественное чутьё", "aim": "self"},
+	"command": {"class": "paladin", "key": 4, "name": "Властный приказ", "aim": "foe", "circle": 1,
+		"voice": ["Властный приказ", "Враг, повинуйся"], "heard": []},
+	"vow_faith": {"class": "paladin", "key": 4, "alt": true, "name": "Щит веры", "aim": "ally", "circle": 1,
+		"voice": ["Щит веры", "Вера, храни"], "heard": ["веры храни"]},
+
 	"fire_bolt": {"class": "wizard", "key": 0, "name": "Огненный снаряд", "aim": "foe", "circle": 0, "word": "снаряд",
 		"voice": ["Огненный снаряд", "Искра, лети"], "heard": []},
 	"fireball": {"class": "wizard", "key": 1, "name": "Огненный шар", "aim": "place", "circle": 3, "word": "шар",
@@ -58,7 +79,7 @@ const ALL := {
 	"bless": {"class": "priest", "key": 2, "name": "Благословение", "aim": "allies", "circle": 1,
 		"voice": ["Благословение", "Свет, направляй"], "heard": []},
 	"shield_of_faith": {"class": "priest", "key": 3, "name": "Щит веры", "aim": "ally", "circle": 1,
-		"voice": ["Щит веры", "Вера, храни"], "heard": []},
+		"voice": ["Щит веры", "Вера, храни"], "heard": ["веры храни"]},
 	"divine_spark": {"class": "priest", "key": 4, "name": "Божественная искра", "aim": "any",
 		"voice": ["Божественная искра", "Искра, гори"], "heard": []},
 
@@ -125,7 +146,7 @@ static func about(id: String) -> String:
 			return "союзник или вы, до %d м" % C.HEAL_RANGE
 		"bless":
 			return "вы и ближние, до %d м, +1d4" % C.BLESS_RANGE
-		"shield_of_faith":
+		"shield_of_faith", "vow_faith":
 			return "союзник или вы, КД +%d" % C.FAITH_AC
 		"divine_spark":
 			return "лечит своего или жжёт врага, до %d м" % C.SPARK_RANGE
@@ -149,6 +170,18 @@ static func about(id: String) -> String:
 			return "3d10, до %d м; пока держите тучу, ячейка нужна только на первую" % C.STORM_RANGE
 		"cure_wounds":
 			return "касанием: союзник или вы, 2d8+4"
+		"divine_smite":
+			return "следующее попадание: +2d8 светом; промах ничего не тратит"
+		"searing_smite":
+			return "следующее попадание: +1d6 огнём, и цель горит каждые 6 с"
+		"shining_smite":
+			return "следующее попадание: +2d6 светом, и по цели бьют с преимуществом"
+		"lay_on_hands":
+			return "касанием: союзник или вы, из запаса в %d HP; яд снимается за %d" % [C.LAY_POOL, C.LAY_CURE]
+		"sacred_weapon":
+			return "меч светится 10 минут: +%d к попаданию" % C.BLADE_BONUS
+		"command":
+			return "враг, до %d м, спасбросок МУД или падает и теряет ход" % C.COMMAND_RANGE
 	return ""
 
 

@@ -1246,6 +1246,174 @@ def monk(style):
             r=[(s*.27,.301,.74),(s*.2,.331,.6),(s*.07,.311,.72),(s*.08,.296,.8),(s*.26,.286,.82)]
             r=[add(v,(0,.004,0)) for v in r]; face(r,edge);face(r,edge,True)
 
+# --- the paladin ------------------------------------------------------------------
+
+def panel(center,a):
+    """A shield's own plane: across, up and towards the foe."""
+    across=(cos(a),sin(a),0); fwd=(sin(a),-cos(a),0)
+    def at(x,z,d):return add(add(add(center,mul(across,x)),mul(fwd,d)),(0,0,z))
+    return at
+def oathblade(style):
+    """A knight's sword: a wide straight guard and a pommel with the sign of the oath."""
+    axis=unit((.2,-1,.03))
+    at=frame(HAND,axis)
+    rod(at(-.1),at(.1),.022,HIDE)
+    rod(at(-.155),at(-.1),.036,BRASS,10,.026); rod(at(-.165),at(-.155),.02,[LAMP,FROST,EMBER][style],8)
+    w=[.16,.13,.15][style]
+    strip([at(.125,-w),at(.105,-w*.4),at(.105,w*.4),at(.125,w)],.018,[EDGE,STEEL,BRASS][style],8)
+    for s in (-1,1):rod(at(.115,s*w),at(.14,s*(w+.02)),.024,[EDGE,STEEL,BRASS][style],8,.012)
+    rows=[]
+    for t,width in ((.12,.044),(.2,.046),(.84,.031),(.98,.001)):
+        rows.append([at(t,width),at(t,0,width*.34),at(t,-width),at(t,0,-width*.34)])
+    for j in range(3):
+        for i in range(4):
+            k=(i+1)%4
+            face([rows[j][i],rows[j][k],rows[j+1][k],rows[j+1][i]],[WHITE,LIGHT,STEEL,LIGHT][i])
+    for d in (.017,-.017):rod(at(.16,0,d),at(.7,0,d*.75),.006,EDGE,5,.003)
+def paladin(style):
+    c1,c2,edge,deep,metal=[('f1ead8','e58b5f','ffd680','8e4a4e','d2e3df'),('1f6a70','dfe6d4','c9a66b','153c46','9bb1bc'),('23262e','e9e4d6','b98a3c','14161c','6f7f8a')][style]
+    skin=[SKIN,'c08a63',SKIN][style]
+    trunk(metal,metal,deep)
+    for s in (-1,1):
+        legs(s,deep,metal,SHOE,edge if style!=1 else metal,metal if style!=2 else None)
+        x=.358*s
+        sleeves(s,deep if style!=1 else metal,metal,False,HIDE if style!=0 else metal,None)
+        side(s,'Arm')
+        if style==0: # layered golden pauldrons
+            for j,(z,w) in enumerate(((1.3,.15),(1.36,.158),(1.42,.14))):
+                stack(x+s*.01,0,[(z-.03,w,w*1.06),(z+.01,w*.97,w*1.03),(z+.05,w*.6,w*.66)],[edge,WHITE,metal],12)
+        elif style==1: # mail to the elbow, a knot of rope on the shoulder
+            stack(x,0,[(1.18,.118,.126,s*.022,0),(1.2,.122,.13,s*.02,0),(1.36,.132,.14),(1.45,.09,.1),(1.475,.04,.05)],[DARK,metal,DARK,metal],12)
+            strip([(x+.135*cos(TAU*i/10),.14*sin(TAU*i/10),1.36+.012*(i%2)) for i in range(11)],.02,edge,6)
+        else: # plain round plates, each with a wax seal and its ribbons
+            stack(x+s*.008,0,[(1.27,.13,.14),(1.33,.152,.162),(1.42,.128,.138),(1.475,.05,.06)],[c1,metal,metal,metal],12)
+            rod((x+s*.02,-.15,1.37),(x+s*.02,-.172,1.365),.034,'a52b24',10,.03)
+            for dx in (-.018,.014):
+                q=[(x+s*.02+dx-.012,-.168,1.35),(x+s*.02+dx+.012,-.168,1.35),(x+s*.02+dx*1.7+.012,-.178,1.18+dx),(x+s*.02+dx*1.7-.012,-.178,1.18+dx)]
+                face(q,BONE);face(q,BONE,True)
+    use('Hips') # tassets over a long surcoat
+    skirt([([.42,.5,.26][style],[.29,.3,.31][style],[.238,.255,.265][style]),([.45,.53,.29][style],[.293,.303,.313][style],[.241,.258,.268][style]),(.7,.27,.215),(.88,.246,.18)],[edge,c1 if style!=0 else c2,c1 if style!=0 else c2])
+    if style!=1:
+        use('Hips')
+        for s in (-1,1):
+            stack(s*.15,-.03,[(.66,.11,.165),(.69,.125,.185),(.86,.12,.17)],[edge,metal,metal],10)
+    use('SkirtFront')
+    front([(-.085,.85),(.085,.85),(.1,[.42,.5,.3][style]),(0,[.35,.44,.22][style]),(-.1,[.42,.5,.3][style])],c2 if style!=0 else c1,-.262,.03)
+    if style==2:
+        box(0,-.285,.6,.05,.012,.26,edge)
+        front([(0,.86),(.035,.79),(0,.745),(-.035,.79)],EMBER,-.288,.012)
+    belt([deep,WOOD,HIDE][style],BRASS)
+    use('Torso')
+    if style==0: # a breastplate with a ridge and the sun half risen
+        stack(0,0,[(.94,.246,.182),(1.08,.262,.2),(1.26,.32,.216),(1.35,.305,.19),(1.42,.19,.15)],[edge,WHITE,WHITE,edge],16)
+        front([(-.012,1.35),(.012,1.35),(.01,.97),(-.01,.97)],metal,-.222,.03)
+        rod((0,-.22,1.2),(0,-.245,1.2),.058,edge,14); rod((0,-.244,1.2),(0,-.254,1.2),.04,LAMP,12)
+        for i in range(9):
+            a=pi*(i/8-.5)
+            rod((.07*sin(a),-.232,1.2+.07*cos(a)),((.17 if i%2==0 else .13)*sin(a),-.222,1.2+(.15 if i%2==0 else .115)*cos(a)),.01,edge,5,.004)
+        stack(0,.0,[(1.42,.17,.155),(1.46,.15,.142),(1.52,.142,.14)],[edge,metal],14)
+    elif style==1: # a surcoat with waves over mail
+        stack(0,0,[(.93,.25,.186),(1.08,.262,.198),(1.26,.318,.216),(1.36,.306,.2),(1.42,.19,.165)],[c1,c1,c1,metal],14)
+        for j in range(3):
+            strip([(-.2+.05*i,-.21+.055*(abs(-.2+.05*i)/.2)**2,1.05+j*.075+.016*(1 if i%2 else -1)) for i in range(9)],.012,[c2,edge,c2][j],5)
+        for s in (-1,1):strip([(s*.2,-.13,1.4),(s*.12,-.2,1.31)],.02,edge,6)
+        for s in (-1,1): # a net of floats at the hip instead of tassets
+            use('Hips'); strip([(s*.24,-.12,.87),(s*.275,-.03,.76),(s*.25,.08,.86)],.012,edge,5)
+            stack(s*.275,-.03,[(.69,.02,.02),(.72,.045,.045),(.76,.045,.045),(.79,.02,.02)],['e07a4a','e07a4a',c2],8); use('Torso')
+    else: # black plate under a white scapular, a chained book of names
+        stack(0,0,[(.94,.246,.184),(1.08,.26,.2),(1.26,.318,.218),(1.36,.31,.204),(1.42,.2,.17)],[c1,metal,c1,metal],14)
+        front([(-.105,1.39),(.105,1.39),(.09,.94),(-.09,.94)],c2,-.226,.02)
+        box(0,-.246,1.09,.056,.014,.2,edge); front([(0,1.35),(.042,1.265),(0,1.205),(-.042,1.265)],EMBER,-.25,.014)
+        for s in (-1,1):chain([(s*.18,-.14,1.38),(s*.2,-.2,1.2),(s*.19,-.19,1.0)],.012,IRON)
+        use('Stowed')
+        box(-.265,-.06,.76,.05,.13,.17,'5b2620'); box(-.265,-.06,.76,.036,.138,.15,BONE); box(-.292,-.06,.76,.008,.03,.05,BRASS)
+        chain([(-.25,-.08,.88),(-.265,-.07,.85)],.01,IRON); use('Torso')
+    if style==0:
+        human(skin,'6b3f26',None,'5a3320')
+        use('Head') # an open helm with two wings spread to the sky
+        stack(0,.006,[(1.5,.15,.13,0,.05),(1.6,.176,.16,0,.036),(1.69,.184,.186,0,.01),(1.76,.18,.186),(1.83,.135,.145),(1.875,.05,.06)],[metal,WHITE,edge,WHITE,WHITE],16)
+        front([(-.026,1.79),(.026,1.79),(.02,1.66),(0,1.61),(-.02,1.66)],edge,-.196,.024)
+        gem(0,-.2,1.765,.034,.05,LAMP)
+        for s in (-1,1):
+            rod((s*.17,-.01,1.7),(s*.2,-.01,1.7),.05,edge,10)
+            for i in range(5):
+                t=i/4
+                root=(s*.19,-.02+.03*i,1.7+.012*i)
+                tip=(s*(.29+.13*t),.03+.12*t,2.13-.3*t*t-.02*i)
+                mid=lerp(root,tip,.55)
+                q=[add(root,(-s*.014,-.022,.012)),add(mid,(-s*.026,-.036,.014)),tip,add(mid,(s*.028,.026,-.026)),add(root,(s*.012,.02,-.014))]
+                face(q,WHITE if i%2==0 else c2);face(q,WHITE if i%2==0 else c2,True)
+                r=[lerp(q[1],tip,.6),tip,lerp(q[3],tip,.6)]
+                r=[add(v,(s*.003,0,0)) for v in r]; face(r,edge);face(r,edge,True)
+        cape(c2,deep,.3)
+    elif style==1:
+        human(skin,None,'long','8d9188')
+        use('Head') # a coif of mail, a pointed helm with a nose guard
+        stack(0,.012,[(1.36,.215,.19),(1.42,.19,.18),(1.5,.15,.135,0,.05),(1.62,.17,.15,0,.045),(1.72,.17,.17,0,.02)],[DARK,metal,DARK,metal],14)
+        stack(0,0,[(1.695,.19,.2),(1.72,.196,.206),(1.745,.186,.196),(1.86,.12,.13),(1.96,.045,.05),(2.0,.008,.01)],[BRASS,BRASS,c1,metal,BRASS],14)
+        front([(-.02,1.74),(.02,1.74),(.016,1.6),(-.016,1.6)],BRASS,-.206,.02)
+        for s in (-1,1):strip([(s*.19,-.02,1.72),(s*.13,-.1,1.86),(s*.04,-.03,1.965)],.012,BRASS,5)
+        use('BackItem') # a coil of mooring line
+        for k in range(2):strip([(.17*cos(TAU*i/12),.25+.02*k,1.2+.17*sin(TAU*i/12)) for i in range(13)],.022,['c9a66b','b08d55'][k],6)
+        cape(deep,c1,.72)
+    else:
+        use('Head') # a closed helm: nothing but a slit of darkness, and candles that never go out
+        stack(0,0,[(1.36,.12,.115),(1.48,.12,.12)],BLACK,10)
+        stack(0,0,[(1.42,.165,.17),(1.45,.18,.188),(1.6,.19,.202),(1.74,.186,.196),(1.8,.178,.186),(1.825,.12,.13)],[edge,metal,metal,edge,metal],12)
+        box(0,-.19,1.65,.27,.044,.05,edge); box(0,-.196,1.65,.22,.04,.022,BLACK); box(0,-.198,1.53,.022,.03,.19,edge)
+        for s in (-1,1):
+            for j in range(3):rod((s*(.05+.03*j),-.196,1.54-.012*j),(s*(.05+.03*j),-.212,1.54-.012*j),.007,BLACK,6)
+        for i in range(5):
+            a=pi*(i/4-.5)*1.15
+            x,y,h=.15*sin(a),-.03-.1*cos(a)+.05,[.09,.13,.17,.13,.09][i]
+            rod((x,y,1.8),(x,y,1.83),.034,edge,8,.028)
+            rod((x,y,1.83),(x,y,1.83+h),.018,BONE,8,.016)
+            strip([(x+.015,y-.012,1.83+h),(x+.019,y-.014,1.8+h*.6)],.007,BONE,4)
+            stack(x,y,[(1.835+h,.006,.006),(1.852+h,.013,.013),(1.9+h,.002,.002)],[EMBER,LAMP],6)
+        cape(c1,'6b1f1c',.3)
+    use('LeftItem')
+    if style==0: # a kite shield under a rising sun
+        at=panel((-.5,-.26,.93),-.46)
+        out=[(0,-.58),(.12,-.36),(.23,-.08),(.27,.18),(.23,.33),(.12,.41),(0,.43),(-.12,.41),(-.23,.33),(-.27,.18),(-.23,-.08),(-.12,-.36)]
+        def board(k,d1,d2,c):surface([[at(x*k,.0+z*k,d) for x,z in out] for d in (d1,d2)],c)
+        board(1,-.02,.02,WOOD);board(1.03,0,.026,edge);board(.93,.02,.034,WHITE);board(.86,.03,.038,c2)
+        rod(at(0,.06,.036),at(0,.06,.058),.085,edge,16);rod(at(0,.06,.056),at(0,.06,.066),.06,LAMP,14)
+        for i in range(12):
+            b=TAU*i/12
+            rod(at(.1*sin(b),.06+.1*cos(b),.046),at((.23 if i%2==0 else .16)*sin(b)*.92,.06+(.27 if i%2==0 else .17)*cos(b),.044),.012,edge,5,.004)
+        rod(at(0,-.2,.042),at(0,-.46,.042),.012,edge,6,.006)
+        
+    elif style==1: # a door of a shield, as tall as the chest, bent around the bearer
+        at0=panel((-.5,-.27,.9),-.4)
+        def at(x,z,d):return at0(x,z,d-.9*x*x)
+        def sheet(w,lo,hi,d1,d2,c):
+            n=8
+            for i in range(n):
+                a,b=-w+2*w*i/n,-w+2*w*(i+1)/n
+                face([at(a,lo,d2),at(b,lo,d2),at(b,hi,d2),at(a,hi,d2)],c);face([at(a,lo,d1),at(b,lo,d1),at(b,hi,d1),at(a,hi,d1)],WOOD,True)
+                for z,up in ((hi,True),(lo,False)):face([at(a,z,d1),at(b,z,d1),at(b,z,d2),at(a,z,d2)],c,up)
+            for x,flip in ((w,False),(-w,True)):face([at(x,lo,d1),at(x,hi,d1),at(x,hi,d2),at(x,lo,d2)],c,flip)
+        sheet(.315,-.58,.52,-.02,.018,metal); sheet(.285,-.55,.49,.016,.028,c1); sheet(.285,-.55,-.5,.02,.034,edge); sheet(.285,.44,.49,.02,.034,edge)
+        strip([at(0,.3,.05),at(0,-.36,.05)],.024,c2,8) # the anchor
+        strip([at(-.2,-.16,.05),at(-.15,-.31,.05),at(0,-.4,.05),at(.15,-.31,.05),at(.2,-.16,.05)],.022,c2,8)
+        for s in (-1,1):rod(at(s*.2,-.18,.05),at(s*.215,-.09,.05),.04,c2,6,.004)
+        strip([at(-.13,.2,.05),at(.13,.2,.05)],.02,c2,8)
+        strip([at(.055*cos(TAU*i/10),.355+.055*sin(TAU*i/10),.05) for i in range(11)],.013,c2,6)
+        for x in (-.25,.25):
+            for z in (-.46,-.15,.15,.42):rod(at(x,z,.026),at(x,z,.044),.016,BRASS,7,.01)
+    else: # a small shield, black, with one flame
+        at=panel((-.5,-.26,.97),-.48)
+        out=[(0,-.36),(.13,-.22),(.225,-.02),(.24,.27),(0,.27),(-.24,.27),(-.225,-.02),(-.13,-.22)]
+        def board(k,d1,d2,c):surface([[at(x*k,z*k,d) for x,z in out] for d in (d1,d2)],c)
+        board(1,-.02,.02,WOOD);board(1.04,0,.026,metal);board(.92,.02,.034,c1)
+        box_=[(-.05,-.2),(.05,-.2),(.05,-.02),(-.05,-.02)]
+        surface([[at(x,z,d) for x,z in box_] for d in (.034,.05)],BONE)
+        flame=[(0,-.02),(.062,.05),(.05,.12),(.012,.2),(-.03,.12),(-.062,.05)]
+        surface([[at(x,z,d) for x,z in flame] for d in (.036,.05)],EMBER)
+        surface([[at(x*.55,z*.6+.012,d) for x,z in flame] for d in (.05,.058)],LAMP)
+    strip([at(-.1,.05,-.02),at(-.05,.05,-.17),at(.05,.05,-.17),at(.1,.05,-.02)],.022,HIDE)
+    use('RightItem'); oathblade(style)
+
 # --- the druid and the beasts a druid turns into ---------------------------------
 
 def limb(points,top,side_=None,belly=None,n=10):
@@ -1558,6 +1726,7 @@ CAST={"fighter_channel":(warrior,0),"fighter_veteran":(warrior,1),"fighter_beaco
     "barbarian_whaler":(barbarian,0),"barbarian_drifter":(barbarian,1),"barbarian_breaker":(barbarian,2),
     "bard_minstrel":(bard,0),"bard_herald":(bard,1),"bard_skald":(bard,2),
     "monk_silence":(monk,0),"monk_pier":(monk,1),"monk_heron":(monk,2),
+    "paladin_dawn":(paladin,0),"paladin_harbor":(paladin,1),"paladin_vow":(paladin,2),
     "druid_kelp":(druid,0),"druid_antler":(druid,1),"druid_thorn":(druid,2),
     "wolf_kelp":(wolf,0),"wolf_antler":(wolf,1),"wolf_thorn":(wolf,2),
     "bear_kelp":(bear,0),"bear_antler":(bear,1),"bear_thorn":(bear,2),
