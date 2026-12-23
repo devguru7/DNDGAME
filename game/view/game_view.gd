@@ -1393,12 +1393,25 @@ func _attack(aim: Dictionary) -> void:
 		figures[_my_id()].swing()
 
 
-## Whom a healing touch is for: the aimed companion, then one lying within reach, then the hero.
+## Whom a healing touch is for: the aimed companion, then one lying within reach, then the
+## hero, and when the hero is whole, the worst wounded of those within reach.
 func _touched(aim: Dictionary) -> int:
 	if aim["ally"] != 0:
 		return aim["ally"]
-	var near := _thirsty()
-	return near if near != 0 else _my_id()
+	var near := _lying()
+	if near != 0:
+		return near
+	var mine := _my_state()
+	var best := _my_id()
+	if mine["hp"] >= mine["max_hp"]:
+		var missing := 0
+		for id: int in figures:
+			var data: Dictionary = figures[id].data
+			var to: Vector3 = data["pos"] - mine["pos"]
+			if id != _my_id() and C.HEROES.has(data["kind"]) and data["hp"] > 0 and data["max_hp"] - data["hp"] > missing and Vector2(to.x, to.z).length() <= C.REACH and absf(to.y) < 1.2:
+				missing = data["max_hp"] - data["hp"]
+				best = id
+	return best
 
 
 ## An ability that needs no place on the floor.
@@ -1502,13 +1515,19 @@ func _drop_held() -> void:
 
 ## Whom a potion is for: a companion on the floor beside the hero, then the aimed one.
 func _thirsty() -> int:
+	var near := _lying()
+	return near if near != 0 else _aim["ally"]
+
+
+## A companion on the ground at arm's length, or 0.
+func _lying() -> int:
 	var me := _my_state()
 	for id: int in figures:
 		var other: Dictionary = figures[id].data
 		if id != _my_id() and C.HEROES.has(other["kind"]) and not other["dead"] and other["hp"] <= 0 \
 				and Vector2(other["pos"].x - me["pos"].x, other["pos"].z - me["pos"].z).length() <= C.REACH:
 			return id
-	return _aim["ally"]
+	return 0
 
 
 ## The player's own book rises at once; the others see it through the server.
@@ -2108,7 +2127,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 	var mission: Dictionary = snap.get("mission", {})
 	var place: String = {"": "Двор маяка · свободный бой", "pier": "Причал", "yard": "Двор маяка",
 		"gallery": "Галерея маяка", "finale": "Галерея маяка · финал"}[mission.get("stage", "")]
-	var top := {"lobby": "Комната ожидания · мастер начинает сцену", "running": place, "ended": "Сцена завершена"}[phase] as String
+	var top := {"lobby": "Комната ожидания", "running": place, "ended": "Сцена завершена"}[phase] as String
 	if practice != null:
 		top = "Тренировочный двор"
 	if snap["paused"]:
@@ -2117,7 +2136,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 	if phase == "running" and mission.get("stage", "") == "finale":
 		var left := int(ceil(float(mission.get("time_left", 0)) / C.TPS))
 		countdown = "До третьего звона %d:%02d" % [left / 60, left % 60]
-	_hud.set_mission(practice.text() if practice != null else (_objective(mission) if phase == "running" else ""), countdown)
+	_hud.set_mission(practice.text() if practice != null else {"running": _objective(mission), "lobby": "Сцену начинает мастер"}.get(phase, ""), countdown)
 	var group := PackedStringArray()
 	var ready := 0
 	var heroes := 0
@@ -2133,7 +2152,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 		if figures.has(seat):
 			var state: Dictionary = figures[seat].data
 			var who: String = state["name"] if state["name"] == state["title"] else "%s (%s)" % [state["name"], state["title"]]
-			line += "%s  %d/%d%s" % [who, state["hp"], state["max_hp"], " · d%d" % C.BARDIC_DIE if state["bardic"] > 0 else ""]
+			line += who if phase == "lobby" else "%s  %d/%d%s" % [who, state["hp"], state["max_hp"], " · d%d" % C.BARDIC_DIE if state["bardic"] > 0 else ""]
 		if phase == "lobby":
 			line += " · готов" if person["ready"] else " · не готов"
 		group.append(line + " · " + link)
@@ -2248,7 +2267,7 @@ func _condition(state: Dictionary, tick: float) -> String:
 		words.append("сияет: по нему бьют с преимуществом")
 	if state.get("searing", false):
 		words.append("горит")
-	for found: Array in _my_state().get("sensed", []):
+	for found: Array in client.snap.get("sensed", []):
 		if found[0] == state["id"]:
 			words.append(UNHOLY[found[1]])
 	return "" if words.is_empty() else " · " + ", ".join(words)
@@ -2312,7 +2331,7 @@ func _resources(state: Dictionary, tick: float) -> String:
 	if state.get("aura", 0) > 0:
 		states.append("Аура защиты: +%d к спасброскам" % state["aura"])
 	if state["sense"] > tick:
-		states.append("Чутьё открыто: %s" % ("рядом ни нежити, ни исчадий" if state.get("sensed", []).is_empty() else "нечисть рядом!"))
+		states.append("Чутьё открыто: %s" % ("рядом ни нежити, ни исчадий" if client.snap.get("sensed", []).is_empty() else "нечисть рядом!"))
 	if state["shield"] > tick:
 		states.append("Щит +5")
 	if state["patient"] > tick:

@@ -1980,7 +1980,8 @@ func ctl_for(for_master: bool) -> int:
 	return ctrl_ver * 1000 + guard_ver if for_master else ctrl_ver
 
 
-func snapshot(for_master: bool, seat: int = -1) -> Dictionary:
+## Everybody's body as it is now. The same for every viewer, so the server asks once a tick.
+func bodies() -> Array[Dictionary]:
 	var list: Array[Dictionary] = []
 	var ids := actors.keys()
 	ids.sort()
@@ -1991,9 +1992,13 @@ func snapshot(for_master: bool, seat: int = -1) -> Dictionary:
 		entry["blessed"] = Powers.blessed(self, actor)
 		entry["aura"] = Paladin.aura(self, actor)
 		entry["shone"] = Paladin.shone(self, actor)
-		if actor.kind == "paladin":
-			entry["sensed"] = Paladin.sensed(self, actor)
 		list.append(entry)
+	return list
+
+
+func snapshot(for_master: bool, seat: int = -1, list: Array[Dictionary] = bodies()) -> Dictionary:
+	var ids := actors.keys()
+	ids.sort()
 	var warnings: Array[Dictionary] = []
 	for hazard: Dictionary in hazards:
 		warnings.append({"id": hazard["id"], "kind": hazard["kind"], "from": hazard["from"], "dir": hazard["dir"],
@@ -2031,6 +2036,8 @@ func snapshot(for_master: bool, seat: int = -1) -> Dictionary:
 		snap["proposals"] = proposals.pending()
 	elif seat > 0:
 		var mine := proposals.latest_of(seat)
+		if actors.has(seat) and actors[seat].sense_until > tick: # nobody else feels what a paladin feels
+			snap["sensed"] = Paladin.sensed(self, actors[seat])
 		if not mine.is_empty():
 			snap["mine"] = {"text": mine["text"], "state": "open" if mine["state"] == "rolled" else mine["state"]}
 	return snap

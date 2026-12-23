@@ -130,6 +130,7 @@ func _smite_costs() -> void:
 	guard.hp = 7
 	t.check(not _hit(sim, [10, 3]).has("smite") and guard.dead and hero.slots[0] == 3 and hero.smiting, "a foe felled by steel is not worth a slot")
 	guard.dead = false
+	guard.prone = false # or the blow would roll a second die
 	guard.hp = 8
 	guard.collision_layer = C.LAYER_ACTOR
 	hero.mercy = true
@@ -363,8 +364,9 @@ func _sensing() -> void:
 	guard.position = hero.position + Vector3(18.05, 0, 0)
 	t.check(Paladin.sensed(sim, hero).is_empty(), "and no further")
 	guard.position = hero.position + Vector3(5, 0, 0)
-	var snap: Dictionary = sim.snapshot(false, 2)
-	t.check(snap["actors"].filter(func(entry: Dictionary) -> bool: return entry["id"] == 2)[0].get("sensed") == null, "others carry no such sense")
+	t.check(sim.snapshot(false, HERO).get("sensed") == [[GUARD, "undead"]], "it reaches the paladin's own screen")
+	for seat in [2, -1]:
+		t.check(not str(sim.snapshot(false, seat)).contains("undead"), "and nothing of it anybody else's")
 	Ailments.afflict(sim, hero, "stunned", GUARD, 30)
 	_steps(sim, 1)
 	t.check(hero.sense_until == 0, "it closes with the mind")

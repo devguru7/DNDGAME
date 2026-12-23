@@ -606,8 +606,10 @@ func _broadcast() -> void:
 		event_published.emit(event)
 	var snap := _clock % C.SNAPSHOT_EVERY == 0
 	var people: Array[Dictionary] = []
+	var bodies: Array[Dictionary] = []
 	if snap:
 		people = roster()
+		bodies = sim.bodies()
 	for peer: ENetPacketPeer in _peers:
 		var seat: int = _peers[peer]["seat"]
 		if seat == -1:
@@ -622,7 +624,7 @@ func _broadcast() -> void:
 		if not visible.is_empty():
 			_net.send(peer, {"t": "events", "list": visible})
 		if snap:
-			var view := sim.snapshot(seat == GM_SEAT, seat)
+			var view := sim.snapshot(seat == GM_SEAT, seat, bodies)
 			view["t"] = "snap"
 			view["roster"] = people
 			view["you"] = {"seq": _seats[seat]["applied"]}

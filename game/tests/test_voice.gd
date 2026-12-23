@@ -307,6 +307,8 @@ func _yard() -> void:
 				await _frames(8)
 			if lesson[2] == "pattern": # past the guard: the square must not touch Ася
 				goal = Vector3(6.4, 0, 2.0)
+			await _until(func() -> bool: return _view.figures[_client.seat].position.distance_to(hero.position) < 0.05) # the camera has to come along
+			await _frames(3)
 			await _point_at(goal)
 			if lesson[2] == "cancel":
 				_down(KEY_CTRL)
@@ -327,7 +329,8 @@ func _yard() -> void:
 				elif lesson[3] == "smite": # words hold it ready, the blow pays for it
 					t.check(await _until(func() -> bool: return hero.smiting, 60) and hero.smite == "divine", "a spoken smite is held")
 					_view._strike()
-			await _until(func() -> bool: return yard.step > index, 60)
+			if not await _until(func() -> bool: return yard.step > index, 60):
+				print("LESSON %s %d: said «%s», hero %s, friend %s hp %d, aim %s goal %s, log %s" % [kind, index + 1, _view._hud._toast.text, hero.position, sim.actors[4].position, sim.actors[4].hp, _view._aim, goal, _view._hud._log.text.right(200)])
 		t.check(yard.step == yard.lessons().size() and yard.text().contains("Готово"), "%s: every lesson can be finished (%d of %d)" % [kind, yard.step, yard.lessons().size()])
 		hero.slots = [0, 0, 0]
 		sim.actors[100].hp = 5

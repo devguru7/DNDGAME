@@ -28,6 +28,8 @@ func _snap(shot: String) -> void:
 
 
 func _put(id: int, at: Vector3, towards: Vector3) -> void:
+	if not server.sim.actors.has(id):
+		return
 	var actor: Node = server.sim.actors[id]
 	actor.position = Vector3(at.x, Map.height_at(at.x, at.z), at.z)
 	actor.face_towards(towards)

@@ -112,6 +112,31 @@ func _point_at(point: Vector3) -> void:
 		await _frames(3)
 
 
+## Whom a touch would heal while nobody is under the crosshair.
+func _healing_touch(actor: Node) -> void:
+	var sim: Node = _server.sim
+	for place: Array in [[7, "fighter", 1.2, 30], [8, "rogue", 1.3, 12], [9, "wizard", 3.5, 1]]:
+		sim.add_hero(place[0], place[1])
+		sim.actors[place[0]].position = actor.position + Vector3(place[2] * (1 if place[0] != 8 else -1), 0, 0)
+		sim.actors[place[0]].hp = place[3]
+	var nobody := {"ally": 0, "target": 0}
+	var seen := func(id: int, hp: int) -> bool: return _view.figures.has(id) and _view.figures[id].data["hp"] == hp
+	actor.hp = actor.max_hp
+	await _until(func() -> bool: return seen.call(9, 1) and seen.call(8, 12) and seen.call(actor.id, actor.max_hp))
+	t.check(_view._touched(nobody) == 8, "%s, whole: the touch goes to the worst wounded within reach (%d)" % [actor.kind, _view._touched(nobody)])
+	t.check(_view._touched({"ally": 7, "target": 0}) == 7, "whoever is aimed at comes first")
+	actor.hp -= 1
+	await _until(func() -> bool: return seen.call(actor.id, actor.max_hp - 1))
+	t.check(_view._touched(nobody) == actor.id, "a scratched healer without an aim still means himself")
+	sim.actors[7].hp = 0
+	sim.actors[7].dying = true
+	await _until(func() -> bool: return seen.call(7, 0))
+	t.check(_view._touched(nobody) == 7, "but never before somebody who is dying")
+	for id in [7, 8, 9]:
+		sim.remove_hero(id)
+	await _frames(6)
+
+
 func _classes() -> void:
 	_main = Main.new() # only its helpers are used; it is never added to the tree
 	_server = Server.new()
@@ -191,6 +216,8 @@ func _classes() -> void:
 		t.check(actor.attack_ready_at > 0, "%s: the attack is accepted from the eyes view" % cls)
 		if cls == "rogue" and actor.weapon == "bow":
 			t.check(actor.arrows == arrows - 1, "one arrow per shot in either view")
+		if cls in ["druid", "paladin"]:
+			await _healing_touch(actor)
 		_server.sim.remove_hero(seat)
 		await _leave()
 		_server._seats.erase(seat)
