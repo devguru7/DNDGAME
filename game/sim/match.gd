@@ -15,6 +15,7 @@ const Mission := preload("res://sim/mission.gd")
 const Proposals := preload("res://sim/proposals.gd")
 const Bard := preload("res://sim/bard.gd")
 const Druid := preload("res://sim/druid.gd")
+const Monk := preload("res://sim/monk.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Conditions := preload("res://core/conditions.gd")
 const Powers := preload("res://sim/powers.gd")
@@ -29,7 +30,7 @@ const KEEPER_ID := 102
 const EXTRA_ID := 103
 const SPAWNED_ID := 110 # monsters the game master brings in
 
-const HARM := {"guard": "bludgeoning", "lookout": "piercing", "keeper": "bludgeoning"} # what their weapons do
+const HARM := {"monk": "bludgeoning", "guard": "bludgeoning", "lookout": "piercing", "keeper": "bludgeoning"} # what their weapons do
 
 var dice := Dice.new()
 var actors: Dictionary = {}
@@ -776,6 +777,10 @@ func _attack_command(actor: Actor, data: Dictionary) -> String:
 			return _melee(actor, null, false, brace, "Кинжал", 4, 2) if brace != "" else Bard.mock(self, actor, target)
 		"druid":
 			return _wisp(actor, target, to_rope, brace, aim_point) if actor.form == "" else Druid.maul(self, actor, target, to_rope, brace)
+		"monk":
+			actor.attack_ready_at = tick + C.MONK_INTERVAL
+			Monk.blow(self, actor, target, brace)
+			return ""
 	if actor.weapon == "sword":
 		return _melee(actor, target, false, brace, "Короткий меч", 6, 4)
 	return _bow(actor, target, to_rope, brace, aim_point)
@@ -810,7 +815,7 @@ func _melee(actor: Actor, target: Actor, to_rope: bool, brace: String, weapon: S
 	return ""
 
 
-## One natural blow in reach. 1: a foe was hit, 0: missed, struck a thing or the air.
+## One blow without a weapon in reach, a beast's or a monk's. 1: a foe was hit, 0: missed, struck a thing or the air.
 func beast_blow(actor: Actor, target: Actor, to_rope: bool, brace: String, weapon: String, dice_set: Array, options: Dictionary) -> int:
 	actor.channel_until = 0
 	if to_rope and cargo == "intact" and in_reach(actor, C.ROPE_POINT, 0.2) and _level(actor, 0.0) and line_clear(actor.eye(), C.ROPE_POINT):
@@ -823,7 +828,7 @@ func beast_blow(actor: Actor, target: Actor, to_rope: bool, brace: String, weapo
 			return 0
 	if target != null and in_reach(actor, target.position, target.radius) and _level(actor, target.position.y) and _in_front(actor, target.position, 75.0) and line_clear(actor.eye(), target.eye()):
 		return int(_roll_attack(actor, target, weapon, dice_set[0], dice_set[1], dice_set[2], false, options))
-	emit("whiff", {"actor": actor.id})
+	emit("whiff", {"actor": actor.id, "move": options.get("move", ""), "series": options.get("series", false)})
 	return 0
 
 
@@ -995,6 +1000,11 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 		or target.hidden > 0 or bool(options.get("dis", false))
 	if source.form == "wolf" and _ally_beside(source, target): # Pack Tactics
 		advantage = true
+	if Monk.evades(self, target) and Ailments.sees(target, source):
+		disadvantage = true
+	if target.shaken_until > tick:
+		advantage = true
+		target.shaken_until = 0
 	if source.sapped_until > tick:
 		disadvantage = true
 		source.sapped_until = 0
@@ -1023,6 +1033,9 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 		"actor": source.id, "target": target.id, "weapon": weapon, "face": face, "bonus": to_hit, "bless": bless,
 		"ac": armor, "hit": hit, "crit": critical, "adv": advantage, "dis": disadvantage, "cover": cover,
 	}
+	if options.has("move"):
+		data["move"] = options["move"]
+		data["series"] = options.get("series", false)
 	var trick := ""
 	var spared := false
 	var total := 0
@@ -1058,7 +1071,12 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 		if target.is_hero() and Powers.dodges(self, source, target):
 			total = Rules.half(total)
 			data["dodged"] = true
-		var left := Powers.soak(self, target, total, options.get("type", HARM.get(source.kind, "")))
+		var harm: String = options.get("type", HARM.get(source.kind, ""))
+		var turned := Monk.deflect(self, source, target, total, harm)
+		if turned > 0:
+			data["deflected"] = turned
+			total -= turned
+		var left := Powers.soak(self, target, total, harm)
 		if left != total:
 			data["resisted" if left < total else "exposed"] = true
 			total = left
@@ -1080,6 +1098,8 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 		emit("captured", {"actor": target.id, "by": source.id})
 	elif hit:
 		hurt(target, total, critical)
+		if data.get("deflected", 0) > 0 and total == 0:
+			Monk.give_back(self, target, source, ranged, options.get("type", HARM.get(source.kind, "")))
 		if trick != "":
 			Powers.cunning_strike(self, source, target, trick)
 	return hit
@@ -1170,6 +1190,8 @@ func interrupt(actor: Actor) -> void:
 	actor.dodge_until = 0
 	actor.flee_until = 0
 	actor.surge_swings = 0
+	actor.flurry = {}
+	actor.patient_until = 0
 	actor.buffered = {}
 	actor.wish = Vector3.ZERO
 	actor.hidden = 0
@@ -1242,6 +1264,7 @@ func _land(actor: Actor) -> void:
 			break
 		actor.position = Map.ring_point(Map.SAFE_DEGREES)
 	var amount := Powers.soak(self, actor, Rules.total(dice.rolls(C.FALL_DICE[0], C.FALL_DICE[1])), "bludgeoning")
+	amount = Monk.soft_landing(self, actor, amount)
 	emit("recover", {"actor": actor.id, "damage": amount})
 	hurt(actor, amount, false)
 
@@ -1771,6 +1794,9 @@ func _strike_leaving(attacker: Actor, mover: Actor) -> void:
 			else:
 				var beast: Dictionary = Druid.Forms.ALL[attacker.form]
 				_roll_attack(attacker, mover, beast["weapon"] + " вдогонку", beast["dice"][0], beast["dice"][1], beast["dice"][2], false, {"type": beast["harm"]})
+		"monk":
+			if _roll_attack(attacker, mover, "Нога вдогонку", 1, C.FIST_DIE, 4, false, {"move": "kick"}):
+				Monk.landed(self, attacker, mover)
 		_:
 			var dice_set: Array = attacker.stats["dice"]
 			_roll_attack(attacker, mover, "Удар вдогонку", dice_set[0], dice_set[1], dice_set[2], false)
@@ -1829,6 +1855,8 @@ func step() -> void:
 			var pending := actor.buffered
 			actor.buffered = {}
 			_attack_command(actor, pending)
+		if not actor.flurry.is_empty():
+			Monk.step(self, actor)
 
 	if cargo == "released" and tick > cargo_hit_at - C.CARGO_FALL_TICKS:
 		cargo = "falling"
@@ -1894,8 +1922,8 @@ func _check_outcome() -> void:
 	mission.check_outcome(self)
 	if phase != "running":
 		return
-	var foes := [GUARD_ID] + range(SPAWNED_ID, SPAWNED_ID + placed.size())
-	var beaten: bool = foes.all(func(id: int) -> bool: return not actors.has(id) or actors[id].dead or actors[id].captured)
+	# Every foe counts: those set up beforehand and those the master brought in later.
+	var beaten: bool = actors.values().all(func(actor: Actor) -> bool: return not C.MONSTERS.has(actor.kind) or actor.dead or actor.captured)
 	if not mission.active() and beaten and settle_at == 0 and cargo != "falling" and cargo != "released":
 		finish("victory")
 		return

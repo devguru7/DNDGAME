@@ -1119,6 +1119,133 @@ def warrior(n):
         leg(s)
         arm(s)
 
+# --- the monk -----------------------------------------------------------------------
+
+def fist(s,skin,wrap):
+    """Knuckles, a thumb across them and strips of cloth: the hands are the weapon here."""
+    x=.41*s
+    stack(x,-.112,[(.8,.05,.062),(.825,.07,.082),(.885,.074,.086),(.93,.06,.07)],skin,9)
+    for i in range(4):rod((x-.045+.03*i,-.18,.868),(x-.045+.03*i,-.196,.83),.018,skin,6,.015)
+    rod((x-s*.062,-.15,.885),(x+s*.012,-.205,.85),.019,skin,6)
+    for i in range(6):
+        z=.905+.034*i
+        stack(x-s*(.004+.005*i),-.105+.013*i,[(z,.071+.003*i,.082+.003*i),(z+.012,.076+.003*i,.087+.003*i),(z+.026,.073+.003*i,.084+.003*i)],wrap if i%2 else mix(wrap,HIDE,.22),9)
+def mix(a,b,k):return ''.join('%02x'%round(int(a[i:i+2],16)*(1-k)+int(b[i:i+2],16)*k) for i in (0,2,4))
+def trousers(s,c,band,shoe):
+    """Wide cloth gathered below the knee, so a raised leg reads from afar."""
+    x=s*.14
+    side(s,'Leg'); stack(x,0,[(.4,.125,.13),(.52,.138,.145),(.68,.132,.14),(.78,.11,.115),(.8,.07,.07)],c,10)
+    side(s,'Shin')
+    stack(x,0,[(.2,.09,.095),(.24,.128,.135),(.36,.14,.146),(.47,.105,.11)],c,10)
+    for i in range(4):
+        z=.115+.026*i
+        stack(x,-.003,[(z,.079,.085),(z+.012,.084,.09),(z+.022,.08,.086)],band if i%2 else mix(band,HIDE,.2),9)
+    side(s,'Foot') # a light shoe, no heel
+    stack(x,-.05,[(.002,.094,.158),(.028,.098,.163),(.075,.088,.145,0,.004),(.115,.076,.09,0,.045),(.14,.07,.076,0,.05)],[SHOE,shoe,shoe,band],10)
+def monk(style):
+    c1,c2,edge,deep=[('7f8b8f','c9c1a4','596a73','39454c'),('9c3b2c','d08a45','f0d49a','33302e'),('eef0ea','c4d2d6','28323d','4b5b66')][style]
+    skin=[SKIN,'b97f58','e0b392'][style]
+    wrap=['d8cfb4','efe4c8','3a4753'][style]
+    for s in (-1,1):trousers(s,deep if style!=2 else c2,wrap,HIDE if style!=2 else edge)
+    if style==1: # a bare chest under an open vest
+        use('Hips'); stack(0,0,[(.7,.235,.17),(.85,.24,.172),(.97,.232,.166)],deep,12)
+        use('Torso')
+        stack(0,0,[(.92,.23,.166),(1.05,.238,.172),(1.2,.285,.192),(1.33,.315,.196),(1.42,.25,.16),(1.47,.13,.12)],skin,14)
+        for s in (-1,1):front([(s*.025,1.31),(s*.17,1.325),(s*.185,1.25),(s*.11,1.2),(s*.025,1.215)],skin,-.206,.045)
+        for z in (1.02,1.09):strip([(-.07,-.178,z),(.07,-.178,z)],.005,ROSY,4)
+        shell(0,.0,[(.93,.262,.192),(1.08,.27,.198),(1.24,.325,.216),(1.36,.33,.212),(1.44,.2,.165)],[42,40,36,34,52],[edge,c1,c1,c1],16,.022,deep)
+        strip([(-.02,-.21,1.3),(-.02,-.212,1.24),(.03,-.212,1.21),(.06,-.21,1.25)],.009,'27506a',4) # an anchor in ink
+    else:
+        trunk(c1,c1,deep)
+        use('Torso') # one side of the jacket over the other
+        for z,w in ((1.42,.12),(1.34,.1),(1.26,.085),(1.18,.07),(1.1,.055),(1.02,.04)):pass
+        strip([(.14,-.13,1.44),(.09,-.2,1.33),(-.02,-.216,1.2),(-.12,-.192,1.06),(-.19,-.155,.95)],.026,edge,6)
+        strip([(-.14,-.13,1.44),(-.09,-.2,1.35),(-.03,-.214,1.27)],.024,edge,6)
+    for s in (-1,1):
+        x=.358*s
+        side(s,'Arm')
+        if style==1:
+            stack(x,0,[(1.07,.08,.085,s*.034,-.02),(1.2,.098,.104,s*.02,0),(1.32,.116,.122),(1.42,.098,.108),(1.455,.045,.055)],skin,10)
+            stack(x,0,[(1.21,.102,.108,s*.018,0),(1.228,.105,.111,s*.016,0)],'27506a',10)
+        else:
+            stack(x,0,[(1.08,.1,.106,s*.034,-.02),(1.2,.112,.12,s*.02,0),(1.34,.122,.13),(1.42,.106,.116),(1.455,.045,.055)],[edge,c1,c1,c1],10)
+        side(s,'Forearm')
+        stack(x,0,[(1.0,.07,.078,s*.044,-.066),(1.09,.077,.083,s*.038,-.03),(1.16,.08,.085,s*.03,-.01)],skin if style!=2 else c1,10)
+        fist(s,skin,wrap)
+        if style==2: # the wing: long feathers along the arm
+            for i in range(6):
+                t=i/5
+                a=(x+s*(.055-.02*t),.02-.12*(1-t)+.035,.93+.21*t); drop=.3-.13*t
+                tip=(x+s*(.13-.03*t),a[1]+.17-.05*t,a[2]-drop)
+                q=[add(a,(0,-.02,.018)),add(tip,(0,-.03,.05)),tip,add(a,(0,.03,-.018))]
+                face(q,c1 if i%2 else c2);face(q,c1 if i%2 else c2,True)
+                r=[add(tip,(0,-.03,.05)),add(tip,(s*.004,.012,-.035)),tip]
+                face(r,edge);face(r,edge,True)
+    low=[.44,.6,.5][style]
+    skirt([(low,.29,.245),(low+.03,.292,.247),(.72,.268,.21),(.89,.246,.18)],[edge,c1 if style!=1 else c2,c1 if style!=1 else c2])
+    belt(['8a6a44',c1,edge][style],['8a6a44',edge,c2][style])
+    use('SkirtFront') # the tails of the sash swing with the step
+    for dx,drop in ((.05,.33),(.105,.27)):
+        q=[(dx-.03,-.225,.86),(dx+.03,-.225,.86),(dx+.045,-.285,.86-drop),(dx-.02,-.29,.84-drop)]
+        face(q,['8a6a44',c1,edge][style]);face(q,['8a6a44',c1,edge][style],True)
+    use('Stowed') # three throwing daggers at the hip
+    for i in range(3):
+        y=-.09+.055*i
+        rod((-.262,y,.9),(-.285,y+.01,.76),.018,HIDE,6,.008); rod((-.262,y,.9),(-.257,y-.003,.93),.022,BRASS,6)
+        rod((-.257,y-.003,.93),(-.247,y-.008,1.0),.011,WOOD if style!=2 else c2,6); rod((-.247,y-.008,1.0),(-.245,y-.009,1.015),.015,BRASS,6)
+    if style==0: # a hood that keeps the face in the dark, a scarf over the mouth, heavy beads
+        use('Torso')
+        for i in range(19):
+            a=TAU*i/19
+            p=(.2*sin(a),-.2-.03*cos(a)+.06*(1-cos(a))*.0,1.27-.175*cos(a))
+            if p[2]>1.4:continue
+            y=-.232+.07*(max(0,p[2]-1.24)/.16)**2
+            stack(p[0],y,[(p[2]-.027,.011,.011),(p[2],.028,.028),(p[2]+.027,.011,.011)],['6b4327','8a5a34'][i%2],7)
+        stack(0,-.245,[(1.0,.006,.006),(1.03,.022,.016),(1.075,.03,.02)],edge,7)
+        human(skin,None,None,'4b3220')
+        use('Head')
+        stack(0,-.012,[(1.43,.13,.13,0,.02),(1.5,.15,.16,0,.0),(1.585,.163,.176),(1.6,.158,.17)],edge,14)
+        hood(c1,deep,.12)
+        use('Torso'); stack(0,.02,[(1.34,.29,.2),(1.4,.27,.2),(1.47,.2,.175),(1.5,.16,.15)],[c1,c1,deep],14)
+        use('BackItem') # a walking staff left at rest
+        rod((-.26,.27,.72),(.24,.27,1.86),.02,WOOD,7,.023); rod((-.26,.27,.72),(-.27,.27,.7),.028,BRASS,7); rod((.24,.27,1.86),(.25,.27,1.89),.028,BRASS,7)
+    elif style==1: # a mooring rope as a belt, a red headband, a knot of hair
+        use('Hips')
+        for k in range(2):strip([(.276*sin(TAU*i/14),-.212*cos(TAU*i/14),.925+.032*k+.01*(i%2)) for i in range(15)],.019,['c9a66b','b08d55'][k],6)
+        strip([(-.2,-.17,.93),(-.225,-.2,.78),(-.2,-.215,.64)],.018,'c9a66b',6); stack(-.2,-.215,[(.56,.024,.024),(.64,.02,.02)],'b08d55',7)
+        human(skin,None,'moustache','2a2020')
+        use('Head')
+        stack(0,.0,[(1.76,.13,.148),(1.81,.105,.12),(1.84,.05,.06)],'2a2020',12)
+        rod((0,.03,1.83),(0,.07,1.9),.03,c1,8); stack(0,.09,[(1.89,.03,.03),(1.94,.062,.062),(1.99,.045,.045),(2.02,.012,.012)],'2a2020',9)
+        stack(0,-.008,[(1.695,.163,.178),(1.71,.169,.183),(1.745,.158,.172)],c1,14)
+        for dx in (-.03,.035):
+            q=[(dx-.022,.17,1.735),(dx+.022,.17,1.735),(dx*2.6+.02,.27,1.46-dx),(dx*2.6-.026,.275,1.45-dx)]
+            face(q,c1);face(q,c1,True)
+        for s in (-1,1):strip([(s*.17,.01+.02*cos(TAU*i/8),1.6+.02*sin(TAU*i/8)) for i in range(9)],.007,EDGE,4)
+    else: # the white heron: a peaked cap like a beak, black plumes, a collar of feathers
+        use('Torso')
+        stack(0,.012,[(1.32,.31,.205),(1.39,.28,.2),(1.46,.19,.165)],[c1,c2],14)
+        for i in range(17):
+            a=TAU*(i+.5)/17
+            p=[(k*sin(a+d),-.68*k*cos(a+d),z) for k,d,z in ((.3,-.16,1.37),(.36,0,1.22),(.3,.16,1.37))]
+            face(p,c1 if i%2 else c2);face(p,c1 if i%2 else c2,True)
+            q=[lerp(p[0],p[1],.72),p[1],lerp(p[2],p[1],.72)]
+            q=[mul(v,1.004)[:2]+(v[2],) for v in q]; face(q,edge);face(q,edge,True)
+        human(skin,None,None,'28323d')
+        use('Head')
+        for s in (-1,1):strip([(s*.055,-.176,1.612),(s*.1,-.165,1.6),(s*.15,-.09,1.585)],.007,'b8423a',4) # paint along the eyes
+        stack(0,.004,[(1.5,.13,.13,0,.05),(1.6,.166,.15,0,.035),(1.7,.176,.17,0,.02),(1.8,.15,.155,0,.01),(1.86,.07,.08)],c1,14)
+        stack(0,-.002,[(1.695,.176,.186),(1.72,.18,.19),(1.745,.176,.186)],edge,14)
+        surface([[(-w,y,z),(w,y,z),(w*.7,y+.01,z+.035),(-w*.7,y+.01,z+.035)] for w,y,z in ((.004,-.42,1.665),(.045,-.31,1.69),(.12,-.15,1.735))],['e2a53a',c1])
+        for i,(dx,h,back) in enumerate(((-.035,.06,.34),(0,.12,.42),(.035,.05,.31))):
+            strip([(dx*.5,.03,1.85),(dx,.14,1.93+h*.5),(dx*1.6,.14+back*.55,1.95+h*.3),(dx*2.2,.14+back,1.86-h*.2)],.013,edge,5)
+        use('Cape') # two long tails of the sash, like folded wings
+        for s in (-1,1):
+            q=[(s*.03,.2,1.36),(s*.24,.19,1.33),(s*.27,.3,.74),(s*.2,.33,.6),(s*.07,.31,.72)]
+            face(q,c1);face(q,c1,True)
+            r=[(s*.27,.301,.74),(s*.2,.331,.6),(s*.07,.311,.72),(s*.08,.296,.8),(s*.26,.286,.82)]
+            r=[add(v,(0,.004,0)) for v in r]; face(r,edge);face(r,edge,True)
+
 # --- the druid and the beasts a druid turns into ---------------------------------
 
 def limb(points,top,side_=None,belly=None,n=10):
@@ -1430,6 +1557,7 @@ CAST={"fighter_channel":(warrior,0),"fighter_veteran":(warrior,1),"fighter_beaco
     "priest_lantern":(priest,0),"priest_tide":(priest,1),"priest_pilgrim":(priest,2),
     "barbarian_whaler":(barbarian,0),"barbarian_drifter":(barbarian,1),"barbarian_breaker":(barbarian,2),
     "bard_minstrel":(bard,0),"bard_herald":(bard,1),"bard_skald":(bard,2),
+    "monk_silence":(monk,0),"monk_pier":(monk,1),"monk_heron":(monk,2),
     "druid_kelp":(druid,0),"druid_antler":(druid,1),"druid_thorn":(druid,2),
     "wolf_kelp":(wolf,0),"wolf_antler":(wolf,1),"wolf_thorn":(wolf,2),
     "bear_kelp":(bear,0),"bear_antler":(bear,1),"bear_thorn":(bear,2),

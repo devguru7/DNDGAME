@@ -21,6 +21,7 @@ const REST := {
 	"barbarian": {"LeftArm": Vector3(0.45, 0, 0.35), "LeftForearm": Vector3(0.95, 0, 0), "RightArm": Vector3(0.3, 0, 0.05), "RightForearm": Vector3(0.75, 0, 0), "RightItem": Vector3(0.35, 0, 0), "Torso": Vector3(-0.1, 0, 0), "Head": Vector3(0.08, 0, 0)},
 	"bard": {"LeftArm": Vector3(0.4, 0, -0.1), "LeftForearm": Vector3(1.35, 0, 0), "RightArm": Vector3(0.3, 0, -0.35), "RightForearm": Vector3(1.05, 0.75, 0)},
 	"druid": {"LeftArm": Vector3(0.22, 0, -0.05), "LeftForearm": Vector3(0.5, 0, 0), "RightArm": Vector3(0.35, 0, 0.12), "RightForearm": Vector3(0.75, 0, 0)},
+	"monk": {"LeftArm": Vector3(0.75, 0, 0.12), "LeftForearm": Vector3(1.25, 0, 0), "RightArm": Vector3(0.3, 0, 0.02), "RightForearm": Vector3(1.75, 0, 0), "Torso": Vector3(-0.08, -0.22, 0), "Head": Vector3(0.05, 0.22, 0)},
 	"guard": {"LeftArm": Vector3(0.0, 0, -0.18), "LeftForearm": Vector3(0.45, 0, 0), "RightArm": Vector3(0.0, 0, 0.18), "RightForearm": Vector3(0.5, 0, 0), "RightItem": Vector3(0.1, 0, 0), "Torso": Vector3(-0.08, 0, 0), "Head": Vector3(0.06, 0, 0)},
 	"lookout": {"LeftArm": Vector3(0.2, 0, -0.1), "LeftForearm": Vector3(0.5, 0, 0), "RightArm": Vector3(0.0, 0, 0.12), "RightForearm": Vector3(0.6, 0, 0), "Torso": Vector3(-0.08, 0, 0)},
 	"keeper": {"LeftArm": Vector3(0.05, 0, -0.2), "LeftForearm": Vector3(0.5, 0, 0), "RightArm": Vector3(-0.05, 0, 0.2), "RightForearm": Vector3(0.45, 0, 0), "Torso": Vector3(-0.1, 0, 0), "Head": Vector3(0.08, 0, 0)},
@@ -131,6 +132,32 @@ const CLIPS := {
 		[0.18, {"LeftArm": Vector3(1.25, 0, 0.0), "LeftForearm": Vector3(0.3, 0, 0), "Torso": Vector3(-0.2, 0.05, 0)}],
 		[0.36, {"LeftArm": Vector3(1.2, 0, -0.75), "LeftForearm": Vector3(0.2, 0, 0), "Torso": Vector3(-0.15, 0.45, 0), "Head": Vector3(0, -0.25, 0)}],
 		[0.75, {}]],
+	# The monk: a straight fist, the heel of the other palm, a foot; both hands turning a
+	# blow aside; a low step; hands together before the breath comes back.
+	"punch": [[0.0, {"RightArm": Vector3(0.15, 0, 0.3), "RightForearm": Vector3(2.0, 0, 0), "LeftArm": Vector3(1.2, 0, 0.1), "LeftForearm": Vector3(0.7, 0, 0), "Torso": Vector3(-0.05, -0.6, 0), "Head": Vector3(0, 0.5, 0)}],
+		[0.08, {"RightArm": Vector3(1.62, 0, -0.18), "RightForearm": Vector3(0.05, 0, 0), "LeftArm": Vector3(0.35, 0, 0.15), "LeftForearm": Vector3(1.9, 0, 0), "Torso": Vector3(-0.22, 0.6, 0), "Head": Vector3(0.12, -0.45, 0)}],
+		[0.17, {"RightArm": Vector3(1.55, 0, -0.18), "RightForearm": Vector3(0.12, 0, 0), "LeftArm": Vector3(0.35, 0, 0.15), "LeftForearm": Vector3(1.9, 0, 0), "Torso": Vector3(-0.2, 0.52, 0), "Head": Vector3(0.12, -0.4, 0)}],
+		[0.38, {}]],
+	"palm": [[0.0, {"LeftArm": Vector3(0.35, 0, -0.35), "LeftForearm": Vector3(2.1, 0, 0), "RightArm": Vector3(0.7, 0, 0.1), "RightForearm": Vector3(1.4, 0, 0), "Torso": Vector3(0.0, 0.5, 0), "Head": Vector3(0, -0.35, 0)}],
+		[0.08, {"LeftArm": Vector3(1.75, 0, 0.18), "LeftForearm": Vector3(0.05, 0, 0), "RightArm": Vector3(0.05, 0, 0.2), "RightForearm": Vector3(2.0, 0, 0), "Torso": Vector3(-0.26, -0.7, 0), "Head": Vector3(0.12, 0.55, 0)}],
+		[0.19, {"LeftArm": Vector3(1.65, 0, 0.18), "LeftForearm": Vector3(0.12, 0, 0), "RightArm": Vector3(0.05, 0, 0.2), "RightForearm": Vector3(2.0, 0, 0), "Torso": Vector3(-0.24, -0.6, 0), "Head": Vector3(0.12, 0.5, 0)}],
+		[0.42, {}]],
+	"kick": [[0.0, {"RightLeg": Vector3(1.35, 0, 0.1), "RightShin": Vector3(-1.9, 0, 0), "RightFoot": Vector3(-0.3, 0, 0), "LeftArm": Vector3(0.9, 0, 0.1), "LeftForearm": Vector3(1.4, 0, 0), "RightArm": Vector3(-0.2, 0, 0.5), "RightForearm": Vector3(0.9, 0, 0), "Torso": Vector3(0.18, -0.2, 0)}],
+		[0.09, {"RightLeg": Vector3(1.75, 0, 0.0), "RightShin": Vector3(-0.05, 0, 0), "RightFoot": Vector3(0.35, 0, 0), "LeftArm": Vector3(0.6, 0, -0.4), "LeftForearm": Vector3(1.0, 0, 0), "RightArm": Vector3(-0.5, 0, 0.6), "RightForearm": Vector3(0.6, 0, 0), "Torso": Vector3(0.48, 0.25, 0), "Head": Vector3(-0.35, -0.2, 0)}],
+		[0.2, {"RightLeg": Vector3(1.68, 0, 0.0), "RightShin": Vector3(-0.12, 0, 0), "RightFoot": Vector3(0.35, 0, 0), "LeftArm": Vector3(0.6, 0, -0.4), "LeftForearm": Vector3(1.0, 0, 0), "RightArm": Vector3(-0.5, 0, 0.6), "RightForearm": Vector3(0.6, 0, 0), "Torso": Vector3(0.44, 0.22, 0), "Head": Vector3(-0.32, -0.18, 0)}],
+		[0.33, {"RightLeg": Vector3(1.1, 0, 0.0), "RightShin": Vector3(-1.5, 0, 0), "Torso": Vector3(0.1, 0, 0)}],
+		[0.5, {}]],
+	"parry": [[0.0, {"LeftArm": Vector3(1.45, 0, 0.55), "LeftForearm": Vector3(1.0, 0, 0), "RightArm": Vector3(1.0, 0, -0.35), "RightForearm": Vector3(1.3, 0, 0), "Torso": Vector3(0.0, 0.55, 0), "Head": Vector3(0, -0.45, 0)}],
+		[0.12, {"LeftArm": Vector3(1.35, 0, -0.65), "LeftForearm": Vector3(0.6, 0, 0), "RightArm": Vector3(1.25, 0, -0.1), "RightForearm": Vector3(0.9, 0, 0), "Torso": Vector3(-0.08, -0.5, 0), "Head": Vector3(0, 0.4, 0)}],
+		[0.3, {"LeftArm": Vector3(1.2, 0, -0.7), "LeftForearm": Vector3(0.7, 0, 0), "RightArm": Vector3(1.3, 0, 0.0), "RightForearm": Vector3(0.5, 0, 0), "Torso": Vector3(-0.1, -0.4, 0), "Head": Vector3(0, 0.35, 0)}],
+		[0.55, {}]],
+	"glide": [[0.0, {"LeftArm": Vector3(-0.7, 0, -0.35), "LeftForearm": Vector3(0.25, 0, 0), "RightArm": Vector3(-0.7, 0, 0.35), "RightForearm": Vector3(0.25, 0, 0), "Torso": Vector3(-0.5, 0, 0), "Head": Vector3(0.4, 0, 0)}],
+		[0.45, {"LeftArm": Vector3(-0.8, 0, -0.3), "LeftForearm": Vector3(0.2, 0, 0), "RightArm": Vector3(-0.8, 0, 0.3), "RightForearm": Vector3(0.2, 0, 0), "Torso": Vector3(-0.42, 0, 0), "Head": Vector3(0.35, 0, 0)}],
+		[0.75, {}]],
+	"breathe": [[0.0, {}], [0.16, {"LeftArm": Vector3(0.85, 0, 0.55), "LeftForearm": Vector3(1.55, 0, 0), "RightArm": Vector3(0.85, 0, -0.55), "RightForearm": Vector3(1.55, 0, 0), "Torso": Vector3(-0.22, 0, 0), "Head": Vector3(-0.35, 0, 0)}],
+		[0.55, {"LeftArm": Vector3(0.9, 0, 0.55), "LeftForearm": Vector3(1.6, 0, 0), "RightArm": Vector3(0.9, 0, -0.55), "RightForearm": Vector3(1.6, 0, 0), "Torso": Vector3(-0.2, 0, 0), "Head": Vector3(-0.3, 0, 0)}],
+		[0.8, {"LeftArm": Vector3(2.2, 0, -0.5), "LeftForearm": Vector3(0.3, 0, 0), "RightArm": Vector3(2.2, 0, 0.5), "RightForearm": Vector3(0.3, 0, 0), "Torso": Vector3(0.18, 0, 0), "Head": Vector3(0.25, 0, 0)}],
+		[1.2, {}]],
 	"flinch": [[0.0, {"Torso": Vector3(0.38, 0.2, 0), "Head": Vector3(-0.3, 0, 0.1)}], [0.12, {"Torso": Vector3(0.25, 0.15, 0), "Head": Vector3(-0.2, 0, 0.05)}], [0.34, {}]],
 }
 
@@ -143,6 +170,7 @@ const HOLD := {
 	"two": {"RightArm": Vector3(0.55, 0, -0.3), "RightForearm": Vector3(1.0, 0, 0), "RightItem": Vector3(-0.55, 0, 0), "LeftArm": Vector3(0.6, 0, 0.5), "LeftForearm": Vector3(0.95, 0, 0), "Torso": Vector3(-0.05, 0.12, 0)},
 	"haft": {"RightArm": Vector3(0.5, 0, -0.2), "RightForearm": Vector3(0.95, 0, 0), "RightItem": Vector3(0.15, 0, 0.55), "LeftArm": Vector3(0.35, 0, 0.45), "LeftForearm": Vector3(1.15, 0, 0), "Torso": Vector3(-0.1, 0.1, 0)},
 	"grip": {"LeftArm": Vector3(1.35, 0, 0.1), "LeftForearm": Vector3(0.25, 0, 0), "RightArm": Vector3(0.1, 0, 0.35), "RightForearm": Vector3(0.9, 0, 0), "Torso": Vector3(-0.12, -0.3, 0)},
+	"calm": {"LeftArm": Vector3(1.3, 0, 0.05), "LeftForearm": Vector3(0.75, 0, 0), "RightArm": Vector3(0.1, 0, 0.05), "RightForearm": Vector3(1.85, 0, 0), "Torso": Vector3(0.02, -0.5, 0), "Head": Vector3(0.0, 0.48, 0)},
 	"sneak": {"Torso": Vector3(-0.38, 0, 0), "Head": Vector3(0.3, 0, 0)},
 }
 
@@ -261,6 +289,9 @@ func step(delta: float, at: Vector3, yaw: float, hold: String, scale_up: float) 
 	if dazed and not lying:
 		_add(pose, "Head", Vector3(-0.35 + 0.1 * sin(_clock * 2.0), 0, 0.22 * sin(_clock * 1.3)))
 		_add(pose, "Torso", Vector3(-0.1, 0, 0.07 * sin(_clock * 1.3 + 0.6)))
+	if hold == "calm": # the hands never stop, slow as water
+		_add(pose, "LeftArm", Vector3(0.14 * sin(_clock * 1.7), 0, 0.12 * cos(_clock * 1.7)))
+		_add(pose, "RightForearm", Vector3(0.16 * sin(_clock * 1.7 + 1.2), 0, 0))
 	if angry and not lying:
 		_add(pose, "Torso", Vector3(-0.14 + 0.05 * sin(_clock * 6.5), 0, 0))
 		_add(pose, "Head", Vector3(0.1, 0, 0))
@@ -301,7 +332,26 @@ func step(delta: float, at: Vector3, yaw: float, hold: String, scale_up: float) 
 			continue
 		_turns[name] = (_turns[name] as Vector3).lerp(pose.get(name, Vector3.ZERO), ease)
 		joints[name].rotation = _turns[name]
-	_legs(delta, at, yaw, hips_yaw, stride, turned / maxf(delta, 0.0001), lying, hold == "sneak", scale_up)
+	_legs(delta, at, yaw, hips_yaw, stride, turned / maxf(delta, 0.0001), lying, hold in ["sneak", "calm"], scale_up)
+	if _clip != "" and not lying:
+		_lift()
+
+
+## A clip may take the leg that would otherwise be walking.
+func _lift() -> void:
+	var found := _sample(_clip, _clip_at)
+	if found.is_empty():
+		return
+	var k := smoothstep(0.0, 1.0, found[2])
+	for name: String in ["LeftLeg", "LeftShin", "LeftFoot", "RightLeg", "RightShin", "RightFoot"]:
+		if not joints.has(name) or not (found[0].has(name) or found[1].has(name)):
+			continue
+		var walking: Quaternion = joints[name].quaternion
+		var from: Quaternion = Quaternion.from_euler(found[0][name]) if found[0].has(name) else walking
+		var to: Quaternion = Quaternion.from_euler(found[1][name]) if found[1].has(name) else walking
+		joints[name].quaternion = from.slerp(to, k)
+	if joints.has("SkirtFront"): # the hem goes up with the knee
+		joints["SkirtFront"].rotation.x = maxf(joints["SkirtFront"].rotation.x, joints["RightLeg"].rotation.x * 0.62)
 
 
 ## The wizard's book: lowered and shut on the run, raised with a lifted page and a rune

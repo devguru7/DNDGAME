@@ -10,9 +10,11 @@ const Motion := preload("res://view/motion.gd")
 const BeastMotion := preload("res://view/beast_motion.gd")
 const Forms := preload("res://core/forms.gd")
 const Wild := preload("res://view/wild.gd")
+const Wind := preload("res://view/wind.gd")
+const Monk := preload("res://sim/monk.gd") # only for the order of the blows
 
 const PAINT := {"fighter": Color(0.62, 0.20, 0.16), "wizard": Color(0.17, 0.30, 0.62), "guard": Color(0.33, 0.36, 0.34),
-	"rogue": Color(0.28, 0.20, 0.34), "barbarian": Color(0.55, 0.40, 0.28), "bard": Color(0.18, 0.44, 0.37), "priest": Color(0.82, 0.76, 0.60), "druid": Color(0.26, 0.40, 0.24),
+	"rogue": Color(0.28, 0.20, 0.34), "barbarian": Color(0.55, 0.40, 0.28), "bard": Color(0.18, 0.44, 0.37), "priest": Color(0.82, 0.76, 0.60), "druid": Color(0.26, 0.40, 0.24), "monk": Color(0.50, 0.55, 0.57),
 	"lookout": Color(0.24, 0.36, 0.22), "keeper": Color(0.10, 0.27, 0.30), "mechanic": Color(0.45, 0.33, 0.22)}
 const MUZZLE := {"wolf": Vector3(0, -0.2, -0.12), "bear": Vector3(0, -0.2, -0.16), "cat": Vector3(0, -0.09, -0.12)} # out of the crosshair
 const SIZE := {"guard": 1.12, "keeper": 1.75}
@@ -32,6 +34,7 @@ var form := "" # the beast a druid is now; a change of it needs a new figure
 var on_map := true # false on the turntable of the wardrobe
 var focus := false # aiming or preparing a spell
 var busy := false # hands at a lock, a mirror or a rope
+var calm := false # Patient Defense: waiting for the blow
 var glowing := false # marked by a starry wisp
 
 var _collider: CollisionShape3D
@@ -54,6 +57,8 @@ var _back_shield: Node3D # where the shield hangs while both hands hold the swor
 var _die: MeshInstance3D # the bard's gift floats by the shoulder until it is thrown
 var _dream: Node3D # splinters of the hypnotic pattern before the eyes
 var _fetters: Node3D # roots around the shins
+var _calm: Node3D # two slow arcs around one who only defends
+var _stars: Node3D # they circle over a stunned head
 var _wisp: MeshInstance3D # the little star that shows where a marked one is
 
 
@@ -354,6 +359,17 @@ func _show_gifts(state: Dictionary) -> void:
 		add_child(_fetters)
 	if _fetters != null:
 		_fetters.visible = held
+	var stunned: bool = state["hp"] > 0 and "stunned" in Conditions.present(state)
+	if stunned and _stars == null:
+		_stars = Node3D.new()
+		for i in 4:
+			var spark := _gem(0.055, Color(1.0, 0.85, 0.3))
+			spark.position = Vector3(0.32, 0.03 * (i % 2), 0).rotated(Vector3.UP, TAU * i / 4.0)
+			_stars.add_child(spark)
+		_stars.position = Vector3(0, _crown() + 0.12, 0)
+		_body.add_child(_stars)
+	if _stars != null:
+		_stars.visible = stunned and not _first_person
 	if glowing and _wisp == null:
 		_wisp = _gem(0.07, Color(0.85, 0.93, 1.0))
 		(_wisp.material_override as StandardMaterial3D).emission_energy_multiplier = 2.5
@@ -434,7 +450,7 @@ func cast(clip := "") -> void:
 	if clip != "":
 		_motion.play(clip)
 		return
-	_motion.play({"priest": "raise", "bard": "sweep"}.get(kind, "cast"))
+	_motion.play({"priest": "raise", "bard": "sweep", "monk": "breathe"}.get(kind, "cast"))
 
 
 ## A short tune: for a friend, or under a whispered word.
@@ -444,7 +460,7 @@ func strum() -> void:
 
 ## The shield or the empty hand comes up: a reaction.
 func defend() -> void:
-	_motion.play("flinch" if form != "" else "guard" if kind in ["fighter", "priest", "druid"] else "ward")
+	_motion.play("flinch" if form != "" else "guard" if kind in ["fighter", "priest", "druid"] else "parry" if kind == "monk" else "ward")
 
 
 ## The shield goes forward with the whole body behind it.
@@ -473,9 +489,15 @@ func answer() -> void:
 		_motion.play("nod" if kind in ["fighter", "priest"] or form != "" else "answer") # a shield would hide the face
 
 
-func swing() -> void:
+## move: the blow the server names, a monk's fist, palm or foot.
+func swing(move := "") -> void:
 	_windup = 0.0
 	_swings += 1
+	if kind == "monk":
+		if move == "": # pressed here, the answer is still on its way
+			move = Monk.MOVES[int(data.get("combo", 0)) % Monk.MOVES.size()][0]
+		_motion.play(move)
+		return
 	if form != "":
 		_motion.play({"wolf": "bite", "cat": "scratch"}.get(form, "claw" if _swings % 2 == 1 else "claw_left"))
 		return
@@ -543,6 +565,14 @@ func _process(delta: float) -> void:
 	if _die != null and _die.visible:
 		_die.rotation.y += delta * 2.0
 		_die.position.y = _crown() + 0.03 * sin(Time.get_ticks_msec() * 0.003)
+	if _stars != null and _stars.visible:
+		_stars.rotation.y += delta * 4.0
+	if calm and _calm == null:
+		_calm = Wind.guard_arcs()
+		add_child(_calm)
+	if _calm != null:
+		_calm.visible = calm and not data["dead"]
+		_calm.rotation.y -= delta * 1.6
 	if dreaming():
 		_dream.rotation.y += delta * 2.6
 		for splinter: Node3D in _dream.get_children():
@@ -563,6 +593,8 @@ func _process(delta: float) -> void:
 		hold = "two"
 	elif kind == "barbarian" and not _first_person:
 		hold = "haft"
+	elif calm:
+		hold = "calm"
 	elif data.get("hidden", false) and (kind == "rogue" or form != ""):
 		hold = "sneak"
 	if _frozen and not down:

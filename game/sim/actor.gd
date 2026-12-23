@@ -99,6 +99,16 @@ var claw_at := 0 # until when the second blow of a pair still belongs to the fir
 var trip_at := 0
 var stray := false # a cat nobody saw changing: no foe pays it any mind
 var lit_until := 0 # anybody: glows with a starry wisp and cannot be invisible
+var poise := 0 # monk: focus points
+var renewed := false # Uncanny Metabolism already used
+var style := "" # what a flurry does to those it hits
+var stunning := false # the next blow that lands tries to stun
+var stun_at := 0
+var flurry: Dictionary = {} # {"left", "at", "target", "hits", "paid"} while one is under way
+var combo := 0 # which limb strikes next
+var daggers := 0
+var patient_until := 0 # Patient Defense: attacks have disadvantage
+var shaken_until := 0 # anybody: the next attack against has advantage
 var flee_until := 0 # driven off, no will of its own
 var flee_to := Vector3.ZERO
 var clock := 0 # the last tick this body moved, for the timed speed changes
@@ -122,7 +132,7 @@ func setup(actor_id: int, actor_kind: String, data: Dictionary, at: Vector3) -> 
 	var body: Dictionary = C.MONSTERS.get(kind, {})
 	radius = float(body.get("radius", C.ACTOR_RADIUS))
 	base_speed = float(body.get("speed", C.WALK_SPEED))
-	if kind == "barbarian":
+	if kind in ["barbarian", "monk"]:
 		base_speed *= C.LIGHT_FEET
 	collision_layer = C.LAYER_ACTOR
 	collision_mask = C.LAYER_WORLD | C.LAYER_ACTOR
@@ -133,6 +143,8 @@ func setup(actor_id: int, actor_kind: String, data: Dictionary, at: Vector3) -> 
 			weapon = "bow"
 		if kind == "druid":
 			shape = Forms.ORDER[0]
+		if kind == "monk":
+			style = C.STYLES[0][0]
 		refill()
 	_capsule.shape = CapsuleShape3D.new()
 	add_child(_capsule)
@@ -177,6 +189,10 @@ func refill() -> void:
 			verses = C.VERSES
 		"druid":
 			shapes = C.SHAPES
+		"monk":
+			poise = C.POISE
+			daggers = C.DAGGERS
+			renewed = false
 		"barbarian":
 			rages = C.RAGES
 			hatchets = C.HATCHETS
@@ -263,8 +279,10 @@ func fall_out() -> void:
 	dash_until = 0
 	disengage_until = 0
 	surge_swings = 0
+	flurry = {}
 	hidden = 0
 	if hp <= 0 or captured:
+		patient_until = 0
 		rage_until = 0
 		reckless_until = 0
 	buffered = {}
@@ -373,4 +391,5 @@ func state() -> Dictionary:
 		"rages": rages, "rage": rage_until, "reckless": reckless, "reckless_until": reckless_until, "hatchets": hatchets,
 		"verses": verses, "bardic": bardic_until, "flees": flee_until, "sapped": sapped_until,
 		"shapes": shapes, "shape": shape, "form": form, "stray": stray, "lit": lit_until,
+		"poise": poise, "renewed": renewed, "style": style, "stunning": stunning, "daggers": daggers, "combo": combo, "patient": patient_until, "shaken": shaken_until,
 	}

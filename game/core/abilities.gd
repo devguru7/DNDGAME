@@ -27,6 +27,15 @@ const ALL := {
 	"reckless": {"class": "barbarian", "key": 3, "name": "Безрассудная атака", "aim": "self"},
 	"hatchet": {"class": "barbarian", "key": 4, "name": "Метнуть топорик", "aim": "foe"},
 
+	"fists": {"class": "monk", "key": 0, "name": "Удар рукой или ногой", "aim": "foe"},
+	"flurry": {"class": "monk", "key": 1, "name": "Шквал ударов", "aim": "foe"},
+	"flurry_style": {"class": "monk", "key": 1, "alt": true, "name": "Приём шквала", "aim": "self"},
+	"wind_step": {"class": "monk", "key": 2, "name": "Поступь ветра", "aim": "self"},
+	"patience": {"class": "monk", "key": 2, "alt": true, "name": "Терпеливая оборона", "aim": "self"},
+	"stunning_strike": {"class": "monk", "key": 3, "name": "Оглушающий удар", "aim": "self"},
+	"renewal": {"class": "monk", "key": 3, "alt": true, "name": "Собраться с духом", "aim": "self"},
+	"dagger": {"class": "monk", "key": 4, "name": "Метнуть кинжал", "aim": "foe"},
+
 	"fire_bolt": {"class": "wizard", "key": 0, "name": "Огненный снаряд", "aim": "foe", "circle": 0, "word": "снаряд",
 		"voice": ["Огненный снаряд", "Искра, лети"], "heard": []},
 	"fireball": {"class": "wizard", "key": 1, "name": "Огненный шар", "aim": "place", "circle": 3, "word": "шар",

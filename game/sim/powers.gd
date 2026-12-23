@@ -12,6 +12,7 @@ const Actor := preload("res://sim/actor.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Bard := preload("res://sim/bard.gd")
 const Druid := preload("res://sim/druid.gd")
+const Monk := preload("res://sim/monk.gd")
 
 
 # --- dice ------------------------------------------------------------------
@@ -60,6 +61,7 @@ static func save(m: Node, actor: Actor, ability: String, dc: int, cover := 0) ->
 	var bonus := int(actor.stats[ability + "_save"]) + cover - Ailments.burden(actor)
 	# Danger Sense helps a barbarian who can act, a rage every barbarian's Strength.
 	var better := actor.kind == "barbarian" and ((ability == "dex" and actor.can_act()) or (ability == "str" and raging(m, actor)))
+	better = better or ability == "dex" and Monk.evades(m, actor)
 	var face := Rules.d20(m.dice, better, ability == "dex" and actor.has("restrained"))
 	var extra := bless_die(m, actor)
 	var last := rescue(m, actor, face, bonus + extra, dc)
@@ -152,29 +154,39 @@ static func _reckless(m: Node, actor: Actor) -> String:
 
 ## Thrown with Strength: rage and recklessness count, the great axe stays in the other hand.
 static func _hatchet(m: Node, actor: Actor, target: Actor, aim: Vector3) -> String:
+	return throw_blade(m, actor, target, aim, {"field": "hatchets", "none": "Топорики кончились", "event": "hatchet", "interval": C.AXE_INTERVAL,
+		"near": C.HATCHET_RANGE, "far": C.HATCHET_LONG, "weapon": "Топорик", "sides": 6, "vex": true, "type": ""})
+
+
+## what: the field with the supply, the ranges, the die and the name of the thrown thing.
+static func throw_blade(m: Node, actor: Actor, target: Actor, aim: Vector3, what: Dictionary) -> String:
 	var reason := _main_ready(m, actor)
 	if reason != "":
 		return reason
-	if actor.hatchets <= 0:
-		return "Топорики кончились"
+	if int(actor.get(what["field"])) <= 0:
+		return what["none"]
 	if target != null and (target.is_hero() or not target.in_fight()):
 		target = null
 	if target != null and Ailments.charmed_by(actor, target):
 		return CHARMED
 	var goal := target.eye() if target != null else aim
 	var distance := actor.eye().distance_to(goal)
-	if distance > C.HATCHET_LONG:
-		return "Слишком далеко: до 18 м"
-	actor.attack_ready_at = m.tick + C.AXE_INTERVAL
-	actor.hatchets -= 1
+	if distance > what["far"]:
+		return "Слишком далеко: до %d м" % what["far"]
+	actor.attack_ready_at = m.tick + int(what["interval"])
+	actor.set(what["field"], int(actor.get(what["field"])) - 1)
 	actor.channel_until = 0
 	var blocked: Dictionary = m.ray(actor.eye(), goal)
 	var end: Vector3 = goal if blocked.is_empty() else blocked["position"]
-	m.emit("hatchet", {"actor": actor.id, "from": actor.eye(), "to": end})
+	m.emit(what["event"], {"actor": actor.id, "from": actor.eye(), "to": end})
 	if not blocked.is_empty():
 		m.emit("wall", {"at": end})
 	elif target != null:
-		m.strike(actor, target, "Топорик", 1, 6, 4, true, {"dis": distance > C.HATCHET_RANGE, "vex": true})
+		var options := {"dis": distance > what["near"], "vex": what["vex"]}
+		if what["type"] != "":
+			options["type"] = what["type"]
+		if m.strike(actor, target, what["weapon"], 1, what["sides"], 4, true, options) and actor.kind == "monk":
+			Monk.landed(m, actor, target)
 	actor.hidden = 0
 	return ""
 
@@ -399,6 +411,8 @@ static func skill(m: Node, actor: Actor, number: int, alt: bool, target: Actor, 
 			return _healing_word(m, actor, target, alt)
 	if actor.kind == "druid" and number >= 1 and number <= 4:
 		return Druid.skill(m, actor, number, alt, target, aim)
+	if actor.kind == "monk" and number >= 1 and number <= 4:
+		return Monk.skill(m, actor, number, alt, target, aim)
 	if number == 5:
 		return _potion(m, actor, target) if actor.form == "" else Druid.PAWS
 	return "Такого умения нет"
@@ -574,6 +588,9 @@ static func rest(m: Node) -> void:
 				hero.hatchets = C.HATCHETS
 			"bard":
 				hero.verses = C.VERSES
+			"monk":
+				hero.poise = C.POISE
+				hero.daggers = C.DAGGERS
 			"druid":
 				hero.shapes = mini(C.SHAPES, hero.shapes + 1)
 			"priest":
@@ -911,6 +928,8 @@ static func guards_reach(m: Node, actor: Actor) -> bool:
 			return actor.react == "on"
 		"barbarian", "druid":
 			return actor.react == "all"
+		"monk":
+			return actor.react in ["all", "attack"]
 		"bard":
 			return actor.react == "attack"
 		"guard", "keeper":

@@ -337,6 +337,17 @@ func _placing() -> void:
 	sim.actors[111].capture()
 	_steps(sim, 2)
 	t.check(sim.phase == "ended" and sim.result == "victory", "all of them out: victory")
+	# Help the master sends in the middle of a fight is a foe like any other.
+	sim.game_master("replay", {})
+	sim.brains.clear()
+	t.check(sim.game_master("spawn", {"what": "lookout", "place": 0}) == "" and sim.actors.has(112), "help arrives during the fight")
+	for id: int in [100, 110, 111]:
+		sim.actors[id].set_dead()
+	_steps(sim, 2)
+	t.check(sim.phase == "running", "and the fight is not won over its head")
+	sim.actors[112].set_dead()
+	_steps(sim, 2)
+	t.check(sim.phase == "ended" and sim.result == "victory", "it is won with the last of them")
 	sim.game_master("lobby", {})
 	t.check(sim.game_master("clear", {}) == "" and sim.actors.size() == 2 and sim.placed.is_empty(), "the master clears the yard")
 	sim.game_master("spawn", {"what": "guard", "place": 1})

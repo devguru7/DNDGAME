@@ -109,7 +109,9 @@ func _drive() -> void:
 		var direction := to.normalized()
 		if now < int(track[2]):
 			direction = direction.rotated(PI / 2 * float(track[3]))
-		heroes[name].send_input(direction, atan2(-direction.x, -direction.y), true)
+		# What the script sees is a fifth of a second old on a bad network, and it has no
+		# prediction: running up to the last point would carry the hero past it.
+		heroes[name].send_input(direction, atan2(-direction.x, -direction.y), route.size() > 1 or to.length() > 2.5)
 
 
 func _walk(name: String, points: Array, seconds: float = 40.0) -> bool:
@@ -295,6 +297,7 @@ func _second_part() -> void:
 	routes["Даша"] = [Map.ring_point(220.0, 9.6), Map.ring_point(250.0, 9.6), Map.ring_point(264.0, 10.4), Vector3(31, 4, -10.6)]
 	step("two heroes reach the mirrors", await _until(func() -> bool: return not routes.has("Боря") and not routes.has("Даша"), 30.0))
 	var next := 0
+	var returned := 0
 	var mirrors := [["Боря", "mirror_south"], ["Даша", "mirror_north"]]
 	var deadline := Time.get_ticks_msec() + 60000
 	while gm.snap["phase"] == "running" and Time.get_ticks_msec() < deadline:
@@ -307,8 +310,14 @@ func _second_part() -> void:
 				var me := _me(name)
 				if gm.snap["mission"]["turned"].has(id) or me["channel_kind"] != "":
 					continue
+				var place: Vector3 = Map.BRACES[id]["point"]
 				if me["prone"]:
 					heroes[name].send_command("stand")
+				elif Vector2(place.x - me["pos"].x, place.z - me["pos"].z).length() > 1.3: # drifted or pushed away
+					if not routes.has(name):
+						returned += 1
+						routes[name] = [Vector3(place.x, 4, place.z - signf(place.z) * 1.0)]
+						progress.erase(name)
 				elif int(gm.snap["mission"]["braces"][id]) > 0:
 					var point: Vector3 = Map.BRACES[id]["point"]
 					var to: Vector3 = point - me["pos"]
@@ -326,6 +335,7 @@ func _second_part() -> void:
 		for event: Dictionary in events:
 			kinds[event["kind"]] = kinds.get(event["kind"], 0) + 1
 		print("PARTY note events ", kinds, " · last ", events.slice(-12).map(func(e: Dictionary) -> Array: return [e["kind"], e["data"]]))
+	print("PARTY note walked back to a mirror %d times" % returned)
 	step("both mirrors are turned: the ship is saved", gm.snap["result"] == "mirrors")
 	await _wait(1.0)
 	step("exactly one result is announced", _seen("result").size() == 1)
