@@ -19,11 +19,11 @@ var _view: View
 var _main: Node
 
 
+## Half of the classes are here, the other half in test_view_more.gd, the beasts in test_view_beast.gd: they run side by side.
 func run(tree: SceneTree) -> void:
 	t = tree
 	_names()
-	await _classes()
-	await _beast()
+	await _classes(C.HEROES.keys().slice(0, 6))
 
 
 func _frames(count: int) -> void:
@@ -143,14 +143,14 @@ func _healing_touch(actor: Node) -> void:
 	await _frames(6)
 
 
-func _classes() -> void:
+func _classes(half: Array) -> void:
 	_main = Main.new() # only its helpers are used; it is never added to the tree
 	_server = Server.new()
 	t.root.add_child(_server)
 	var port := 24000 + randi() % 8000
 	t.check(_server.start(port, {"gm": "mastercode", "hero": "herocode"}) == OK, "view test server starts")
 	var started := false
-	for cls: String in C.HEROES:
+	for cls: String in half:
 		await _join(cls, "herocode", port)
 		var seat: int = _client.seat
 		t.check(seat > 0 and _server.sim.actors[seat].kind == cls, "%s joins over the network" % cls)

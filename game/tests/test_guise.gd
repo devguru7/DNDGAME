@@ -23,7 +23,7 @@ class Desk extends Node: # stands where main.gd stands
 
 func run(tree: SceneTree) -> void:
 	t = tree
-	Heroes.path = "user://heroes-test-%d.cfg" % OS.get_process_id()
+	Heroes.path = "user://heroes-test-%d.json" % OS.get_process_id()
 	Settings.path = "user://settings-guise-%d.cfg" % OS.get_process_id()
 	_tables()
 	_words()
@@ -31,7 +31,7 @@ func run(tree: SceneTree) -> void:
 	_rules()
 	await _editor()
 	await _table()
-	for path: String in [Heroes.path, Settings.path]:
+	for path: String in [Heroes.path, Heroes.path + ".broken", Settings.path]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 
@@ -377,15 +377,18 @@ func _editor() -> void:
 	Heroes.keep(many)
 	editor.open_page("kept")
 	t.check(Heroes.all().size() == Heroes.LIMIT and _button(editor, "Сохранить этого").disabled, "twelve at most")
-	var file := ConfigFile.new()
-	file.set_value("heroes", "list", [{"cls": "lich"}, 7, null, {"cls": "bard", "kin": "ghost", "guise": {"hair": 5, "beard": "x".repeat(400), "dye": "teal"}, "name": "Очень длинное имя героя", "bio": 3}])
-	file.save(Heroes.path)
+	var file := FileAccess.open(Heroes.path, FileAccess.WRITE)
+	file.store_string(JSON.stringify([{"cls": "lich"}, 7, null, {"cls": "bard", "kin": "ghost", "guise": {"hair": 5, "beard": "x".repeat(400), "dye": "teal"}, "name": "Очень длинное имя героя", "bio": 3}]))
+	file.close()
 	kept = Heroes.all()
 	t.check(kept.size() == 1 and kept[0]["kin"] == "human" and kept[0]["guise"] == {"dye": "teal"} and kept[0]["name"].length() <= C.NAME_LIMIT, "a damaged file gives what is sound: %s" % [kept])
 	var broken := FileAccess.open(Heroes.path, FileAccess.WRITE)
-	broken.store_string("[heroes\nlist=((((")
+	broken.store_string("[{\"cls\": \"bard\", ((((")
 	broken.close()
 	t.check(Heroes.all().is_empty(), "or nobody")
+	Heroes.keep([Heroes.fresh("monk")] as Array[Dictionary])
+	t.check(Heroes.all().size() == 1 and FileAccess.get_file_as_string(Heroes.path + ".broken").ends_with("(((("), "the next hero does not wipe the unreadable file")
+	Heroes.keep([] as Array[Dictionary])
 	# Taking everything back.
 	editor.open({"cls": "monk", "look": "pier", "kin": "orc", "line": "", "guise": {}, "name": "", "bio": ""})
 	editor.choose("scar", "eye")

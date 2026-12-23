@@ -6,7 +6,7 @@ extends SceneTree
 ## suites here, "-- serial" all of them one after another in this process.
 
 ## Loaded at run time: a script that does not compile must fail the run, not hang it.
-const SUITES := ["test_sim", "test_mission", "test_heroes", "test_barbarian", "test_conditions", "test_bard", "test_druid", "test_monk", "test_paladin", "test_ranger", "test_sorcerer", "test_warlock", "test_kin", "test_regressions", "test_save", "test_net", "test_view", "test_gifts", "test_guise", "test_looks", "test_moves", "test_window", "test_practice", "test_processes", "test_voice"]
+const SUITES := ["test_sim", "test_mission", "test_heroes", "test_barbarian", "test_conditions", "test_bard", "test_druid", "test_monk", "test_paladin", "test_ranger", "test_sorcerer", "test_warlock", "test_kin", "test_regressions", "test_save", "test_gifts", "test_guise", "test_looks", "test_moves", "test_window", "test_net", "test_processes", "test_voice", "test_view", "test_view_more", "test_view_beast", "test_practice"]
 
 ## A script error anywhere fails the run, even inside a signal handler.
 class Watch extends Logger:
@@ -21,7 +21,7 @@ var checks := 0
 var failures := 0
 # A script error silently aborts a test group, so every group has to report its end.
 var groups_done := 0
-const GROUPS := 207
+const GROUPS := 208
 
 
 func check(condition: bool, label: String) -> void:
@@ -75,6 +75,7 @@ func _apart() -> void:
 	var running := {} # process -> [suite, log file, started]
 	var seats := clampi(OS.get_processor_count(), 2, 6)
 	var line := RegEx.create_from_string("PART (\\S+) checks=(\\d+) failures=(\\d+) script_errors=(\\d+) groups=(\\d+)")
+	var complaint := RegEx.create_from_string("(?m)^(SCRIPT ERROR|ERROR|Parse Error):.*$")
 	while not waiting.is_empty() or not running.is_empty():
 		while running.size() < seats and not waiting.is_empty():
 			var suite: String = waiting.pop_front()
@@ -95,6 +96,8 @@ func _apart() -> void:
 			if not clean:
 				print(text.strip_edges()) # where a child has no console of its own
 			check(clean, "%s ran to the end without failures" % suite)
+			var noise := complaint.search(text) # the build script of the kit refuses such output too
+			check(noise == null, "%s prints an engine error: %s" % [suite, "" if noise == null else noise.get_string().left(200)])
 			if found != null:
 				checks += int(found.get_string(2))
 				failures += int(found.get_string(3))

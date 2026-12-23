@@ -8,7 +8,7 @@ const Guise := preload("res://core/guise.gd")
 
 const LIMIT := 12
 
-static var path := "user://heroes.cfg"
+static var path := "user://heroes.json"
 
 
 ## A hero as the editor keeps it. guise may hold choices this species cannot show: they wait.
@@ -34,12 +34,15 @@ static func proper(raw: Variant) -> Dictionary:
 	return out
 
 
+## The list in the file, or null when it cannot be read.
+static func _stored() -> Variant:
+	var reader := JSON.new() # parse() of an instance tells of a mistake quietly
+	return reader.data if FileAccess.file_exists(path) and reader.parse(FileAccess.get_file_as_string(path)) == OK else null
+
+
 static func all() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	var file := ConfigFile.new()
-	if file.load(path) != OK:
-		return out
-	var list: Variant = file.get_value("heroes", "list", [])
+	var list: Variant = _stored()
 	for raw: Variant in (list if list is Array else []):
 		var hero := proper(raw)
 		if not hero.is_empty() and out.size() < LIMIT:
@@ -47,10 +50,16 @@ static func all() -> Array[Dictionary]:
 	return out
 
 
+## The new file takes the place of the old one in one step; an unreadable one is put aside.
 static func keep(list: Array[Dictionary]) -> void:
-	var file := ConfigFile.new()
-	file.set_value("heroes", "list", Array(list.slice(0, LIMIT)))
-	file.save(path)
+	if FileAccess.file_exists(path) and not _stored() is Array:
+		DirAccess.copy_absolute(path, path + ".broken")
+	var file := FileAccess.open(path + ".tmp", FileAccess.WRITE)
+	if file == null:
+		return
+	file.store_string(JSON.stringify(list.slice(0, LIMIT), "\t"))
+	file.close()
+	DirAccess.rename_absolute(path + ".tmp", path)
 
 
 static func caption(hero: Dictionary) -> String:
