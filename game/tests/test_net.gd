@@ -5,6 +5,7 @@ const C := preload("res://core/config.gd")
 const Server := preload("res://net/server.gd")
 const Client := preload("res://net/client.gd")
 const Invite := preload("res://net/invite.gd")
+const Transport := preload("res://net/transport.gd")
 const Skills := preload("res://core/skills.gd")
 const Arena := preload("res://sim/arena.gd")
 const Gear := preload("res://sim/gear.gd")
@@ -48,6 +49,7 @@ func _pure() -> void:
 	for junk in ["", "TB1:", "TB1:!!!!", "hello", "TB1:" + Marshalls.utf8_to_base64("[1]"), "TB1:" + Marshalls.utf8_to_base64('{"a":"x","p":0,"c":"y"}')]:
 		t.check(Invite.decode(junk).is_empty(), "junk invitation rejected: " + junk.left(20))
 	_overtaking()
+	_squeezed()
 	t.check(Server.clean_name("  Очень\nдлинное имя героя!!! ").length() <= C.NAME_LIMIT, "names are trimmed")
 
 
@@ -63,6 +65,23 @@ func _overtaking() -> void:
 	client._handle({"t": "snap", "epoch": 1, "tick": 7})
 	t.check(seen[0] == 1 and client.snap["tick"] == 7, "the first snapshot after the welcome is taken")
 	client.free()
+
+
+## The server's long messages travel squeezed. Nobody can send the server a small packet that
+## unfolds into a big one, and broken bytes are dropped.
+func _squeezed() -> void:
+	var host := Transport.new()
+	var guest := Transport.new()
+	t.check(host.host(0, 1) == OK, "a socket for the check opens")
+	var long := {"t": "snap", "list": range(400).map(func(i: int) -> Dictionary: return {"id": i % 7, "name": "Герой"})}
+	var packet := host.pack(long)
+	t.check(packet[0] == Transport.SQUEEZED and packet.size() * 8 < var_to_bytes(long).size() and guest.read(packet) == long, "a long message is squeezed and comes out the same: %d of %d bytes" % [packet.size(), var_to_bytes(long).size()])
+	t.check(host.pack({"t": "ok"}) == var_to_bytes({"t": "ok"}) and guest.read(host.pack({"t": "ok"})) == {"t": "ok"}, "a short one is sent as it is")
+	t.check(guest.pack(long) == var_to_bytes(long) and host.read(packet) == null, "a guest sends plainly, and the server unpacks nothing")
+	var greedy := packet.duplicate()
+	greedy.encode_u32(1, Transport.MAX_PLAIN + 1)
+	t.check(guest.read(greedy) == null and guest.read(PackedByteArray()) == null and guest.read(packet.slice(0, 5)) == null, "too big, empty and cut packets are dropped")
+	host.close()
 
 
 # --- helpers ----------------------------------------------------------------

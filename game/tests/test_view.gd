@@ -16,6 +16,7 @@ var t: SceneTree
 var _server: Server
 var _client: Client
 var _view: View
+var _shots := 0 # how many snapshots the client has had
 var _main: Node
 
 
@@ -26,8 +27,18 @@ func run(tree: SceneTree) -> void:
 	await _classes(C.HEROES.keys().slice(0, 6))
 
 
+## The frames, and what the server has done by then on the screen: on a busy computer ten
+## frames may pass in one gulp with no snapshot between them.
 func _frames(count: int) -> void:
+	var shots := _shots
 	for i in count:
+		await t.physics_frame
+		await t.process_frame
+	if count < 4 or not is_instance_valid(_client) or _client.seat < 0:
+		return
+	for i in 90:
+		if _shots >= shots + 2:
+			return
 		await t.physics_frame
 		await t.process_frame
 
@@ -46,6 +57,7 @@ func _join(cls: String, token: String, port: int, origin := "") -> void:
 	_view = View.new()
 	t.root.add_child(_view)
 	_view.setup(_main, _client, {})
+	_client.snapshot_received.connect(func(_snap: Dictionary) -> void: _shots += 1)
 	_client.failed.connect(func(reason: String) -> void: t.check(false, "%s %s is let in: %s" % [cls, origin, reason]))
 	_client.start("127.0.0.1", port, token, cls, cls + origin.left(3), null, "", "", origin)
 	for i in 200:
