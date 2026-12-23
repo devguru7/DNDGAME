@@ -338,6 +338,7 @@ func _one_flurry() -> void:
 	var guard: Node = server.sim.actors[100]
 	guard.max_hp = 9999
 	guard.hp = 9999
+	guard.wish = Vector3.ZERO # its mind was taken away in mid-step; walking off would earn it a kick
 	body.position = Vector3(-4, 0, 6)
 	guard.position = Vector3(-2.8, 0, 6)
 	await _wait(0.2)
