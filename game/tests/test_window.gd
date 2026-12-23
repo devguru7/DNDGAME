@@ -401,7 +401,8 @@ func _condition_buttons(port: int) -> void:
 	var tools: Node = _view._hud._tools
 	if not tools.visible:
 		_press(KEY_N)
-	await _until(func() -> bool: return tools._anyone.item_count == 2 and not tools._condition_buttons[0].disabled)
+	# The first snapshot may be older than the hero: until then the list has the guest of the window before in it.
+	t.check(await _until(func() -> bool: return tools._anyone.get_item_index(9) >= 0 and tools._source.get_item_index(100) >= 0 and not tools._condition_buttons[0].disabled), "the window lists the hero and the guard")
 	var refused: Array = []
 	_client.command_answered.connect(func(ok: bool, reason: String) -> void:
 		if not ok:
