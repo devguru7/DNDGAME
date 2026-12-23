@@ -307,7 +307,9 @@ func _channel(match_node: Node, actor: Actor, kind: String, ticks: int) -> void:
 func finish_channel(match_node: Node, actor: Actor) -> void:
 	var kind := actor.channel_kind.get_slice(":", 0)
 	var id := actor.channel_kind.get_slice(":", 1)
-	if kind == "sit":
+	if kind == "don":
+		match_node.Gear.bonded(match_node, actor, int(id))
+	elif kind == "sit":
 		Situations.ask(match_node, actor, id)
 	elif kind == "bolt" and braces.get(id, 0) > 0 and _reaches(match_node, actor, Map.WICKET_BACK):
 		break_brace(match_node, id, str(actor.stats["name"]))
@@ -360,10 +362,12 @@ func _save_checkpoint(match_node: Node) -> void:
 				"marks": actor.marks, "prey": actor.prey, "prey_used": actor.prey_used,
 				"points": actor.points, "restored": actor.restored, "innates": actor.innates, "element": actor.element, "known": actor.known.duplicate(), "crafted": actor.crafted,
 				"gifts": actor.gifts.duplicate(), "pledged": actor.pledged, "cunning": actor.cunning, "repel": actor.repel, "wound": actor.wound, "hexing": actor.hexing,
-				"kin_used": actor.kin_used.duplicate(), "kin_ready": actor.kin_ready}})
+				"kin_used": actor.kin_used.duplicate(), "kin_ready": actor.kin_ready,
+				"brews": actor.brews.duplicate()}})
 	checkpoint = {"bodies": bodies, "braces": braces.duplicate(), "turned": turned.duplicate(), "gate_open": gate_open,
 		"talk": talk, "stance": stance, "clues": clues.duplicate(), "lock_key": lock_key,
 		"deeds": deeds.duplicate(true), "tried": tried.duplicate(true), "notes": notes.duplicate(true),
+		"things": match_node.things.duplicate(true), "next_thing": match_node.next_thing,
 		"cargo": "intact" if match_node.cargo == "intact" else "landed", "rope_hp": match_node.rope_hp}
 
 

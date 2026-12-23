@@ -7,6 +7,7 @@ const Client := preload("res://net/client.gd")
 const Invite := preload("res://net/invite.gd")
 const Skills := preload("res://core/skills.gd")
 const Arena := preload("res://sim/arena.gd")
+const Gear := preload("res://sim/gear.gd")
 const Predictor := preload("res://view/predictor.gd")
 
 var t: SceneTree
@@ -23,6 +24,7 @@ func run(tree: SceneTree) -> void:
 	await _lobby_and_return()
 	await _one_surge()
 	await _one_pact()
+	await _one_ring()
 	await _proposals()
 	await _one_die()
 	await _one_shape()
@@ -231,6 +233,80 @@ func _lobby_and_return() -> void:
 	t.check(not replies.is_empty() and str(replies[0].get("reason", "")).contains("Разные версии"), "another version is told why")
 	raw.close()
 	await _close([gm, gm_again, sixth, second, twin, revived, stranger, imitator, newcomer, wrong, back] + heroes)
+
+
+## Two hands at one ring, a gift to a friend whose line has dropped, the same packet six
+## times, and a loaded game: every thing is in exactly one place, the same it was.
+func _one_ring() -> void:
+	_start()
+	server.save_dir = OS.get_cache_dir().path_join("thirdbell-things-%d" % port)
+	DirAccess.make_dir_recursive_absolute(server.save_dir)
+	var gm: Node = await _join("master-code")
+	var first: Node = await _join("hero-code", "fighter", "Аня")
+	var second: Node = await _join("hero-code", "rogue", "Лев")
+	await _send(gm, "start")
+	var sim: Node = server.sim
+	sim.brains.clear()
+	sim.things.clear()
+	sim.actors[1].position = Vector3(-8, 0, 0)
+	sim.actors[2].position = Vector3(-8, 0, 1.2)
+	for round in 6:
+		var ring := Gear.add(sim, "ring_evasion", 0, Vector3(-8, 0, 0.6))
+		ring["left"] = 2
+		sim.actors[1].attack_ready_at = 0
+		sim.actors[2].attack_ready_at = 0
+		for client: Node in ([first, second] if round % 2 == 0 else [second, first]):
+			client.send_command("item", {"do": "take", "id": ring["id"]})
+			client.repeat_last_command()
+		await _until(func() -> bool: return first.snap.get("ground", [0]).is_empty() and first.snap["bag"].size() + second.snap["bag"].size() == round + 1)
+		var late: Node = second if ring["owner"] == 1 else first
+		await _until(func() -> bool: return not _answers[late].is_empty())
+		await _wait(0.1)
+		t.check(_answers[first if late == second else second].is_empty() and _answers[late].all(func(text: String) -> bool: return text == "Это уже подняли"), "only the late hand is refused: %s %s" % [_answers[first], _answers[second]])
+		_answers[late].clear()
+		t.check(Gear.of(sim, 1).size() + Gear.of(sim, 2).size() == round + 1 and _seen(gm, "took").size() == round + 1, "race %d: one ring, one owner" % (round + 1))
+	t.check(first.snap["bag"] == Gear.bag(sim, 1) and second.snap["bag"] == Gear.bag(sim, 2) and not first.snap.has("gm") and gm.snap["gm"]["bags"].size() == 2, "each sees the own bag, the master sees both")
+	sim.things.clear()
+	var acid := Gear.add(sim, "acid", 1, Vector3.ZERO, 5)
+	var pearl := Gear.add(sim, "ring_evasion", 1)
+	pearl["left"] = 1
+	first.send_command("item", {"do": "give", "id": acid["id"], "to": 2, "n": 1})
+	for i in 5:
+		first.repeat_last_command()
+	await _until(func() -> bool: return second.snap["bag"].size() == 1)
+	await _wait(0.3)
+	t.check(acid["n"] == 4 and Gear.of(sim, 2).size() == 1 and Gear.of(sim, 2)[0]["n"] == 1, "six copies of a packet hand over one flask")
+	await _send(second, "item", {"do": "give", "id": pearl["id"], "to": 2, "n": 1})
+	t.check(pearl["owner"] == 1, "nobody helps himself to a friend's bag")
+	# The friend's line drops, the body stands: what was agreed on still changes hands.
+	var key: String = second.resume_key
+	second.leave()
+	await _until(func() -> bool: return not _person(gm, 2).get("connected", true))
+	await _send(first, "item", {"do": "give", "id": pearl["id"], "to": 2, "n": 1})
+	t.check(pearl["owner"] == 2 and Gear.of(sim, 1).size() == 1, "given to a body whose player is away")
+	var back: Node = await _join("", "rogue", "", key)
+	t.check(back.seat == 2 and back.snap["bag"].size() == 2 and back.snap["bag"].any(func(thing: Dictionary) -> bool: return thing["id"] == pearl["id"] and thing["left"] == 1), "the returning friend has it, spent as it was: %s" % [back.snap["bag"]])
+	# The giver vanishes together with the packet: it was either given or not.
+	first.send_command("item", {"do": "give", "id": acid["id"], "to": 2, "n": 4})
+	first.leave()
+	await _wait(0.4)
+	var flasks := func() -> int: return Gear.of(sim, 1).reduce(func(sum: int, thing: Dictionary) -> int: return sum + (thing["n"] if thing["kind"] == "acid" else 0), 0) + Gear.of(sim, 2).reduce(func(sum: int, thing: Dictionary) -> int: return sum + (thing["n"] if thing["kind"] == "acid" else 0), 0)
+	t.check(flasks.call() == 5, "no flask is lost or doubled with the connection: %d" % flasks.call())
+	# Saved, spent, loaded: what was spent is there again, once.
+	await _send(back, "item", {"do": "drop", "id": pearl["id"], "n": 1})
+	await _until(func() -> bool: return back.snap["ground"].size() == 1)
+	var kept: Array = sim.things.values().map(func(thing: Dictionary) -> Array: return [thing["id"], thing["kind"], thing["n"], thing["left"], thing["owner"]])
+	t.check(server.save_game("manual") == "", "saved with a thing on the ground")
+	sim.actors[2].attack_ready_at = 0
+	await _send(back, "item", {"do": "take", "id": pearl["id"]})
+	t.check(server.load_game("manual") == "", "loaded")
+	sim.brains.clear()
+	t.check(sim.things.values().map(func(thing: Dictionary) -> Array: return [thing["id"], thing["kind"], thing["n"], thing["left"], thing["owner"]]) == kept, "every thing is where it was saved")
+	var fresh := Gear.add(sim, "acid", 0, Vector3(-8, 0, 0.6))
+	t.check(not kept.any(func(entry: Array) -> bool: return entry[0] == fresh["id"]), "a new one gets a number of its own")
+	await _until(func() -> bool: return back.snap.get("ground", []).size() == 2)
+	t.check(back.snap["ground"].size() == 2, "and the player sees both on the ground")
+	await _close([gm, first, second, back])
 
 
 ## The master's first card in the wanted state. The snapshot that carries it may be

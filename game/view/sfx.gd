@@ -11,6 +11,7 @@ const TRAIL := ["bow", "blade", "mark", "vines", "spikes", "hush", "whistle", "b
 const SURGE := ["fire", "cold", "lightning", "acid", "poison", "thunder", "psychic", "breath", "dread", "blood", "craft", "spring"]
 const ABYSS := ["beam", "ray", "curse", "dark", "whisper", "hold", "rebuke", "forge", "boon"]
 const DEED := ["splash", "croak", "bell", "gong"]
+const GEAR := ["take", "drop", "wear", "drink", "glass"]
 const KIN := ["stone", "defy", "luck", "grow", "toy", "voice"]
 const MONK := ["fist", "foot", "parry", "stun", "step", "breath"]
 
@@ -37,6 +38,8 @@ func _ready() -> void:
 		_streams["oath_" + sound] = load("res://assets/sounds/oath_%s.wav" % sound)
 	for sound: String in TRAIL:
 		_streams["trail_" + sound] = load("res://assets/sounds/trail_%s.wav" % sound)
+	for sound: String in GEAR:
+		_streams["gear_" + sound] = load("res://assets/sounds/gear_%s.wav" % sound)
 	for sound: String in DEED:
 		_streams["deed_" + sound] = load("res://assets/sounds/deed_%s.wav" % sound)
 	for sound: String in SURGE:

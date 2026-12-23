@@ -11,6 +11,8 @@ const Actor := preload("res://sim/actor.gd")
 const Kin := preload("res://core/kin.gd")
 const Conditions := preload("res://core/conditions.gd")
 const Situations := preload("res://sim/situations.gd")
+const Gear := preload("res://sim/gear.gd")
+const Items := preload("res://core/items.gd")
 
 const REACH := {"fighter": 1.5, "barbarian": 1.5, "monk": 1.5, "rogue": 14.0, "wizard": 14.0, "priest": 13.0, "bard": 13.0, "druid": 13.0, "paladin": 1.5, "ranger": 16.0, "sorcerer": 14.0, "warlock": 16.0}
 const HEALS := {"priest": 1, "bard": 4, "druid": 4, "paladin": 2, "ranger": 4} # the key of the healing word or touch; the ranger holds Shift
@@ -18,7 +20,7 @@ const FASTER := 20
 const LIMIT := 30 * 60 * 9 # nine minutes of play
 
 var sim: Match
-var options := {"party": "fighter,wizard", "seed": "1", "goal": "mirrors", "kin": "", "curious": ""} # goal: or keeper, alive, wait; kin: "any" or a list like elf-wood,dwarf; curious=1: they look into the situations on the way
+var options := {"party": "fighter,wizard", "seed": "1", "goal": "mirrors", "kin": "", "curious": "", "loot": ""} # goal: or keeper, alive, wait; kin: "any" or a list like elf-wood,dwarf; curious=1: they look into the situations on the way; loot=1: they gather things and use them
 var failures := 0
 var checks := 0
 var paths: Dictionary = {}
@@ -140,11 +142,73 @@ func _run() -> void:
 		tick / 1800, tick / 30 % 60, up, party.size(), (tick - marks.get("finale", tick)) / 30, fastest, seen.get("attack", 0), seen.get("death", 0), seen.get("death_save", 0), checks, failures])
 	if not given.is_empty():
 		print("GIFTS ", JSON.stringify(given), " ", " ".join(kins))
+	if options["loot"] != "":
+		var used := {}
+		for kind: String in ["took", "gave", "donned", "drank", "flask", "kindled", "scorched", "scattered", "snagged", "pearl", "crumbled", "evaded", "doused", "spilled"]:
+			if seen.has(kind):
+				used[kind] = seen[kind]
+		print("THINGS ", JSON.stringify(used))
 	if not deeds.is_empty():
 		print("DEEDS ", JSON.stringify(deeds))
 	world.queue_free()
 	await process_frame
 	quit(1 if failures > 0 else 0)
+
+
+## Things: gathered when nobody fights, put on, and the rest used up in the fight.
+func _gather(hero: Actor, now: bool) -> bool:
+	if hero.form != "" or sim.mission.stage == "finale" and options["goal"] == "wait":
+		return false
+	if hero.ablaze > 0:
+		if now:
+			sim.command(hero.id, "use", {})
+		return false
+	var fight: bool = sim.actors.values().any(func(other: Actor) -> bool: return other.is_foe() and other.can_act() and other.hidden == 0 and hero.position.distance_to(other.position) < 11.0)
+	if not fight:
+		var best: Dictionary = {}
+		for thing: Dictionary in Gear.of(sim, 0):
+			if not thing.has("spread") and not asked.has("%d thing %d" % [hero.id, thing["id"]]) and absf(thing["at"].y - hero.position.y) < 1.0 and hero.position.distance_to(thing["at"]) < 12.0 \
+					and (best.is_empty() or hero.position.distance_to(thing["at"]) < hero.position.distance_to(best["at"])):
+				best = thing
+		if not best.is_empty():
+			if hero.flat_distance(best["at"]) > C.REACH - 0.3:
+				if sim.tick > int(visits.get_or_add("%d walk %d" % [hero.id, best["id"]], sim.tick + 12 * C.TPS)):
+					asked["%d thing %d" % [hero.id, best["id"]]] = true # no way there
+				_go(hero, best["at"])
+			elif now:
+				asked["%d thing %d" % [hero.id, best["id"]]] = true
+				sim.command(hero.id, "item", {"do": "take", "id": best["id"]})
+			return true
+		for thing: Dictionary in Gear.of(sim, hero.id, false):
+			var key := "%d wear %d" % [hero.id, thing["id"]]
+			if now and Items.ALL[thing["kind"]].has("slot") and not asked.has(key):
+				asked[key] = true
+				if sim.command(hero.id, "item", {"do": "wear", "id": thing["id"]}) == "":
+					return true
+				for other: Actor in _standing(): # of no use here: to somebody else
+					if other != hero and Items.fits(thing["kind"], other.kind, C.slots_of(other.kind) != [0, 0, 0]) and sim.command(hero.id, "item", {"do": "give", "id": thing["id"], "to": other.id, "n": 1}) == "":
+						return true
+		return false
+	for thing: Dictionary in Gear.of(sim, hero.id): # a flask in hand waits for the arm to be ready
+		if Items.ALL[thing["kind"]].get("use", "") in ["throw", "missiles"] and (thing["left"] > 0 or Items.ALL[thing["kind"]]["use"] == "throw"):
+			for other: Actor in sim.actors.values():
+				if other.is_foe() and other.can_act() and hero.position.distance_to(other.position) < C.FLASK_RANGE - 0.8 and sim.line_clear(hero.eye(), other.eye()):
+					_face(hero, other.position)
+					if sim.tick >= hero.attack_ready_at:
+						sim.command(hero.id, "item", {"do": "use", "id": thing["id"], "target": other.id, "aim": other.position})
+					return true
+	if now and dice.randf() < 0.5:
+		for thing: Dictionary in Gear.of(sim, hero.id):
+			if not Items.ALL[thing["kind"]].has("use"):
+				continue
+			var foe: Actor = null
+			for other: Actor in sim.actors.values():
+				if other.is_foe() and other.can_act() and hero.position.distance_to(other.position) < C.FLASK_RANGE:
+					foe = other
+			var aim := foe.position if foe != null else hero.position + hero.forward()
+			if sim.command(hero.id, "item", {"do": "use", "id": thing["id"], "target": foe.id if foe != null and Items.ALL[thing["kind"]]["use"] in ["throw", "missiles"] else 0, "aim": aim}) == "":
+				return true
+	return false
 
 
 ## Whatever the place offers is tried once; in quiet moments the bots go and look for more.
@@ -260,6 +324,8 @@ func _play(hero: Actor) -> void:
 	if sim.mission.stage == "finale" and options["goal"] == "wait":
 		return # hands down: what happens without the heroes
 	if sim.mission.stage == "finale" and options["goal"] == "mirrors" and _mirror(hero, now):
+		return
+	if options["loot"] != "" and _gather(hero, now):
 		return
 	if options["curious"] != "" and _wonder(hero, now):
 		return

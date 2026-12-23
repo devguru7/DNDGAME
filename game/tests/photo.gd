@@ -784,6 +784,51 @@ func _run() -> void:
 			await _look_at(thing)
 			await _wait(0.3)
 		await _snap(shot)
+	for shot: String in shots: # things: "gear_ground", "gear_bag", "gear_fire", "gear_tools" (the master)
+		if not shot.begins_with("gear_"):
+			continue
+		var gear := preload("res://sim/gear.gd")
+		var items := preload("res://core/items.gd")
+		var sim: Node = server.sim
+		for id: int in sim.things.keys():
+			sim.things.erase(id)
+		_put(1, Vector3(-3, 0, 4.5), Vector3(4, 0, 3))
+		_put(100, Vector3(1.6, 0, 3.4), Vector3(-3, 0, 4))
+		_put(5, Vector3(-1.2, 0, 6.4), Vector3(2, 0, 3))
+		if shot == "gear_ground":
+			var row := 0
+			for kind: String in items.ALL:
+				gear.add(sim, kind, 0, Vector3(-1.4 + 0.62 * (row % 9), 0, 2.6 + 0.75 * (row / 9)))
+				row += 1
+			_put(100, Vector3(9, 0, -6), Vector3(4, 0, 3))
+			_put(5, Vector3(-6, 0, 7), Vector3(2, 0, 3))
+			gear.add(sim, "caltrops", 0, Vector3(-2.4, 0, 2.0))["spread"] = 1
+		else:
+			for kind: String in ["ring_protection", "cloak_protection", "longsword_1", "shield_1", "luckstone", "alchemist_fire", "acid", "potion_heroism", "healer_kit"]:
+				if items.fits(kind, options["cls"], C.slots_of(options["cls"]) != [0, 0, 0]):
+					gear.add(sim, kind, 1, Vector3.ZERO, 2 if items.ALL[kind].has("stack") else 1)
+			for thing: Dictionary in gear.of(sim, 1).slice(0, 2):
+				thing["worn"] = true
+			if sim.actors.has(1):
+				gear.refit(sim, sim.actors[1])
+		_put(4, Vector3(-4.0, 0, 5.2) if shot == "gear_bag" else Vector3(-1.0, 0, 0.6), Vector3(2, 0, 3))
+		await _wait(0.5)
+		if master:
+			view._hud.toggle_tools()
+			await _wait(0.4)
+			await _snap(shot)
+			continue
+		view._capture(true)
+		await _look_at(Vector3(1.2, 0.2, 3.6) if shot == "gear_ground" else sim.actors[100].position + Vector3(0, 1.1, 0))
+		if shot == "gear_bag":
+			view._gear.open()
+		elif shot == "gear_fire":
+			sim.command(1, "item", {"do": "use", "id": gear.of(sim, 1).filter(func(thing: Dictionary) -> bool: return thing["kind"] == "alchemist_fire")[0]["id"], "target": 100, "rope": false, "aim": Vector3.ZERO})
+			gear.kindle(sim, sim.actors[100])
+			await _wait(1.0)
+		await _wait(0.4)
+		await _snap(shot)
+		view._gear.close()
 	if "gallery" in shots:
 		if server.sim.mission.scene != "mission":
 			server.sim.game_master("lobby", {})

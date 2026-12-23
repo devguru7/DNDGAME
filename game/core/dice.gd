@@ -34,6 +34,11 @@ func roll(sides: int) -> int:
 	return _rng.randi_range(1, sides)
 
 
+## A choice that is no roll of the dice: queued faces are left alone.
+func pick(count: int) -> int:
+	return _rng.randi_range(0, count - 1)
+
+
 func rolls(count: int, sides: int) -> Array[int]:
 	var out: Array[int] = []
 	for i in count:

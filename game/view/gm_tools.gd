@@ -8,6 +8,7 @@ signal preview(point: Vector3)
 const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
 const Conditions := preload("res://core/conditions.gd")
+const Items := preload("res://core/items.gd")
 
 const SPAWNABLE := ["guard", "lookout"]
 const SPANS := [["6 секунд", 6], ["30 секунд", 30], ["минуту", 60], ["пока не сниму", 0]]
@@ -26,6 +27,7 @@ var _friendly := CheckButton.new()
 var _hero_buttons: Array[Button] = []
 var _hp_buttons: Array[Button] = []
 var _order_buttons: Array[Button] = []
+var _thing := OptionButton.new()
 var _add: Button
 var _clear: Button
 var _listed: Array = []
@@ -66,6 +68,17 @@ func _init() -> void:
 	var rewards := _row(box)
 	_hero_buttons.append(_button(rewards, "Запросить бросок", func() -> void: ruling.emit("roll", {"seat": _picked(_hero)})))
 	_hero_buttons.append(_button(rewards, "Вдохновение", func() -> void: ruling.emit("inspire", {"seat": _picked(_hero)})))
+
+	for kind: String in Items.ALL:
+		_thing.add_item(Items.ALL[kind]["name"])
+		_thing.set_item_metadata(-1, kind)
+		_thing.set_item_tooltip(-1, Items.ALL[kind]["text"])
+	_thing.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_thing.clip_text = true
+	var gifts := _row(box)
+	gifts.add_child(_thing)
+	_hero_buttons.append(_button(gifts, "Дать", func() -> void: ruling.emit("grant", {"what": _thing.get_selected_metadata(), "seat": _picked(_hero)})))
+	_hero_buttons.append(_button(gifts, "Под камеру", func() -> void: ruling.emit("grant", {"what": _thing.get_selected_metadata(), "seat": 0})))
 
 	_head(box, "Кто: правка HP, приказы, состояния")
 	box.add_child(_anyone)
@@ -130,7 +143,7 @@ func _init() -> void:
 	_friendly.focus_mode = Control.FOCUS_NONE
 	_friendly.toggled.connect(func(on: bool) -> void: ruling.emit("friendly", {"value": on}))
 	box.add_child(_friendly)
-	for option: OptionButton in [_hero, _anyone, _kind, _place, _condition, _span, _source]:
+	for option: OptionButton in [_hero, _thing, _anyone, _kind, _place, _condition, _span, _source]:
 		option.focus_mode = Control.FOCUS_NONE
 	visible = false
 

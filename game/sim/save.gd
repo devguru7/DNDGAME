@@ -12,7 +12,7 @@ const READABLE := [1, 2] # 1: before the looks, heroes get the first one of thei
 const MAGIC := "THIRDBELL-SAVE"
 
 const MATCH_FIELDS := ["tick", "result", "cargo", "rope_hp", "cargo_hit_at", "settle_at", "burn_at",
-	"friendly_fire", "hands_off", "hazards", "_effects", "_next_hazard", "placed", "trails", "toys"]
+	"friendly_fire", "hands_off", "hazards", "_effects", "_next_hazard", "placed", "trails", "toys", "things", "next_thing"]
 # Rebuilt, saved in their own part, or tied to this launch of the server.
 const MATCH_SKIPPED := ["dice", "_legs", "actors", "brains", "hounds", "mission", "proposals", "arena", "events", "epoch",
 	"ctrl_ver", "guard_ver", "phase", "paused", "gm_body", "attended", "_offered", "guard_spawn", "guard_attacks", "_next_event", "_seats", "glooms"]
@@ -31,7 +31,7 @@ const ACTOR_FIELDS := ["seat", "hp", "max_hp", "yaw", "attack_ready_at", "dodge_
 	"marks", "prey", "prey_used", "prey_at", "snaring", "nick_at", "offhand", "owner_id", "quarry", "stride_until", "lamed_until", "trodden",
 	"points", "restored", "innates", "innate_until", "element", "known", "craft", "crafted",
 	"gifts", "pledged", "cunning", "rite", "beams", "repel", "wound", "forged", "hexing", "dooming", "doom_at",
-	"kin_used", "kin_ready", "large_until", "savage_at", "tremor_until", "chilled_until", "mirage"]
+	"kin_used", "kin_ready", "large_until", "savage_at", "tremor_until", "chilled_until", "mirage", "brews", "ablaze", "pinned_until"]
 # Identity, data rebuilt from the config, and whatever keys were held before the pause.
 const ACTOR_SKIPPED := ["id", "focus", "kind", "look", "guise", "bio", "stats", "moving", "radius", "base_speed", "tall", "eyes", "kin", "line", "lent", "_capsule", "buffered", "slowed", "fears", "gloom",
 	"wish", "running", "input_until"]

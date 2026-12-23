@@ -24,6 +24,8 @@ var _top := Label.new()
 var _self := Label.new()
 var _health := ProgressBar.new()
 var _abilities := Label.new()
+var _asked_line := "" # what the ability line was laid out for, and in what width
+var _asked_room := 0.0
 var _prompt := Label.new()
 var _log := Label.new()
 var _toast := Label.new()
@@ -417,7 +419,14 @@ func set_texts(top: String, group: String, mine: String, abilities: String, prom
 	_top.text = top
 	_group.text = group
 	_self.text = mine
-	_abilities.text = abilities
+	if abilities != _asked_line or _asked_room != get_viewport().get_visible_rect().size.x:
+		_asked_line = abilities
+		_asked_room = get_viewport().get_visible_rect().size.x
+		for size: int in [18, 17, 16, 15]: # a third line would lie on the health and the journal
+			_abilities.add_theme_font_size_override("font_size", size)
+			_abilities.text = _broken(abilities, _asked_room - 48.0)
+			if _abilities.text.count("\n") <= maxi(1, abilities.count("\n")):
+				break
 	_abilities.visible = abilities != ""
 	_prompt.text = prompt
 	_prompt.visible = prompt != ""
@@ -426,6 +435,25 @@ func set_texts(top: String, group: String, mine: String, abilities: String, prom
 func set_health(value: int, maximum: int) -> void:
 	_health.max_value = maximum
 	_health.value = value
+
+
+## The keys never leave the screen: a line too long goes on below, whole entries at a time.
+func _broken(text: String, room: float) -> String:
+	const GAP := "    "
+	var font := _abilities.get_theme_font("font")
+	var size := _abilities.get_theme_font_size("font_size")
+	var out := PackedStringArray()
+	for line: String in text.split("\n"):
+		var part := ""
+		for entry: String in line.split(GAP, false):
+			var longer := entry if part == "" else part + GAP + entry
+			if part != "" and font.get_string_size(longer, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > room:
+				out.append(part)
+				part = entry
+			else:
+				part = longer
+		out.append(part)
+	return "\n".join(out)
 
 
 func set_crosshair(visible_now: bool, color: Color) -> void:

@@ -4,6 +4,7 @@ extends RefCounted
 
 const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
+const Gear := preload("res://sim/gear.gd")
 const Rules := preload("res://core/rules.gd")
 const Landing := preload("res://core/landing.gd")
 const Cover := preload("res://core/cover.gd")
@@ -28,7 +29,7 @@ static func blessed(m: Node, actor: Actor) -> bool:
 	for other: Actor in m.actors.values():
 		if other.conc.get("kind", "") == "bless" and actor.id in other.conc["targets"]:
 			return true
-	return false
+	return actor.brews.has("heroism")
 
 
 ## Several blessings still give one d4, and only to attacks and saves.
@@ -68,12 +69,13 @@ static func save(m: Node, actor: Actor, ability: String, dc: int, cover := 0, fa
 	var bonus := int(actor.stats[ability + "_save"]) + cover + Paladin.aura(m, actor) - Ailments.burden(actor)
 	# Danger Sense helps a barbarian who can act, a rage every barbarian's Strength.
 	var better := actor.kind == "barbarian" and ((ability == "dex" and actor.can_act()) or (ability == "str" and raging(m, actor)))
-	better = better or favoured or ability == "dex" and Monk.evades(m, actor) or Kin.favours(Kindred.of(actor), ability, against)
+	better = better or favoured or against == "poisoned" and actor.brews.has("antitoxin") or ability == "dex" and Monk.evades(m, actor) or Kin.favours(Kindred.of(actor), ability, against)
 	var face := Kindred.d20(m, actor, better, hindered or ability == "dex" and actor.has("restrained") or ability == "str" and Kindred.enfeebled(m, actor))
 	var extra := bless_die(m, actor)
 	var last := rescue(m, actor, face, bonus + extra, dc)
 	bonus += last["extra"]
-	return {"face": last["face"], "bonus": bonus, "bless": extra, "saved": last["face"] + bonus + extra >= dc}
+	var saved: bool = last["face"] + bonus + extra >= dc
+	return {"face": last["face"], "bonus": bonus, "bless": extra, "saved": saved or ability == "dex" and Gear.evades(m, actor)}
 
 
 ## The one ability check of the game: a lock, a talk, a card of the master. mode is what
@@ -86,7 +88,7 @@ static func check(m: Node, actor: Actor, skill: String, dc: int, mode := 0, list
 		bonus += Skills.modifier(int(actor.stats["abilities"]["str"])) - Skills.modifier(int(actor.stats["abilities"][Skills.LIST[skill][0]]))
 		strong = true
 	var fond: bool = listener != null and skill in Skills.SOCIAL and Ailments.charmed_by(listener, actor)
-	var played := skill == "performance" and Skills.handy(actor.stats, skill)
+	var played: bool = skill == "performance" and Skills.handy(actor.stats, skill) or skill in actor.stats.get("gear", {}).get("eager", [])
 	var face := Kindred.d20(m, actor, mode > 0 or fond or played or strong and (raging(m, actor) or actor.large_until > m.tick), mode < 0 or Ailments.weak(m, actor, Skills.LIST[skill][0]))
 	var last := rescue(m, actor, face, bonus, dc)
 	face = last["face"]
@@ -119,7 +121,7 @@ static func raging(m: Node, actor: Actor) -> bool:
 ## What is left of the damage after resistance, vulnerability and immunity; a saved half
 ## has already been taken. Stone resists everything, rage only weapons and falls.
 static func soak(m: Node, target: Actor, amount: int, type: String) -> int:
-	var resistant: bool = type in target.stats.get("resist", []) or (type in HARD and raging(m, target)) or target.has("petrified")
+	var resistant: bool = type in target.stats.get("resist", []) or target.brews.has("resist_" + type) or (type in HARD and raging(m, target)) or target.has("petrified")
 	return Rules.soak(amount, resistant, type in target.stats.get("vulnerable", []), type in target.stats.get("immune", []))
 
 
@@ -201,7 +203,9 @@ static func throw_blade(m: Node, actor: Actor, target: Actor, aim: Vector3, what
 static func armor(m: Node, actor: Actor) -> int:
 	var value := int(actor.stats["ac"]) - (C.GRIP_AC if actor.grip == "two" else 0)
 	if "shadows" in actor.gifts:
-		value = C.SHADOW_AC
+		value = C.SHADOW_AC + int(actor.stats.get("gear", {}).get("ac", 0))
+	elif actor.grip != "two":
+		value += int(actor.stats.get("gear", {}).get("guard", 0))
 	if actor.shield_until > m.tick:
 		value += C.SHIELD_AC
 	for other: Actor in m.actors.values():
@@ -606,7 +610,7 @@ static func rest(m: Node) -> void:
 		var before := hero.hp
 		while hero.hp < hero.max_hp and hero.hit_dice > 0:
 			hero.hit_dice -= 1
-			heal(m, hero, maxi(1, m.dice.roll(int(hero.stats["hit_die"])) + Skills.modifier(int(hero.stats["abilities"]["con"]))))
+			heal(m, hero, maxi(1, m.dice.roll(int(hero.stats["hit_die"])) + Skills.modifier(int(hero.stats["abilities"]["con"]))) * (2 if Gear.has(hero, "periapt_closure") else 1))
 		match hero.kind:
 			"fighter":
 				hero.winds = mini(C.SECOND_WINDS, hero.winds + 1)
@@ -641,6 +645,9 @@ static func rest(m: Node) -> void:
 							left -= circle
 							hero.recovered = true
 		hero.kin_used.erase("rush")
+		hero.brews.clear() # an hour is an hour for a potion too
+		Ailments.lift(m, hero, "potion")
+		Gear.refit(m, hero)
 		var hound := Ranger.hound_of(m, hero)
 		if hound != null:
 			heal(m, hound, hound.max_hp)
@@ -814,7 +821,7 @@ static func _hide(m: Node, actor: Actor, with_action := false) -> String:
 		actor.bonus_ready_at = m.tick + C.BONUS_TICKS
 	var roll := check(m, actor, "stealth", C.HIDE_DC)
 	if roll["success"]:
-		actor.hidden = roll["face"] + roll["bonus"]
+		actor.hidden = roll["face"] + roll["bonus"] + int(actor.stats.get("gear", {}).get("blur", 0))
 		actor.hide_serial += 1
 	m.emit("hide", {"actor": actor.id, "face": roll["face"], "bonus": roll["bonus"], "dc": C.HIDE_DC, "success": roll["success"]})
 	return ""
@@ -905,9 +912,12 @@ static func first_aid(m: Node, actor: Actor, ally: Actor) -> String:
 		return reason
 	actor.attack_ready_at = m.tick + C.SWORD_INTERVAL
 	actor.hidden = 0
-	var roll := check(m, actor, "medicine", C.AID_DC)
-	m.emit("check", {"actor": actor.id, "skill": Skills.title("medicine"), "face": roll["face"], "bonus": roll["bonus"], "dc": C.AID_DC, "success": roll["success"]})
-	if roll["success"]:
+	var dressed := Gear.dress(m, actor)
+	if not dressed:
+		var roll := check(m, actor, "medicine", C.AID_DC)
+		m.emit("check", {"actor": actor.id, "skill": Skills.title("medicine"), "face": roll["face"], "bonus": roll["bonus"], "dc": C.AID_DC, "success": roll["success"]})
+		dressed = roll["success"]
+	if dressed:
 		ally.dying = false
 		ally.stable = true
 		ally.tally = {"successes": 0, "failures": 0}

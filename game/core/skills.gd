@@ -32,6 +32,7 @@ static func bonus(hero: Dictionary, skill: String) -> int:
 		result += PROFICIENCY / 2
 	if skill in hero.get("lore", []): # Primal Order, Magician: Wisdom helps the memory
 		result += maxi(1, modifier(int(hero["abilities"]["wis"])))
+	result += int(hero.get("gear", {}).get("checks", 0))
 	return maxi(result, int(hero.get("beast", {}).get(skill, result))) # the better of the two in a beast's skin
 
 

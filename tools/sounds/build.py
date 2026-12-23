@@ -587,6 +587,33 @@ def gong(track):  # an iron plate: two short, one long
         thud(track, at, 200, 0.6, 0.06, 0.5, 0.4)
 
 
+def take(track):  # leather and a small buckle
+    breath(track, [(0.0, 0.0), (0.03, 0.8), (0.12, 0.2), (0.2, 0.0)], 500, 2600, 0.6)
+    tone(track, 0.1, 1870, 0.3, 40.0, ((1.0, 1.0), (2.3, 0.4)), 0.001)
+
+
+def drop(track):  # something light meets the planks, twice
+    thud(track, 0.0, 190, 0.5, 0.14, 0.8, 0.5)
+    thud(track, 0.13, 240, 0.5, 0.09, 0.35, 0.4)
+
+
+def wear(track):  # cloth drawn tight, and a clasp
+    breath(track, [(0.0, 0.0), (0.1, 0.7), (0.24, 0.35), (0.34, 0.0)], 300, 1700, 0.8)
+    tone(track, 0.33, 1320, 0.35, 16.0, ((1.0, 1.0), (1.5, 0.5)), 0.001)
+
+
+def drink(track):  # a cork, then three swallows going down
+    tone(track, 0.0, 520, 0.5, 60.0, ((1.0, 1.0), (1.9, 0.5)), 0.001)
+    for i, at in enumerate((0.2, 0.38, 0.55)):
+        thud(track, at, 330 - 45 * i, 0.55, 0.09, 0.7, 0.15)
+
+
+def glass(track):  # a flask bursts: a crack and the splinters after it
+    breath(track, [(0.0, 1.0), (0.04, 0.4), (0.25, 0.1), (0.5, 0.0)], 1500, 7000, 0.8)
+    for i, at in enumerate((0.0, 0.02, 0.05, 0.09, 0.15, 0.22, 0.31)):
+        tone(track, at, 2300 + 610 * ((i * 4) % 7), 0.35, 24.0, ((1.0, 1.0), (1.41, 0.5)), 0.001)
+
+
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     write('stone', 0.7, stone, 0.6, False, 'kin')
@@ -653,3 +680,8 @@ if __name__ == '__main__':
     write('croak', 0.7, croak, 0.45, False, 'deed')
     write('bell', 1.0, tinkle, 0.35, False, 'deed')
     write('gong', 1.8, gong, 0.6, False, 'deed')
+    write('take', 0.35, take, 0.4, False, 'gear')
+    write('drop', 0.35, drop, 0.45, False, 'gear')
+    write('wear', 0.6, wear, 0.4, False, 'gear')
+    write('drink', 0.75, drink, 0.45, False, 'gear')
+    write('glass', 0.7, glass, 0.55, False, 'gear')

@@ -167,6 +167,9 @@ var savage_at := 0
 var tremor_until := 0 # dwarf: listening to the stone
 var chilled_until := 0 # anybody: wounds do not close after a chill touch
 var mirage: Dictionary = {} # forest gnome: {"at", "until", "wise"} while a false sound goes on
+var brews: Dictionary = {} # what was drunk and still works, core/items.gd BREWS
+var ablaze := 0 # anybody: the tick the fire bites next, 0 when not burning
+var pinned_until := 0 # anybody: stepped on a caltrop
 var lent := 0 # the circle of a spell cast for free, only while it is being cast
 var clock := 0 # the last tick this body moved, for the timed speed changes
 
@@ -227,7 +230,9 @@ func setup(actor_id: int, actor_kind: String, data: Dictionary, at: Vector3) -> 
 func wear(beast: String) -> void:
 	form = beast if Forms.ALL.has(beast) else ""
 	var own: Dictionary = stats.get("own", stats)
-	stats = own if form == "" else Forms.worn(own, form)
+	stats = own if form == "" else Forms.worn(own.get("bare", own), form) # what was worn melts into the hide
+	if form != "":
+		stats["own"] = own
 	if form != "":
 		large_until = 0
 	measure()
@@ -435,6 +440,7 @@ func set_dead() -> void:
 	fall_out()
 	ailments.clear()
 	temp_hp = 0
+	ablaze = 0
 	collision_layer = 0
 	collision_mask = C.LAYER_WORLD
 
@@ -452,7 +458,7 @@ func move_tick(tick: int) -> void:
 	var direction := wish
 	if prone:
 		speed = pace * 0.5 if stands_at == 0 else 0.0
-	if windup_until > tick or under("still"):
+	if windup_until > tick or pinned_until > tick or under("still"):
 		speed = 0.0
 	if dodge_until >= tick: # exactly DODGE_TICKS steps after the press
 		direction = dodge_dir
@@ -541,7 +547,7 @@ func state() -> Dictionary:
 		"shapes": shapes, "shape": shape, "form": "hound" if kind == "hound" else form, "stray": stray, "lit": lit_until,
 		"poise": poise, "renewed": renewed, "style": style, "stunning": stunning, "daggers": daggers, "combo": combo, "patient": patient_until, "shaken": shaken_until,
 		"smite": smite, "smiting": smiting, "smite_free": smite_free, "lay": lay, "portion": portion, "blade": blade_until, "sense": sense_until, "searing": not searing.is_empty(),
-		"marks": marks, "prey": prey, "prey_used": prey_used, "snaring": snaring, "stride": stride_until, "lamed": lamed_until, "owner": owner_id, "order": order if kind == "hound" else "",
+		"marks": marks, "prey": prey, "prey_used": prey_used, "snaring": snaring, "stride": stride_until, "lamed": lamed_until, "pinned": pinned_until, "ablaze": ablaze > 0, "brews": brews.keys(), "owner": owner_id, "order": order if kind == "hound" else "",
 	}
 	if kin != "":
 		out.merge({"kin": kin, "line": line, "large": large_until, "blood": {"used": kin_used.duplicate(), "ready": kin_ready, "tremor": tremor_until}})

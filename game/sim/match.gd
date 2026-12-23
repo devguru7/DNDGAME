@@ -30,6 +30,8 @@ const Ailments := preload("res://sim/ailments.gd")
 const Conditions := preload("res://core/conditions.gd")
 const Powers := preload("res://sim/powers.gd")
 const Save := preload("res://sim/save.gd")
+const Gear := preload("res://sim/gear.gd")
+const Items := preload("res://core/items.gd")
 
 ## The moment before the finale, the point worth keeping whatever happens next.
 signal before_finale
@@ -64,6 +66,8 @@ var cargo := "intact"
 var rope_hp := C.ROPE_HP
 var cargo_hit_at := 0
 var settle_at := 0
+var things: Dictionary = {} # id -> what lies or is carried, see sim/gear.gd
+var next_thing := 1
 var toys: Array = [] # clockwork boxes of the rock gnomes: {"at", "by"}
 var gm_body := 0 # the monster the game master controls, 0 for none
 
@@ -131,12 +135,14 @@ func spawn_keeper(max_hp: int) -> void:
 	_remove(KEEPER_ID)
 	var keeper := _spawn_monster(KEEPER_ID, "keeper", Map.KEEPER_SPAWN, Map.ring_point(180.0), {"max_hp": max_hp})
 	brains[keeper.id].wave_at = tick + 240
+	Gear.equip(self, KEEPER_ID)
 
 
 func spawn_reinforcement() -> void:
 	if actors.has(EXTRA_ID):
 		return
 	_spawn_monster(EXTRA_ID, "lookout", Map.REINFORCEMENT, Map.ring_point(180.0), {"name": "Второй дозорный"})
+	Gear.equip(self, EXTRA_ID)
 	emit("reinforcement", {"actor": EXTRA_ID})
 
 
@@ -288,6 +294,8 @@ func faces() -> Dictionary:
 
 
 func remove_hero(seat: int) -> void:
+	if actors.has(seat) and phase != "lobby":
+		Gear.spill(self, actors[seat]) # the party keeps what one of them carried
 	_seats.erase(seat)
 	_remove(seat)
 	_remove(C.HOUND_ID + seat)
@@ -311,6 +319,8 @@ func _clear_world(next_phase: String) -> void:
 	trails.clear()
 	glooms.clear()
 	toys.clear()
+	things.clear()
+	next_thing = 1
 	gm_body = 0
 	hazards.clear()
 	proposals.clear()
@@ -335,6 +345,11 @@ func reset(next_phase: String) -> void:
 	arena.set_door(false)
 	_spawn_scene()
 	_seat_heroes()
+	if phase == "running":
+		if mission.active():
+			Gear.furnish(self)
+		else:
+			Gear.rack(self)
 	emit("phase", {"phase": phase})
 
 
@@ -377,6 +392,9 @@ func restore(saved: Dictionary) -> void:
 		elif actor.hp <= 0:
 			actor.fall_out()
 			actor.next_death_save = C.DEATH_SAVE_TICKS
+	things = saved.get("things", {}).duplicate(true)
+	next_thing = int(saved.get("next_thing", 1))
+	_heroes().map(func(actor: Actor) -> void: Gear.refit(self, actor))
 	emit("phase", {"phase": phase})
 	emit("restored", {})
 
@@ -409,6 +427,7 @@ func load_state(data: Dictionary) -> void:
 			Save._give(hounds[id] if hounds.has(id) else brains[id], Save.BRAIN_FIELDS, body["brain"])
 	Save._give(self, Save.MATCH_FIELDS, data["match"])
 	Save._give(proposals, Save.PROPOSAL_FIELDS, data["proposals"])
+	_heroes().map(func(actor: Actor) -> void: Gear.refit(self, actor))
 	dice.load_state(data["dice"])
 	paused = true
 	emit("phase", {"phase": phase})
@@ -446,6 +465,9 @@ func _start_scene(scene: String) -> String:
 				actor.face_towards(Map.MECHANIC)
 		_heroes().map(_beside)
 		ctrl_ver += 1
+		Gear.furnish(self)
+	else:
+		Gear.rack(self)
 	phase = "running"
 	emit("phase", {"phase": phase})
 	if scene == "mission":
@@ -617,6 +639,8 @@ func game_master(kind: String, data: Dictionary) -> String:
 			return _condition(kind, data)
 		"spawn":
 			return _bring_in(str(data.get("what", "")), int(data.get("place", -1)), data.get("at", Vector3.INF))
+		"grant":
+			return Gear.grant(self, str(data.get("what", "")), int(data.get("seat", 0)), data.get("at", Vector3.INF))
 		"clear":
 			if phase != "lobby":
 				return "Убрать расставленных можно только до боя"
@@ -811,7 +835,11 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 			return _dodge(actor, data.get("dir", Vector2.ZERO))
 		"cut":
 			return _start_cut(actor)
+		"item":
+			return Gear.command(self, actor, data)
 		"use":
+			if actor.ablaze > 0:
+				return Gear.douse(self, actor)
 			if Druid.bonds(actor) != "":
 				return Druid.struggle(self, actor)
 			if not actor.is_hero():
@@ -1171,10 +1199,14 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 		disadvantage = true
 	var face := Kindred.d20(self, source, advantage, disadvantage)
 	var bless := Powers.bless_die(self, source)
-	var to_hit := int(options.get("to_hit", source.stats["attack"])) + bless - Ailments.burden(source)
+	var edge := Items.edge(source.stats, weapon, ranged)
+	bonus += edge[1]
+	var to_hit := int(options.get("to_hit", source.stats["attack"])) + bless - Ailments.burden(source) + edge[0]
 	if Paladin.hallowed(self, source) and not ranged:
 		to_hit += C.BLADE_BONUS
 	var cover: int = Cover.behind(get_world_3d().direct_space_state, options["from"], target.position, target.tall / 1.8) if options.has("from") else cover_of(source, target, ranged)
+	if cover == 2 and ranged and Gear.has(source, "war_wand") and Items.arm_of(weapon).is_empty(): # half cover does not stop its owner's spells
+		cover = 0
 	var armor := Powers.armor(self, target) + cover
 	if options.has("spell"):
 		face = Sorcerer.seek(self, source, face, to_hit, armor)
@@ -1536,9 +1568,11 @@ func _hit_thing(actor: Actor, what: Dictionary, armor: int, weapon: String, coun
 	if strong and actor.reckless:
 		actor.reckless_until = tick + C.RECKLESS_TICKS
 	var innate := weapon == "Огненный снаряд" and actor.kind != "wizard" # the bolt of an infernal tiefling
+	var edge := Items.edge(actor.stats, weapon, _shoots(actor) or innate)
+	bonus += edge[1]
 	var face := Kindred.d20(self, actor, actor.reckless_until > tick or actor.has("invisible"),
 		actor.under("clumsy") or Ailments.scared(self, actor) or ((_shoots(actor) or innate) and _hostile_adjacent(actor)))
-	var to_hit := (Kindred.skill(actor) if innate else int(actor.stats["attack"])) + Powers.bless_die(self, actor) - Ailments.burden(actor) + (C.BLADE_BONUS if Paladin.hallowed(self, actor) else 0) + (C.ARCHERY if weapon == "Длинный лук" else 0)
+	var to_hit := (Kindred.skill(actor) if innate else int(actor.stats["attack"])) + Powers.bless_die(self, actor) - Ailments.burden(actor) + (C.BLADE_BONUS if Paladin.hallowed(self, actor) else 0) + (C.ARCHERY if weapon == "Длинный лук" else 0) + edge[0]
 	var last := Powers.rescue(self, actor, face, to_hit, armor, true)
 	face = last["face"]
 	to_hit += last["extra"]
@@ -1775,8 +1809,10 @@ func _break_wave(body: Actor, hazard: Dictionary) -> void:
 	for actor: Actor in caught:
 		covers[actor.id] = Cover.behind(get_world_3d().direct_space_state, body.eye(), actor.position, actor.tall / 1.8)
 	var victims := _area(caught, total, C.WAVE_DC, true, covers, "bludgeoning")
+	Gear.douse(self, body, true)
 	for entry: Dictionary in victims:
 		var actor: Actor = actors[entry["actor"]]
+		Gear.douse(self, actor, true)
 		if not entry["saved"] and not actor.dead:
 			_push(actor, dir * C.WAVE_PUSH)
 		if int(entry["damage"]) > 0:
@@ -1809,7 +1845,7 @@ func _flash(hazard: Dictionary) -> void:
 	var total := Rules.total(dice.rolls(2, 6))
 	if not guard_attacks:
 		caught = []
-	emit("beam", {"total": total, "dc": C.BEAM_DC, "victims": _area(caught, total, C.BEAM_DC, false)})
+	emit("beam", {"total": total, "dc": C.BEAM_DC, "victims": _area(caught, total, C.BEAM_DC, false, {}, "radiant")})
 
 
 func _drop_hazards(owner: int, kind: String) -> void:
@@ -2124,6 +2160,7 @@ func step() -> void:
 		if actor.dying and tick >= actor.next_death_save:
 			_death_save(actor)
 
+	Gear.step(self)
 	mission.step(self)
 	_check_outcome()
 	if phase != "running":
@@ -2144,6 +2181,8 @@ func _death_save(actor: Actor) -> void:
 	var face := Kindred.d20(self, actor, false, false)
 	var bless := Powers.bless_die(self, actor)
 	bless += Paladin.aura(self, actor) - Ailments.burden(actor) # it is a saving throw as well
+	if Gear.has(actor, "periapt_closure"):
+		face = maxi(face, 10)
 	if face != 20:
 		var last := Powers.rescue(self, actor, face, bless, 10)
 		face = last["face"]
@@ -2218,6 +2257,8 @@ func bodies() -> Array[Dictionary]:
 		entry["blessed"] = Powers.blessed(self, actor)
 		entry["aura"] = Paladin.aura(self, actor)
 		entry["shone"] = Paladin.shone(self, actor)
+		if actor.stats.has("gear"):
+			entry["worn"] = actor.stats["gear"]["worn"]
 		entry["marked"] = Ranger.hunters(self, actor)
 		entry["cursed"] = Warlock.cursed_by(self, actor)
 		var lender := Sorcerer.breath_of(self, actor)
@@ -2271,7 +2312,7 @@ func snapshot(for_master: bool, seat: int = -1, list: Array[Dictionary] = bodies
 	var snap := {
 		"epoch": epoch, "ctl": ctl_for(for_master), "tick": tick, "phase": phase, "paused": paused, "result": result,
 		"cargo": cargo, "cargo_hit_at": cargo_hit_at, "actors": list, "friendly": friendly_fire,
-		"burning": burn_at > 0, "toys": toys,
+		"burning": burn_at > 0, "toys": toys, "ground": Gear.ground(self),
 		"mission": {"scene": mission.scene, "stage": mission.stage, "time_left": mission.time_left(tick),
 			"gate": mission.gate_open, "braces": mission.braces.duplicate(), "turned": mission.turned.keys(),
 			"key": mission.lock_key, "clues": mission.journal(self, 0 if for_master else seat), "deeds": mission.seen_deeds(0 if for_master else seat), "phase2": mission.phase2, "checkpoint": not mission.checkpoint.is_empty(),
@@ -2284,12 +2325,14 @@ func snapshot(for_master: bool, seat: int = -1, list: Array[Dictionary] = bodies
 			intents[id] = brains[id].intent
 			orders[id] = actors[id].order
 		snap["gm"] = {"body": gm_body, "intents": intents, "orders": orders, "stance": mission.stance, "talk": mission.talk, "hands_off": hands_off,
-			"tried": mission.tried.duplicate(true)}
+			"tried": mission.tried.duplicate(true),
+			"bags": _heroes().map(func(hero: Actor) -> Array: return [hero.id, Gear.bag(self, hero.id)])}
 		snap["proposals"] = proposals.pending()
 	elif seat > 0:
 		var mine := proposals.latest_of(seat)
 		if actors.has(seat):
 			snap["can"] = _offers(actors[seat])
+			snap["bag"] = Gear.bag(self, seat)
 			snap["tried"] = mission.tried.keys().filter(func(id: String) -> bool: return seat in mission.tried[id])
 		if actors.has(seat) and actors[seat].sense_until > tick: # nobody else feels what a paladin feels
 			snap["sensed"] = Paladin.sensed(self, actors[seat])

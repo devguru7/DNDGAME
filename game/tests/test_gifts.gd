@@ -47,6 +47,7 @@ func _kins() -> void:
 		_put(110, Vector3(2.6, 0, 6.6), Vector3(-3, 0, 5))
 		_put(111, Vector3(-1.6, 0, 3.4), Vector3(-3, 0, 5))
 		_put(20, Vector3(-0.6, 0, 6.2), Vector3(-3, 0, 5))
+		sim.things.clear() # the row of the yard and the belts of those who have left
 		_view._yaw = hero.yaw
 		await _until(func() -> bool: return _view.figures.has(100) and _view.figures[100].position.distance_to(sim.actors[100].position) < 0.1 and _view.figures[seat].position.distance_to(hero.position) < 0.1)
 		_view._first = true
@@ -152,7 +153,7 @@ func _use_gift(hero: Node, gift: String) -> void:
 		hero.bonus_ready_at = 0
 		heard.clear()
 		_press(KEY_E)
-		t.check(await _until(func() -> bool: return "sound" in heard), "the ordinary key winds it")
+		t.check(await _until(func() -> bool: return "sound" in heard), "the ordinary key winds it: heard %s, said %s, near %s, chosen %s" % [heard, said, _view._gear._near, _view._deeds.chosen()])
 	elif gift == "large":
 		t.check(await _until(func() -> bool: return _view.hero()["large"] > 0 and _view._predictor.body.radius == 0.6 and _view.figures[hero.id]._body.scale.x > 1.4), "the figure and the predicted body grow")
 		t.check("Великанский рост" in _panel(), "the panel counts the time")

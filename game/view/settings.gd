@@ -18,14 +18,14 @@ const ACTIONS := {
 	"run": ["Бег", KEY_SHIFT], "dodge": ["Уход, встать", KEY_SPACE],
 	"skill1": ["Умение 1", KEY_1], "skill2": ["Умение 2", KEY_2], "skill3": ["Умение 3", KEY_3], "skill4": ["Умение 4", KEY_4],
 	"magic": ["Книга и голос (держать)", KEY_CTRL],
-	"potion": ["Зелье лечения", KEY_5], "grip": ["Сменить хват (воин)", KEY_B],
+	"potion": ["Зелье лечения", KEY_5], "item": ["Предмет под рукой (Shift — другой)", KEY_6], "bag": ["Сумка и снаряжение", KEY_I], "grip": ["Сменить хват (воин)", KEY_B],
 	"use": ["Действие", KEY_E], "gift": ["Дар вида (Shift — другой)", KEY_G], "force": ["Рвануть верёвку", KEY_U], "react": ["Режим реакции", KEY_R],
 	"mercy": ["Брать живым", KEY_C], "propose": ["Своё действие", KEY_F], "drop": ["Отпустить заклинание", KEY_Z],
 	"reserve": ["Беречь вдохновение и дыхание", KEY_H], "eyes": ["Вид из глаз", KEY_V], "shoulder": ["Другое плечо", KEY_Q],
 	"sheet": ["Лист и журнал", KEY_TAB], "outfit": ["Облик (в комнате)", KEY_O], "chat": ["Чат", KEY_T],
 	"release": ["Мастер: вернуть ИИ", KEY_X], "director": ["Мастер: миссия", KEY_M], "tools": ["Мастер: импровизация", KEY_N],
 }
-const SPARE := [KEY_U, KEY_Y, KEY_I, KEY_J, KEY_K, KEY_L, KEY_P, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0]
+const SPARE := [KEY_U, KEY_Y, KEY_J, KEY_K, KEY_L, KEY_P, KEY_7, KEY_8, KEY_9, KEY_0]
 const FIXED := [KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_F3]
 
 static var values: Dictionary = DEFAULTS.duplicate()

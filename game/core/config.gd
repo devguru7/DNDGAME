@@ -1,7 +1,7 @@
 extends RefCounted
 ## Shared constants. One world unit is one metre; the server runs 30 ticks per second.
 
-const VERSION := "0.7-m"
+const VERSION := "0.7-n"
 const PORT := 7777
 const TPS := 30
 const SNAPSHOT_EVERY := 2
@@ -84,6 +84,14 @@ const ERRAND_SIGHT := 1.5
 const JAM_TICKS := 600 # a wedged door holds the second lookout back
 const FOREWARNED := 20 # waves and beams are heard this much earlier by those who understood them
 const WEAK_ROPE_DC := 13
+# Things (core/items.gd, sim/gear.gd).
+const PICK_TICKS := 15
+const DON_TICKS := 30
+const BOND_TICKS := 300 # ten seconds of quiet stand for the short rest of an attunement
+const FLASK_RANGE := 6.0
+const FLASK_INTERVAL := 45
+const CALTROPS_DC := 15
+const CALTROPS_RADIUS := 0.9
 const MECHANIC_INT := 13
 
 const SPAWN_FIGHTER := Vector3(-7.0, 0.0, 0.5)
