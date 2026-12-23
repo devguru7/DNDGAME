@@ -16,6 +16,7 @@ const NOT := ["не", "нет", "без"]
 const DECOYS := {"wizard": ["пламя свечи", "щит веры", "попутный ветер"], "sorcerer": ["щит веры", "сфера катится", "сфера катилась", "попутный ветер", "лозы держите", "туманный шаг", "цепкие корни"], "priest": ["раны затянулись", "раны затянутся"], "bard": ["раны затянулись", "раны затянутся", "шаг назад"],
 	"druid": ["раны затянулись", "раны затянутся", "зверь проснулся", "зверь спит", "корни держат", "небо чистое", "земля близко", "включи микрофон"],
 	"paladin": ["божественная искра", "звезда сияй"],
+	"warlock": ["замёрз человек", "замёрзла человек", "тьма кругом", "злая шутка", "не сглаз", "не сглазил", "клинок сломан", "лозы держите", "звериный облик"],
 	"ranger": ["пёс ждать", "щит висит", "щит воина", "волшебная стрела", "сиди тихо", "пошли наверх", "пёс голодный", "включи микрофон", "скорый поход", "скоро ход", "шар катился", "шар покатился", "раны заживут", "раны затянулись", "раны затянутся"]}
 const CANCEL := ["отмена", "отменить"]
 ## Everyday words give ordinary speech somewhere to go instead of a formula.
@@ -32,6 +33,7 @@ static func grammar(kind: String, knows := Callable()) -> PackedStringArray:
 	for start: String in starts(kind):
 		out.append(start)
 	out.append_array(PackedStringArray(DECOYS.get(kind, [])))
+	out.append_array(foreign(kind))
 	out.append_array(PackedStringArray(CANCEL))
 	out.append_array(COMMON.split(" "))
 	if knows.is_valid():
@@ -41,6 +43,17 @@ static func grammar(kind: String, knows := Callable()) -> PackedStringArray:
 				known.append(phrase)
 		out = known
 	out.append("[unk]")
+	return out
+
+
+## What the other classes say: known as it is, a friend's spell does not become one's own.
+static func foreign(kind: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	for id: String in Abilities.ALL:
+		for phrase: String in Abilities.ALL[id].get("voice", []):
+			var text := phrase.to_lower().replace(",", "")
+			if exact(kind, Abilities.normal(phrase)) == "" and text not in out:
+				out.append(text)
 	return out
 
 

@@ -73,6 +73,15 @@ const LESSONS := {
 		["Прочтите следы: %e там, где рядом ходил враг", "", "tracks", ""],
 		["Пошлите собаку на стража. %s", "hound_attack", "hound", "guard"],
 		["Отмена: зажмите %m, скажите что-нибудь и нажмите Esc", "", "cancel", ""]],
+	"warlock": [
+		["Наведите прицел на стража: полетят два луча, один за другим. %s", "eldritch_blast", "attack", "guard"],
+		["Каждый луч можно направить отдельно: ЛКМ по стражу и сразу, пока ждёт второй, ЛКМ по светящейся верёвке", "", "attack", "rope"],
+		["Сглазьте стража: +1d6 к каждому вашему попаданию. Shift+%1 — чему он помешает. %s", "hex", "hex", "guard"],
+		["Накройте стража тьмой: внутрь видите только вы. Сглаз при этом спадёт. %s", "darkness", "darkness", ""],
+		["Удержите стража: он человек. %s", "hold_person", "hold", ""],
+		["Призовите клинок договора, потом тем же знаком вернёте лучи. %s", "pact_blade", "forge", ""],
+		["Откройте договор: Shift+%4. Там толчок лучей, урон клинка, воззвания и обряд, который возвращает ячейку", "", "pact", ""],
+		["Отмена: зажмите %m, скажите что-нибудь и нажмите Esc", "", "cancel", ""]],
 	"sorcerer": [
 		["Соберите силу в ладони и метните в стража. %s", "sorcerous_burst", "burst", ""],
 		["Смените стихию: Shift+%1. У каждой свой цвет, вид и звук, и у врагов бывают слабости. Потом бросьте сферу в стража. %s", "chromatic_orb", "orb", "guard"],
@@ -106,6 +115,7 @@ func setup(game_server: Node, game_view: Node, game_client: Node, kind: String) 
 	client = game_client
 	_kind = kind
 	client.event_received.connect(_on_event)
+	view._abyss.opened.connect(func() -> void: _did("pact", {}))
 	view._spoken.ended.connect(func(how: String) -> void:
 		if how in ["cancel", "ask"]:
 			_did(how, {}))

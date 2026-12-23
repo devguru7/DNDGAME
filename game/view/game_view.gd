@@ -30,6 +30,8 @@ const Wind := preload("res://view/wind.gd")
 const Trail := preload("res://view/trail.gd")
 const Surge := preload("res://view/surge.gd")
 const SorcererView := preload("res://view/sorcerer_view.gd")
+const WarlockView := preload("res://view/warlock_view.gd")
+const Warlock := preload("res://core/pact.gd")
 const Sorcery := preload("res://core/sorcery.gd")
 const Sorcerer := preload("res://sim/sorcerer.gd") # only for the names of two spells
 const WEAVE := preload("res://view/weave.gdshader")
@@ -39,7 +41,7 @@ const PAWS := "Лапами не справиться: %s — вернуть с�
 const SHOWN_FIRST := 0.15 # seconds a place is shown before a quick tap spends anything
 const CONC := {"breath": "Дыхание дракона", "dread": "Ужас", "bless": "Благословение", "faith": "Щит веры", "ice": "Ледяная полоса", "hypnotic": "Гипнотический узор",
 	"entangle": "Цепкие корни", "storm": "Призыв молнии", "shining": "Сияющая кара",
-	"mark": "Метка охотника", "ensnare": "Цепкие лозы", "spikes": "Заросли шипов", "trackless": "Тихий шаг"}
+	"mark": "Метка охотника", "ensnare": "Цепкие лозы", "spikes": "Заросли шипов", "trackless": "Тихий шаг", "hex": "Сглаз", "darkness": "Тьма", "suggestion": "Внушение", "hold": "Удержание личности"}
 const MENDERS := ["priest", "bard", "druid", "paladin", "ranger", "sorcerer"] # they have something for a friend under the crosshair
 const UNHOLY := {"fiend": "исчадие", "undead": "нежить", "celestial": "небожитель"}
 
@@ -52,6 +54,7 @@ var _hud := Hud.new()
 var _sfx := Sfx.new()
 var _predictor := Predictor.new()
 var _magic := SorcererView.new()
+var _abyss := WarlockView.new()
 var _scenery := Scenery.new()
 var _arena := Arena.new()
 var _camera := Camera3D.new()
@@ -113,6 +116,8 @@ func setup(main_node: Node, client_node: Node, host_info: Dictionary) -> void:
 	_spoken.setup(self)
 	add_child(_magic)
 	_magic.setup(self, _hud)
+	add_child(_abyss)
+	_abyss.setup(self, _hud)
 	client.welcomed.connect(_on_welcomed)
 	client.snapshot_received.connect(_on_snapshot)
 	client.event_received.connect(_on_event)
@@ -259,6 +264,10 @@ func _on_snapshot(snap: Dictionary) -> void:
 		figures[id].glowing = state.get("lit", 0) > snap["tick"]
 		figures[id].calm = state.get("patient", 0) > snap["tick"]
 		figures[id].hunted = not master and client.seat in state.get("marked", [])
+		var cursers: Array = state.get("cursed", [])
+		figures[id].cursed_own = not master and client.seat in cursers
+		var curser: int = 0 if cursers.is_empty() else client.seat if figures[id].cursed_own else int(cursers[0])
+		figures[id].cursed = figures[curser].look if figures.has(curser) else ""
 		figures[id].apply(state)
 		figures[id].busy = state["channel"] > snap["tick"]
 		if id != _my_id():
@@ -462,11 +471,11 @@ func _jolt(at: Vector3, strength: float) -> void:
 func _on_event(event: Dictionary) -> void:
 	var data: Dictionary = event["data"]
 	var actor: int = data.get("actor", 0)
-	if _magic.on_event(event):
+	if _magic.on_event(event) or _abyss.on_event(event):
 		return
 	match event["kind"]:
 		"join":
-			_hud.add_log("%s вошёл в игру" % data["name"])
+			_hud.add_log("В игру входит %s" % data["name"])
 		"phase":
 			_hud.add_log("Сцена началась" if data["phase"] == "running" else "Комната ожидания")
 		"pause":
@@ -487,6 +496,8 @@ func _on_event(event: Dictionary) -> void:
 			if data["weapon"] in Sorcerer.NAMES.values(): # the hands have already moved, see "burst" and "orb"
 				if data.has("first") and data["faces"].size() > data["first"]:
 					extras_first = " · восьмёрки: ещё %dd8" % (data["faces"].size() - data["first"])
+			elif data["weapon"] in [Warlock.VOLLEYS["blast"]["name"], Warlock.VOLLEYS["rays"]["name"]]:
+				pass # see "ray"
 			elif smite.is_empty():
 				_swing(actor, move, data.get("series", false))
 			elif figures.has(actor):
@@ -513,6 +524,7 @@ func _on_event(event: Dictionary) -> void:
 				extras += " · уязвимость: вдвое"
 			if data.get("deflected", 0) > 0:
 				extras += " · отведено %d" % data["deflected"]
+			extras += WarlockView.extras(data)
 			if not smite.is_empty():
 				extras += " · %s (%s): %dd%d = %d" % [C.SMITES[smite["kind"]]["name"], "даром" if smite["free"] else ["", "I", "II"][smite["circle"]], smite["faces"].size(), C.SMITES[smite["kind"]]["die"], smite["damage"]]
 			_hud.add_log("%s » %s · %s · %s%s" % [_who(actor), target_name, data["weapon"], _dice(data), extras])
@@ -1112,7 +1124,9 @@ func _on_event(event: Dictionary) -> void:
 		"burn":
 			_hud.add_log("Огонь ест верёвку: -%d" % data["damage"])
 		"stabilised":
-			_hud.add_log("%s перевязывает раны: %s стабилен" % [_who(data["by"]), _who(actor)])
+			_hud.add_log(("%s произносит слово: %s стабилен" if data.get("word", false) else "%s перевязывает раны: %s стабилен") % [_who(data["by"]), _who(actor)])
+			if data.get("word", false):
+				_abyss.word(data["by"], actor)
 		"inspired":
 			_hud.add_log("%s получает вдохновение: один переброс d20" % _who(actor))
 			_sfx.play("bell")
@@ -1325,7 +1339,7 @@ func _key(event: InputEventKey) -> void:
 	var action := Settings.action_of(event.physical_keycode)
 	if _hud.dressing() and action != "outfit" and event.physical_keycode != KEY_ESCAPE:
 		return
-	if playing and _magic.key(event):
+	if playing and (_magic.key(event) or _abyss.key(event)):
 		return
 	match event.physical_keycode:
 		KEY_ESCAPE:
@@ -1492,6 +1506,9 @@ func _ability(number: int, alt: bool) -> void:
 	if kind == "sorcerer" and number == 4 and alt:
 		_magic.toggle()
 		return
+	if kind == "warlock" and number == 4 and alt:
+		_abyss.toggle()
+		return
 	if _placed_ability(kind, number, alt): # shown first, cast when the key is let go
 		_held = number
 		_held_alt = alt
@@ -1514,8 +1531,13 @@ func _strike() -> void:
 ## The left button and the spell of the same name: one command for both.
 func _attack(aim: Dictionary) -> void:
 	client.send_command("attack", {"target": aim["target"], "rope": aim["rope"], "brace": aim["brace"], "aim": aim["aim"]})
-	if _predictor.active() and _my_state().get("attack_ready", 0) <= _estimated_tick():
-		figures[_my_id()].swing(_blade_now(aim))
+	if _predictor.active() and _my_state().get("attack_ready", 0) <= _estimated_tick() and _my_state().get("pact", {}).get("beams", 0) == 0:
+		figures[_my_id()].swing("beam" if _beaming() else _blade_now(aim))
+
+
+## Whether the left button looses the warlock's beams.
+func _beaming() -> bool:
+	return _my_state()["kind"] == "warlock" and _my_state()["weapon"] == "beam"
 
 
 ## Which of the ranger's blades the server is about to use, or "" for the bow and for others.
@@ -1620,7 +1642,7 @@ func may_cast() -> bool:
 ## Why a spell needs a second word, or "".
 func danger_of(id: String, aim: Dictionary, yaw: float) -> String:
 	var harm: String = {"fireball": "Огонь заденет", "hypnotic_pattern": "Узор заденет", "entangle": "Корни схватят", "call_lightning": "Молния заденет", "spike_growth": "Шипы поранят",
-		"sorcerer_fireball": "Взрыв заденет", "dread": "Ужас погонит", "dragon_breath": "Дыхание заденет"}.get(id, "")
+		"sorcerer_fireball": "Взрыв заденет", "dread": "Ужас погонит", "dragon_breath": "Дыхание заденет", "darkness": "Тьма ослепит"}.get(id, "")
 	if harm == "" or not _placed_ability(Abilities.ALL[id]["class"], Abilities.ALL[id]["key"], Abilities.ALL[id].has("alt")):
 		return ""
 	var shown := _place(Abilities.ALL[id]["key"], Abilities.ALL[id].has("alt"), aim, yaw)
@@ -1636,6 +1658,12 @@ func perform(id: String, alt: bool, aim: Dictionary, yaw: float) -> void:
 		client.send_command("react", {"mode": "first"})
 	elif id.begins_with("hound_"):
 		client.send_command("hound", {"order": id.trim_prefix("hound_"), "target": aim["target"]})
+	elif Abilities.ALL[id].has("way"): # the blade comes; the book opens and strikes at once
+		client.send_command("way", {"id": Abilities.ALL[id]["way"]})
+		if Abilities.ALL[id]["aim"] == "foe":
+			_attack(aim)
+	elif id == "hellish_rebuke":
+		client.send_command("react", {"mode": "first"})
 	elif Abilities.ALL[id].has("with"): # said aloud, it is chosen and held at once
 		client.send_command("smite", {"kind": id.trim_suffix("_smite")})
 	elif number == 0:
@@ -1650,6 +1678,8 @@ func _placed_ability(kind: String, number: int, alt: bool) -> bool:
 	if kind == "druid": # a beast points only at the storm it already holds
 		var state := _my_state()
 		return number in [2, 3] if state.get("form", "") == "" else number == 3 and state.get("conc", "") == "storm"
+	if kind == "warlock":
+		return _abyss.placed(number, alt)
 	if kind == "sorcerer":
 		return _magic.placed(_my_state(), number) and not (number in [1, 2] and alt)
 	return (kind == "wizard" and number in [1, 2, 3]) or (kind == "priest" and number == 2) or (kind == "bard" and number == 3) or (kind == "ranger" and number == 3 and not alt)
@@ -1746,6 +1776,9 @@ func _place(number: int, alt: bool, aim: Dictionary, yaw: float) -> Dictionary:
 	var shown := {"aim": aim["aim"], "reason": "", "note": "", "friends": PackedStringArray(), "ids": [], "yaw": yaw}
 	if state["kind"] == "sorcerer":
 		_magic.place(shown, number, alt, aim, yaw)
+		return shown
+	if state["kind"] == "warlock":
+		_abyss.place(shown, number, aim)
 		return shown
 	match [state["kind"], number]:
 		["wizard", 1]:
@@ -2020,6 +2053,7 @@ func _sheet() -> String:
 		"bard": "Бард 5 уровня · HP 38 · КД 14\nЗлая насмешка 2d6, спасбросок МУД СЛ 15, до 18 м: следующий удар врага с помехой. Ячейки 4/3/2.\nВдохновение (4 кости d8, до 18 м): союзник добавит кость к проваленной атаке, проверке или спасброску. Shift — вернуть кость за ячейку.\nШёпот разлада (I) 3d6: кто провалит спасбросок, бежит прочь. Гипнотический узор (III) 9×9 м, до минуты: заворожённый не действует, пока его не ранят или не растолкают.\nЛечащее слово 2d4+4. Мастер на все руки: +1 к навыкам без владения. Выступление под свой инструмент — с преимуществом.\nРеакция: острое слово отнимает d8 у удара или урона врага, или кинжал вслед уходящему.",
 		"fighter": "Воин 5 уровня · HP 49 · КД 18\nМеч +7, 1d8+4. Толчок, сбивание и захват: СЛ 15. Атлетика +7.\nХват двумя руками: 1d10, КД 16 и свободная рука для захвата.\nТактический ум: +1d10 к проваленной проверке за счёт дыхания.\nВторое дыхание 1d10+5 (3 раза). Всплеск действий: два быстрых удара, один раз.\nРеакция: щит прикрывает соседа или удар по уходящему.",
 		"wizard": "Волшебник 5 уровня · HP 32 · КД 13\nОгненный снаряд +7, 2d10, до 36 м. Ячейки 4/3/2.\nОгненный шар (III) 8d6, радиус 6 м, СЛ 15 — задевает и своих.\nТуманный шаг (II) до 9 м. Лёд (II) 3×9 м, 12 с. Волшебная стрела (I): 3 снаряда 1d4+1 без промаха. Реакция: Щит (I), КД +5.",
+		"warlock": "Колдун 5 уровня, Исчадие · HP 38 · КД 14 (с доспехом теней 15)\nМистический заряд +7, до 36 м: два луча по 1d10+4, каждый со своим броском. Пока луч в запасе, ЛКМ по другой цели направит его туда.\nДве ячейки договора, все III круга; их вернёт короткий отдых, а одну — обряд: минута покоя, раз до долгого отдыха.\nСглаз: +1d6 к каждому вашему попаданию и помеха проверкам выбранной характеристики; с павшего переходит даром. Одно длящееся заклинание за раз: Сглаз, Тьма, Внушение или Удержание.\nТьма радиусом 4,5 м: сквозь неё видите только вы. Внушение уводит из боя, пока цель не ранят. Палящие лучи 4 × 2d6. Удержание: только люди, вблизи по ним криты.\nРеакция: Адское возмездие 4d10 тому, кто ранил. Воззвания, книга и клинок: Shift+%s." % Settings.key_name("skill4"),
 		"druid": "Друид 5 уровня · HP 38 · КД 15\nЗвёздный огонёк +7, 2d8, до 18 м: цель светится и не спрячется в невидимости. Ячейки 4/3/2.\nЗвериный облик (2, бонусное действие, +5 врем. HP): волк валит с ног, медведь бьёт дважды, кошка пролезает в лаз под калиткой. Свои HP и разум остаются, колдовать нельзя, начатое заклинание держится. Без сознания облик спадает. Кончились облики — плата ячейкой.\nЦепкие корни (I) 6×6 м, СИЛ СЛ 15: держат и мешают идти. Призыв молнии (III) 3d10, радиус 1,5 м; пока туча держится, бьёт снова без ячейки, и зверем тоже.\nДары земли: 2d6 врагам и 2d6 лечения самому раненому своему в круге 3 м. Лечение ран (I) 2d8+4 касанием. Держать можно только одно.\nРеакция: посох или зубы вслед уходящему.",
 		"rogue": "Плут 5 уровня · HP 38 · КД 16\nЛук или меч +7, 1d6+4; скрытая атака +3d6: при преимуществе или союзнике рядом с целью.\nОтход или рывок на 3 с. Спрятаться: вне взгляда всех врагов, Скрытность +10. Замки открывает отмычками с преимуществом.\nСкрытый удар может вместо одной d6 сбить с ног, отравить (СЛ 15) или дать отскочить.\nРеакция: вдвое уменьшить урон или ударить уходящего мечом.",
 		"priest": "Жрец 5 уровня · HP 43 · КД 18\nСвященное пламя 2d8, спасбросок ЛОВ СЛ 15, до 18 м. Ячейки 4/3/2.\nЛечащее слово 2d4+4 и выше. Благословение +1d4 к атакам и спасброскам.\nЩит веры +2 КД. Держать можно только одно. Божественная искра 1d8+4: лечит или жжёт, 2 раза. Реакция: булава по уходящему (R).",
@@ -2082,7 +2116,7 @@ func _update_aim() -> void:
 	var nearest := INF
 	for id: int in figures:
 		var figure: Node = figures[id]
-		if not _is_foe(figure):
+		if not _is_foe(figure) or not figure.visible and me.position.distance_to(figure.position) > C.EARSHOT: # in magical darkness only the nearest are heard
 			continue
 		var body: Dictionary = C.MONSTERS[figure.data["kind"]]
 		var top: float = 3.0 if figure.data["kind"] == "keeper" else 1.8
@@ -2104,7 +2138,8 @@ func _update_aim() -> void:
 	var mission: Dictionary = client.snap.get("mission", {})
 	var braces: Dictionary = mission.get("braces", {})
 	var rope_there: bool = client.snap.get("cargo", "") == "intact"
-	var bow_or_blade: bool = me.data["kind"] not in ["priest", "bard", "monk"] and (beast == "" or Forms.ALL[beast]["harm"] == "slashing") # words, holy light, fists and a bite in passing cannot hurt hemp
+	var spoken: bool = me.data["kind"] in ["priest", "bard"] or me.data["kind"] == "warlock" and me.data["weapon"] in ["flame", "mock"] # holy light and words ignore cover and hemp
+	var bow_or_blade: bool = not spoken and me.data["kind"] != "monk" and (beast == "" or Forms.ALL[beast]["harm"] == "slashing") # fists and a bite in passing cannot hurt it either
 	if _aim["target"] == 0 and rope_there and bow_or_blade and Geometry3D.get_closest_point_to_segment(C.ROPE_POINT, origin, end).distance_to(C.ROPE_POINT) < 0.55:
 		_aim["rope"] = true
 		goal = C.ROPE_POINT
@@ -2115,7 +2150,7 @@ func _update_aim() -> void:
 				_aim["brace"] = id
 				goal = point
 	# A sword also finds the one reachable thing in front of the hero.
-	var blade: bool = me.data["kind"] in ["fighter", "barbarian", "monk", "paladin", "ranger"] or (me.data["kind"] == "rogue" and me.data["weapon"] == "sword") or beast != ""
+	var blade: bool = me.data["kind"] in ["fighter", "barbarian", "monk", "paladin", "ranger"] or (me.data["kind"] == "rogue" and me.data["weapon"] == "sword") or (me.data["kind"] == "warlock" and me.data["weapon"] == "blade") or beast != ""
 	if blade and _aim["target"] == 0 and not _aim["rope"] and _aim["brace"] == "":
 		var foe := _foe_near(me.position, C.REACH)
 		if foe != 0 and (me.data["kind"] != "ranger" or _ahead(me.position, figures[foe].position)): # an arrow is not spent on whoever stands behind
@@ -2133,10 +2168,10 @@ func _update_aim() -> void:
 	if goal != Vector3.ZERO:
 		var eye: Vector3 = me.position + Vector3(0, Forms.eyes(me.data), 0)
 		_aim["blocked"] = not space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, goal, C.SOLID)).is_empty()
-		if figures.has(_aim["target"]) and not _aim["blocked"] and me.data["kind"] not in ["priest", "bard"]: # holy light and words ignore it
+		if figures.has(_aim["target"]) and not _aim["blocked"] and not spoken:
 			var foe: Node3D = figures[_aim["target"]]
 			_aim["cover"] = Cover.behind(space, eye, foe.position, 1.5 if foe.kind == "keeper" else 1.0)
-			if _aim["cover"] == 0 and (me.data["kind"] in ["wizard", "sorcerer"] or me.data["kind"] == "druid" and beast == "" or me.data["kind"] == "rogue" and me.data["weapon"] == "bow" or me.data["kind"] == "ranger" and not _at_blades(me.data, _aim)):
+			if _aim["cover"] == 0 and (me.data["kind"] in ["wizard", "sorcerer"] or me.data["kind"] == "warlock" and me.data["weapon"] == "beam" or me.data["kind"] == "druid" and beast == "" or me.data["kind"] == "rogue" and me.data["weapon"] == "bow" or me.data["kind"] == "ranger" and not _at_blades(me.data, _aim)):
 				var others: Array = []
 				for id: int in figures:
 					var other: Dictionary = figures[id].data
@@ -2181,6 +2216,7 @@ func _process(delta: float) -> void:
 	_show_held(delta)
 	_show_focus(delta)
 	_magic.refresh()
+	_abyss.refresh()
 	_update_hud(snap, tick)
 
 
@@ -2355,7 +2391,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 		mine = "%s · КД %d\n%d / %d HP%s%s" % [state["title"], state["ac"], state["hp"], state["max_hp"],
 			" +%d врем." % state["temp_hp"] if state["temp_hp"] > 0 else "", _resources(state, tick)]
 		var ailing := Conditions.present(state)
-		_hud.set_blind("blinded" in ailing and state["hp"] > 0)
+		_hud.set_blind(("blinded" in ailing or _abyss.blinds()) and state["hp"] > 0)
 		_sfx.deaf = "deafened" in ailing
 		var helpless := Conditions.helpless(state)
 		_hud.set_health(state["hp"], state["max_hp"])
@@ -2383,6 +2419,8 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 			prompt = (str(_shown["reason"]) if _shown["reason"] != "" else str(_shown["note"])) + "\nОтпустите — применить, правая кнопка — отмена"
 		elif not _shown.is_empty():
 			prompt = str(_shown["reason"]) if _shown.get("reason", "") != "" else str(_shown.get("note", ""))
+		elif _abyss.fading(state) != "":
+			prompt = "%s — одним словом удержать на краю: %s" % [Settings.key_name("use"), _abyss.fading(state)]
 		elif _dying_near(state):
 			prompt = "%s — первая помощь (Медицина СЛ %d)   ·   %s — влить зелье" % [Settings.key_name("use"), C.AID_DC, Settings.key_name("potion")]
 		elif _dreamer_near(state) != "":
@@ -2410,6 +2448,8 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 			prompt = "Союзник: %s %d/%d%s" % [ally["name"], ally["hp"], ally["max_hp"], " · кость барда уже есть" if ally["bardic"] > 0 and state["kind"] == "bard" else ""]
 		if state["kind"] == "sorcerer" and phase == "running" and _held == 0 and _shown.is_empty() and _magic.ready_line(state) != "":
 			prompt += ("" if prompt == "" else "\n") + _magic.ready_line(state)
+		if state["kind"] == "warlock" and phase == "running" and _held == 0 and _abyss.beams_line(state) != "":
+			prompt += ("" if prompt == "" else "\n") + _abyss.beams_line(state)
 		if phase == "running":
 			abilities += "\n%s %s    %s Действие    %s Зелье ×%d    %s Живым: %s    %s Своё действие    %s Чат" % [Settings.key_name("react"), _reaction_name(state),
 				Settings.key_name("use") + (" Следы," if state["kind"] == "ranger" else ""), Settings.key_name("potion"), state["potions"], Settings.key_name("mercy"), "ДА" if state["mercy"] else "нет", Settings.key_name("propose"), Settings.key_name("chat")]
@@ -2443,6 +2483,8 @@ func _condition(state: Dictionary, tick: float) -> String:
 		words.append("следующий удар с помехой")
 	if state.get("lamed", 0) > tick:
 		words.append("хромает")
+	for curser: int in state.get("cursed", []):
+		words.append("ваш сглаз" if curser == client.seat else "сглаз: " + _who(curser))
 	for hunter: int in state.get("marked", []):
 		words.append("ваша метка" if hunter == client.seat else "метка: " + _who(hunter))
 	if state.get("shaken", 0) > tick:
@@ -2511,10 +2553,12 @@ func _resources(state: Dictionary, tick: float) -> String:
 		if figures.has(C.HOUND_ID + _my_id()):
 			var dog: Dictionary = figures[C.HOUND_ID + _my_id()].data
 			lines.append("%s  %s" % [dog["name"], "лежит: перевяжите (%s)" % Settings.key_name("use") if dog["hp"] <= 0 else "%d/%d · %s" % [dog["hp"], dog["max_hp"], {"stay": "ждёт", "attack": "на охоте"}.get(dog["order"], "рядом")]])
-	elif state["kind"] in C.CASTERS:
+	elif state["kind"] in C.CASTERS and state["kind"] != "warlock":
 		lines.append("Ячейки  I %d · II %d · III %d" % state["slots"])
 	if state["kind"] == "sorcerer":
 		lines.append_array(_magic.resources(state, tick))
+	if state["kind"] == "warlock":
+		lines.append_array(_abyss.resources(state, tick))
 	if state["kind"] == "bard":
 		lines.append("Кости вдохновения  %d из %d" % [state["verses"], C.VERSES])
 	if state["kind"] == "monk":
@@ -2616,6 +2660,8 @@ func _abilities(state: Dictionary, tick: float) -> String:
 				str(Forms.ALL[state["shape"]]["name"]).to_lower(), bonus, k.call(2), k.call(3), again, k.call(4), dodge]
 		"sorcerer":
 			return _magic.abilities(state, main, bonus, dodge)
+		"warlock":
+			return _abyss.abilities(state, main, bonus, dodge)
 		"wizard":
 			return "ЛКМ Снаряд%s    %s Огненный шар    %s Туманный шаг%s    %s Лёд    %s Волшебная стрела    %s" % [main, k.call(1), k.call(2), bonus, k.call(3), k.call(4), dodge]
 		"rogue":

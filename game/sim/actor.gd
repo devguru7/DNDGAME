@@ -7,6 +7,7 @@ const Map := preload("res://core/map.gd")
 const Conditions := preload("res://core/conditions.gd")
 const Forms := preload("res://core/forms.gd")
 const Sorcery := preload("res://core/sorcery.gd")
+const Pact := preload("res://core/pact.gd")
 
 var id := 0
 var kind := "fighter"
@@ -137,6 +138,18 @@ var element := "" # what the magic is made of now
 var known: Array[String] = [] # the two options of Metamagic
 var craft: Array[String] = [] # those held ready for the next spell
 var crafted := false # one has served, so the choice is made
+var gifts: Array[String] = [] # warlock: the five invocations
+var pledged := false # the first blow or spell has sealed them
+var cunning := false # Magical Cunning already used
+var rite: Dictionary = {} # {"until", ...} while it goes on
+var beams: Dictionary = {} # {"left", "goal", "at", ...}: those of a volley still to come
+var repel := true # beams throw back
+var wound := "" # what kind of harm the blade of the pact does
+var forged := false # the blade has been called
+var hexing := "" # the ability the next curse hampers
+var dooming := false # Eldritch Smite held ready
+var doom_at := 0
+var gloom: Array = [] # anybody: the balls of darkness of this match, one list for all
 var searing: Dictionary = {} # anybody: {"source", "circle", "next", "until"} while a searing smite burns
 var flee_until := 0 # driven off, no will of its own
 var flee_to := Vector3.ZERO
@@ -184,6 +197,11 @@ func setup(actor_id: int, actor_kind: String, data: Dictionary, at: Vector3) -> 
 		if kind == "sorcerer":
 			element = Sorcery.ELEMENTS.keys()[0]
 			known.assign(["careful", "quickened"])
+		if kind == "warlock":
+			weapon = "beam"
+			gifts.assign(Pact.FIRST)
+			wound = Pact.HARMS.keys()[0]
+			hexing = Pact.ABILITIES.keys()[0]
 		refill()
 	_capsule.shape = CapsuleShape3D.new()
 	add_child(_capsule)
@@ -243,6 +261,8 @@ func refill() -> void:
 			points = C.SORCERY_POINTS
 			innates = C.INNATE_USES
 			restored = false
+		"warlock":
+			cunning = false
 		"barbarian":
 			rages = C.RAGES
 			hatchets = C.HATCHETS
@@ -288,6 +308,16 @@ func has(condition: String) -> bool:
 		if entry["kind"] == condition:
 			return true
 	return false
+
+
+## Whether magical darkness hides the other body from this one.
+func dark_to(other: Node3D) -> bool:
+	if gloom.is_empty() or other == self:
+		return false
+	var there: Vector3 = other.eye()
+	if kind == "warlock" and "sight" in gifts and eye().distance_to(there) <= C.DEVIL_SIGHT:
+		return false
+	return Pact.veiled(eye(), there, gloom)
 
 
 ## Whether any of its conditions brings this rule (see core/conditions.gd).
@@ -336,11 +366,14 @@ func fall_out() -> void:
 	surge_swings = 0
 	flurry = {}
 	offhand = {}
+	beams = {}
+	rite = {}
 	hidden = 0
 	if hp <= 0 or captured:
 		patient_until = 0
 		smiting = false
 		snaring = false
+		dooming = false
 		rage_until = 0
 		reckless_until = 0
 	buffered = {}
@@ -456,4 +489,7 @@ func state() -> Dictionary:
 	}
 	if kind == "sorcerer":
 		out["sorcery"] = {"points": points, "innates": innates, "innate": innate_until, "element": element, "known": known.duplicate(), "craft": craft.duplicate(), "crafted": crafted}
+	if kind == "warlock":
+		out["pact"] = {"gifts": gifts.duplicate(), "pledged": pledged, "cunning": cunning, "rite": rite.get("until", 0), "beams": beams.get("left", 0), "volley": beams.get("kind", ""),
+			"repel": repel, "wound": wound, "forged": forged, "hexing": hexing, "dooming": dooming, "ability": conc.get("ability", ""), "cursed": conc["targets"][0] if conc.get("kind", "") == "hex" else 0}
 	return out

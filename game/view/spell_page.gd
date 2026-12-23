@@ -3,6 +3,7 @@ extends PanelContainer
 ## what the recogniser is doing. It is drawn while the magic key is held or a choice waits.
 
 const C := preload("res://core/config.gd")
+const Pact := preload("res://core/pact.gd")
 const Abilities := preload("res://core/abilities.gd")
 const Settings := preload("res://view/settings.gd")
 
@@ -84,7 +85,7 @@ func refresh(state: Dictionary, spoken: Node) -> void:
 		return
 	if kind != _kind:
 		_write(kind)
-	_title.text = {"priest": "Молитвенник", "bard": "Песенник", "druid": "Травник", "paladin": "Обеты", "ranger": "Приметы и наговоры", "sorcerer": "Голос крови"}.get(kind, "Книга заклинаний")
+	_title.text = {"priest": "Молитвенник", "bard": "Песенник", "druid": "Травник", "paladin": "Обеты", "ranger": "Приметы и наговоры", "sorcerer": "Голос крови", "warlock": "Слова договора"}.get(kind, "Книга заклинаний")
 	var offered: Array = spoken.ids if spoken.stage == "choose" else []
 	for id: String in _names:
 		var entry: Dictionary = Abilities.ALL[id]
@@ -122,6 +123,11 @@ static func can_pay(id: String, state: Dictionary) -> bool:
 		return true
 	if id in ["divine_spark", "sacred_weapon"]:
 		return state.get("sparks", 0) > 0
+	var gift: String = Pact.WAYS.get(Abilities.ALL[id].get("way", ""), {}).get("gift", "")
+	if gift != "":
+		return gift in state["pact"]["gifts"]
+	if id == "hex" and state.get("conc", "") == "hex": # it moves from the fallen for nothing
+		return true
 	if id == "innate_sorcery":
 		return state["sorcery"]["innates"] > 0
 	if id == "dragon_breath" and state.get("conc", "") == "breath" and state.get("breath", "") != "": # it is already in the chest

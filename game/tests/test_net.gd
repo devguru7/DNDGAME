@@ -22,6 +22,7 @@ func run(tree: SceneTree) -> void:
 	_pure()
 	await _lobby_and_return()
 	await _one_surge()
+	await _one_pact()
 	await _proposals()
 	await _one_die()
 	await _one_shape()
@@ -549,6 +550,69 @@ func _one_surge() -> void:
 	var mine: Dictionary = _body(back, back.seat).get("sorcery", {})
 	t.check(back.seat == caster.seat and mine.get("points", -1) == body.points and mine.get("element", "") == "cold" and mine.get("known", []) == ["careful", "quickened"] and mine.get("crafted", false)
 		and _body(back, back.seat).get("conc", "") == "breath" and _body(back, mate.id).get("breath", "") == "cold", "a returning sorcerer finds points, element, options and the lent breath")
+	await _close([gm, caster, friend, back])
+
+
+## A warlock through a real connection: a copied press is one volley, the second beam goes
+## where the second press says, the friend sees the curse and the darkness, and the pact
+## survives a return.
+func _one_pact() -> void:
+	_start()
+	var gm: Node = await _join("master-code")
+	var caster: Node = await _join("hero-code", "warlock", "Влас")
+	var friend: Node = await _join("hero-code", "fighter", "Аня")
+	await _send(gm, "start")
+	server.sim.brains.clear()
+	server.sim.guard_attacks = false
+	var body: Node = server.sim.actors[caster.seat]
+	var mate: Node = server.sim.actors[friend.seat]
+	var guard: Node = server.sim.actors[100]
+	guard.max_hp = 9999
+	guard.hp = 9999
+	guard.wish = Vector3.ZERO
+	body.position = Vector3(-6, 0, 6)
+	guard.position = Vector3(3, 0, 6)
+	mate.position = Vector3(-4, 0, 9)
+	await _wait(0.2)
+	await _send(friend, "gift", {"id": "rite"})
+	await _send(friend, "way", {"id": "blade"})
+	await _send(caster, "way", {"id": "mock"})
+	await _send(caster, "way", {"id": "sceptre"})
+	await _send(caster, "gift", {"id": "tome"})
+	t.check(_answers[friend].size() == 2 and _answers[caster].size() == 3 and body.weapon == "beam" and mate.weapon != "blade", "another class has no pact, and a pact gives only its own: %s %s" % [_answers[friend], _answers[caster]])
+	await _send(caster, "gift", {"id": "repelling"})
+	caster.send_command("attack", {"target": 100, "rope": false, "brace": "", "aim": guard.eye()})
+	for i in 5:
+		caster.repeat_last_command()
+	await _until(func() -> bool: return _seen(friend, "ray").size() == 2)
+	await _wait(0.6)
+	t.check(_seen(friend, "ray").size() == 2 and _seen(friend, "repel").is_empty(), "six copies are one volley of two beams that do not push: %d" % _seen(friend, "ray").size())
+	body.attack_ready_at = 0
+	await _send(caster, "skill", {"n": 1, "alt": true, "target": 0, "aim": Vector3.ZERO})
+	await _send(caster, "skill", {"n": 1, "alt": false, "target": 100, "aim": guard.eye()})
+	await _until(func() -> bool: return caster.seat in _body(friend, 100).get("cursed", []))
+	t.check(caster.seat in _body(friend, 100).get("cursed", []) and body.slots[2] == 1 and _seen(friend, "hex")[0]["data"]["ability"] == body.hexing, "the friend sees whose curse it is, and it cost one slot")
+	body.attack_ready_at = 0
+	body.bonus_ready_at = 0
+	body.slot_lock_until = 0
+	caster.send_command("skill", {"n": 2, "alt": false, "target": 100, "aim": guard.eye()})
+	for i in 5:
+		caster.repeat_last_command()
+	await _until(func() -> bool: return _body(friend, 100).get("cursed", []).is_empty())
+	await _wait(0.3)
+	var balls: Array = friend.snap["mission"]["hazards"].filter(func(hazard: Dictionary) -> bool: return hazard["kind"] == "gloom")
+	t.check(balls.size() == 1 and body.slots[2] == 0 and _body(friend, 100).get("cursed", []).is_empty() and _seen(friend, "darkness").size() == 1, "one darkness, one slot, and the curse is let go for it")
+	body.attack_ready_at = 0
+	await _send(caster, "gift", {"id": "rite"})
+	await _until(func() -> bool: return _body(friend, body.id).get("pact", {}).get("rite", 0) > 0)
+	t.check(_body(friend, body.id)["pact"]["rite"] > 0, "the friend sees the rite begin")
+	var key: String = caster.resume_key
+	caster.leave()
+	await _wait(0.3)
+	var back: Node = await _join("", "warlock", "Влас", key)
+	var mine: Dictionary = _body(back, back.seat)
+	t.check(back.seat == caster.seat and mine.get("slots", []) == [0, 0, 0] and mine.get("conc", "") == "darkness" and mine["pact"]["gifts"] == body.gifts and mine["pact"]["hexing"] == body.hexing and not mine["pact"]["repel"]
+		and mine["pact"]["rite"] > 0, "a returning warlock finds spent slots, the darkness, the rite and every choice: %s" % [mine.get("pact", {})])
 	await _close([gm, caster, friend, back])
 
 

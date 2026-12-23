@@ -117,7 +117,7 @@ static func struck(m: Node, actor: Actor) -> void:
 
 
 static func sees(viewer: Actor, target: Actor) -> bool:
-	return not viewer.has("blinded") and not target.has("invisible")
+	return not viewer.has("blinded") and not target.has("invisible") and not viewer.dark_to(target)
 
 
 static func charmed_by(actor: Actor, other: Actor) -> bool:
@@ -135,14 +135,15 @@ static func scared(m: Node, actor: Actor) -> bool:
 
 ## The effect of the conditions on an attack roll: [advantage, disadvantage].
 static func on_attack(m: Node, source: Actor, target: Actor) -> Array[bool]:
-	var better := target.under("open") or not sees(target, source) and source.has("invisible")
+	var better := target.under("open") or not sees(target, source) and (source.has("invisible") or target.dark_to(source))
 	var worse := source.under("clumsy") or not sees(source, target) or scared(m, source) \
 		or (source.grappled_by != 0 and source.grappled_by != target.id)
 	return [better, worse]
 
 
-static func weak(m: Node, actor: Actor) -> bool:
-	return actor.under("weak") or scared(m, actor)
+## ability: which one the check is made with, for a curse that hampers only that one.
+static func weak(m: Node, actor: Actor, ability: String) -> bool:
+	return actor.under("weak") or scared(m, actor) or m.Warlock.hexed(m, actor, ability)
 
 
 static func burden(actor: Actor) -> int:

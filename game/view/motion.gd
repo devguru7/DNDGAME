@@ -15,6 +15,7 @@ const PACE := 0.36 # how far a planted foot travels from the hip, each way
 
 const REST := {
 	"sorcerer": {"LeftArm": Vector3(0.12, 0, -0.22), "LeftForearm": Vector3(1.2, 0, 0), "RightArm": Vector3(0.12, 0, 0.22), "RightForearm": Vector3(1.2, 0, 0), "Torso": Vector3(0.03, 0, 0)},
+	"warlock": {"LeftArm": Vector3(0.35, 0, -0.16), "LeftForearm": Vector3(1.15, 0, 0), "RightArm": Vector3(0.15, 0, 0.16), "RightForearm": Vector3(0.75, 0, 0), "RightItem": Vector3(-0.3, 0, 0), "Head": Vector3(-0.05, 0, 0)},
 	"fighter": {"LeftArm": Vector3(0.28, 0.0, -0.05), "LeftForearm": Vector3(0.55, 0.0, 0.0), "RightArm": Vector3(0.05, 0, 0.12), "RightForearm": Vector3(0.45, 0, 0), "RightItem": Vector3(-0.25, 0, 0)},
 	"wizard": {"LeftArm": Vector3(0.3, 0, -0.08), "LeftForearm": Vector3(1.2, 0, 0), "RightArm": Vector3(0.35, 0, 0.12), "RightForearm": Vector3(0.75, 0, 0)},
 	"rogue": {"LeftArm": Vector3(0.1, 0, -0.12), "LeftForearm": Vector3(0.45, 0, 0), "RightArm": Vector3(0.0, 0, 0.12), "RightForearm": Vector3(0.5, 0, 0), "Torso": Vector3(-0.1, 0, 0), "Head": Vector3(0.08, 0, 0)},
@@ -81,6 +82,36 @@ const CLIPS := {
 		[0.13, {"RightArm": Vector3(1.5, 0, -0.12), "RightForearm": Vector3(0.15, 0, 0), "LeftArm": Vector3(1.5, 0, 0.12), "LeftForearm": Vector3(0.15, 0, 0), "Torso": Vector3(-0.3, 0, 0), "Head": Vector3(0.15, 0, 0)}],
 		[0.36, {"RightArm": Vector3(1.4, 0, -0.05), "RightForearm": Vector3(0.25, 0, 0), "LeftArm": Vector3(1.4, 0, 0.05), "LeftForearm": Vector3(0.25, 0, 0), "Torso": Vector3(-0.22, 0, 0), "Head": Vector3(0.12, 0, 0)}],
 		[0.65, {}]],
+	# The warlock points with two fingers: the arm does not swing, the space does.
+	"beam": [[0.0, {"RightArm": Vector3(0.95, 0, 0.35), "RightForearm": Vector3(1.7, 0, 0), "Torso": Vector3(0.06, -0.35, 0), "Head": Vector3(0, 0.25, 0)}],
+		[0.07, {"RightArm": Vector3(1.55, 0, -0.05), "RightForearm": Vector3(0.05, 0, 0), "Torso": Vector3(-0.06, 0.3, 0), "Head": Vector3(0.02, -0.22, 0)}],
+		[0.3, {"RightArm": Vector3(1.72, 0, -0.02), "RightForearm": Vector3(0.15, 0, 0), "Torso": Vector3(0.05, 0.22, 0), "Head": Vector3(0.05, -0.18, 0)}],
+		[0.6, {}]],
+	"ray": [[0.0, {"RightArm": Vector3(1.5, 0, 0.55), "RightForearm": Vector3(0.9, 0, 0), "Torso": Vector3(0.0, -0.25, 0)}],
+		[0.08, {"RightArm": Vector3(1.55, 0, -0.35), "RightForearm": Vector3(0.1, 0, 0), "Torso": Vector3(-0.04, 0.25, 0), "Head": Vector3(0, -0.15, 0)}],
+		[0.24, {"RightArm": Vector3(1.6, 0, -0.45), "RightForearm": Vector3(0.2, 0, 0), "Torso": Vector3(-0.02, 0.3, 0), "Head": Vector3(0, -0.2, 0)}],
+		[0.5, {}]],
+	"curse": [[0.0, {"LeftArm": Vector3(1.0, 0, -0.1), "LeftForearm": Vector3(1.3, 0, 0), "Head": Vector3(-0.1, 0, 0)}],
+		[0.16, {"LeftArm": Vector3(1.75, 0, 0.1), "LeftForearm": Vector3(0.35, 0, 0), "Torso": Vector3(-0.08, -0.3, 0), "Head": Vector3(-0.12, 0.25, 0.12)}],
+		[0.5, {"LeftArm": Vector3(1.7, 0, 0.12), "LeftForearm": Vector3(0.4, 0, 0), "Torso": Vector3(-0.08, -0.28, 0), "Head": Vector3(-0.12, 0.25, 0.12)}],
+		[0.85, {}]],
+	"smother": [[0.0, {"LeftArm": Vector3(2.3, 0, -0.5), "LeftForearm": Vector3(0.4, 0, 0), "RightArm": Vector3(2.3, 0, 0.5), "RightForearm": Vector3(0.4, 0, 0), "Torso": Vector3(0.22, 0, 0), "Head": Vector3(0.2, 0, 0)}],
+		[0.3, {"LeftArm": Vector3(2.5, 0, -0.65), "LeftForearm": Vector3(0.3, 0, 0), "RightArm": Vector3(2.5, 0, 0.65), "RightForearm": Vector3(0.3, 0, 0), "Torso": Vector3(0.25, 0, 0), "Head": Vector3(0.25, 0, 0)}],
+		[0.5, {"LeftArm": Vector3(1.2, 0, -0.2), "LeftForearm": Vector3(0.2, 0, 0), "RightArm": Vector3(1.2, 0, 0.2), "RightForearm": Vector3(0.2, 0, 0), "Torso": Vector3(-0.3, 0, 0), "Head": Vector3(-0.25, 0, 0)}],
+		[0.75, {"LeftArm": Vector3(1.1, 0, -0.2), "LeftForearm": Vector3(0.25, 0, 0), "RightArm": Vector3(1.1, 0, 0.2), "RightForearm": Vector3(0.25, 0, 0), "Torso": Vector3(-0.28, 0, 0), "Head": Vector3(-0.2, 0, 0)}],
+		[1.1, {}]],
+	"tempt": [[0.0, {}], [0.2, {"RightArm": Vector3(1.35, 0, 0.1), "RightForearm": Vector3(0.6, 0, 0), "Torso": Vector3(-0.16, 0.1, 0), "Head": Vector3(-0.1, 0, 0.18)}],
+		[0.45, {"RightArm": Vector3(1.25, 0, 0.2), "RightForearm": Vector3(1.25, 0, 0), "Torso": Vector3(-0.16, 0.1, 0), "Head": Vector3(-0.1, 0, 0.2)}],
+		[0.7, {"RightArm": Vector3(1.35, 0, 0.1), "RightForearm": Vector3(0.5, 0, 0), "Torso": Vector3(-0.14, 0.08, 0), "Head": Vector3(-0.08, 0, 0.18)}],
+		[1.05, {}]],
+	"clench": [[0.0, {"RightArm": Vector3(1.5, 0, 0.3), "RightForearm": Vector3(0.3, 0, 0), "LeftArm": Vector3(1.4, 0, -0.3), "LeftForearm": Vector3(0.4, 0, 0), "Torso": Vector3(-0.05, 0, 0)}],
+		[0.28, {"RightArm": Vector3(1.15, 0, 0.0), "RightForearm": Vector3(1.55, 0, 0), "LeftArm": Vector3(1.05, 0, 0.0), "LeftForearm": Vector3(1.55, 0, 0), "Torso": Vector3(0.12, 0, 0), "Head": Vector3(-0.15, 0, 0)}],
+		[0.65, {"RightArm": Vector3(1.1, 0, 0.0), "RightForearm": Vector3(1.6, 0, 0), "LeftArm": Vector3(1.0, 0, 0.0), "LeftForearm": Vector3(1.6, 0, 0), "Torso": Vector3(0.12, 0, 0), "Head": Vector3(-0.15, 0, 0)}],
+		[1.0, {}]],
+	"draw_blade": [[0.0, {"RightArm": Vector3(0.3, 0, 0.5), "RightForearm": Vector3(1.8, 0, 0), "RightItem": Vector3(-1.6, 0, 0), "Torso": Vector3(-0.1, -0.4, 0)}],
+		[0.35, {"RightArm": Vector3(1.7, 0, 0.45), "RightForearm": Vector3(0.3, 0, 0), "RightItem": Vector3(0.5, 0, 0), "Torso": Vector3(0.08, 0.3, 0), "Head": Vector3(0.1, -0.2, 0)}],
+		[0.6, {"RightArm": Vector3(1.6, 0, 0.45), "RightForearm": Vector3(0.4, 0, 0), "RightItem": Vector3(0.4, 0, 0), "Torso": Vector3(0.08, 0.28, 0), "Head": Vector3(0.1, -0.2, 0)}],
+		[0.95, {}]],
 	"exhale": [[0.0, {"Torso": Vector3(0.28, 0, 0), "Head": Vector3(0.4, 0, 0)}],
 		[0.12, {"Torso": Vector3(-0.42, 0, 0), "Head": Vector3(0.34, 0, 0)}],
 		[0.6, {"Torso": Vector3(-0.38, 0, 0), "Head": Vector3(0.3, 0, 0)}],
@@ -393,7 +424,7 @@ func step(delta: float, at: Vector3, yaw: float, hold: String, scale_up: float) 
 	if kind == "sorcerer" and focus and _clip == "" and hold == "" and not lying: # the hands come together around what gathers
 		_add(pose, "LeftArm", Vector3(0.45, 0, 0.42))
 		_add(pose, "RightArm", Vector3(0.45, 0, -0.42))
-	if first_person and _clip in ["point", "bid", "lay", "track", "sow", "fling", "fling_left", "launch", "dread"]: # a straight arm would show its cut end: the elbow stays under the view
+	if first_person and _clip in ["point", "bid", "lay", "track", "sow", "fling", "fling_left", "launch", "dread", "beam", "ray", "curse", "tempt", "clench", "smother"]: # a straight arm would show its cut end: the elbow stays under the view
 		for side: String in ["Left", "Right"]:
 			var over: float = maxf(0.0, (pose[side + "Arm"] as Vector3).x - 0.85)
 			_add(pose, side + "Arm", Vector3(-over, 0, 0))
@@ -407,6 +438,10 @@ func step(delta: float, at: Vector3, yaw: float, hold: String, scale_up: float) 
 	if kind in ["wizard", "druid"] and not lying: # the staff stays upright unless a clip points it
 		var tilt := 0.0 if _clip in ["staff", "cast"] else 1.0
 		pose["RightItem"] = Vector3(-(chest.x + pose["RightArm"].x + pose["RightForearm"].x) - (1.0 - tilt) * 1.15, 0, 0)
+	if kind == "warlock" and not lying: # the relic hangs by its chain, the open book lies level
+		var arm: float = chest.x + pose["LeftArm"].x + pose["LeftForearm"].x
+		pose["LeftItem"] = Vector3(-arm + 0.12 * sin(_clock * 1.7), 0, -float(pose["LeftArm"].z) + 0.05 * sin(_clock * 1.1))
+		pose["OffItem"] = Vector3(-arm + 0.45, 0, 0)
 	if joints.has("Leaf") and not lying: # the pages face the reader however the arm bends
 		var slope := lerpf(lerpf(0.5, 0.85, _raise), 1.45, _shut) + (0.7 if _clip == "ward" else 0.0)
 		pose["LeftItem"] = Vector3(-(chest.x + pose["LeftArm"].x + pose["LeftForearm"].x) + slope, 0, 0)

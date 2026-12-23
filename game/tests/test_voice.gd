@@ -311,7 +311,7 @@ func _yard() -> void:
 			if lesson[1] in ["cure_wounds", "lay_on_hands", "ranger_healing"]: # a touch: the hero has to walk up
 				hero.position = sim.actors[4].position + Vector3(-1.2, 0, 0)
 				await _frames(8)
-			elif lesson[2] == "attack" and lesson[1] in ["", "divine_smite"]:
+			elif lesson[2] == "attack" and lesson[1] in ["", "divine_smite"] and lesson[3] != "rope":
 				hero.position = sim.actors[100].position + Vector3(-1.2, 0, 0)
 				await _frames(8)
 			elif lesson[2] == "exhale":
@@ -339,7 +339,7 @@ func _yard() -> void:
 				if lesson[2] == "attack":
 					_view._strike() # a window without a mouse cannot capture it
 				else:
-					if lesson[2] == "font": # Shift opens the list, then a digit
+					if lesson[2] in ["font", "pact"]: # Shift opens the list, then a digit
 						var opener := InputEventKey.new()
 						opener.physical_keycode = KEY_4
 						opener.pressed = true
@@ -351,6 +351,10 @@ func _yard() -> void:
 					await _frames(3)
 					_down(key, false)
 					if lesson[2] == "font":
+						_down(KEY_ESCAPE)
+						_down(KEY_ESCAPE, false)
+					elif lesson[2] == "pact":
+						t.check(not hero.repel and _view._abyss.open(), "the first line of the pact holds the push back")
 						_down(KEY_ESCAPE)
 						_down(KEY_ESCAPE, false)
 			else:

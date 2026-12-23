@@ -1,7 +1,7 @@
 extends RefCounted
 ## Shared constants. One world unit is one metre; the server runs 30 ticks per second.
 
-const VERSION := "0.7-i"
+const VERSION := "0.7-j"
 const PORT := 7777
 const TPS := 30
 const SNAPSHOT_EVERY := 2
@@ -29,6 +29,7 @@ const DEATH_SAVE_TICKS := 180
 const GUARD_WINDUP := 23
 const GUARD_INTERVAL := 72
 const GUARD_SIGHT := 14.0
+const EARSHOT := 4.0 # metres at which a blinded monster, or anybody facing the unseen, still finds a foe
 const GUARD_KEEP_TARGET := 24
 
 const ARENA_HALF_X := 12.0
@@ -144,6 +145,12 @@ const HEROES := {
 		"abilities": {"str": 8, "dex": 14, "con": 14, "int": 13, "wis": 10, "cha": 18},
 		"hit_die": 6, "skills": ["arcana", "insight", "intimidation", "religion"], "expertise": [],
 	},
+	"warlock": {
+		"name": "Колдун", "max_hp": 38, "ac": 14, "str_save": -1, "dex_save": 2, "con_save": 2, "int_save": 0, "wis_save": 4, "cha_save": 7,
+		"athletics": -1, "attack": 7,
+		"abilities": {"str": 8, "dex": 14, "con": 14, "int": 10, "wis": 13, "cha": 18},
+		"hit_die": 8, "skills": ["deception", "history", "investigation", "intimidation"], "expertise": [],
+	},
 }
 const CLASS_HINTS := {
 	"fighter": "держит строй мечом и щитом",
@@ -157,6 +164,7 @@ const CLASS_HINTS := {
 	"paladin": "карает мечом, лечит касанием, бережёт стоящих рядом",
 	"ranger": "метит добычу, бьёт из длинного лука, читает следы, ходит с собакой",
 	"sorcerer": "меняет стихию и саму форму заклинаний, дышит как дракон",
+	"warlock": "лучи в разные цели, сглаз и тьма, в которой видит только он",
 }
 
 ## What R offers each class; the first entry is the default.
@@ -172,13 +180,15 @@ const REACTIONS := {
 	"paladin": [["all", "ударить уходящего"], ["off", "выключена"]],
 	"ranger": [["all", "ударить уходящего, пока в руках клинки"], ["off", "выключена"]],
 	"sorcerer": [["save", "Щит, если спасёт"], ["first", "Щит при первом попадании"], ["off", "выключена"]],
+	"warlock": [["low", "возмездие, когда HP меньше половины"], ["first", "возмездие за первый же урон"], ["attack", "клинок: бить уходящих"], ["off", "выключена"]],
 }
 
 const SPELL_DC := 15
 const SLOTS := [4, 3, 2] # circles I, II, III
 const HALF_SLOTS := [4, 2, 0] # those who took up magic later
-const BLADES := ["fighter", "rogue", "barbarian", "bard", "druid", "monk", "paladin", "ranger", "sorcerer"] # who can cut a rope: a sickle, a dagger or teeth count too
-const CASTERS := ["wizard", "priest", "bard", "druid", "paladin", "ranger", "sorcerer"]
+const PACT_SLOTS := 2 # the warlock's, both of circle III and back after a short rest
+const BLADES := ["fighter", "rogue", "barbarian", "bard", "druid", "monk", "paladin", "ranger", "sorcerer", "warlock"] # who can cut a rope: a sickle, a dagger or teeth count too
+const CASTERS := ["wizard", "priest", "bard", "druid", "paladin", "ranger", "sorcerer", "warlock"]
 const ROUND := 180 # six seconds
 const BONUS_TICKS := 180
 const REACTION_TICKS := 180
@@ -334,6 +344,32 @@ const DREAD_LENGTH := 9.0
 const DREAD_TICKS := 1800
 const DREAD_RUN := 18.0 # the Dash of whoever flees
 
+const WARLOCK_CHARISMA := 4
+const WARLOCK_INTERVAL := 75 # an action is a whole volley, so it takes longer than one bolt
+const BLAST_RANGE := 36.0
+const BLAST_PUSH := 3.0
+const BEAM_LEAST := 6 # between two beams that are aimed one after the other
+const BEAM_GAP := 15 # when the next one leaves by itself, for the same target
+const BEAM_HOLD := 90 # a beam whose target fell waits this long for a new one
+const HEX_RANGE := 27.0
+const HEX_TICKS := 864000 # eight hours with a slot of circle III
+const GLOOM_RANGE := 18.0
+const GLOOM_RADIUS := 4.5
+const GLOOM_TICKS := 18000
+const DEVIL_SIGHT := 36.0
+const SUGGEST_RANGE := 9.0
+const HOLD_RANGE := 18.0
+const HOLD_TICKS := 1800
+const REBUKE_RANGE := 18.0
+const REBUKE_DICE := 4 # d10: two, and one more for every circle above the first
+const DOOM_DICE := 4 # d8 of Eldritch Smite: one and one more for every circle of the slot
+const BOON := 9 # Dark One's Blessing: Charisma and the level
+const BOON_NEAR := 3.0
+const VIGOR := 12 # False Life with its dice at their best
+const SHADOW_AC := 15
+const SPARE_RANGE := 9.0
+const RITE_TICKS := 1800
+
 const HOUND_ID := 50 # the hound of seat 3 is actor 53
 const HOUND := { # SRD 5.2.1, page 357: Mastiff
 	"name": "Собака", "title": "Сторожевая собака", "type": "beast", "max_hp": 5, "ac": 12, "str_save": 1, "dex_save": 2, "con_save": 1, "int_save": -4, "wis_save": 3, "cha_save": -2,
@@ -379,11 +415,14 @@ const LOOKS := {
 	"paladin": [["dawn", "Рыцарь рассвета"], ["harbor", "Щитоносец гавани"], ["vow", "Молчаливый обет"]],
 	"ranger": [["trail", "Смотритель троп"], ["heron", "Птицелов дюн"], ["ice", "Охотник льдов"]],
 	"sorcerer": [["tideborn", "Дитя прилива"], ["ember", "Искра маяка"], ["mist", "Туманная кровь"]],
+	"warlock": [["bell", "Звонарь глубины"], ["eye", "Око бездны"], ["anchor", "Должник якоря"]],
 }
 
 
 ## The slots of a hero of this level: the paladin's come later than a full caster's.
 static func slots_of(kind: String) -> Array:
+	if kind == "warlock":
+		return [0, 0, PACT_SLOTS]
 	return (HALF_SLOTS if kind in ["paladin", "ranger"] else SLOTS).duplicate() if kind in CASTERS else [0, 0, 0]
 
 

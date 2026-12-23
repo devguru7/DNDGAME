@@ -47,6 +47,10 @@ const SPELLS := {
 		"text": "корни держат на месте: бьёт и уворачивается с помехой; вырваться — Атлетика СЛ 15"},
 	"dread": {"name": "в ужасе", "rules": [],
 		"text": "каждый раунд бежит прочь от чародея и не бьёт, пока есть куда бежать; опомнится, когда перестанет его видеть"},
+	"suggestion": {"name": "внял внушению", "rules": [], "breaks": "damage",
+		"text": "уходит подальше и ни на кого не нападает, пока его не ранят"},
+	"hold": {"name": "удержан", "rules": [],
+		"text": "не шевелится; удар вплотную всегда критический; каждый раунд пробует вырваться, спасбросок МУД 15"},
 	"ensnare": {"name": "опутан лозами", "rules": [],
 		"text": "лозы с шипами держат на месте и ранят каждый раунд; вырваться — Атлетика СЛ 14"},
 }
@@ -107,6 +111,9 @@ static func present(state: Dictionary) -> PackedStringArray:
 	return out
 
 
+const LONG := 600 # seconds that are still worth counting on the screen
+
+
 ## "отравлен (6 с), испуган": the longest of several sources is the one that matters.
 static func words(state: Dictionary, tick: float, tps: float) -> PackedStringArray:
 	var out := PackedStringArray()
@@ -118,7 +125,7 @@ static func words(state: Dictionary, tick: float, tps: float) -> PackedStringArr
 				until = INF if entry[1] == 0 or until == INF else maxf(until, entry[1])
 		if kind == "exhaustion":
 			word += " %d" % state["exhaustion"]
-		elif until > 0.0 and until < INF:
+		elif until > 0.0 and until < INF and until - tick <= LONG * tps: # hours would tell nobody anything
 			word += " (%d с)" % maxi(1, ceili((until - tick) / tps))
 		out.append(word)
 	return out

@@ -213,7 +213,7 @@ static func struggle(m: Node, actor: Actor) -> String:
 	if actor.is_hero():
 		roll = m.Powers.check(m, actor, "athletics", dc)
 	else:
-		var face := Rules.d20(m.dice, false, Ailments.weak(m, actor))
+		var face := Rules.d20(m.dice, false, Ailments.weak(m, actor, "str"))
 		var bonus := int(actor.stats["athletics"]) - Ailments.burden(actor)
 		if face + bonus >= dc:
 			bonus -= Bard.cut(m, actor, face + bonus - dc)

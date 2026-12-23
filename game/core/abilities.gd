@@ -112,6 +112,30 @@ const ALL := {
 	"sorcerer_shield": {"class": "sorcerer", "key": -1, "name": "Щит", "aim": "self", "circle": 1,
 		"voice": ["Щит", "Щит, прикрой"], "heard": []},
 
+	"eldritch_blast": {"class": "warlock", "key": 0, "name": "Мистический заряд", "aim": "foe", "circle": 0, "word": "заряд",
+		"voice": ["Мистический заряд", "Бездна, ударь"], "heard": []},
+	"hex": {"class": "warlock", "key": 1, "name": "Сглаз", "aim": "foe", "circle": 3,
+		"voice": ["Сглаз", "Дурной глаз"], "heard": []},
+	"hex_ability": {"class": "warlock", "key": 1, "alt": true, "name": "Чему мешает сглаз", "aim": "self"},
+	"darkness": {"class": "warlock", "key": 2, "name": "Тьма", "aim": "place", "circle": 3,
+		"voice": ["Тьма, накрой", "Ночь, опустись"], "heard": []},
+	"suggestion": {"class": "warlock", "key": 2, "alt": true, "name": "Внушение", "aim": "foe", "circle": 3,
+		"voice": ["Внушение", "Уходи и забудь"], "heard": []},
+	"scorching_ray": {"class": "warlock", "key": 3, "name": "Палящие лучи", "aim": "foe", "circle": 3,
+		"voice": ["Палящий луч", "Лучи, жгите"], "heard": []},
+	"hold_person": {"class": "warlock", "key": 3, "alt": true, "name": "Удержание личности", "aim": "foe", "circle": 3,
+		"voice": ["Удержание личности", "Замри, человек"], "heard": []},
+	"pact_way": {"class": "warlock", "key": 4, "name": "Сменить оружие договора", "aim": "self"},
+	"pact_panel": {"class": "warlock", "key": 4, "alt": true, "name": "Договор и воззвания", "aim": "self"},
+	"hellish_rebuke": {"class": "warlock", "key": -1, "name": "Адское возмездие", "aim": "self", "circle": 3,
+		"voice": ["Адское возмездие", "Пламя, отомсти"], "heard": []},
+	"pact_blade": {"class": "warlock", "key": -2, "with": 4, "name": "Клинок договора", "aim": "self", "way": "blade",
+		"voice": ["Клинок договора", "Клинок, явись"], "heard": []},
+	"tome_flame": {"class": "warlock", "key": -3, "with": 4, "name": "Священное пламя", "aim": "foe", "circle": 0, "way": "flame",
+		"voice": ["Священное пламя", "Свет, порази"], "heard": []},
+	"tome_mock": {"class": "warlock", "key": -4, "with": 4, "name": "Злая насмешка", "aim": "foe", "circle": 0, "way": "mock",
+		"voice": ["Злая насмешка", "Хохот, порази"], "heard": []},
+
 	"sacred_flame": {"class": "priest", "key": 0, "name": "Священное пламя", "aim": "foe", "circle": 0,
 		"voice": ["Священное пламя", "Свет, порази"], "heard": []},
 	"healing_word": {"class": "priest", "key": 1, "name": "Лечащее слово", "aim": "ally", "circle": 1,
@@ -125,7 +149,7 @@ const ALL := {
 		"voice": ["Божественная искра", "Искра, гори"], "heard": []},
 
 	"vicious_mockery": {"class": "bard", "key": 0, "name": "Злая насмешка", "aim": "foe", "circle": 0,
-		"voice": ["Злая насмешка", "Смех, порази"], "heard": []},
+		"voice": ["Злая насмешка", "Хохот, порази"], "heard": []},
 	"bardic_inspiration": {"class": "bard", "key": 1, "name": "Вдохновение", "aim": "friend",
 		"voice": ["Вдохновение", "Песня, веди"], "heard": []},
 	"dissonant_whispers": {"class": "bard", "key": 2, "name": "Шёпот разлада", "aim": "foe", "circle": 1,
@@ -197,6 +221,26 @@ static func about(id: String) -> String:
 			return "конус %d м, спасбросок МУД или бегут прочь каждый раунд" % C.DREAD_LENGTH
 		"sorcerer_shield":
 			return "КД +%d при первом попадании" % C.SHIELD_AC
+		"eldritch_blast":
+			return "два луча по 1d10, до %d м; щёлкните по второй цели — и второй луч уйдёт в неё" % C.BLAST_RANGE
+		"hex":
+			return "враг, до %d м: каждое ваше попадание +1d6; с павшего переходит даром" % C.HEX_RANGE
+		"darkness":
+			return "шар %s м, до %d м: внутрь и наружу не видит никто, кроме вас" % [str(C.GLOOM_RADIUS).replace(".", ","), C.GLOOM_RANGE]
+		"suggestion":
+			return "враг, до %d м, спасбросок МУД или уходит, пока его не ранят" % C.SUGGEST_RANGE
+		"scorching_ray":
+			return "четыре луча по 2d6 огнём, до %d м; каждый можно послать в своего врага" % C.BLAST_RANGE
+		"hold_person":
+			return "до двух людей, %d м, спасбросок МУД или не шевелятся; вблизи по ним только криты" % C.HOLD_RANGE
+		"hellish_rebuke":
+			return "ранившему вас: %dd10 огнём, спасбросок ЛОВ — половина" % C.REBUKE_DICE
+		"pact_blade":
+			return "клинок из пустоты: 1d8+4, до него рукой подать"
+		"tome_flame":
+			return "из книги: враг, до %d м, спасбросок ЛОВ" % C.FLAME_RANGE
+		"tome_mock":
+			return "из книги: враг, до %d м, спасбросок МУД; следующий его удар с помехой" % C.BARD_RANGE
 		"healing_word", "bard_healing":
 			return "союзник или вы, до %d м" % C.HEAL_RANGE
 		"bless":

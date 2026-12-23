@@ -9,7 +9,7 @@ const Map := preload("res://core/map.gd")
 const Match := preload("res://sim/match.gd")
 const Actor := preload("res://sim/actor.gd")
 
-const REACH := {"fighter": 1.5, "barbarian": 1.5, "monk": 1.5, "rogue": 14.0, "wizard": 14.0, "priest": 13.0, "bard": 13.0, "druid": 13.0, "paladin": 1.5, "ranger": 16.0, "sorcerer": 14.0}
+const REACH := {"fighter": 1.5, "barbarian": 1.5, "monk": 1.5, "rogue": 14.0, "wizard": 14.0, "priest": 13.0, "bard": 13.0, "druid": 13.0, "paladin": 1.5, "ranger": 16.0, "sorcerer": 14.0, "warlock": 16.0}
 const HEALS := {"priest": 1, "bard": 4, "druid": 4, "paladin": 2, "ranger": 4} # the key of the healing word or touch; the ranger holds Shift
 const FASTER := 20
 const LIMIT := 30 * 60 * 9 # nine minutes of play
@@ -223,6 +223,8 @@ func _play(hero: Actor) -> void:
 				sim.command(hero.id, "skill", {"n": 1, "alt": false, "target": foe.id, "aim": foe.position + Vector3(0, 0.9, 0)})
 			elif ready and hero.kind == "sorcerer":
 				_surge(hero, foe)
+			elif ready and hero.kind == "warlock":
+				_bargain(hero, foe)
 			elif ready and hero.kind == "bard":
 				_sing(hero, foe)
 			elif ready and hero.kind == "druid":
@@ -234,6 +236,8 @@ func _play(hero: Actor) -> void:
 		else:
 			_go(hero, foe.position)
 		return
+	if hero.kind == "warlock" and now and hero.slots[2] < C.PACT_SLOTS and hero.rite.is_empty() and not hero.cunning:
+		sim.command(hero.id, "gift", {"id": "rite"}) # nobody near: a minute for one slot
 	match sim.mission.stage:
 		"pier":
 			_go(hero, Vector3(-8, 0, 1.0 * hero.id - 3.0))
@@ -302,6 +306,28 @@ func _hunt(hero: Actor, foe: Actor) -> void:
 			press.call(2, false)
 	elif dog != null and dog.hp > 0 and dog.quarry != foe.id:
 		press.call(4, false, foe.id)
+
+
+## Beams from afar and the blade up close. Alone in the dark against the strongest, a curse
+## for everybody else's prey; two humans are held for friends, the second slot goes into rays.
+func _bargain(hero: Actor, foe: Actor) -> void:
+	var press := func(key: int, alt: bool) -> bool:
+		return sim.command(hero.id, "skill", {"n": key, "alt": alt, "target": foe.id, "aim": foe.eye()}) == ""
+	var near := hero.flat_distance(foe.position) <= C.REACH + foe.radius
+	sim.command(hero.id, "way", {"id": "blade" if near and "blade" in hero.gifts else "beam"})
+	var held: String = hero.conc.get("kind", "")
+	if held == "hex" and foe.id not in hero.conc["targets"]:
+		press.call(1, false) # it goes from the fallen for nothing
+	elif held == "" and hero.slots[2] > 0:
+		var people: Array = sim.actors.values().filter(func(one: Actor) -> bool: return one.is_foe() and one.can_act() and one.stats["type"] == "humanoid")
+		if _standing().size() == 1 and foe.kind == "keeper":
+			press.call(2, false)
+		elif _standing().size() > 1 and people.size() > 1 and foe in people:
+			press.call(3, true)
+		else:
+			press.call(1, false)
+	elif hero.slots[2] > 0 and held == "hex" and hero.beams.is_empty() and foe.kind == "keeper":
+		press.call(3, false)
 
 
 ## The blood wakes for every fight; a careful ball when friends stand by the foe, terror for

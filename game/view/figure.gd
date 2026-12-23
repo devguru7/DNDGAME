@@ -14,10 +14,11 @@ const Wind := preload("res://view/wind.gd")
 const Trail := preload("res://view/trail.gd")
 const Oath := preload("res://view/oath.gd")
 const Surge := preload("res://view/surge.gd")
+const Abyss := preload("res://view/abyss.gd")
 const Monk := preload("res://sim/monk.gd") # only for the order of the blows
 
 const PAINT := {"fighter": Color(0.62, 0.20, 0.16), "wizard": Color(0.17, 0.30, 0.62), "guard": Color(0.33, 0.36, 0.34),
-	"rogue": Color(0.28, 0.20, 0.34), "barbarian": Color(0.55, 0.40, 0.28), "bard": Color(0.18, 0.44, 0.37), "priest": Color(0.82, 0.76, 0.60), "druid": Color(0.26, 0.40, 0.24), "monk": Color(0.50, 0.55, 0.57), "sorcerer": Color(0.45, 0.24, 0.34), "ranger": Color(0.36, 0.40, 0.24), "paladin": Color(0.72, 0.68, 0.58),
+	"rogue": Color(0.28, 0.20, 0.34), "barbarian": Color(0.55, 0.40, 0.28), "bard": Color(0.18, 0.44, 0.37), "priest": Color(0.82, 0.76, 0.60), "druid": Color(0.26, 0.40, 0.24), "monk": Color(0.50, 0.55, 0.57), "sorcerer": Color(0.45, 0.24, 0.34), "warlock": Color(0.22, 0.24, 0.36), "ranger": Color(0.36, 0.40, 0.24), "paladin": Color(0.72, 0.68, 0.58),
 	"lookout": Color(0.24, 0.36, 0.22), "keeper": Color(0.10, 0.27, 0.30), "mechanic": Color(0.45, 0.33, 0.22)}
 const SHIELDS: Array[String] = ["fighter", "priest", "druid", "paladin"] # the left arm carries one
 const MUZZLE := {"wolf": Vector3(0, -0.2, -0.12), "bear": Vector3(0, -0.2, -0.16), "cat": Vector3(0, -0.09, -0.12)} # out of the crosshair
@@ -42,6 +43,9 @@ var _leg_out := false
 var calm := false # Patient Defense: waiting for the blow
 var glowing := false # marked by a starry wisp
 var hunted := false # carries the player's own mark, not just somebody's
+
+var cursed := "" # the patron whose curse it bears, "" for none
+var cursed_own := false
 
 var _collider: CollisionShape3D
 
@@ -76,6 +80,9 @@ var _element := ""
 var _power := 0.0
 var _smoke: Node3D # a dragon's breath at the lips, not let out yet
 var _smoke_of := ""
+var _curse: Node3D # the patron's sign over whoever bears a curse
+var _curse_of := ""
+var _circle: Node3D # the rite of a warlock, on the floor
 var _wisp: MeshInstance3D # the little star that shows where a marked one is
 
 
@@ -210,6 +217,12 @@ func _plain() -> void:
 			_part(arm_right, Vector3(0.75, 0.12, 0.12), Vector3(0, -0.56, -1.12), STEEL.darkened(0.3))
 			for side: float in [-0.33, 0.33]:
 				_part(arm_right, Vector3(0.12, 0.12, 0.3), Vector3(side, -0.56, -0.98), STEEL.darkened(0.3))
+		"warlock":
+			_part(trunk, Vector3(0.6, 0.5, 0.42), Vector3(0, 0.6, 0), paint.darkened(0.2))
+			_part(trunk, Vector3(0.4, 0.26, 0.4), Vector3(0, 1.78, 0.03), paint.darkened(0.4))
+			_part(_joint("LeftItem", arm_left, Vector3(0, -0.56, 0)), Vector3(0.12, 0.16, 0.12), Vector3(0, -0.14, 0), Arena.BRASS)
+			_part(_joint("OffItem", arm_left, Vector3(0, -0.56, 0)), Vector3(0.32, 0.04, 0.26), Vector3(0, 0.04, -0.06), Color(0.25, 0.2, 0.3))
+			_part(_joint("RightItem", arm_right, Vector3(0, -0.56, 0)), Vector3(0.06, 0.05, 0.85), Vector3(0, 0, -0.4), Color(0.4, 0.35, 0.6), 0.6)
 		"sorcerer":
 			_part(trunk, Vector3(0.58, 0.44, 0.4), Vector3(0, 0.64, 0), paint.darkened(0.2))
 			_part(trunk, Vector3(0.34, 0.16, 0.36), Vector3(0, 1.79, 0.02), paint.lightened(0.35))
@@ -299,6 +312,13 @@ func apply(state: Dictionary) -> void:
 		_show("Stowed", archer)
 		_show("RightItem", not archer)
 		_show("BackItem", not archer)
+	elif kind == "warlock":
+		var way: String = state.get("weapon", "beam")
+		var reads: bool = way in ["flame", "mock"]
+		_show("RightItem", way == "blade")
+		_show("OffItem", reads)
+		_show("LeftItem", not reads)
+		_show("Stowed", not reads and "tome" in state.get("pact", {}).get("gifts", []))
 	elif kind == "fighter":
 		var two: bool = state.get("grip", "") == "two"
 		_show("LeftItem", not two)
@@ -414,6 +434,22 @@ func _show_gifts(state: Dictionary) -> void:
 		add_child(_sign)
 	if _sign != null:
 		_sign.visible = marked
+	var bears: String = "" if state["dead"] or state.get("captured", false) or cursed == "" else cursed + (" own" if cursed_own else "")
+	if bears != _curse_of:
+		_curse_of = bears
+		if _curse != null:
+			_curse.queue_free()
+			_curse = null
+		if bears != "":
+			_curse = Abyss.curse(cursed, cursed_own)
+			add_child(_curse)
+	var praying: bool = state.get("pact", {}).get("rite", 0) > 0 and state["hp"] > 0
+	if praying and _circle == null:
+		_circle = Abyss.circle(look)
+		_circle.position.y = 0.05
+		add_child(_circle)
+	if _circle != null:
+		_circle.visible = praying
 	var stunned: bool = state["hp"] > 0 and "stunned" in Conditions.present(state)
 	if stunned and _stars == null:
 		_stars = Node3D.new()
@@ -590,7 +626,7 @@ func cast(clip := "") -> void:
 	if clip != "":
 		_motion.play(clip)
 		return
-	_motion.play({"priest": "raise", "bard": "sweep", "monk": "breathe", "paladin": "raise", "ranger": "point", "sorcerer": "launch"}.get(kind, "cast"))
+	_motion.play({"priest": "raise", "bard": "sweep", "monk": "breathe", "paladin": "raise", "ranger": "point", "sorcerer": "launch", "warlock": "curse"}.get(kind, "cast"))
 
 
 ## A short tune: for a friend, or under a whispered word.
@@ -615,6 +651,11 @@ func roar() -> void:
 ## Where the magic of the hand that threw last is; `otherwise` when there is none.
 func palm_at(otherwise: Vector3) -> Vector3:
 	return _palms[_swings % 2].global_position if not _palms.is_empty() and _palms[0].is_inside_tree() else otherwise
+
+
+## Where the open hand of a warlock is; `otherwise` for a figure without that joint.
+func hand_at(otherwise: Vector3) -> Vector3:
+	return _joints["RightItem"].global_position if _joints.has("RightItem") and _joints["RightItem"].is_inside_tree() else otherwise
 
 
 ## A dragon's breath: the whole body leans into it. Empty hands go back like wings.
@@ -674,6 +715,8 @@ func swing(move := "") -> void:
 			clip = "smash" if data.get("react", "") == "on" else "raise"
 		"bard":
 			clip = "jeer"
+		"warlock": # beams are named by the server, the book is read, the blade is swung
+			clip = move if move in ["beam", "ray"] else {"flame": "curse", "mock": "tempt"}.get(data.get("weapon", ""), clip)
 		"ranger": # the server names the blade; the bow has nothing to name
 			clip = {"straight": "stab", "curved": "reap"}.get(move, "loose")
 		"barbarian":
@@ -742,6 +785,15 @@ func _process(delta: float) -> void:
 	if _sign != null and _sign.visible: # it hangs above the name and slowly turns
 		_sign.position = Vector3(0, (_label.position.y if not lies else 1.0) + 0.42 + 0.05 * sin(Time.get_ticks_msec() * 0.004), 0)
 		_sign.rotation.y += delta * 1.5
+	if _curse != null: # it turns to nobody in particular, beside the hunter's mark when both are there
+		var aside := -0.3 if _sign != null and _sign.visible else 0.0
+		_curse.position = Vector3(aside, (_label.position.y if not lies else 1.0) + 0.5 + 0.04 * sin(Time.get_ticks_msec() * 0.003), 0)
+		var watcher := get_viewport().get_camera_3d() if is_inside_tree() else null
+		if watcher != null: # the sign always faces the one who looks
+			var way := watcher.global_position - global_position
+			_curse.rotation.y = atan2(way.x, way.z) - rotation.y
+	if _circle != null and _circle.visible:
+		_circle.rotation.y = -rotation.y + Time.get_ticks_msec() * 0.0004
 	if _stars != null and _stars.visible:
 		_stars.rotation.y += delta * 4.0
 	if calm and _calm == null:

@@ -14,7 +14,7 @@ const MATCH_FIELDS := ["tick", "result", "cargo", "rope_hp", "cargo_hit_at", "se
 	"friendly_fire", "hazards", "_effects", "_next_hazard", "placed", "trails"]
 # Rebuilt, saved in their own part, or tied to this launch of the server.
 const MATCH_SKIPPED := ["dice", "_legs", "actors", "brains", "hounds", "mission", "proposals", "arena", "events", "epoch",
-	"ctrl_ver", "guard_ver", "phase", "paused", "gm_body", "guard_spawn", "guard_attacks", "_next_event", "_seats"]
+	"ctrl_ver", "guard_ver", "phase", "paused", "gm_body", "guard_spawn", "guard_attacks", "_next_event", "_seats", "glooms"]
 
 const ACTOR_FIELDS := ["seat", "hp", "max_hp", "yaw", "attack_ready_at", "dodge_ready_at", "dodge_until", "dodge_dir",
 	"windup_until", "windup_target", "channel_until", "channel_kind", "captured", "mercy", "order", "prone", "stands_at",
@@ -28,9 +28,10 @@ const ACTOR_FIELDS := ["seat", "hp", "max_hp", "yaw", "attack_ready_at", "dodge_
 	"poise", "renewed", "style", "stunning", "stun_at", "flurry", "combo", "daggers", "patient_until", "shaken_until",
 	"smite", "smiting", "smite_free", "lay", "portion", "blade_until", "sense_until", "searing",
 	"marks", "prey", "prey_used", "prey_at", "snaring", "nick_at", "offhand", "owner_id", "quarry", "stride_until", "lamed_until", "trodden",
-	"points", "restored", "innates", "innate_until", "element", "known", "craft", "crafted"]
+	"points", "restored", "innates", "innate_until", "element", "known", "craft", "crafted",
+	"gifts", "pledged", "cunning", "rite", "beams", "repel", "wound", "forged", "hexing", "dooming", "doom_at"]
 # Identity, data rebuilt from the config, and whatever keys were held before the pause.
-const ACTOR_SKIPPED := ["id", "focus", "kind", "look", "stats", "moving", "radius", "base_speed", "tall", "_capsule", "buffered", "slowed", "fears",
+const ACTOR_SKIPPED := ["id", "focus", "kind", "look", "stats", "moving", "radius", "base_speed", "tall", "_capsule", "buffered", "slowed", "fears", "gloom",
 	"wish", "running", "input_until"]
 
 const BRAIN_FIELDS := ["target_id", "held_since", "intent", "last_seen", "search_until", "home", "post", "wave_at",

@@ -443,6 +443,102 @@ func _run() -> void:
 				_put(1, Vector3(-2.2, 0, 4.4), Vector3(4, 0, 3))
 				await _wait(0.4)
 		await _snap(shot)
+	for shot: String in ["pact", "pacteyes", "beam", "beameyes", "strike", "beams", "hexed", "gloomhint", "gloom", "gloomin", "gloomblind", "suggest", "rays", "holdhint", "held", "rebuke", "forge", "blade", "book", "rite", "panel", "gifts"]:
+		if shot not in shots:
+			continue
+		var sim: Node = server.sim
+		var hero: Node = sim.actors[1]
+		var guard: Node = sim.actors[100]
+		Engine.time_scale = 0.15
+		view._first = shot.ends_with("eyes")
+		_put(1, Vector3(-2.6, 0, 4.6), Vector3(4, 0, 3))
+		_put(100, Vector3(3.4, 0, 3.2), Vector3(-3, 0, 4))
+		_put(5, Vector3(-4.6, 0, 2.6), Vector3(4, 0, 3))
+		hero.refill()
+		hero.conc = {}
+		hero.beams = {}
+		hero.weapon = "beam"
+		hero.attack_ready_at = 0
+		hero.bonus_ready_at = 0
+		hero.gifts.assign(["agonizing", "repelling", "sight", "blade", "tome"])
+		guard.hp = guard.max_hp
+		guard.ailments.clear()
+		guard.flee_until = 0
+		sim.brains.clear()
+		if shot in ["gloomin", "gloomblind"]:
+			_put(1, Vector3(1.0, 0, 3.6), Vector3(4, 0, 3))
+		if shot == "gloomblind":
+			hero.gifts.assign(["agonizing", "repelling", "blade", "tome", "vigor"])
+		if shot in ["blade", "book"]:
+			_put(100, Vector3(-0.9, 0, 4.2), Vector3(-3, 0, 4))
+			hero.weapon = "blade" if shot == "blade" else "flame"
+			hero.forged = true
+		if shot == "held":
+			_put(110, Vector3(3.8, 0, 5.4), Vector3(-3, 0, 4))
+		await _wait(0.35)
+		await _look_at(guard.position + Vector3(0, 1.2, 0))
+		await _wait(0.1)
+		sim.dice._queue.clear()
+		sim.dice.script_faces([15, 8, 15, 5, 5, 5, 15, 4, 4])
+		match shot:
+			"beam", "beameyes", "blade", "book":
+				view._attack(view._aim)
+				await _wait(0.13)
+			"strike":
+				view._attack(view._aim)
+				await _wait(0.2)
+			"beams":
+				view._attack(view._aim)
+				await _wait(0.62)
+			"hexed":
+				view._use(1, false, view._aim)
+				await _wait(0.5)
+			"gloomhint":
+				view._ability(2, false)
+				await _wait(0.2)
+			"gloom", "gloomin", "gloomblind":
+				hero.repel = false
+				view._use_place(2, false, view._aim, view._place(2, false, view._aim, view._yaw))
+				await _wait(0.8)
+			"suggest":
+				sim.dice._queue.clear()
+				sim.dice.script_faces([2])
+				view._use(2, true, view._aim)
+				await _wait(0.45)
+			"rays":
+				view._use(3, false, view._aim)
+				await _wait(0.13)
+			"holdhint":
+				view._ability(3, true)
+				await _wait(0.2)
+			"held":
+				sim.dice._queue.clear()
+				sim.dice.script_faces([2, 2])
+				view._use_place(3, true, view._aim, view._place(3, true, view._aim, view._yaw))
+				await _wait(0.4)
+			"rebuke":
+				hero.react = "first"
+				hero.reaction_ready_at = 0
+				sim.Warlock.rebuke(sim, hero, guard)
+				await _wait(0.2)
+			"forge":
+				view._use(4, false, view._aim)
+				await _wait(0.3)
+			"rite":
+				hero.slots = [0, 0, 1]
+				view.client.send_command("gift", {"id": "rite"})
+				await _wait(0.6)
+			"panel":
+				view._abyss.toggle()
+				await _wait(0.2)
+			"gifts":
+				view._abyss.toggle()
+				view._abyss._page = "gifts"
+				await _wait(0.2)
+		await _snap(shot)
+		view._abyss.close()
+		if view._held != 0:
+			view._drop_held()
 	for shot: String in ["palms", "palmseyes", "burst", "bursteyes", "orbhint", "orb", "ballhint", "ball", "careful", "dreadhint", "dread", "breathhint", "exhale", "exhaleeyes", "unleash", "font", "crafts", "lent"]: # the sorcerer
 		if shot not in shots:
 			continue

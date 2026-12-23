@@ -8,7 +8,6 @@ const Rules := preload("res://core/rules.gd")
 const Actor := preload("res://sim/actor.gd")
 const Ailments := preload("res://sim/ailments.gd")
 
-const EARSHOT := 4.0 # metres at which a blinded monster, or one facing the unseen, still finds a hero
 
 var target_id := 0
 var held_since := 0
@@ -61,7 +60,7 @@ func take_order(match_node: Node, body: Actor, order: String) -> void:
 
 ## How far this hero is noticed: by ear alone when the eyes do not help.
 func _senses(body: Actor, hero: Actor) -> float:
-	return float(body.stats["sight"]) if Ailments.sees(body, hero) else EARSHOT
+	return float(body.stats["sight"]) if Ailments.sees(body, hero) else C.EARSHOT
 
 
 ## A hidden hero in the open is found by being close, by a sharp eye, or by one search.
@@ -76,7 +75,7 @@ func notice(match_node: Node, body: Actor, tick: int) -> void:
 		var found := distance <= 2.0 or 10 + sense >= hero.hidden
 		if not found and tick < search_until and distance <= 8.0 and _searched.get(hero.id, -1) != hero.hide_serial:
 			_searched[hero.id] = hero.hide_serial
-			var face := Rules.d20(match_node.dice, false, Ailments.weak(match_node, body))
+			var face := Rules.d20(match_node.dice, false, Ailments.weak(match_node, body, "wis"))
 			found = face + sense - Ailments.burden(body) >= hero.hidden
 			match_node.emit("search", {"actor": body.id, "face": face, "bonus": sense, "dc": hero.hidden, "success": found}, [])
 		if found:
@@ -156,8 +155,9 @@ func think(match_node: Node, body: Actor, tick: int) -> void:
 		last_seen = target.position
 		search_until = tick + 4 * C.TPS
 		body.face_towards(target.position)
-	if body.order == "retreat":
-		intent = "отступает по приказу"
+	var persuaded := Ailments.spellbound(body, "suggestion")
+	if body.order == "retreat" or persuaded:
+		intent = "отступает по приказу" if not persuaded else "уходит: так ему внушили"
 		target_id = 0
 		if body.flat_distance(retreat_to) > 0.5:
 			steer(match_node, body, retreat_to, tick)

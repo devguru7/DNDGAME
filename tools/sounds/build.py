@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Plays the bard's phrases on a plucked string, gives the druid's beasts and spells their
 voices, the monk's blows their weight, the paladin's light its ring, the ranger's bow and
-hound theirs, every element of the sorcerer its own voice, and writes all of it to game/assets/sounds.
+hound theirs, every element of the sorcerer its own voice, the warlock's patron a bell under water, and writes all of it to game/assets/sounds.
 
     python3 tools/sounds/build.py
 
@@ -460,8 +460,84 @@ def spring(track):  # water that is poured from one cup into another
     tone(track, 0.42, pitch('E5'), 0.45, 6.0, ((1.0, 1.0), (2.0, 0.3)), 0.01)
 
 
+# --- the warlock: a bell heard from under the water ---
+
+def sunk(track, at, hz, loud, fade, bend=0.94):
+    """A bell whose voice sinks: its partials do not agree, and all of them slide down."""
+    for part, share in ((1.0, 1.0), (1.19, 0.6), (1.51, 0.45), (2.0, 0.4), (2.74, 0.2)):
+        turn = 0.0
+        for i in range(int(at * RATE), len(track)):
+            t = i / RATE - at
+            turn += TAU * hz * part * (bend + (1.0 - bend) * math.exp(-4.0 * t)) / RATE
+            track[i] += loud * share * min(1.0, t / 0.004) * math.exp(-fade * part * t) * math.sin(turn)
+
+
+def beam(track):  # the air is torn, and closes: a gust drawn backwards with a low knock in it
+    breath(track, [(0.0, 0.1), (0.1, 1.0), (0.13, 0.0), (0.45, 0.0)], 300.0, 3000.0, 1.3)
+    thud(track, 0.1, 150.0, 48.0, 0.2, 1.3, 0.5)
+    sunk(track, 0.1, 233.0, 0.28, 7.0, 0.8)
+
+
+def ray(track):  # a hiss with a hot point at the start
+    thud(track, 0.0, 1900.0, 420.0, 0.05, 0.8, 1.6)
+    breath(track, [(0.0, 1.0), (0.06, 0.6), (0.28, 0.0), (0.35, 0.0)], 1200.0, 6200.0, 1.2)
+
+
+def curse(track):  # one toll under water that bends the wrong way
+    sunk(track, 0.0, 164.8, 0.75, 2.6, 1.09)
+    breath(track, [(0.0, 0.0), (0.2, 0.5), (0.9, 0.0), (1.2, 0.0)], 120.0, 700.0, 0.8)
+
+
+def dark(track):  # every other sound is drawn in, then nothing but the deep
+    breath(track, [(0.0, 0.1), (0.5, 1.0), (0.56, 0.0), (1.5, 0.0)], 200.0, 1500.0, 1.4)
+    tone(track, 0.5, 41.0, 0.9, 1.8, ((1.0, 1.0), (2.0, 0.55), (3.01, 0.3)), 0.03, 0.2)
+    thud(track, 0.54, 90.0, 34.0, 0.4, 1.2, 0.2)
+
+
+def whisper(track):  # five soft syllables from three mouths that are not quite together
+    for late, top in ((0.0, 1900.0), (0.03, 2600.0), (0.07, 1300.0)):
+        for i, strong in enumerate((1.0, 0.6, 0.9, 0.5, 1.0)):
+            at = late + 0.14 * i
+            breath(track, [(at, 0.0), (at + 0.03, strong), (at + 0.1, 0.0)], top * 0.5, top * 1.6, 0.8)
+    sunk(track, 0.62, 330.0, 0.22, 4.0, 0.9)
+
+
+def held(track):  # a chain pulled tight link by link, and a stop
+    for i in range(6):
+        thud(track, 0.05 * i, 760.0 - 60.0 * i, 260.0, 0.05, 0.7 + 0.08 * i, 1.4)
+    thud(track, 0.32, 120.0, 52.0, 0.25, 1.4, 0.6)
+    sunk(track, 0.32, 196.0, 0.5, 3.5, 1.0)
+
+
+def rebuke(track):  # the wound is given back: the blow comes before the breath
+    thud(track, 0.0, 200.0, 45.0, 0.3, 1.5, 1.0)
+    breath(track, [(0.0, 0.6), (0.12, 1.0), (0.4, 0.5), (0.85, 0.0)], 180.0, 2300.0, 1.5)
+    sunk(track, 0.05, 110.0, 0.5, 3.0, 0.85)
+
+
+def forge(track):  # something long is drawn out of a place that is not here
+    breath(track, [(0.0, 0.0), (0.35, 1.0), (0.4, 0.1), (0.9, 0.0)], 500.0, 5200.0, 1.0)
+    for at, hz, loud in ((0.36, 1244.0, 0.5), (0.37, 1865.0, 0.3), (0.38, 2960.0, 0.2)):
+        tone(track, at, hz, loud, 6.0, ((1.0, 1.0), (1.51, 0.3)), 0.002)
+
+
+def boon(track):  # the deep laughs once, and it is warm
+    sunk(track, 0.0, 130.8, 0.6, 2.4, 1.0)
+    sunk(track, 0.12, 196.0, 0.5, 2.4, 1.0)
+    sunk(track, 0.24, 261.6, 0.45, 2.4, 1.0)
+
+
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
+    write('beam', 0.6, beam, 0.6, False, 'abyss')
+    write('ray', 0.35, ray, 0.45, False, 'abyss')
+    write('curse', 1.3, curse, 0.55, False, 'abyss')
+    write('dark', 1.6, dark, 0.7, False, 'abyss')
+    write('whisper', 1.4, whisper, 0.45, False, 'abyss')
+    write('hold', 1.2, held, 0.65, False, 'abyss')
+    write('rebuke', 1.0, rebuke, 0.75, False, 'abyss')
+    write('forge', 1.0, forge, 0.5, False, 'abyss')
+    write('boon', 1.5, boon, 0.5, False, 'abyss')
     write('inspire', 1.9, inspire)
     write('mock', 1.0, mock)
     write('whispers', 1.7, whispers)

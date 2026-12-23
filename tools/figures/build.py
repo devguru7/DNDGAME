@@ -38,7 +38,7 @@ BONE='f0d8a9'; EYE='82ffff'; PINE='14585c'; IRON='2c3238'; RUST='6d4a38'
 SKIN='d9a27c'; ROSY='c98a6b'; WHITE='f3efe4'; GREY='9a9894'
 EMBER='ff9a3c'; LAMP='ffd27a'; FROST='a8ecff'; AMBER='ffc04a'
 METALS={STEEL,BLUE,LIGHT,DARK,EDGE,BRASS,OXIDE,IRON,RUST}
-GLOWS={EYE,EMBER,LAMP,FROST,AMBER}
+GLOWS={EYE,EMBER,LAMP,FROST,AMBER,'8ff5d8','b07bff'}
 PALETTES=[('163e71','206398','76bdd3','e2bc74'),('6e1c24','b63f2c','e57037','efd199'),('126064','e7d6a8','fff2cf','54c3b5')]
 def use(name):
     global part
@@ -2051,6 +2051,157 @@ def sorcerer(style):
         for s in (-1,1):gem(s*.062,-.196,1.65,.016,.01,EYE)
         for dx in (-.05,.05):sheet([[(dx-.03,.17,1.66),(dx+.03,.17,1.66)],[(dx*1.6-.035,.26,1.5),(dx*1.6+.035,.26,1.5)],[(dx*2.4-.03,.33,1.2),(dx*2.4+.03,.33,1.2)]],c2)
 
+# --- the warlock ------------------------------------------------------------------
+
+def relic(style):
+    """What the patron gave as a pledge hangs from the left hand; view/motion.gd keeps it upright."""
+    use('LeftItem')
+    x,y,z=HAND_L
+    if style==0: # a ship's bell without a clapper: it tolls by itself
+        chain([(x,y,z),(x,y,z-.11)],.011,BRASS)
+        rod((x-.03,y,z-.115),(x+.03,y,z-.115),.012,EDGE,6)
+        stack(x,y,[(z-.33,.098,.098),(z-.318,.1,.1),(z-.29,.078,.078),(z-.2,.056,.056),(z-.145,.046,.046),(z-.12,.018,.018)],[EDGE,'3f7f6f','4f9a86','3f7f6f',BRASS],12)
+        stack(x,y,[(z-.335,.03,.03),(z-.3,.036,.036),(z-.27,.02,.02)],'8ff5d8',8)
+    elif style==1: # a glass that looks back
+        chain([(x,y,z),(x,y,z-.1)],.009,'8a7bb0')
+        strip([(x+.082*sin(TAU*i/14),y,z-.19-.082*cos(TAU*i/14)) for i in range(15)],.012,'c9b6ff',6)
+        stack(x,y,[(z-.24,.01,.01),(z-.225,.03,.03),(z-.19,.05,.05),(z-.155,.03,.03),(z-.14,.01,.01)],'b07bff',10)
+        for f in (-1,1):gem(x,y+f*.052-(.012 if f<0 else 0),z-.19,.011,.035,INK)
+    else: # the smallest link of a debt: a kedge anchor
+        chain([(x,y,z),(x,y,z-.1)],.012,IRON)
+        strip([(x+.026*cos(TAU*i/8),y,z-.125+.026*sin(TAU*i/8)) for i in range(9)],.007,RUST,4)
+        rod((x,y,z-.14),(x,y,z-.35),.013,IRON,6); rod((x-.055,y,z-.175),(x+.055,y,z-.175),.01,WOOD,6)
+        strip([(x-.1,y,z-.27),(x-.07,y,z-.33),(x,y,z-.355),(x+.07,y,z-.33),(x+.1,y,z-.27)],.013,RUST,6)
+        for s in (-1,1):front([(x+s*.12,z-.29),(x+s*.1,z-.235),(x+s*.07,z-.295)],IRON,y-.008,.016)
+def pactblade(style):
+    """Called out of nowhere: a splinter of the patron."""
+    use('RightItem')
+    at=frame(HAND,(.22,-1,-.02))
+    if style==0: # cast like a bell, green with the sea, pierced so that it hums
+        rod(at(-.11),at(.09),.022,HIDE); rod(at(-.15),at(-.11),.034,BRASS,8,.02)
+        strip([at(.09,-.085,-.02),at(.115,0,0),at(.09,.085,.02)],.02,BRASS,8)
+        way=[(.11,.0,.036),(.3,.012,.045),(.52,.03,.05),(.72,.075,.042),(.9,.16,.002)]
+        cols=['4f9a86','3f7f6f']
+        for (a,x0,w0),(b,x1,w1) in zip(way,way[1:]):
+            r0=[at(a,x0+w0),at(a,x0,w0*.3),at(a,x0-w0),at(a,x0,-w0*.3)]; r1=[at(b,x1+w1),at(b,x1,w1*.3),at(b,x1-w1),at(b,x1,-w1*.3)]
+            for i in range(4):face([r0[i],r0[(i+1)%4],r1[(i+1)%4],r1[i]],(EDGE if i in (0,3) else cols[i%2]))
+        for d,x in ((.3,.012),(.42,.02),(.54,.032)):
+            for f in (-1,1):gemlike=[at(d-.03,x,f*.018),at(d,x+.014,f*.02),at(d+.03,x,f*.018),at(d,x-.014,f*.02)];face(gemlike,'8ff5d8',f<0)
+    elif style==1: # a shard of a dark mirror with an eye at the guard
+        rod(at(-.1),at(.08),.019,'2a1f45'); rod(at(-.14),at(-.1),.012,'c9b6ff',6,.028)
+        strip([at(.1,.13),at(.075,.06),at(.1,0),at(.075,-.06),at(.1,-.13)],.013,'c9b6ff',6)
+        rows=[[at(t,w),at(t,0,w*.35),at(t,-w),at(t,0,-w*.35)] for t,w in ((.11,.022),(.2,.045),(.5,.026),(.78,.036),(1.0,.001))]
+        for a,b in zip(rows,rows[1:]):
+            for i in range(4):face([a[i],a[(i+1)%4],b[(i+1)%4],b[i]],('3a2a66','6d55b0','2a1f45','6d55b0')[i])
+        rod(at(.1,0,-.03),at(.1,0,.03),.028,'b07bff',8,.028); rod(at(.1,0,-.034),at(.1,0,.034),.01,INK,6)
+    else: # a fluke broken off an anchor
+        rod(at(-.1),at(.3),.022,IRON); rod(at(-.08),at(.07),.027,HIDE); strip([at(-.13+.03*cos(TAU*i/8),.03*sin(TAU*i/8)) for i in range(9)],.01,RUST,5)
+        way=[(.3,.0,.03),(.46,.0,.055),(.62,.02,.075),(.76,.075,.06),(.84,.17,.002)]
+        for (a,x0,w0),(b,x1,w1) in zip(way,way[1:]):
+            r0=[at(a,x0+w0),at(a,x0,w0*.32),at(a,x0-w0),at(a,x0,-w0*.32)]; r1=[at(b,x1+w1),at(b,x1,w1*.32),at(b,x1-w1),at(b,x1,-w1*.32)]
+            for i in range(4):face([r0[i],r0[(i+1)%4],r1[(i+1)%4],r1[i]],(RUST,IRON,LIGHT,IRON)[i])
+        front_=[at(.5,-.05,0),at(.62,-.13,0),at(.66,-.055,0)];face(front_,IRON);face(front_,IRON,True)
+def shadowbook(style):
+    """The Book of Shadows, open on the left hand; the same one hangs shut at the belt."""
+    cover,line,glow=[('14403f',BRASS,'8ff5d8'),('241a3d','c9b6ff','b07bff'),('4a2018',IRON,'ff9a3c')][style]
+    use('OffItem')
+    x,y,z=-.41,-.2,.93
+    for s in (-1,1):
+        def b(x0,x1,z0,z1,h,c,lift=0.0):
+            a,d=x+s*x0,x+s*x1
+            row=[(a,y-h,z+z0),(d,y-h,z+z0+lift),(d,y+h,z+z0+lift),(a,y+h,z+z0)]; top=[(p[0],p[1],p[2]+z1-z0) for p in row]
+            surface([row,top] if s>0 else [row[::-1],top[::-1]],c)
+        b(0,.165,-.04,-.03,.15,cover,.02); b(.004,.155,-.03,0,.14,'2b2530',.02); b(.01,.15,0,.002,.132,'4b4152',.02)
+        for i in range(5):strip([(x+s*.03,y-.09+.045*i,z+.007),(x+s*(.135-.02*(i%2)),y-.09+.045*i,z+.021)],.0035,glow,4)
+        for f in (-1,1):gemlike=(x+s*.15,y+f*.135,z-.008);rod(add(gemlike,(0,0,-.02)),add(gemlike,(0,0,.014)),.017,line,6)
+    rod((x,y-.155,z-.034),(x,y+.155,z-.034),.015,line,6)
+    use('Stowed')
+    chain([(-.2,-.16,.86),(-.29,-.12,.8)],.01,line)
+    surface([[(-.375+dx,-.17+dy,h) for dx,dy in ((0,0),(.05,-.045),(.16,.09),(.11,.135))] for h in (.58,.8)],cover)
+    strip([(-.36,-.19,.6),(-.36,-.19,.78)],.012,line,5); rod((-.33,-.11,.69),(-.385,-.15,.69),.026,glow,8,.02)
+def warlock(style):
+    c1,c2,edge,deep=[('1d5a57','2f7f74',BRASS,'0f2b33'),('2a1f45','4b3a78','c9b6ff','15102a'),('5a2a22','7d3f2a',RUST,'1d2430')][style]
+    skin=['a9c4b8','cdbfd8','b98a68'][style]
+    if style==0: # the ringer of the deep: a man under a bell, drowned long ago and still at his post
+        robe(c1,deep,edge); belt(HIDE,edge); trunk(c1,c1,deep)
+        for s in (-1,1):legs(s,deep,SHOE,SHOE,HIDE);sleeves(s,c1,c2,True,'3b4a44')
+        use('Hips') # weed that never dries
+        for i,(px,py,l) in enumerate(((-.24,-.1,.26),(-.17,-.17,.34),(.2,-.15,.3),(.26,-.05,.22),(.1,.17,.36),(-.12,.18,.3))):
+            strip([(px,py,.87),(px*1.12,py*1.15,.87-l*.5),(px*1.08,py*1.3,.87-l)],.013,('3e6b3a','6b8a45')[i%2],4)
+        use('Torso') # the mouth of a bell over the shoulders
+        stack(0,.0,[(1.17,.43,.35),(1.185,.44,.36),(1.21,.425,.345),(1.3,.36,.28),(1.4,.27,.225),(1.47,.2,.18)],[EDGE,'3f7f6f','4f9a86','3f7f6f',BRASS],18)
+        for i in range(9): # verdigris runs down from the rim of the collar
+            a=TAU*i/9+.2; r=lambda z,w,d:(w*sin(a),-d*cos(a),z)
+            strip([r(1.4,.274,.229),r(1.31,.36,.28),r(1.23+.03*(i%3),.4,.32)],.009,('8fd0ba','2c5f56')[i%2],4)
+        human(skin,None,None,'5f7d70','8fb0a2')
+        use('Head')
+        for s in (-1,1): # eyes with nothing behind them
+            box(s*.06,-.184,1.643,.056,.014,.032,'8ff5d8')
+        stack(0,-.02,[(1.3,.02,.02,0,-.2),(1.4,.07,.045,0,-.17),(1.5,.115,.08,0,-.09),(1.57,.13,.09,0,-.06)],'3e5a4d',9)
+        stack(0,.01,[(1.7,.335,.335),(1.715,.345,.345),(1.74,.31,.31),(1.8,.235,.24),(1.92,.2,.205),(2.02,.17,.175),(2.07,.1,.105)],[EDGE,'3f7f6f','4f9a86','4f9a86','3f7f6f',BRASS],18) # the bell itself
+        for z,r in ((1.83,.232),(1.95,.198)):strip([(r*sin(TAU*i/18),.01-r*cos(TAU*i/18),z) for i in range(19)],.009,EDGE,4)
+        strip([(-.06,.01,2.06),(-.055,.01,2.15),(0,.01,2.18),(.055,.01,2.15),(.06,.01,2.06)],.022,BRASS,7)
+        strip([(.1,-.205,1.99),(.06,-.225,1.9),(.12,-.24,1.83),(.09,-.29,1.75)],.007,INK,4) # the crack
+    elif style==1: # the eye of the abyss: thin, blindfolded, seen through by what stands behind
+        skirt([(.06,.36,.33),(.1,.365,.335),(.42,.32,.285),(.7,.285,.235),(.87,.246,.178)],[edge,c1,c1,c2])
+        use('SkirtFront'); front([(-.06,.84),(.06,.84),(.09,.22),(0,.1),(-.09,.22)],deep,-.335,.1)
+        for z,k in ((.3,1.0),(.48,.8),(.64,.6)): # eyes sewn down the front
+            front([(-.06*k,z),(0,z-.028*k),(.06*k,z),(0,z+.028*k)],edge,-.347,.012); gem(0,-.357,z,.012*k,.022*k,'b07bff')
+        belt(deep,edge); trunk(c1,c1,deep)
+        for s in (-1,1):
+            legs(s,deep,deep,SHOE); sleeves(s,c1,edge,True,'b9a8cc')
+            side(s,'Arm'); x=.358*s # shoulders drawn up into points
+            rod((x,0,1.42),(x+s*.14,.02,1.6),.075,c2,8,.004); rod((x+s*.1,.015,1.545),(x+s*.14,.02,1.6),.022,edge,6,.003)
+        use('Torso')
+        shell(0,.02,[(1.36,.2,.17),(1.46,.17,.16),(1.6,.23,.22),(1.74,.3,.27)],[36,44,62,84],[c2,c1,c1],14,.018,deep) # a collar like a lid
+        gem(0,-.215,1.3,.05,.03,edge); gem(0,-.228,1.3,.014,.026,'b07bff')
+        human(skin,None,None,'8a7bb0','b5a3c6')
+        use('Head')
+        stack(0,0,[(1.5,.13,.12,0,.05),(1.6,.166,.155,0,.04),(1.72,.172,.17,0,.022),(1.82,.14,.15,0,.012),(1.88,.05,.06)],'15102a',14)
+        for s in (-1,1):strip([(s*.13,-.02,1.76),(s*.175,.0,1.6),(s*.19,-.01,1.4),(s*.17,-.05,1.2)],.03,'15102a',6)
+        stack(0,-.012,[(1.6,.17,.19),(1.612,.178,.2),(1.675,.178,.2),(1.69,.168,.188)],deep,16) # no need of these two
+        front([(-.052,1.745),(0,1.715),(.052,1.745),(0,1.775)],edge,-.184,.014); gem(0,-.198,1.745,.015,.026,'b07bff')
+        use('Cape') # behind the head an eye stands open
+        cx,cz=0,1.79; r=.29
+        strip([(cx+r*sin(TAU*i/24),.24,cz+r*cos(TAU*i/24)) for i in range(25)],.016,edge,6)
+        for f in (-1,1):strip([(cx-r+2*r*i/12,.24,cz+f*.14*sin(pi*i/12)) for i in range(13)],.013,edge,6)
+        for i in range(12): # lashes
+            a=TAU*(i+.5)/12; rod((cx+(r+.01)*sin(a),.24,cz+(r+.01)*cos(a)),(cx+(r+.08+.04*(i%2))*sin(a),.25,cz+(r+.08+.04*(i%2))*cos(a)),.016,edge if i%2 else '6d55b0',5,.002)
+        rod((0,.235,cz),(0,.255,cz),.103,'6d55b0',16); rod((0,.23,cz),(0,.26,cz),.082,'b07bff',16)
+        rod((0,.24,1.36),(0,.24,cz-r),.016,edge,6)
+        for f in (-1,1):front([(-.017,cz),(0,cz-.074),(.017,cz),(0,cz+.074)],INK,.24+f*.022,.004)
+    else: # the debtor of the anchor: a sailor who was let go once and carries the price on his back
+        trunk('d8c9ad','d8c9ad',deep); skirt([(.42,.3,.25),(.45,.302,.252),(.68,.275,.215),(.89,.248,.18)],[edge,c1,c1]); belt(HIDE,IRON)
+        use('SkirtBack')
+        for i in range(6): # the hem was dragged over the bottom
+            a=pi-1.1+.44*i; q=[(.3*sin(a-.2),-.25*cos(a-.2),.44),(.3*sin(a+.2),-.25*cos(a+.2),.44),(.33*sin(a),-.3*cos(a),.26+.06*(i%2))];face(q,c2);face(q,c2,True)
+        for s in (-1,1):
+            legs(s,deep,['3b2525',HIDE][s>0],SHOE,RUST); sleeves(s,c1 if s<0 else 'd8c9ad',edge,False,skin,(IRON,RUST) if s>0 else None)
+        side(1,'Forearm') # a chain goes round the arm that swore
+        strip([(.4+.088*cos(TAU*i/7),-.055+.1*sin(TAU*i/7)-.0008*i,.94+.0062*i) for i in range(29)],.014,IRON,5)
+        use('Torso')
+        shell(0,0,[(.95,.262,.2),(1.1,.275,.206),(1.25,.332,.224),(1.37,.33,.216),(1.46,.19,.165)],[24,22,26,32,44],[c1,c1,c1,c2],16,.022,deep)
+        chain([(.27,-.13,1.4),(.16,-.225,1.26),(.0,-.235,1.12),(-.16,-.2,1.0),(-.25,-.12,.93)],.024,IRON)
+        chain([(-.27,-.13,1.4),(-.17,-.22,1.28),(-.03,-.24,1.14)],.02,RUST)
+        use('Cape') # the anchor itself
+        y=.27
+        rod((0,y,.62),(0,y,1.86),.036,IRON,8,.03); strip([(.07*sin(TAU*i/10),y,1.93+.07*cos(TAU*i/10)) for i in range(11)],.018,RUST,6)
+        rod((-.36,y,1.7),(.36,y,1.7),.03,WOOD,8,.03)
+        for s in (-1,1):rod((s*.36,y,1.7),(s*.4,y,1.7),.042,RUST,8)
+        strip([(-.4,y+.02,.96),(-.36,y+.02,.78),(-.22,y+.02,.64),(0,y,.59),(.22,y+.02,.64),(.36,y+.02,.78),(.4,y+.02,.96)],.036,IRON,8)
+        for s in (-1,1):front([(s*.5,.93),(s*.41,1.12),(s*.29,.95),(s*.4,.92)],RUST,y,.045)
+        for i in range(5):stack((-1)**i*.05,y+.03,[(.8+.17*i-.02,.03,.02),(.8+.17*i,.036,.03),(.8+.17*i+.03,.012,.012)],'b9b39a',6) # barnacles
+        human(skin,'2b1d18','short','2b1d18')
+        use('Head')
+        stack(0,-.002,[(1.4,.125,.118),(1.415,.135,.13),(1.45,.135,.13),(1.465,.125,.118)],IRON,12); rod((0,-.13,1.43),(0,-.165,1.43),.022,RUST,6) # the collar
+        stack(0,.0,[(1.715,.176,.186),(1.73,.182,.192),(1.77,.182,.192),(1.785,.172,.182)],'7d3f2a',14) # a headscarf
+        stack(0,.0,[(1.78,.17,.18),(1.84,.13,.14),(1.88,.05,.06)],'7d3f2a',14)
+        for k in (-1,1):strip([(.02*k,.18,1.74),(.05*k,.25,1.68),(.06*k,.29,1.56-.03*k)],.022,'7d3f2a',5)
+        for s in (-1,1):strip([(s*.14,.05,1.7),(s*.19,.06,1.56),(s*.185,.03,1.42),(s*.2,.02,1.34)],.026,('2b1d18','3e6b3a')[s>0],5)
+        box(-.06,-.18,1.643,.05,.012,.026,EMBER) # one eye is no longer his
+        strip([(-.02,-.19,1.7),(-.06,-.19,1.64),(-.085,-.175,1.58)],.006,'7d4136',4)
+    relic(style); pactblade(style); shadowbook(style)
+
 # file name: (maker, style). view/look.gd and core/config.gd use the same names.
 CAST={"fighter_channel":(warrior,0),"fighter_veteran":(warrior,1),"fighter_beacon":(warrior,2),
     "wizard_stars":(wizard,0),"wizard_storm":(wizard,1),"wizard_charts":(wizard,2),
@@ -2061,6 +2212,7 @@ CAST={"fighter_channel":(warrior,0),"fighter_veteran":(warrior,1),"fighter_beaco
     "monk_silence":(monk,0),"monk_pier":(monk,1),"monk_heron":(monk,2),
     "paladin_dawn":(paladin,0),"paladin_harbor":(paladin,1),"paladin_vow":(paladin,2),
     "sorcerer_tideborn":(sorcerer,0),"sorcerer_ember":(sorcerer,1),"sorcerer_mist":(sorcerer,2),
+    "warlock_bell":(warlock,0),"warlock_eye":(warlock,1),"warlock_anchor":(warlock,2),
     "ranger_trail":(ranger,0),"ranger_heron":(ranger,1),"ranger_ice":(ranger,2),
     "hound_trail":(hound,0),"hound_heron":(hound,1),"hound_ice":(hound,2),
     "druid_kelp":(druid,0),"druid_antler":(druid,1),"druid_thorn":(druid,2),

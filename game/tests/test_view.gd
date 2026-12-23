@@ -80,7 +80,7 @@ func _press(code: Key) -> void:
 ## Whatever the server reports reaches the player, and one name never means two things.
 func _names() -> void:
 	const QUIET := ["settled"] # for the bots only
-	const SHARED := ["afflicted", "found", "stage", "wall", "check", "blast", "heal", "shot", "tripped", "hound"] # one story told from two files
+	const SHARED := ["afflicted", "found", "stage", "wall", "check", "blast", "heal", "shot", "tripped", "hound", "stabilised"] # one story told from two files
 	var sent := {}
 	var call_of := RegEx.create_from_string("(?:\\bemit\\(|\"event\": )\"(\\w+)\"") # directly or through a shared throw
 	for folder: String in ["res://sim", "res://net"]:
@@ -89,7 +89,7 @@ func _names() -> void:
 				for found: RegExMatch in call_of.search_all(FileAccess.get_file_as_string(folder.path_join(file))):
 					sent.get_or_add(found.get_string(1), {})[file] = true
 	var text := ""
-	for place: Array in [["res://view/game_view.gd", "\nfunc _on_event("], ["res://view/sorcerer_view.gd", "\nfunc on_event("]]:
+	for place: Array in [["res://view/game_view.gd", "\nfunc _on_event("], ["res://view/sorcerer_view.gd", "\nfunc on_event("], ["res://view/warlock_view.gd", "\nfunc on_event("]]:
 		var part := FileAccess.get_file_as_string(place[0])
 		part = part.substr(part.find(place[1]))
 		text += part.left(part.find("\nfunc ", 10))
@@ -198,7 +198,7 @@ func _classes() -> void:
 				state.merge({"attack_ready": late, "bonus_ready": late, "dodge_ready": late, "style": style[0], "stunning": pick % 2 == 0, "renewed": pick > 1,
 					"reckless": pick % 2 == 0, "smite": ["divine", "searing", "shining"][pick % 3], "smiting": pick > 1, "portion": 25, "grip": ["two", "shield"][pick % 2], "shape": ["wolf", "bear", "cat", "bear"][pick], "conc": "storm" if pick > 1 else "",
 					"sorcery": actor.state()["sorcery"].merged({"craft": ["heightened", "transmuted"], "known": ["heightened", "transmuted"]}, true) if cls == "sorcerer" else {},
-					"weapon": ["bow", "sword"][pick % 2], "trick": C.TRICKS[pick % C.TRICKS.size()][0], "snaring": pick % 2 == 0}, true)
+					"weapon": ["beam", "blade", "flame", "mock"][pick] if cls == "warlock" else ["bow", "sword"][pick % 2], "trick": C.TRICKS[pick % C.TRICKS.size()][0], "snaring": pick % 2 == 0}, true)
 				var line: String = _view._abilities(state, _server.sim.tick)
 				var wide := bar.get_theme_font("font").get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, bar.get_theme_font_size("font_size")).x
 				if wide > widest:
@@ -345,6 +345,13 @@ func _beast() -> void:
 	var last: int = _client.seat
 	await _leave()
 	_server._seats.erase(last)
+	await _join("warlock", "herocode", port)
+	await _pact()
+	await _hints("warlock", [[2, false]], 40)
+	sim.remove_hero(_client.seat)
+	last = _client.seat
+	await _leave()
+	_server._seats.erase(last)
 	for way: Array in [["wizard", 1], ["bard", 3], ["ranger", 3]]:
 		await _join(way[0], "herocode", port)
 		await _hints(way[0], [[way[1], false]], 30)
@@ -436,6 +443,159 @@ func _surges() -> void:
 	await _frames(6)
 
 
+## The warlock's list, beams that wait for another target, the curse over a head, darkness
+## that hides figures and names, and the two whom one spell would hold.
+func _pact() -> void:
+	var sim: Node = _server.sim
+	var hero: Node = sim.actors[_client.seat]
+	var pact: Node = _view._abyss
+	sim.phase = "running"
+	hero.refill()
+	hero.conc = {}
+	hero.gifts.assign(["agonizing", "repelling", "sight", "blade", "tome"])
+	hero.pledged = false
+	_put(hero.id, Vector3(-4, 0, 5), Vector3(5, 0, 5))
+	_put(100, Vector3(2, 0, 5), Vector3(-4, 0, 5))
+	_put(110, Vector3(3.5, 0, 7.5), Vector3(-4, 0, 5))
+	await _until(func() -> bool: return _view.figures[100].position.distance_to(sim.actors[100].position) < 0.1 and _view.hero()["pact"]["gifts"] == hero.gifts)
+	var opener := InputEventKey.new()
+	opener.physical_keycode = KEY_4
+	opener.pressed = true
+	opener.shift_pressed = true
+	_view._unhandled_input(opener)
+	await _frames(3)
+	t.check(pact.open() and pact._box.visible and "2 из 2" in pact._text.text, "Shift and the fourth key open the pact: %s" % pact._text.text.left(60))
+	t.check(pact._box.get_combined_minimum_size().x < 700, "its first page leaves the middle free (%d)" % pact._box.get_combined_minimum_size().x)
+	_press(KEY_1)
+	await _until(func() -> bool: return not hero.repel)
+	t.check(not hero.repel, "a digit there holds the push back and is not a spell")
+	_press(KEY_2)
+	await _until(func() -> bool: return hero.wound == "psychic")
+	t.check(hero.wound == "psychic" and hero.conc.is_empty(), "the second changes how the blade wounds")
+	_press(KEY_9)
+	await _frames(3)
+	t.check("Воззвания" in pact._text.text and pact._text.text.count("»") == 5, "nine leads to the ten invocations with five marked")
+	t.check(pact._box.get_combined_minimum_size().x < 700, "that page is no wider (%d)" % pact._box.get_combined_minimum_size().x)
+	_press(KEY_0)
+	await _until(func() -> bool: return "tome" not in hero.gifts)
+	_press(KEY_5)
+	await _until(func() -> bool: return "vigor" in hero.gifts)
+	t.check(hero.gifts == ["agonizing", "repelling", "sight", "vigor", "blade"], "zero gives the book back and five takes vigour: %s" % [hero.gifts])
+	_press(KEY_ESCAPE)
+	await _frames(3)
+	t.check(not pact.open() and not pact._box.visible and not _view._hud.menu_open(), "Esc closes the pact and nothing else")
+	await _until(func() -> bool: return "tome" not in _view.hero()["pact"]["gifts"])
+	t.check(not SpellPage.can_pay("tome_flame", _view.hero()) and SpellPage.can_pay("pact_blade", _view.hero()) and SpellPage.can_pay("hex", _view.hero()), "words for what the pact has not given are dimmed")
+
+	# One press looses the first beam; the second waits, and another press sends it elsewhere.
+	for foe: int in [100, 110]:
+		sim.actors[foe].hp = sim.actors[foe].max_hp
+	var struck: Array = []
+	var listen := func(event: Dictionary) -> void:
+		if event["kind"] == "attack" and event["data"]["actor"] == hero.id:
+			struck.append(event["data"]["target"])
+	_client.event_received.connect(listen)
+	hero.attack_ready_at = 0
+	sim.dice._queue.clear()
+	sim.dice.script_faces([15, 5, 15, 5])
+	_view._attack({"target": 100, "rope": false, "brace": "", "aim": sim.actors[100].eye()})
+	await _until(func() -> bool: return struck.size() == 1, 60)
+	await _until(func() -> bool: return _view.hero()["pact"]["beams"] == 1, 20)
+	var words: String = pact.beams_line(_view.hero())
+	_view._attack({"target": 110, "rope": false, "brace": "", "aim": sim.actors[110].eye()})
+	await _until(func() -> bool: return struck.size() == 2, 90)
+	t.check(struck == [100, 110], "two beams of one press find two foes: %s" % [struck])
+	t.check("Ещё 1 луч" in words, "and while one waits the screen says so: %s" % words)
+	_client.event_received.disconnect(listen)
+
+	# The curse hangs over the one who bears it, and the line names whose it is.
+	hero.bonus_ready_at = 0
+	hero.slot_lock_until = 0
+	hero.attack_ready_at = 0
+	_view._use(1, false, {"target": 100, "ally": 0, "aim": sim.actors[100].eye()})
+	await _until(func() -> bool: return _view.figures[100].cursed != "")
+	await _frames(3)
+	t.check(_view.figures[100].cursed == _view.figures[hero.id].look and _view.figures[100].cursed_own and _view.figures[100]._curse != null and _view.figures[110].cursed == "", "the patron's sign hangs over the cursed one alone")
+	t.check("ваш сглаз" in _view._condition(_view.figures[100].data, 0.0), "and the words under the crosshair say whose")
+	sim.Powers.end_concentration(sim, hero, "")
+	await _until(func() -> bool: return _view.figures[100]._curse == null)
+	t.check(_view.figures[100]._curse == null, "the sign goes with the spell")
+
+	# Darkness: seen through by its maker, a wall for the same eyes without Devil's Sight.
+	hero.refill()
+	hero.attack_ready_at = 0
+	hero.slot_lock_until = 0
+	_put(100, Vector3(3, 0, 5), Vector3(-4, 0, 5))
+	_put(110, Vector3(-4, 0, 11), Vector3(-4, 0, 5))
+	await _frames(12)
+	var shown: Dictionary = _view._place(2, false, {"target": 100, "ally": 0, "aim": sim.actors[100].eye()}, 0.0)
+	_view._use_place(2, false, {"target": 100, "ally": 0, "aim": sim.actors[100].eye()}, shown)
+	await _until(func() -> bool: return pact._glooms.size() == 1)
+	await _frames(3)
+	t.check(pact._glooms.size() == 1 and _view.figures[100].visible and not pact.blinds() and not _view._hud._dark.visible, "whoever has Devil's Sight sees the foe in the darkness")
+	await _point_at(sim.actors[100].position + Vector3(0, 1.2, 0))
+	t.check(_view._aim["target"] == 100, "and may aim at them")
+	hero.gifts.assign(["agonizing", "repelling", "blade"])
+	await _until(func() -> bool: return not _view.figures[100].visible)
+	t.check(not _view.figures[100].visible and _view.figures[110].visible, "other eyes lose the one inside and keep the one outside")
+	t.check(not pact._glooms[hero.id]["clear"], "and the ball turns black")
+	await _point_at(sim.actors[100].position + Vector3(0, 1.2, 0))
+	t.check(_view._aim["target"] == 0, "nobody can be aimed at through it")
+	_put(hero.id, Vector3(1.0, 0, 5), Vector3(5, 0, 5))
+	await _until(func() -> bool: return _view._hud._dark.visible)
+	t.check(pact.blinds() and _view._hud._dark.visible, "inside, the screen goes dark")
+	await _point_at(sim.actors[100].position + Vector3(0, 1.2, 0))
+	t.check(_view._aim["target"] == 100 and not _view.figures[100].visible, "but a foe at arm's length is still heard")
+	sim.Powers.end_concentration(sim, hero, "")
+	await _until(func() -> bool: return pact._glooms.is_empty() and _view.figures[100].visible and not _view._hud._dark.visible)
+	t.check(pact._glooms.is_empty() and _view.figures[100].visible and not _view._hud._dark.visible, "when the spell ends everything is seen again")
+
+	# Hold Person: the hint names the same two whom the server takes, and refuses a construct.
+	hero.gifts.assign(["agonizing", "repelling", "sight", "blade", "tome"])
+	_put(hero.id, Vector3(-4, 0, 5), Vector3(5, 0, 5))
+	_put(110, Vector3(3.5, 0, 7.5), Vector3(-4, 0, 5))
+	hero.refill()
+	hero.attack_ready_at = 0
+	hero.slot_lock_until = 0
+	await _frames(14)
+	shown = _view._place(3, true, {"target": 100, "ally": 0, "aim": sim.actors[100].eye()}, 0.0)
+	var held: Array = []
+	var watch := func(event: Dictionary) -> void:
+		if event["kind"] == "hold":
+			held.assign((event["data"]["victims"] as Array).map(func(victim: Dictionary) -> int: return victim["actor"]))
+	_client.event_received.connect(watch)
+	_view._use_place(3, true, {"target": 100, "ally": 0, "aim": sim.actors[100].eye()}, shown)
+	await _until(func() -> bool: return not held.is_empty(), 60)
+	_client.event_received.disconnect(watch)
+	t.check(held == [100, 110] and shown["ids"] == held, "the two who will be held are shown first: %s, %s" % [shown["ids"], held])
+	var stone: Dictionary = _view.figures[100].data
+	_view.figures[100].data = stone.merged({"kind": "keeper", "name": "Смотритель"}, true)
+	shown = _view._place(3, true, {"target": 100, "ally": 0, "aim": sim.actors[100].eye()}, 0.0)
+	t.check("не человек" in shown["reason"], "a construct cannot be held, and the hint says so: %s" % shown["reason"])
+	_view.figures[100].data = stone
+	sim.Powers.end_concentration(sim, hero, "")
+
+	# A dying friend nine metres away: the book offers its word, and only the book.
+	sim.add_hero(12, "fighter")
+	_put(12, Vector3(-4, 0, 11.5), Vector3(5, 0, 5))
+	sim.actors[12].hp = 0
+	sim.actors[12].dying = true
+	await _until(func() -> bool: return pact.fading(_view.hero()) != "")
+	t.check(pact.fading(_view.hero()) != "", "the book sees a dying friend from afar")
+	hero.attack_ready_at = 0
+	_press(KEY_E)
+	await _until(func() -> bool: return sim.actors[12].stable, 60)
+	t.check(sim.actors[12].stable, "and E says the word")
+	hero.gifts.assign(["agonizing", "repelling", "blade"])
+	sim.actors[12].stable = false
+	sim.actors[12].dying = true
+	await _until(func() -> bool: return pact.fading(_view.hero()) == "")
+	t.check(pact.fading(_view.hero()) == "", "without the book it does not")
+	sim.remove_hero(12)
+	hero.gifts.assign(["agonizing", "repelling", "sight", "blade", "tome"])
+	await _frames(12)
+
+
 ## The hint and the server, point by point: who is touched, what is refused.
 func _hints(kind: String, ways: Array, rounds: int) -> void:
 	var sim: Node = _server.sim
@@ -492,6 +652,10 @@ func _hints(kind: String, ways: Array, rounds: int) -> void:
 						spared_now.append(victim["actor"])
 			elif event["kind"] == "heal":
 				touched_now.append(event["data"]["target"])
+			elif event["kind"] == "darkness":
+				for other: Node in sim.actors.values():
+					if other.hp > 0 and other.eye().distance_to(event["data"]["at"]) < C.GLOOM_RADIUS:
+						touched_now.append(other.id)
 			elif event["kind"] == "spikes": # nobody is hurt yet: whoever stands in them is named
 				for other: Node in sim.actors.values():
 					if other.hp > 0 and Ranger.thorny(event["data"]["at"], other.position):

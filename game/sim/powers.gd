@@ -16,6 +16,7 @@ const Monk := preload("res://sim/monk.gd")
 const Paladin := preload("res://sim/paladin.gd")
 const Ranger := preload("res://sim/ranger.gd")
 const Sorcerer := preload("res://sim/sorcerer.gd")
+const Warlock := preload("res://sim/warlock.gd")
 const Sorcery := preload("res://core/sorcery.gd")
 
 
@@ -84,7 +85,7 @@ static func check(m: Node, actor: Actor, skill: String, dc: int, mode := 0, list
 		strong = true
 	var fond: bool = listener != null and skill in Skills.SOCIAL and Ailments.charmed_by(listener, actor)
 	var played := skill == "performance" and Skills.handy(actor.stats, skill)
-	var face := Rules.d20(m.dice, mode > 0 or fond or played or strong and raging(m, actor), mode < 0 or Ailments.weak(m, actor))
+	var face := Rules.d20(m.dice, mode > 0 or fond or played or strong and raging(m, actor), mode < 0 or Ailments.weak(m, actor, Skills.LIST[skill][0]))
 	var last := rescue(m, actor, face, bonus, dc)
 	face = last["face"]
 	bonus += last["extra"]
@@ -197,6 +198,8 @@ static func throw_blade(m: Node, actor: Actor, target: Actor, aim: Vector3, what
 
 static func armor(m: Node, actor: Actor) -> int:
 	var value := int(actor.stats["ac"]) - (C.GRIP_AC if actor.grip == "two" else 0)
+	if "shadows" in actor.gifts:
+		value = C.SHADOW_AC
 	if actor.shield_until > m.tick:
 		value += C.SHIELD_AC
 	for other: Actor in m.actors.values():
@@ -284,7 +287,7 @@ static func concentration_damage(m: Node, caster: Actor, amount: int) -> void:
 		end_concentration(m, caster, "down")
 		return
 	var dc := mini(30, maxi(10, Rules.half(amount)))
-	var roll := save(m, caster, "con", dc, 0, caster.conc.get("firm", false)) # Extended Spell holds firmer
+	var roll := save(m, caster, "con", dc, 0, caster.conc.get("firm", false) or "mind" in caster.gifts) # Extended Spell and Eldritch Mind hold firmer
 	m.emit("concentration", {"actor": caster.id, "dc": dc, "face": roll["face"], "bonus": roll["bonus"] + roll["bless"], "kept": roll["saved"]})
 	if not roll["saved"]:
 		end_concentration(m, caster, "damage")
@@ -319,6 +322,7 @@ static func upkeep(m: Node, actor: Actor) -> void:
 	Paladin.upkeep(m, actor)
 	Ranger.upkeep(m, actor)
 	Sorcerer.upkeep(m, actor)
+	Warlock.upkeep(m, actor)
 	if actor.surge_swings > 0 and m.tick >= actor.surge_until:
 		actor.surge_swings = 0
 	actor.slowed = actor.slow_until > m.tick or rough_ground(m, actor)
@@ -339,7 +343,8 @@ static func _held(m: Node, foe: Actor) -> void:
 	if m.phase == "running" and m.tick >= foe.escape_at and foe.windup_until <= m.tick and foe.can_act():
 		foe.escape_at = m.tick + C.ESCAPE_TICKS
 		foe.attack_ready_at = maxi(foe.attack_ready_at, m.tick + C.GUARD_INTERVAL) # its action
-		var face := Rules.d20(m.dice, false, Ailments.weak(m, foe))
+		var strong := int(foe.stats["athletics"]) >= int(foe.stats["dex_save"])
+		var face := Rules.d20(m.dice, false, Ailments.weak(m, foe, "str" if strong else "dex"))
 		var bonus := maxi(int(foe.stats["athletics"]), int(foe.stats["dex_save"])) - Ailments.burden(foe)
 		var free := face + bonus >= C.FIST_DC
 		if free:
@@ -428,6 +433,8 @@ static func skill(m: Node, actor: Actor, number: int, alt: bool, target: Actor, 
 		return Ranger.skill(m, actor, number, alt, target, aim)
 	if actor.kind == "sorcerer" and number >= 1 and number <= 4:
 		return Sorcerer.skill(m, actor, number, alt, target, aim)
+	if actor.kind == "warlock" and number >= 1 and number <= 4:
+		return Warlock.skill(m, actor, number, alt, target, aim)
 	if number == 5:
 		return _potion(m, actor, target) if actor.form == "" else Druid.PAWS
 	return "Такого умения нет"
@@ -615,6 +622,8 @@ static func rest(m: Node) -> void:
 				if not hero.restored and hero.points < C.SORCERY_POINTS:
 					hero.restored = true
 					hero.points = mini(C.SORCERY_POINTS, hero.points + C.RESTORATION)
+			"warlock":
+				hero.slots = C.slots_of("warlock")
 			"priest", "paladin":
 				hero.sparks = mini(C.SPARKS, hero.sparks + 1)
 			"wizard":
@@ -967,6 +976,8 @@ static func guards_reach(m: Node, actor: Actor) -> bool:
 			return actor.react in ["all", "attack"]
 		"bard":
 			return actor.react == "attack"
+		"warlock":
+			return actor.react == "attack" and actor.weapon == "blade"
 		"guard", "keeper":
 			return m.guard_attacks
 	return false

@@ -150,6 +150,8 @@ func _draw_hazards(list: Array) -> void:
 	var seen: Array = []
 	for hazard: Dictionary in list:
 		var kind: String = hazard["kind"]
+		if kind == "gloom": # it changes what may be seen, so warlock_view.gd draws it
+			continue
 		var id: String = "%s %d" % [kind, hazard["id"]] # one druid may change roots for a storm
 		seen.append(id)
 		var from: Vector3 = hazard["from"]

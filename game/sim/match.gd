@@ -20,6 +20,7 @@ const Paladin := preload("res://sim/paladin.gd")
 const Ranger := preload("res://sim/ranger.gd")
 const Hound := preload("res://sim/hound.gd")
 const Sorcerer := preload("res://sim/sorcerer.gd")
+const Warlock := preload("res://sim/warlock.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Conditions := preload("res://core/conditions.gd")
 const Powers := preload("res://sim/powers.gd")
@@ -61,6 +62,7 @@ var settle_at := 0
 var gm_body := 0 # the monster the game master controls, 0 for none
 
 var hounds: Dictionary = {} # actor id -> its mind
+var glooms: Array = [] # balls of magical darkness: [centre, radius]; the bodies share this list
 var trails: Dictionary = {} # foe id -> where it has walked, for whoever reads tracks
 var burn_at := 0 # the next tick the burning rope takes fire damage
 var friendly_fire := true # chosen by the master before the fight
@@ -94,6 +96,7 @@ func _spawn_monster(actor_id: int, actor_kind: String, at: Vector3, towards: Vec
 	body.setup(actor_id, actor_kind, stats, at)
 	body.face_towards(towards)
 	actors[actor_id] = body
+	body.gloom = glooms
 	add_child(body)
 	var brain := Brain.new()
 	brain.home = at
@@ -179,6 +182,7 @@ func add_hero(seat: int, hero_class: String, hero_name: String = "", look: Strin
 	hero.look = look
 	hero.face_towards(Map.GALLERY if mission.stage in ["gallery", "finale"] else C.CARGO_CENTER)
 	actors[seat] = hero
+	hero.gloom = glooms
 	add_child(hero)
 	emit("join", {"actor": seat, "name": hero.stats["name"]})
 	if hero_class == "ranger":
@@ -197,6 +201,7 @@ func _whistle(hero: Actor) -> void:
 	hound.order = "heel"
 	hound.yaw = hero.yaw
 	actors[hound.id] = hound
+	hound.gloom = glooms
 	add_child(hound)
 	hounds[hound.id] = Hound.new()
 	_beside(hero)
@@ -275,6 +280,7 @@ func _clear_world(next_phase: String) -> void:
 	settle_at = 0
 	burn_at = 0
 	trails.clear()
+	glooms.clear()
 	gm_body = 0
 	hazards.clear()
 	proposals.clear()
@@ -709,7 +715,12 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 		actor.react = mode
 		return ""
 	if kind == "learn" and actor.is_hero(): # part of making the hero, so it may be done on pause
-		return Sorcerer.learn(actor, str(data.get("craft", ""))) if actor.kind == "sorcerer" else "Умение чародея"
+		match actor.kind:
+			"sorcerer":
+				return Sorcerer.learn(actor, str(data.get("craft", "")))
+			"warlock":
+				return Warlock.learn(actor, str(data.get("craft", "")))
+		return "Умение чародея и колдуна"
 	if kind == "insp" and actor.is_hero():
 		actor.use_inspiration = bool(data.get("value", true))
 		return ""
@@ -721,6 +732,8 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 		return "Этим врагом управляет ИИ"
 	if actor.flee_until > tick:
 		return "Страх гонит прочь" if actor.is_hero() else "Бежит прочь от страха"
+	if kind in ["attack", "wave"] and not actor.is_hero() and Ailments.spellbound(actor, "suggestion"):
+		return "Ему внушили уйти: он ни на кого не нападает"
 	match kind:
 		"attack":
 			return _attack_command(actor, data)
@@ -738,6 +751,10 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 				aim if aim is Vector3 and (aim as Vector3).is_finite() else actor.position)
 		"smite": # a spoken smite names its kind; the key only turns the chosen one on and off
 			return Paladin.ready_smite(self, actor, str(data.get("kind", ""))) if actor.kind == "paladin" else "Умение паладина"
+		"way": # the blade or the book called by name; the key only goes through them
+			return Warlock.take_up(self, actor, str(data.get("id", ""))) if actor.kind == "warlock" else "Умение колдуна"
+		"gift": # a line of the warlock's panel
+			return Warlock.use_gift(self, actor, str(data.get("id", ""))) if actor.kind == "warlock" else "Умение колдуна"
 		"font": # points into a slot, or back
 			return Sorcerer.font(self, actor, int(data.get("circle", 0)), bool(data.get("undo", false))) if actor.kind == "sorcerer" else "Умение чародея"
 		"hound": # a spoken word to the dog; the key says the same by turns
@@ -758,8 +775,11 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 				return "Это могут герои"
 			# A dying companion comes first, then the rope for whoever has a blade at it.
 			var fallen: Actor = Powers.dying_beside(self, actor)
-			if fallen != null:
+			if fallen != null and Warlock.fading(self, actor) == null:
 				return Powers.first_aid(self, actor, fallen)
+			fallen = Warlock.fading(self, actor)
+			if fallen != null:
+				return Warlock.spare(self, actor, fallen)
 			var dreamer := Bard.dreamer_beside(self, actor)
 			if dreamer != null:
 				return Bard.shake(self, actor, dreamer)
@@ -822,7 +842,7 @@ func _attack_command(actor: Actor, data: Dictionary) -> String:
 		else:
 			start_swing(actor, _hero_ahead(actor, C.REACH + 1.0, 75.0))
 		return ""
-	if tick < actor.attack_ready_at and not (actor.kind == "sorcerer" and Sorcerer.hastes(actor, "sorcerous_burst")):
+	if tick < actor.attack_ready_at and actor.beams.is_empty() and not (actor.kind == "sorcerer" and Sorcerer.hastes(actor, "sorcerous_burst")):
 		# One press shortly before recovery is remembered.
 		if actor.attack_ready_at - tick <= C.INPUT_BUFFER_TICKS:
 			actor.buffered = data.duplicate()
@@ -862,6 +882,8 @@ func _attack_command(actor: Actor, data: Dictionary) -> String:
 			return Ranger.attack(self, actor, target, to_rope, brace, aim_point)
 		"sorcerer":
 			return Sorcerer.attack(self, actor, target, to_rope, brace, aim_point)
+		"warlock":
+			return Warlock.attack(self, actor, target, to_rope, brace, aim_point) if actor.beams.is_empty() else Warlock.direct(self, actor, target, to_rope, brace, aim_point)
 	if actor.weapon == "sword":
 		return _melee(actor, target, false, brace, "Короткий меч", 6, 4)
 	return _bow(actor, target, to_rope, brace, aim_point)
@@ -1182,6 +1204,13 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 		if not smite.is_empty():
 			data["smite"] = smite
 			total += smite["damage"]
+		var curse := Warlock.extra(self, source, target, critical, bool(options.get("blade", false)))
+		if curse.has("doom"):
+			data["doom"] = curse["doom"]
+			total += Powers.soak(self, target, Rules.total(curse["doom"]), "force")
+		if curse.has("hex"):
+			data["hex"] = curse["hex"]
+			total += Powers.soak(self, target, Rules.total(curse["hex"]), "necrotic")
 		if hunt.has("mark"):
 			data["mark"] = hunt["mark"]
 			total += Powers.soak(self, target, Rules.total(hunt["mark"]), "force")
@@ -1201,11 +1230,20 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 	emit("attack", data)
 	if spared:
 		emit("captured", {"actor": target.id, "by": source.id})
+		Warlock.reap(self, target)
+		if source.kind == "warlock":
+			Warlock._boon(self, source)
 	elif hit:
 		hurt(target, total, critical)
 		if data.get("deflected", 0) > 0 and total == 0:
 			Monk.give_back(self, target, source, ranged, options.get("type", HARM.get(source.kind, "")))
 		Paladin.seal(self, source, target, smite)
+		if data.has("doom") and target.in_fight():
+			target.fall_out()
+			target.stands_at = 0
+		if source.kind == "warlock" and target.is_foe() and not target.in_fight():
+			Warlock._boon(self, source)
+		Warlock.rebuke(self, target, source)
 		if not options.get("reaction", false):
 			Ranger.bind(self, source, target)
 		if trick != "":
@@ -1259,6 +1297,7 @@ func _wound(target: Actor, amount: int, critical: bool) -> void:
 		if target.hp == 0:
 			target.set_dead()
 			emit("death", {"actor": target.id})
+			Warlock.reap(self, target)
 		return
 	if target.hp <= 0:
 		if amount >= target.max_hp:
@@ -1309,6 +1348,7 @@ func interrupt(actor: Actor) -> void:
 	actor.flee_until = 0
 	actor.surge_swings = 0
 	actor.flurry = {}
+	actor.beams = {}
 	actor.patient_until = 0
 	actor.buffered = {}
 	actor.wish = Vector3.ZERO
@@ -1450,7 +1490,7 @@ func _hit_rope(actor: Actor, weapon: String, count: int, sides: int, bonus: int)
 
 
 func _shoots(actor: Actor) -> bool:
-	return actor.kind in ["wizard", "sorcerer"] or (actor.kind in ["rogue", "ranger"] and actor.weapon == "bow") or (actor.kind == "druid" and actor.form == "")
+	return actor.kind in ["wizard", "sorcerer"] or (actor.kind == "warlock" and actor.weapon != "blade") or (actor.kind in ["rogue", "ranger"] and actor.weapon == "bow") or (actor.kind == "druid" and actor.form == "")
 
 
 ## Fire takes hold of the rope; it then loses 1d4 every few seconds.
@@ -1665,6 +1705,8 @@ func _break_wave(body: Actor, hazard: Dictionary) -> void:
 		var actor: Actor = actors[entry["actor"]]
 		if not entry["saved"] and not actor.dead:
 			_push(actor, dir * C.WAVE_PUSH)
+		if int(entry["damage"]) > 0:
+			Warlock.rebuke(self, actor, body)
 	emit("wave", {"total": total, "dc": C.WAVE_DC, "victims": victims, "from": from, "dir": dir})
 
 
@@ -1917,6 +1959,8 @@ func _strike_leaving(attacker: Actor, mover: Actor) -> void:
 			else:
 				var beast: Dictionary = Druid.Forms.ALL[attacker.form]
 				_roll_attack(attacker, mover, beast["weapon"] + " вдогонку", beast["dice"][0], beast["dice"][1], beast["dice"][2], false, {"type": beast["harm"]})
+		"warlock":
+			_roll_attack(attacker, mover, "Клинок договора вдогонку", 1, 8, C.WARLOCK_CHARISMA, false, {"type": attacker.wound})
 		"monk":
 			if _roll_attack(attacker, mover, "Нога вдогонку", 1, C.FIST_DIE, 4, false, {"move": "kick", "series": true}):
 				Monk.landed(self, attacker, mover)
@@ -1934,6 +1978,7 @@ func step() -> void:
 	var ids := actors.keys()
 	ids.sort()
 	var before := {}
+	Warlock.shade(self)
 	for actor_id: int in ids:
 		var actor: Actor = actors[actor_id]
 		Powers.upkeep(self, actor)
@@ -2099,6 +2144,7 @@ func bodies() -> Array[Dictionary]:
 		entry["aura"] = Paladin.aura(self, actor)
 		entry["shone"] = Paladin.shone(self, actor)
 		entry["marked"] = Ranger.hunters(self, actor)
+		entry["cursed"] = Warlock.cursed_by(self, actor)
 		var lender := Sorcerer.breath_of(self, actor)
 		if lender != null:
 			entry["breath"] = lender.conc["element"]
@@ -2127,6 +2173,9 @@ func snapshot(for_master: bool, seat: int = -1, list: Array[Dictionary] = bodies
 		elif caster.conc.get("kind", "") == "spikes":
 			warnings.append({"id": -actor_id, "kind": "thorns", "from": caster.conc["zone"]["at"], "dir": Vector3.FORWARD, "length": C.SPIKE_RADIUS,
 				"width": C.SPIKE_RADIUS, "until": caster.conc["until"], "rise": 0.0, "locked": true})
+		elif caster.conc.get("kind", "") == "darkness":
+			warnings.append({"id": -actor_id, "kind": "gloom", "from": caster.conc["zone"]["at"], "dir": Vector3.FORWARD, "length": C.GLOOM_RADIUS,
+				"width": C.GLOOM_RADIUS, "until": caster.conc["until"], "rise": 0.0, "locked": true})
 		elif caster.conc.get("kind", "") == "storm":
 			warnings.append({"id": -actor_id, "kind": "cloud", "from": caster.conc["zone"]["at"], "dir": Vector3.FORWARD, "length": C.STORM_RADIUS,
 				"width": C.STORM_RADIUS, "until": caster.conc["until"], "rise": 0.0, "locked": true})
