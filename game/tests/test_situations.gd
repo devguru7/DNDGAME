@@ -30,6 +30,7 @@ func run(tree: SceneTree) -> void:
 	await _changes()
 	await _cards()
 	await _kept()
+	await _laid_down()
 
 
 func _new_match(scene := "mission") -> Match:
@@ -556,5 +557,96 @@ func _kept() -> void:
 	t.check(sim.game_master("checkpoint", {}) == "" and Situations.state(sim, "sailor") == "" and Situations.state(sim, "bells") == "" and Situations.won(sim, "crest") and sim.mission.journal(sim, HERO).size() == 1, "the checkpoint gives back what was true then")
 	sim.game_master("replay", {})
 	t.check(sim.mission.deeds.is_empty() and sim.mission.notes.is_empty() and sim.mission.tried.is_empty(), "a replay forgets it all")
+	_done(sim)
+	t.groups_done += 1
+
+
+## The free fight with these foes besides the guard; each of them is badly hurt and stands still.
+func _yard(others: Array) -> Match:
+	var sim: Match = await _new_match("yard")
+	for kind: String in others:
+		sim.game_master("spawn", {"what": kind, "place": -2, "at": Vector3(9, 0, 7.5)})
+	for foe: Actor in sim.actors.values():
+		if foe.is_foe():
+			foe.order = "hold"
+			foe.hp = foe.max_hp / 4
+	_put(sim, sim.GUARD_ID, Vector3(-6, 0, 3))
+	_put(sim, FRIEND, Vector3(-6, 0, 5))
+	_put(sim, HERO, Vector3(-8, 0, 3))
+	_put(sim, OTHER, Vector3(-12, 0, 5))
+	sim.take_events()
+	return sim
+
+
+## A hero talks the nearest one into it, the way a player does.
+func _demand(sim: Match) -> Array[Dictionary]:
+	sim.actors[HERO].attack_ready_at = 0
+	return _try(sim, "yield", S.ALL["yield"]["dc"])
+
+
+## The master's card says "the nearest enemy gives up".
+func _grant(sim: Match) -> Array[Dictionary]:
+	sim.queue_effect({"effect": "surrender", "seat": HERO, "by": "Ася", "note": "", "about": "guard", "target": 0})
+	return _steps(sim, 1)
+
+
+## The hero asks, and the master at the table follows the plan with one press.
+func _allow(sim: Match) -> Array[Dictionary]:
+	sim.attended = true
+	sim.actors[HERO].attack_ready_at = 0
+	sim.command(HERO, "try", {"id": "yield"})
+	for card: Dictionary in sim.proposals.pending():
+		sim.game_master("allow", {"pid": card["id"], "win": "plan", "note": ""})
+	return _steps(sim, 1)
+
+
+## Giving up ends the free fight only when nobody is left to fight, whoever has asked for it.
+func _laid_down() -> void:
+	for way: Array in [["a demand", _demand], ["a consequence", _grant], ["a plan", _allow]]:
+		var ask: Callable = way[1]
+		# The only one.
+		var sim: Match = await _yard([])
+		var log: Array[Dictionary] = ask.call(sim)
+		log.append_array(_steps(sim, 60))
+		t.check(sim.phase == "ended" and sim.result == "surrender" and _of(log, "result").size() == 1 and _of(log, "surrender").size() == 1,
+			"%s: the last one gives up, and there is one result: %s %s" % [way[0], sim.result, _of(log, "result").size()])
+		t.check(sim.actors[sim.GUARD_ID].captured and not sim.actors[sim.GUARD_ID].dead, "%s: he is taken alive" % way[0])
+		t.check(sim.game_master("replay", {}) == "" and sim.result == "" and sim.actors[sim.GUARD_ID].in_fight(), "%s: it can be played again" % way[0])
+		_done(sim)
+		# One of two, then a third comes to help, and the fight lasts as long as they do.
+		sim = await _yard(["lookout"])
+		var others: Array[Actor] = [sim.actors[sim.SPAWNED_ID]]
+		log = ask.call(sim)
+		log.append_array(_steps(sim, 60))
+		t.check(sim.actors[sim.GUARD_ID].captured and others[0].in_fight(), "%s: one of two gives up" % way[0])
+		t.check(sim.phase == "running" and sim.result == "" and _of(log, "result").is_empty(), "%s: the other fights on: %s" % [way[0], sim.result])
+		t.check(sim.game_master("spawn", {"what": "guard", "place": -2, "at": Vector3(9, 0, -7)}) == "", "%s: help comes" % way[0])
+		others.append(sim.actors[sim.SPAWNED_ID + 1])
+		others[1].hp = others[1].max_hp / 4
+		others[1].order = "hold"
+		for i in 2:
+			others[i].position = Vector3(-10, 0, 3)
+			_put(sim, HERO, Vector3(-8, 0, 3))
+			log = ask.call(sim)
+			log.append_array(_steps(sim, 60))
+			t.check(others[i].captured and sim.phase == ["running", "ended"][i] and _of(log, "result").size() == i, "%s: %d of the last two has given up: %s" % [way[0], i + 1, sim.phase])
+			others[i].position = Vector3(9, 0, 7.5)
+		_done(sim)
+	# Killed or taken alive, the others count as well; what is falling comes down first.
+	var sim: Match = await _yard(["lookout"])
+	sim.hurt(sim.actors[sim.SPAWNED_ID], 500, false)
+	sim.break_rope("мастер")
+	var log := _demand(sim)
+	t.check(sim.phase == "running" and _of(log, "result").is_empty(), "the crate is still in the air")
+	log = _steps(sim, C.CARGO_FALL_TICKS + 30)
+	t.check(sim.phase == "ended" and _of(log, "result").size() == 1, "it lands, and there is one result")
+	_done(sim)
+	# On the mission a sentry who gives up ends nothing.
+	sim = await _new_match()
+	_stage(sim, "yield")
+	log = _demand(sim)
+	sim.actors[sim.LOOKOUT_ID].capture()
+	log.append_array(_steps(sim, 60))
+	t.check(sim.actors[sim.GUARD_ID].captured and sim.phase == "running" and _of(log, "result").is_empty(), "the mission goes on without its sentries")
 	_done(sim)
 	t.groups_done += 1

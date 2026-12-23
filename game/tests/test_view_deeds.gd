@@ -136,5 +136,31 @@ func _master(port: int) -> void:
 	sim.command(9, "try", {"id": "talk"})
 	t.check(await _until(func() -> bool: return sim.mission.talk == "told", 300) and sim.proposals.pending().is_empty(), "and then nobody is asked")
 	sim.game_master("lobby", {})
+	# The free fight: two foes give up one after the other, and only the second one ends it.
+	sim.hands_off = false
+	sim.game_master("spawn", {"what": "lookout", "place": -2, "at": Vector3(9, 0, 7.5)})
+	sim.game_master("start", {"scene": "yard"})
+	sim.actors[9].use_inspiration = false
+	for id: int in [sim.GUARD_ID, sim.SPAWNED_ID]:
+		var foe: Node = sim.actors[id]
+		foe.order = "hold"
+		foe.hp = foe.max_hp / 4
+		foe.position = Vector3(-6, 0, 3)
+		_put(9, Vector3(-8, 0, 3), foe.position)
+		sim.actors[9].attack_ready_at = 0
+		t.check(sim.command(9, "try", {"id": "yield"}) == "", "the hero demands it")
+		await _until(func() -> bool: return judge.visible and judge._title.text.contains("Потребовать сдачи"), 300)
+		sim.dice._queue.clear()
+		sim.dice.script_faces([20])
+		judge._planned.pressed.emit()
+		t.check(await _until(func() -> bool: return foe.captured), "and gets it")
+		foe.position = Vector3(9, 0, -7)
+		await _frames(20)
+		var last: bool = id == sim.SPAWNED_ID
+		t.check(_view._hud._result.visible == last and _client.snap["phase"] == ("ended" if last else "running"), "the result is on the screen after the last one only")
+	t.check(_view._hud._result_title.text.contains("последний враг сдался"), "it says how it was won: %s" % _view._hud._result_title.text)
+	var offered: Array = _view._hud._result_buttons.get_children().filter(func(button: Node) -> bool: return button.visible).map(func(button: Node) -> String: return button.text)
+	t.check(offered == ["Повторить", "В комнату"], "and what to do next: %s" % [offered])
+	sim.game_master("lobby", {})
 	sim.remove_hero(9)
 	await _leave()

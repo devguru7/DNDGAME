@@ -278,8 +278,7 @@ static func _succeed(m: Node, actor: Actor, id: String, foe: Actor, near: Array,
 			if not m.Bard.run_from(m, foe, actor, 14.0): # nowhere to go: he drops the bow and thinks
 				foe.attack_ready_at = m.tick + C.ROUND
 		"yield":
-			m.emit("surrender", {"actor": foe.id})
-			foe.capture()
+			m.give_up(foe)
 		"call":
 			for foe_id: int in m.brains:
 				m.brains[foe_id].lulled_until = m.tick + C.LULL_TICKS

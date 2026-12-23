@@ -2054,14 +2054,17 @@ func _apply_effects() -> void:
 				if hero != null:
 					_effect_damage(hero)
 			"surrender":
-				if foe == null:
-					continue
-				emit("surrender", {"actor": foe.id})
-				# The keeper giving up ends the story; so does the guard in the courtyard.
-				if foe.kind == "keeper" or not mission.active():
-					finish("surrender")
-				else:
-					foe.capture()
+				if foe != null:
+					give_up(foe)
+
+
+## Lays down arms, whoever has asked for it: a hero or the master's card. The keeper giving up
+## ends the story; in the free fight it is over only when nobody else is left to fight.
+func give_up(foe: Actor) -> void:
+	emit("surrender", {"actor": foe.id})
+	foe.capture()
+	if foe.kind == "keeper" or _yard_cleared():
+		finish("surrender")
 
 
 func nearest_brace(hero: Actor) -> String:
@@ -2298,9 +2301,7 @@ func _check_outcome() -> void:
 	mission.check_outcome(self)
 	if phase != "running":
 		return
-	# Every foe counts: those set up beforehand and those the master brought in later.
-	var beaten: bool = actors.values().all(func(actor: Actor) -> bool: return not C.MONSTERS.has(actor.kind) or actor.dead or actor.captured)
-	if not mission.active() and beaten and settle_at == 0 and cargo != "falling" and cargo != "released":
+	if _yard_cleared():
 		finish("victory")
 		return
 	var heroes := 0
@@ -2312,6 +2313,13 @@ func _check_outcome() -> void:
 				hopeful += 1
 	if heroes > 0 and hopeful == 0:
 		finish("defeat")
+
+
+## The free fight is won. Every foe counts: those set up beforehand and those the master
+## brought in later. Whatever is still falling comes down first.
+func _yard_cleared() -> bool:
+	return not mission.active() and settle_at == 0 and cargo not in ["falling", "released"] \
+		and actors.values().all(func(actor: Actor) -> bool: return not actor.is_foe() or actor.dead or actor.captured)
 
 
 ## Exactly one result per run.
