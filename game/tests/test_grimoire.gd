@@ -93,6 +93,7 @@ func _everybody() -> void:
 		var hero: Actor = sim.actors[HERO]
 		var friend: Actor = sim.actors[FRIEND]
 		var guard: Actor = sim.actors[GUARD]
+		guard.max_hp = 1000 # no luck of the dice fells it: the fight would end halfway through the list
 		for id: String in G.list_of(kind):
 			var spell: Dictionary = G.ALL[id]
 			_fresh(sim)
