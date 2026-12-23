@@ -564,6 +564,29 @@ def voice(track):  # somebody calls twice from round the corner: no words, only 
     echo(track, 0.16, 0.35)
 
 
+def splash(track):  # a body goes into the water: a slap, then the drops come down
+    breath(track, [(0.0, 1.0), (0.05, 0.6), (0.3, 0.25), (0.9, 0.0)], 300, 1500, 0.9)
+    thud(track, 0.0, 120, 0.5, 0.18, 0.6, 0.2)
+    for i, at in enumerate((0.24, 0.31, 0.42, 0.5, 0.63)):
+        tone(track, at, 700 + 170 * ((i * 3) % 5), 0.16, 45.0, ((1.0, 1.0),), 0.002)
+
+
+def croak(track):  # a cormorant: two low grunts, the second drawn out
+    throat(track, [(0.0, 105), (0.16, 92), (0.28, 118), (0.6, 80)], [(0.0, 0.0), (0.03, 1.0), (0.15, 0.7), (0.19, 0.0), (0.26, 0.0), (0.3, 1.0), (0.5, 0.7), (0.62, 0.0)],
+           [(620, 90, 1.0), (1250, 140, 0.6), (2300, 250, 0.25)], 0.55)
+
+
+def tinkle(track):  # a bell no bigger than a thumb, on a thread
+    for at, loud in ((0.0, 1.0), (0.11, 0.6), (0.25, 0.75), (0.41, 0.35), (0.6, 0.2)):
+        tone(track, at, 2093, loud * 0.5, 6.0, ((1.0, 1.0), (2.76, 0.45), (5.4, 0.15)), 0.001)
+
+
+def gong(track):  # an iron plate: two short, one long
+    for at, loud, fade in ((0.0, 0.8, 11.0), (0.3, 0.8, 11.0), (0.65, 1.0, 2.6)):
+        tone(track, at, 174, loud, fade, ((1.0, 1.0), (2.1, 0.7), (3.43, 0.45), (5.8, 0.2)), 0.002)
+        thud(track, at, 200, 0.6, 0.06, 0.5, 0.4)
+
+
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     write('stone', 0.7, stone, 0.6, False, 'kin')
@@ -626,3 +649,7 @@ if __name__ == '__main__':
     write('blood', 1.4, blood, 0.55, False, 'surge')
     write('craft', 0.5, craft, 0.35, False, 'surge')
     write('spring', 0.8, spring, 0.4, False, 'surge')
+    write('splash', 1.0, splash, 0.55, False, 'deed')
+    write('croak', 0.7, croak, 0.45, False, 'deed')
+    write('bell', 1.0, tinkle, 0.35, False, 'deed')
+    write('gong', 1.8, gong, 0.6, False, 'deed')

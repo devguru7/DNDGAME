@@ -1,7 +1,7 @@
 extends Node
 ## Tiny synthesised sounds, so warnings are heard as well as seen. The bard's phrases, the
 ## voices of the druid's beasts, the monk's blows, the paladin's light, the ranger's hunt,
-## the sorcerer's elements, the warlock's abyss and the gifts of the species come from tools/sounds/build.py.
+## the sorcerer's elements, the warlock's abyss, the gifts of the species and the situations come from tools/sounds/build.py.
 
 const RATE := 22050
 const SONGS := ["inspire", "mock", "whispers", "pattern", "heal", "retort"]
@@ -10,6 +10,7 @@ const OATH := ["smite", "burn", "hallow", "lay", "command"]
 const TRAIL := ["bow", "blade", "mark", "vines", "spikes", "hush", "whistle", "bark", "whine"]
 const SURGE := ["fire", "cold", "lightning", "acid", "poison", "thunder", "psychic", "breath", "dread", "blood", "craft", "spring"]
 const ABYSS := ["beam", "ray", "curse", "dark", "whisper", "hold", "rebuke", "forge", "boon"]
+const DEED := ["splash", "croak", "bell", "gong"]
 const KIN := ["stone", "defy", "luck", "grow", "toy", "voice"]
 const MONK := ["fist", "foot", "parry", "stun", "step", "breath"]
 
@@ -36,6 +37,8 @@ func _ready() -> void:
 		_streams["oath_" + sound] = load("res://assets/sounds/oath_%s.wav" % sound)
 	for sound: String in TRAIL:
 		_streams["trail_" + sound] = load("res://assets/sounds/trail_%s.wav" % sound)
+	for sound: String in DEED:
+		_streams["deed_" + sound] = load("res://assets/sounds/deed_%s.wav" % sound)
 	for sound: String in SURGE:
 		_streams["surge_" + sound] = load("res://assets/sounds/surge_%s.wav" % sound)
 	for sound: String in ABYSS:

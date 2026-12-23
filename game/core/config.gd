@@ -1,7 +1,7 @@
 extends RefCounted
 ## Shared constants. One world unit is one metre; the server runs 30 ticks per second.
 
-const VERSION := "0.7-l"
+const VERSION := "0.7-m"
 const PORT := 7777
 const TPS := 30
 const SNAPSHOT_EVERY := 2
@@ -73,6 +73,17 @@ const BRACE_HP := 5
 const LOCK_DC := 15
 const LOCK_TICKS := 120
 const TURN_TICKS := 60
+# What the situations of core/situations.gd change in the mission.
+const ASK_TICKS := 600 # the master has 20 s for a card, 8 s while somebody is fighting
+const ASK_FIGHT_TICKS := 240
+const VOW_TICKS := 180 # the keeper listens for a round
+const ERRAND_TICKS := 1200 # the guard is away for 40 s
+const LULL_TICKS := 900
+const LULL_SIGHT := 4.0 # an answered roll call: only what comes this close is a stranger
+const ERRAND_SIGHT := 1.5
+const JAM_TICKS := 600 # a wedged door holds the second lookout back
+const FOREWARNED := 20 # waves and beams are heard this much earlier by those who understood them
+const WEAK_ROPE_DC := 13
 const MECHANIC_INT := 13
 
 const SPAWN_FIGHTER := Vector3(-7.0, 0.0, 0.5)

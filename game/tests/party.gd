@@ -223,8 +223,10 @@ func _first_part() -> void:
 	step("the mission starts", await _gm("start", {"scene": "mission"}) == "")
 
 	await _walk("Глеб", [Vector3(-17.0, 0, -1.6)])
-	heroes["Глеб"].send_command("use")
-	step("the lens is examined on the pier", await _until(func() -> bool: return not gm.snap["mission"]["clues"].is_empty(), 5.0))
+	heroes["Глеб"].send_command("try", {"id": "crest"})
+	step("the master is asked about the lens", await _until(func() -> bool: return not gm.snap["proposals"].is_empty() and gm.snap["proposals"][0].get("sit", "") == "crest", 8.0))
+	step("and lets it be found", await _gm("allow", {"pid": gm.snap["proposals"][0]["id"], "win": "plan", "note": ""}) == "")
+	step("the note is in the journal of the one who looked", await _until(func() -> bool: return not gm.snap["mission"]["clues"].is_empty() and not heroes["Глеб"].snap["mission"]["clues"].is_empty(), 5.0))
 
 	for name: String in heroes:
 		routes[name] = [Vector3(-13, 0, 0), Vector3(-9, 0, 0)]

@@ -12,10 +12,10 @@ const READABLE := [1, 2] # 1: before the looks, heroes get the first one of thei
 const MAGIC := "THIRDBELL-SAVE"
 
 const MATCH_FIELDS := ["tick", "result", "cargo", "rope_hp", "cargo_hit_at", "settle_at", "burn_at",
-	"friendly_fire", "hazards", "_effects", "_next_hazard", "placed", "trails", "toys"]
+	"friendly_fire", "hands_off", "hazards", "_effects", "_next_hazard", "placed", "trails", "toys"]
 # Rebuilt, saved in their own part, or tied to this launch of the server.
 const MATCH_SKIPPED := ["dice", "_legs", "actors", "brains", "hounds", "mission", "proposals", "arena", "events", "epoch",
-	"ctrl_ver", "guard_ver", "phase", "paused", "gm_body", "guard_spawn", "guard_attacks", "_next_event", "_seats", "glooms"]
+	"ctrl_ver", "guard_ver", "phase", "paused", "gm_body", "attended", "_offered", "guard_spawn", "guard_attacks", "_next_event", "_seats", "glooms"]
 
 const ACTOR_FIELDS := ["seat", "hp", "max_hp", "yaw", "attack_ready_at", "dodge_ready_at", "dodge_until", "dodge_dir",
 	"windup_until", "windup_target", "channel_until", "channel_kind", "captured", "mercy", "order", "prone", "stands_at",
@@ -37,11 +37,11 @@ const ACTOR_SKIPPED := ["id", "focus", "kind", "look", "guise", "bio", "stats", 
 	"wish", "running", "input_until"]
 
 const BRAIN_FIELDS := ["target_id", "held_since", "intent", "last_seen", "search_until", "home", "post", "wave_at",
-	"guard_point", "retreat_to", "_searched"]
+	"guard_point", "retreat_to", "_searched", "lulled_until", "errand_until", "errand_to", "listens_until"]
 const BRAIN_SKIPPED := ["_path", "_path_goal", "_path_index", "_repath_at"] # the route is asked for again
 
 const MISSION_FIELDS := ["scene", "stage", "braces", "turned", "gate_open", "stance", "talk", "clues",
-	"finale_start", "phase2", "reinforced", "lock_key", "checkpoint"]
+	"finale_start", "phase2", "reinforced", "lock_key", "checkpoint", "deeds", "tried", "notes", "beam_lead", "jammed_until"]
 
 const PROPOSAL_FIELDS := ["items", "_next"]
 

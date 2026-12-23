@@ -314,7 +314,11 @@ func _paws() -> void:
 	druid.position = guard.position + Vector3(1, 0, 0)
 	t.check(sim.command(DRUID, "use", {}) == "" and sim.mission.lock_key, "a wolf carries the keys away in its teeth")
 	druid.position = Map.MECHANIC + Vector3(0, 0, 1.5)
-	t.check(sim.command(DRUID, "use", {}) == "" and sim.mission.clues.size() == 1, "and sees the mark on the lens")
+	sim.dice.script_faces([20])
+	t.check(sim.command(DRUID, "try", {"id": "crest"}) == "", "and studies the mark on the lens")
+	for i in 61:
+		sim.step()
+	t.check(sim.mission.journal(sim, DRUID).size() == 1, "and sees it")
 	druid.position = Map.MIRRORS["mirror_south"]["handle"] + Vector3(0, 0, -0.6)
 	sim.mission.braces["mirror_south"] = 0
 	t.check(sim.command(DRUID, "use", {}) == Druid.PAWS and sim.mission.turned.is_empty(), "a mirror needs hands")

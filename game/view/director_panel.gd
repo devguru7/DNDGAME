@@ -5,11 +5,15 @@ signal ruling(kind: String, data: Dictionary)
 
 const Skills := preload("res://core/skills.gd")
 const Mission := preload("res://sim/mission.gd")
+const Situations := preload("res://core/situations.gd")
 
 const HINT_LINE := "Пусть сам выбьет засов. Встань перед ним и вовремя отойди."
 
 var _state := Label.new()
 var _clues := Label.new()
+var _hands_off := CheckBox.new()
+var _places: Button
+var _listing := false
 var _hero := OptionButton.new()
 var _skill := OptionButton.new()
 var _mode := OptionButton.new()
@@ -75,6 +79,11 @@ func _init() -> void:
 			_lens_armed = 0.0
 		else:
 			_lens_armed = 4.0)
+	_hands_off.text = "Ситуации без меня: сразу бросок по замыслу"
+	_hands_off.focus_mode = Control.FOCUS_NONE
+	_hands_off.toggled.connect(func(on: bool) -> void: ruling.emit("hands_off", {"value": on}))
+	box.add_child(_hands_off)
+	_places = _button(box, "", func() -> void: _listing = not _listing)
 	_clues.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_clues.custom_minimum_size = Vector2(330, 0)
 	_clues.add_theme_font_size_override("font_size", 14)
@@ -128,9 +137,34 @@ func refresh(snap: Dictionary, heroes: Array) -> void:
 	_checkpoint.disabled = not (active and mission.get("checkpoint", false))
 	_lens.disabled = not (running and active)
 	_lens.text = "Нажмите ещё раз: корабль спасён линзой" if _lens_armed > 0.0 else "Принять предъявление линзы (развязка)"
+	_hands_off.set_pressed_no_signal(info.get("hands_off", false))
+	_places.text = "Показать журнал группы" if _listing else "Показать, что можно сделать на этой сцене"
+	if _listing:
+		_clues.text = _offers(mission, info, heroes)
+		return
 	var clues: Array = mission.get("clues", [])
 	_clues.text = "Что узнала группа:\n" + ("— пока ничего" if clues.is_empty() else "• " + "\n• ".join(PackedStringArray(clues)))
 
 
 func _process(delta: float) -> void:
 	_lens_armed = maxf(0.0, _lens_armed - delta)
+
+
+## Every situation of the present stage: what it is, what it asks, and how it stands.
+func _offers(mission: Dictionary, info: Dictionary, heroes: Array) -> String:
+	var lines := PackedStringArray()
+	var stage: String = mission.get("stage", "")
+	for id: String in Situations.ALL:
+		var entry: Dictionary = Situations.ALL[id]
+		if entry.has("built") or mission.get("scene", "yard") not in Situations.scenes(id) or (entry.has("stages") and stage not in entry["stages"]):
+			continue
+		var state: String = {"won": "сделано", "lost": "упущено"}.get(mission.get("deeds", {}).get(id, ""), "")
+		var tried: Array = info.get("tried", {}).get(id, [])
+		if state == "" and not tried.is_empty():
+			var names := PackedStringArray()
+			for hero: Array in heroes:
+				if hero[0] in tried:
+					names.append(hero[1])
+			state = "не вышло: " + ", ".join(names)
+		lines.append("%s · %s %d%s" % [entry["title"], Skills.LIST[entry["skill"]][1], entry["dc"], "" if state == "" else " · " + state])
+	return "\n".join(lines)

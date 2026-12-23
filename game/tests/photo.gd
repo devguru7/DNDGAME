@@ -753,6 +753,37 @@ func _run() -> void:
 			await _look_at(Map.MECHANIC + Vector3(0, 1.2, 0))
 		await _wait(0.2)
 		await _snap("pier")
+	for shot: String in shots: # a situation: "sit_crane", or "card_crane" from the master's place
+		if not shot.begins_with("sit_") and not shot.begins_with("card_"):
+			continue
+		var id := shot.get_slice("_", 1)
+		var entry: Dictionary = preload("res://core/situations.gd").ALL[id]
+		if server.sim.mission.scene != "mission":
+			server.sim.game_master("lobby", {})
+			server.sim.game_master("start", {"scene": "mission"})
+			server.sim.brains.clear()
+			server.sim.actors[101].hidden = 0
+		server.sim.mission.stage = "gallery" if entry.has("at") and entry["at"][0].y > 3.0 else "yard"
+		var stand: Vector3 = entry["at"][0] if entry.has("at") else Map.MECHANIC + Vector3(0, 0, 0.9)
+		var thing: Vector3 = {"sailor": Vector3(-21.5, 0.4, 4.6), "crane": Vector3(-12.0, 3.0, -5.2), "thread": Vector3(8.4, 0.3, -12.6), "signal": Vector3(-6, 1.7, 8.8), "bells": Vector3(22.4, 5.7, 0),
+			"bird": Vector3(19.6, 5.3, -8.0), "figure": Vector3(34.8, 5.4, 7.7), "tracks": Vector3(-14.2, 0, 1.6), "foam": Vector3(-34.5, -1.4, 0.2), "call": Vector3(-11.3, 1.6, 3.5)}.get(id, stand + Vector3(0, 1.2, 0))
+		var back := (stand - thing) * Vector3(1, 0, 1)
+		var hero := 1 if not master else 5
+		_put(hero, stand + (back.normalized() * 0.9 if back.length() > 0.1 else Vector3(0.9, 0, 0.9)), thing)
+		if server.sim.actors.has(4):
+			_put(4, stand + Vector3(1.5, 0, 0.8), thing)
+		await _wait(0.6)
+		if master:
+			server.sim.command(hero, "try", {"id": id})
+			for i in int(entry.get("ticks", 0)) + 6:
+				await physics_frame
+			await _wait(0.5)
+		else:
+			view._capture(true)
+			view._first = shot.ends_with("_eyes")
+			await _look_at(thing)
+			await _wait(0.3)
+		await _snap(shot)
 	if "gallery" in shots:
 		if server.sim.mission.scene != "mission":
 			server.sim.game_master("lobby", {})

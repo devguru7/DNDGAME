@@ -33,6 +33,8 @@ const Surge := preload("res://view/surge.gd")
 const SorcererView := preload("res://view/sorcerer_view.gd")
 const WarlockView := preload("res://view/warlock_view.gd")
 const KinView := preload("res://view/kin_view.gd")
+const SituationsView := preload("res://view/situations_view.gd")
+const Situations := preload("res://core/situations.gd")
 const Warlock := preload("res://core/pact.gd")
 const Sorcery := preload("res://core/sorcery.gd")
 const Sorcerer := preload("res://sim/sorcerer.gd") # only for the names of two spells
@@ -58,6 +60,7 @@ var _predictor := Predictor.new()
 var _magic := SorcererView.new()
 var _abyss := WarlockView.new()
 var _blood := KinView.new()
+var _deeds := SituationsView.new()
 var _scenery := Scenery.new()
 var _arena := Arena.new()
 var _camera := Camera3D.new()
@@ -121,6 +124,8 @@ func setup(main_node: Node, client_node: Node, host_info: Dictionary) -> void:
 	_magic.setup(self, _hud)
 	add_child(_blood)
 	_blood.setup(self)
+	add_child(_deeds)
+	_deeds.setup(self)
 	add_child(_abyss)
 	_abyss.setup(self, _hud)
 	client.welcomed.connect(_on_welcomed)
@@ -305,7 +310,7 @@ func _on_snapshot(snap: Dictionary) -> void:
 		_capture(body != 0)
 	_reconcile(snap)
 	if master:
-		_hud.show_proposals(snap.get("proposals", []))
+		_hud.show_proposals(snap.get("proposals", []), float(snap["tick"]))
 		_show_master(snap)
 
 
@@ -485,7 +490,7 @@ func _jolt(at: Vector3, strength: float) -> void:
 func _on_event(event: Dictionary) -> void:
 	var data: Dictionary = event["data"]
 	var actor: int = data.get("actor", 0)
-	if _magic.on_event(event) or _abyss.on_event(event) or _blood.on_event(event):
+	if _magic.on_event(event) or _abyss.on_event(event) or _blood.on_event(event) or _deeds.on_event(event):
 		return
 	match event["kind"]:
 		"join":
@@ -585,7 +590,7 @@ func _on_event(event: Dictionary) -> void:
 			_float_text(data["target"], outcome, Color(1.0, 0.85, 0.5))
 			_sfx.play("block" if data["saved"] else "hit")
 		"check":
-			_hud.add_log("%s · %s %d + %d против СЛ %d · %s" % [_who(actor), data["skill"], data["face"], data["bonus"], data["dc"], "успех" if data["success"] else "провал"])
+			_hud.add_log("%s · %s %d %s против СЛ %d · %s%s" % [_who(actor), data["skill"], data["face"], "%+d" % data["bonus"], data["dc"], "успех" if data["success"] else "провал", _deeds.manner(data)])
 		"cutting":
 			_hud.add_log("%s режет верёвку…" % _who(actor))
 		"rope_cut":
@@ -633,8 +638,6 @@ func _on_event(event: Dictionary) -> void:
 		"clue":
 			_hud.add_log("В журнале: " + data["text"])
 			_hud.toast("Новая запись в журнале (Tab)")
-		"examine":
-			_hud.add_log("%s осматривает оправу линзы" % _who(actor))
 		"stage":
 			var place: String = data["stage"]
 			if master:
@@ -642,7 +645,7 @@ func _on_event(event: Dictionary) -> void:
 			_hud.add_log({"pier": "Причал. Механик ждёт с находкой", "yard": "Двор маяка: дозор не спит"}.get(place, "Галерея маяка"))
 		"working":
 			var what: String = str(data["what"]).get_slice(":", 0)
-			_hud.add_log("%s %s" % [_who(actor), "возится с замком…" if what == "pick" else "разворачивает зеркало…"])
+			_hud.add_log("%s %s" % [_who(actor), {"pick": "возится с замком…", "sit": Situations.ALL.get(str(data["what"]).get_slice(":", 1), {}).get("doing", "занят делом…")}.get(what, "разворачивает зеркало…")])
 		"brace":
 			var lock_name: String = Map.BRACES[data["id"]]["name"]
 			_hud.add_log("Сорвана %s (%s)" % [lock_name, data["by"]])
@@ -1165,7 +1168,7 @@ func _on_event(event: Dictionary) -> void:
 				"успех" if data["success"] else "провал", " (скрыто)" if data["hidden"] else ""])
 		"proposal_done":
 			var verdict: String = {"allowed": "мастер разрешает", "success": "получилось", "failure": "не получилось",
-				"resolved": "мастер принял решение", "rejected": "мастер отклоняет", "cancelled": "отменено мастером"}[data["verdict"]]
+				"resolved": "мастер принял решение", "rejected": "мастер отклоняет", "cancelled": "отменено мастером", "closed": "не состоялось"}[data["verdict"]]
 			var note: String = data["note"]
 			var line := "%s: %s%s" % [_who(actor), verdict, "" if note == "" else " — " + note]
 			_hud.add_log(line)
@@ -1450,7 +1453,12 @@ func _key(event: InputEventKey) -> void:
 				_hud.toast(("Вдохновение и Тактический ум: " if _my_state()["kind"] == "fighter" else "Вдохновение: ") + ("помогут при провале" if use else "приберечь"))
 		"use":
 			if not master and not _hud.menu_open():
-				client.send_command("use")
+				if event.shift_pressed and _deeds.turn():
+					_sfx.play("ping")
+				elif _deeds.chosen() != "":
+					client.send_command("try", {"id": _deeds.chosen()})
+				else:
+					client.send_command("use")
 		"mercy":
 			if not master and not _hud.menu_open():
 				client.send_command("mercy", {"value": not _my_state().get("mercy", false)})
@@ -2272,6 +2280,7 @@ func _process(delta: float) -> void:
 	_magic.refresh()
 	_abyss.refresh()
 	_blood.refresh()
+	_deeds.refresh(delta)
 	_update_hud(snap, tick)
 
 
@@ -2379,6 +2388,9 @@ func _epilogue(snap: Dictionary) -> String:
 		text += "\n\nУлик в журнале: %d · время: %d:%02d" % [clues.size(), int(_summary.get("seconds", 0)) / 60, int(_summary.get("seconds", 0)) % 60]
 		if clues.any(func(clue: String) -> bool: return clue.contains("Солт")):
 			text += "\nСлед ведёт к откупщику отмелей Эдмару Солту."
+	if mission_scene:
+		for line: String in SituationsView.aftermath(snap["mission"], result):
+			text += "\n" + line
 	var down: Array = _summary.get("down", [])
 	if not down.is_empty():
 		text += "\nНе на ногах: " + ", ".join(PackedStringArray(down))
@@ -2427,6 +2439,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 	var abilities := ""
 	var prompt := ""
 	var state := _my_state()
+	_deeds.forget()
 	var falling: bool = snap["cargo"] == "released" or snap["cargo"] == "falling"
 	var alarm := "ГРУЗ ПАДАЕТ!  Уйдите из круга" if falling else ""
 	for hazard: Dictionary in mission.get("hazards", []):
@@ -2471,7 +2484,8 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 			prompt = Settings.key_name("dodge") + " — встать"
 		elif state["channel"] > tick:
 			var what: String = str(state["channel_kind"]).get_slice(":", 0)
-			prompt = {"cut": "Режете верёвку…", "pick": "Возитесь с замком… не двигайтесь", "turn": "Разворачиваете зеркало… не двигайтесь"}.get(what, "")
+			prompt = {"cut": "Режете верёвку…", "pick": "Возитесь с замком… не двигайтесь", "turn": "Разворачиваете зеркало… не двигайтесь",
+				"sit": Situations.ALL.get(str(state["channel_kind"]).get_slice(":", 1), {}).get("title", "") + "… не двигайтесь"}.get(what, "")
 		elif _held != 0 and not _shown.is_empty():
 			prompt = (str(_shown["reason"]) if _shown["reason"] != "" else str(_shown["note"])) + "\nОтпустите — применить, правая кнопка — отмена"
 		elif not _shown.is_empty():
@@ -2484,12 +2498,10 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 			prompt = "%s — растолкать: %s" % [Settings.key_name("use"), _dreamer_near(state)]
 		elif _hurt_hound(state) != "":
 			prompt = "%s — перевязать и поднять: %s" % [Settings.key_name("use"), _hurt_hound(state)]
+		elif _place_prompt(snap, state, mission) != "":
+			prompt = _place_prompt(snap, state, mission)
 		elif _aim["blocked"]:
 			prompt = "Преграда на линии удара"
-		elif snap["cargo"] == "intact" and state["kind"] in C.BLADES and state["pos"].y < 1.0 and Vector2(state["pos"].x - C.ROPE_POINT.x, state["pos"].z - C.ROPE_POINT.z).length() <= C.REACH + 0.2:
-			prompt = "%s — %s (1 с)   ·   %s — рвануть %s (Атлетика СЛ 20)" % [Settings.key_name("use"), "перерезать" if state["form"] == "" else "перегрызть", Settings.key_name("force"), "руками" if state["form"] == "" else "зубами"]
-		elif _hand_prompt(state, mission) != "":
-			prompt = _hand_prompt(state, mission)
 		elif state.get("breath", "") != "" and state["kind"] != "sorcerer":
 			prompt = _magic.breath_prompt(state)
 		elif _blood.prompt(state) != "":
@@ -2735,6 +2747,18 @@ func _abilities(state: Dictionary, tick: float) -> String:
 
 
 ## What the E key would do where the hero stands.
+## What stands here to be used, and whatever else the place offers.
+func _place_prompt(snap: Dictionary, state: Dictionary, mission: Dictionary) -> String:
+	return _deeds.prompt(state, _rope_prompt(snap, state) if _rope_prompt(snap, state) != "" else _hand_prompt(state, mission))
+
+
+func _rope_prompt(snap: Dictionary, state: Dictionary) -> String:
+	if snap["cargo"] == "intact" and state["kind"] in C.BLADES and state["pos"].y < 1.0 and Vector2(state["pos"].x - C.ROPE_POINT.x, state["pos"].z - C.ROPE_POINT.z).length() <= C.REACH + 0.2:
+		return "%s — %s (1 с)   ·   %s — рвануть %s (Атлетика СЛ %d)" % [Settings.key_name("use"), "перерезать" if state["form"] == "" else "перегрызть", Settings.key_name("force"), "руками" if state["form"] == "" else "зубами",
+			C.WEAK_ROPE_DC if snap["mission"].get("deeds", {}).get("chain", "") == "won" else C.ROPE_BREAK_DC]
+	return ""
+
+
 func _hand_prompt(state: Dictionary, mission: Dictionary) -> String:
 	var use := Settings.key_name("use")
 	var at: Vector3 = state["pos"]
@@ -2755,8 +2779,6 @@ func _hand_prompt(state: Dictionary, mission: Dictionary) -> String:
 		var handle: Vector3 = Map.MIRRORS[id]["handle"]
 		if id not in mission.get("turned", []) and braces.get(id, 0) <= 0 and _beside(at, handle + Vector3(0, 1.0, 0)):
 			return use + " — развернуть зеркало (2 с)" if not paws else PAWS % Settings.key_name("skill1")
-	if mission.get("scene", "") == "mission" and at.y < 1.0 and Vector2(at.x - Map.MECHANIC.x, at.z - Map.MECHANIC.z).length() <= 2.2:
-		return use + " — осмотреть оправу линзы"
 	var guard: Dictionary = figures[100].data if figures.has(100) else {}
 	if mission.get("scene", "") == "mission" and not mission.get("key", false) and not guard.is_empty() and (guard["dead"] or guard["captured"]) \
 			and Vector2(at.x - guard["pos"].x, at.z - guard["pos"].z).length() <= C.REACH + 0.3:

@@ -6,9 +6,10 @@ const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
 const Actor := preload("res://sim/actor.gd")
 const Skills := preload("res://core/skills.gd")
+const Situations := preload("res://sim/situations.gd")
 
 const HINT := "Механик: «Разверните оба зеркала — смотритель узнает старый сигнал и остановится»."
-const MARK := "Второе клеймо на оправе: линзу заказал откупщик отмелей Эдмар Солт."
+const MARK: String = Situations.S.ALL["crest"]["note"]
 const TRUTH := "Я поставил стекло точно по чертежу. Только вот на чертеже море было с другой стороны."
 const TALK_SKILLS := ["persuasion", "deception", "intimidation", "insight", "performance"]
 const SPEAKERS := ["Ведущий", "Механик", "Страж", "Дозорный", "Смотритель"]
@@ -27,6 +28,11 @@ var phase2 := false
 var reinforced := false
 var lock_key := false # the bunch taken from the guard opens every brace
 var checkpoint: Dictionary = {}
+var deeds: Dictionary = {} # situation -> {"state": won or lost, "by": seat}
+var tried: Dictionary = {} # situation -> seats that failed since the last rest
+var notes: Array = [] # {"id", "text", "seats"}: what only some of the group have learned
+var beam_lead := C.BEAM_WARNING # settled at every bell, so that a beam is never skipped or doubled
+var jammed_until := 0
 
 
 ## keep_checkpoint survives a restore; a new run forgets everything.
@@ -44,6 +50,11 @@ func reset() -> void:
 	phase2 = false
 	reinforced = false
 	lock_key = false
+	deeds.clear()
+	tried.clear()
+	notes = []
+	beam_lead = C.BEAM_WARNING
+	jammed_until = 0
 
 
 func active() -> bool:
@@ -66,7 +77,62 @@ func wave_allowed(tick: int) -> bool:
 	if stage != "finale":
 		return false
 	var to_bell := C.BELL_TICKS - (tick - finale_start) % C.BELL_TICKS
-	return to_bell > C.WAVE_WARNING + C.BEAM_WARNING
+	return to_bell > wave_warning() + beam_lead
+
+
+func _known(id: String) -> bool:
+	return deeds.get(id, {}).get("state", "") == "won"
+
+
+func wave_warning() -> int:
+	return C.WAVE_WARNING + (C.FOREWARNED if _known("foam") else 0)
+
+
+func turn_ticks() -> int:
+	return C.TURN_TICKS / 2 if _known("mirage") else C.TURN_TICKS
+
+
+func rope_dc() -> int:
+	return C.WEAK_ROPE_DC if _known("chain") else C.ROPE_BREAK_DC
+
+
+## What reading a person beforehand is worth in the talk: 1 when it went well, -1 when he
+## noticed the stare. Only for the hero who tried.
+func leaning(id: String, seat: int) -> int:
+	var before: String = {"talk": "fear", "aside": "boast"}.get(id, "")
+	if before == "":
+		return 0
+	if notes.any(func(note: Dictionary) -> bool: return note["id"] == before and seat in note["seats"]):
+		return 1
+	return -1 if seat in tried.get(before, []) else 0
+
+
+## The journal of one seat: what everybody knows and what this hero was there for. The
+## master (seat 0) sees all of it, with the names of those who know.
+func journal(match_node: Node, seat: int) -> Array:
+	var out: Array = clues.duplicate()
+	for note: Dictionary in notes:
+		if note["text"] in out:
+			continue
+		if seat != 0 and seat in note["seats"]:
+			out.append(note["text"])
+		elif seat == 0:
+			var names := PackedStringArray()
+			for knower: int in note["seats"]:
+				if match_node.actors.has(knower):
+					names.append(match_node.actors[knower].stats["name"])
+			out.append("%s (%s)" % [note["text"], ", ".join(names)])
+	return out
+
+
+## What one seat may know about the situations: knowledge is told only to those who have it.
+func seen_deeds(seat: int) -> Dictionary:
+	var out := {}
+	for id: String in deeds:
+		var private: bool = Situations.S.ALL.get(id, {}).has("personal")
+		if seat == 0 or not private or deeds[id]["state"] == "lost" or notes.any(func(note: Dictionary) -> bool: return note["id"] == id and seat in note["seats"]):
+			out[id] = deeds[id]["state"]
+	return out
 
 
 func learn(match_node: Node, clue: String) -> void:
@@ -150,6 +216,7 @@ func _rest(match_node: Node) -> String:
 			if hero.is_hero() and not hero.dead and foe.position.distance_to(hero.position) < 25.0 and match_node.line_clear(foe.eye(), hero.eye()):
 				return "Рядом враг: отдохнуть не получится"
 	match_node.Powers.rest(match_node)
+	tried.clear() # rested, everybody may have another go
 	return ""
 
 
@@ -172,7 +239,7 @@ func _persuade(match_node: Node, seat: int, skill: String, mode: int) -> String:
 	if skill not in TALK_SKILLS:
 		return "Выберите способ разговора"
 	var dc := maxi(15, C.MECHANIC_INT)
-	var roll: Dictionary = match_node.Powers.check(match_node, hero, skill, dc, mode)
+	var roll: Dictionary = match_node.Powers.check(match_node, hero, skill, dc, clampi(mode + leaning("talk", seat), -1, 1))
 	var success: bool = roll["success"]
 	match_node.emit("check", {"actor": seat, "skill": Skills.title(skill), "face": roll["face"], "bonus": roll["bonus"], "dc": dc, "success": success})
 	if success:
@@ -207,15 +274,7 @@ func use(match_node: Node, actor: Actor) -> String:
 			continue
 		if paws:
 			return match_node.Druid.PAWS
-		_channel(match_node, actor, "turn:" + id, C.TURN_TICKS)
-		return ""
-	if active() and actor.flat_distance(Map.MECHANIC) <= 2.2 and actor.position.y < 1.0:
-		if clues.has(MARK):
-			return "Оправа уже осмотрена"
-		if actor.has("blinded"):
-			return "Вы ничего не видите"
-		match_node.emit("examine", {"actor": actor.id})
-		learn(match_node, MARK)
+		_channel(match_node, actor, "turn:" + id, turn_ticks())
 		return ""
 	if key_beside(match_node, actor):
 		lock_key = true
@@ -248,7 +307,9 @@ func _channel(match_node: Node, actor: Actor, kind: String, ticks: int) -> void:
 func finish_channel(match_node: Node, actor: Actor) -> void:
 	var kind := actor.channel_kind.get_slice(":", 0)
 	var id := actor.channel_kind.get_slice(":", 1)
-	if kind == "bolt" and braces.get(id, 0) > 0 and _reaches(match_node, actor, Map.WICKET_BACK):
+	if kind == "sit":
+		Situations.ask(match_node, actor, id)
+	elif kind == "bolt" and braces.get(id, 0) > 0 and _reaches(match_node, actor, Map.WICKET_BACK):
 		break_brace(match_node, id, str(actor.stats["name"]))
 	elif kind == "key" and lock_key and braces.get(id, 0) > 0 and _reaches(match_node, actor, Map.BRACES[id]["point"]):
 		break_brace(match_node, id, str(actor.stats["name"]))
@@ -302,6 +363,7 @@ func _save_checkpoint(match_node: Node) -> void:
 				"kin_used": actor.kin_used.duplicate(), "kin_ready": actor.kin_ready}})
 	checkpoint = {"bodies": bodies, "braces": braces.duplicate(), "turned": turned.duplicate(), "gate_open": gate_open,
 		"talk": talk, "stance": stance, "clues": clues.duplicate(), "lock_key": lock_key,
+		"deeds": deeds.duplicate(true), "tried": tried.duplicate(true), "notes": notes.duplicate(true),
 		"cargo": "intact" if match_node.cargo == "intact" else "landed", "rope_hp": match_node.rope_hp}
 
 
@@ -313,6 +375,11 @@ func apply_checkpoint(saved: Dictionary) -> void:
 	stance = saved["stance"]
 	clues.assign(saved["clues"])
 	lock_key = saved.get("lock_key", false)
+	deeds = saved.get("deeds", {}).duplicate(true)
+	tried = saved.get("tried", {}).duplicate(true)
+	notes = saved.get("notes", []).duplicate(true)
+	beam_lead = C.BEAM_WARNING
+	jammed_until = 0
 	stage = "gallery"
 	finale_start = 0
 	phase2 = false
@@ -329,9 +396,13 @@ func _begin_finale(match_node: Node) -> void:
 			party += 1
 	match_node.spawn_keeper(C.KEEPER_HP_PER_HERO * maxi(1, party))
 	match_node.emit("finale", {"until": finale_start + C.FINALE_TICKS})
+	if not deeds.has("sailor"): # nobody came for him, and the sea is rising
+		deeds["sailor"] = {"state": "lost", "by": 0}
+		match_node.emit("deed", {"actor": 0, "id": "sailor", "success": false, "text": "Волна сорвала моряка с причала. Крик оборвался.", "at": Situations.S.ALL["sailor"]["at"][0]})
 
 
 func step(match_node: Node) -> void:
+	Situations.step(match_node)
 	if not active():
 		return
 	if stage == "pier":
@@ -343,17 +414,20 @@ func step(match_node: Node) -> void:
 	if stage != "finale":
 		return
 	var elapsed: int = match_node.tick - finale_start
-	if elapsed % C.BELL_TICKS == C.BELL_TICKS - C.BEAM_WARNING and elapsed < C.FINALE_TICKS - C.BELL_TICKS:
+	if elapsed % C.BELL_TICKS <= 1:
+		beam_lead = C.BEAM_WARNING + (C.FOREWARNED if _known("bells") else 0)
+	if elapsed % C.BELL_TICKS == C.BELL_TICKS - beam_lead and elapsed < C.FINALE_TICKS - C.BELL_TICKS:
 		match_node.start_beam(elapsed / C.BELL_TICKS)
 	var keeper: Actor = match_node.actors.get(match_node.KEEPER_ID)
 	if keeper == null or not keeper.in_fight():
 		return
 	if not phase2 and (keeper.hp * 2 <= keeper.max_hp or not turned.is_empty()):
 		phase2 = true
+		jammed_until = match_node.tick + (C.JAM_TICKS if _known("figure") else 0)
 		match_node.emit("phase2", {})
 	# The reinforcement is called once the current attack is over.
 	var over: bool = turned.size() == Map.MIRRORS.size() or match_node.tick - finale_start >= C.FINALE_TICKS
-	if phase2 and not reinforced and not over and keeper.windup_until <= match_node.tick and not match_node.hazard_of(keeper.id, "wave"):
+	if phase2 and not reinforced and match_node.tick >= jammed_until and not over and keeper.windup_until <= match_node.tick and not match_node.hazard_of(keeper.id, "wave"):
 		reinforced = true
 		match_node.spawn_reinforcement()
 

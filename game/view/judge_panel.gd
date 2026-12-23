@@ -5,8 +5,12 @@ signal ruling(kind: String, data: Dictionary)
 
 const Skills := preload("res://core/skills.gd")
 const Proposals := preload("res://sim/proposals.gd")
+const Situations := preload("res://core/situations.gd")
+const C := preload("res://core/config.gd")
 
 var _title := Label.new()
+var _story := Label.new()
+var _planned: Button
 var _form := VBoxContainer.new()
 var _rolled := VBoxContainer.new()
 var _result := Label.new()
@@ -19,6 +23,7 @@ var _lose := OptionButton.new()
 var _note := LineEdit.new()
 var _shown := 0
 var _pid := 0
+var _sit := "" # the situation the card is about, "" for a free idea
 
 
 func _init() -> void:
@@ -28,6 +33,13 @@ func _init() -> void:
 	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_title.custom_minimum_size = Vector2(360, 0)
 	box.add_child(_title)
+	_story.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_story.custom_minimum_size = Vector2(360, 0)
+	_story.add_theme_font_size_override("font_size", 14)
+	_story.modulate = Color(1, 1, 1, 0.85)
+	box.add_child(_story)
+	_planned = _button("", "planned")
+	box.add_child(_planned)
 	box.add_child(_form)
 	box.add_child(_rolled)
 	_note.placeholder_text = "Пояснение игрокам (причина, подсказка)"
@@ -80,6 +92,10 @@ func _press(kind: String) -> void:
 	var data := {"pid": _pid}
 	var note := _note.text.strip_edges()
 	var win: String = _win.get_item_metadata(_win.selected)
+	if kind == "planned":
+		var entry: Dictionary = Situations.ALL[_sit]
+		ruling.emit("check", {"pid": _pid, "skill": entry["skill"], "dc": entry["dc"], "mode": 0, "hidden": false, "win": "plan", "lose": "plan", "note": note})
+		return
 	match kind:
 		"allow":
 			data.merge({"win": win, "note": note})
@@ -93,7 +109,7 @@ func _press(kind: String) -> void:
 
 
 ## Shows the oldest unanswered proposal; keeps the master's choices while it stays the same.
-func show_queue(proposals: Array) -> void:
+func show_queue(proposals: Array, tick := 0.0) -> void:
 	visible = not proposals.is_empty()
 	if proposals.is_empty():
 		_shown = 0
@@ -104,9 +120,19 @@ func show_queue(proposals: Array) -> void:
 		_shown = _pid
 		_note.text = ""
 		_note.release_focus()
+		_sit = item.get("sit", "")
+		_lay_out()
 	var waiting := "" if proposals.size() == 1 else "  (ещё в очереди: %d)" % (proposals.size() - 1)
 	_title.text = "%s · %s%s\n«%s»" % [item["name"], Proposals.ABOUT[item["about"]], waiting, item["text"]]
 	var rolled: bool = item["state"] == "rolled"
+	_story.visible = _sit != ""
+	_planned.visible = _sit != "" and not rolled
+	if _sit != "":
+		var entry: Dictionary = Situations.ALL[_sit]
+		_title.text = "%s · ситуация%s\n%s" % [item["name"], waiting, entry["title"]]
+		_story.text = "%s\nУспех: %s\nПровал: %s" % [entry["goal"], entry["win"], entry["lose"]]
+		_planned.text = "По замыслу: %s СЛ %d%s · ещё %d с" % [Skills.LIST[entry["skill"]][1], entry["dc"], {1: ", преимущество", -1: ", помеха"}.get(int(item.get("odds", 0)), ""),
+			maxi(0, ceili((float(item["answer_by"]) - tick) / C.TPS))]
 	set_deferred("offset_top", offset_bottom) # shrink to the new contents, growing upward
 	_form.visible = not rolled
 	_rolled.visible = rolled
@@ -114,3 +140,19 @@ func show_queue(proposals: Array) -> void:
 		_result.text = "%s: %d + %d против СЛ %d — %s%s\nПрименится: %s" % [Skills.title(item["skill"]), item["face"], item["bonus"], item["dc"],
 			"УСПЕХ" if item["success"] else "ПРОВАЛ", " (скрыто от игроков)" if item["hidden"] else "",
 			Proposals.CONSEQUENCES[item["win"] if item["success"] else item["lose"]]]
+
+
+## A new card: for a situation the plan is already filled in and only waits for changes.
+func _lay_out() -> void:
+	for list: OptionButton in [_win, _lose]:
+		for i in list.item_count:
+			var plan: bool = list.get_item_metadata(i) == "plan"
+			if plan:
+				list.set_item_disabled(i, _sit == "")
+			if plan if _sit != "" else i == 0:
+				list.select(i)
+	if _sit != "":
+		_skill.select(Skills.LIST.keys().find(Situations.ALL[_sit]["skill"]))
+		_dc.value = Situations.ALL[_sit]["dc"]
+	_mode.select(0)
+	_hidden.button_pressed = false

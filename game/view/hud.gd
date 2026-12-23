@@ -405,8 +405,8 @@ func set_status(text: String) -> void:
 	_status.text = text
 
 
-func show_proposals(queue: Array) -> void:
-	_judge.show_queue(queue)
+func show_proposals(queue: Array, tick := 0.0) -> void:
+	_judge.show_queue(queue, tick)
 
 
 func set_invite_visible(value: bool) -> void:

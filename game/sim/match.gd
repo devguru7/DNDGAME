@@ -13,6 +13,8 @@ const Actor := preload("res://sim/actor.gd")
 const Brain := preload("res://sim/brain.gd")
 const Mission := preload("res://sim/mission.gd")
 const Proposals := preload("res://sim/proposals.gd")
+const Situations := preload("res://sim/situations.gd")
+const Skills := preload("res://core/skills.gd")
 const Bard := preload("res://sim/bard.gd")
 const Druid := preload("res://sim/druid.gd")
 const Monk := preload("res://sim/monk.gd")
@@ -70,6 +72,9 @@ var glooms: Array = [] # balls of magical darkness: [centre, radius]; the bodies
 var trails: Dictionary = {} # foe id -> where it has walked, for whoever reads tracks
 var burn_at := 0 # the next tick the burning rope takes fire damage
 var friendly_fire := true # chosen by the master before the fight
+var hands_off := false # the master lets the situations go as planned, without a card
+var _offered: Dictionary = {} # hero id -> [when and in what state it was asked, the offers]
+var attended := false # somebody is at the master's place; the server says so
 var placed: Array = [] # extra foes of the free fight: [kind, place]
 
 # Scenario knobs used by automated checks.
@@ -310,6 +315,7 @@ func _clear_world(next_phase: String) -> void:
 	hazards.clear()
 	proposals.clear()
 	_effects.clear()
+	_offered.clear()
 
 
 func _seat_heroes() -> void:
@@ -617,6 +623,9 @@ func game_master(kind: String, data: Dictionary) -> String:
 			for i in placed.size():
 				_remove(SPAWNED_ID + i)
 			placed.clear()
+		"hands_off":
+			hands_off = bool(data.get("value", true))
+			emit("hands_off", {"value": hands_off}, [])
 		"friendly":
 			if phase != "lobby":
 				return "Это решают до боя"
@@ -828,6 +837,8 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 			if reason == Mission.NOTHING and Kindred.toy_beside(self, actor) != -1:
 				return Kindred.wind(self, actor, Kindred.toy_beside(self, actor))
 			return Ranger.read_tracks(self, actor) if reason == Mission.NOTHING and actor.kind == "ranger" else reason
+		"try":
+			return Situations.begin(self, actor, str(data.get("id", ""))) if actor.is_hero() else "Это могут герои"
 		"break":
 			return _break_by_force(actor)
 		"stand":
@@ -1323,6 +1334,8 @@ func hurt(target: Actor, amount: int, critical: bool) -> void:
 	target.channel_until = 0
 	target.hidden = 0
 	target.stray = false
+	if brains.has(target.id):
+		brains[target.id].wake()
 	Ailments.struck(self, target)
 	amount = Kindred.endure(self, target, amount)
 	if amount <= 0:
@@ -1510,8 +1523,8 @@ func _break_by_force(actor: Actor) -> String:
 	if tick < actor.attack_ready_at:
 		return "Подождите"
 	actor.attack_ready_at = tick + C.SWORD_INTERVAL
-	var roll := Powers.check(self, actor, "athletics", C.ROPE_BREAK_DC)
-	emit("check", {"actor": actor.id, "skill": "Сила (Атлетика)", "face": roll["face"], "bonus": roll["bonus"], "dc": C.ROPE_BREAK_DC, "success": roll["success"]})
+	var roll := Powers.check(self, actor, "athletics", mission.rope_dc())
+	emit("check", {"actor": actor.id, "skill": "Сила (Атлетика)", "face": roll["face"], "bonus": roll["bonus"], "dc": mission.rope_dc(), "success": roll["success"]})
 	if roll["success"]:
 		break_rope(str(actor.stats["name"]))
 	return ""
@@ -1727,7 +1740,7 @@ func _loose(body: Actor, hazard: Dictionary) -> void:
 
 func start_wave(body: Actor, direction: Vector3, target: int) -> void:
 	var dir := Vector3(direction.x, 0, direction.z).normalized()
-	body.windup_until = tick + C.WAVE_WARNING
+	body.windup_until = tick + mission.wave_warning()
 	body.windup_target = 0
 	_warn({"kind": "wave", "owner": body.id, "from": body.position, "dir": dir, "length": C.WAVE_LENGTH, "width": C.WAVE_WIDTH,
 		"until": body.windup_until, "lock_at": body.windup_until - C.WAVE_LOCK, "target": target})
@@ -1782,7 +1795,7 @@ func start_beam(number: int) -> void:
 		if to.length() > 0.1:
 			dir = to.normalized()
 	_warn({"kind": "beam", "owner": 0, "from": Map.GALLERY + dir * Map.GALLERY_INNER, "dir": dir,
-		"length": Map.GALLERY_OUTER - Map.GALLERY_INNER, "width": C.BEAM_WIDTH, "until": tick + C.BEAM_WARNING})
+		"length": Map.GALLERY_OUTER - Map.GALLERY_INNER, "width": C.BEAM_WIDTH, "until": tick + mission.beam_lead})
 	emit("beam_warning", {})
 
 
@@ -2214,6 +2227,20 @@ func bodies() -> Array[Dictionary]:
 	return list
 
 
+## What the place offers to one hero: [situation, bonus, helper]. Worked out five times a
+## second, and at once when the hero has just asked, fallen or got up.
+func _offers(hero: Actor) -> Array:
+	var key := [(tick + hero.id * 2) / 6, proposals.open_of(hero.id).is_empty(), hero.can_act(), phase, mission.stage]
+	var kept: Array = _offered.get(hero.id, [null, []])
+	if kept[0] != key:
+		kept = [key, []]
+		for id: String in Situations.options(self, hero):
+			var friend := Situations.helper(self, hero, id)
+			kept[1].append([id, Skills.bonus(hero.stats, Situations.S.ALL[id]["skill"]), friend.id if friend != null else 0])
+		_offered[hero.id] = kept
+	return kept[1]
+
+
 func snapshot(for_master: bool, seat: int = -1, list: Array[Dictionary] = bodies()) -> Dictionary:
 	var ids := actors.keys()
 	ids.sort()
@@ -2247,7 +2274,7 @@ func snapshot(for_master: bool, seat: int = -1, list: Array[Dictionary] = bodies
 		"burning": burn_at > 0, "toys": toys,
 		"mission": {"scene": mission.scene, "stage": mission.stage, "time_left": mission.time_left(tick),
 			"gate": mission.gate_open, "braces": mission.braces.duplicate(), "turned": mission.turned.keys(),
-			"key": mission.lock_key, "clues": mission.clues.duplicate(), "phase2": mission.phase2, "checkpoint": not mission.checkpoint.is_empty(),
+			"key": mission.lock_key, "clues": mission.journal(self, 0 if for_master else seat), "deeds": mission.seen_deeds(0 if for_master else seat), "phase2": mission.phase2, "checkpoint": not mission.checkpoint.is_empty(),
 			"hazards": warnings},
 	}
 	if for_master: # secrets are filtered on the server, not hidden on the client
@@ -2256,10 +2283,14 @@ func snapshot(for_master: bool, seat: int = -1, list: Array[Dictionary] = bodies
 		for id: int in brains:
 			intents[id] = brains[id].intent
 			orders[id] = actors[id].order
-		snap["gm"] = {"body": gm_body, "intents": intents, "orders": orders, "stance": mission.stance, "talk": mission.talk}
+		snap["gm"] = {"body": gm_body, "intents": intents, "orders": orders, "stance": mission.stance, "talk": mission.talk, "hands_off": hands_off,
+			"tried": mission.tried.duplicate(true)}
 		snap["proposals"] = proposals.pending()
 	elif seat > 0:
 		var mine := proposals.latest_of(seat)
+		if actors.has(seat):
+			snap["can"] = _offers(actors[seat])
+			snap["tried"] = mission.tried.keys().filter(func(id: String) -> bool: return seat in mission.tried[id])
 		if actors.has(seat) and actors[seat].sense_until > tick: # nobody else feels what a paladin feels
 			snap["sensed"] = Paladin.sensed(self, actors[seat])
 		if actors.has(seat) and actors[seat].tremor_until > tick:

@@ -20,6 +20,10 @@ var wave_at := 0
 var guard_point := Vector3.ZERO
 var retreat_to := Vector3.ZERO
 var _searched: Dictionary = {} # hero id -> hide_serial already searched for
+var lulled_until := 0 # the roll call was answered: nothing to worry about
+var errand_until := 0 # sent away by a false order
+var errand_to := Vector3.ZERO
+var listens_until := 0 # the keeper thinks of its vow
 
 var _path := PackedVector3Array()
 var _path_goal := Vector3.INF
@@ -58,9 +62,28 @@ func take_order(match_node: Node, body: Actor, order: String) -> void:
 				retreat_to = spot
 
 
-## How far this hero is noticed: by ear alone when the eyes do not help.
-func _senses(body: Actor, hero: Actor) -> float:
-	return float(body.stats["sight"]) if Ailments.sees(body, hero) else C.EARSHOT
+func send_off(match_node: Node, body: Actor, to: Vector3, ticks: int) -> void:
+	errand_to = to
+	errand_until = match_node.tick + ticks
+	target_id = 0
+	search_until = 0
+	body.windup_until = 0
+
+
+## Pain ends every illusion.
+func wake() -> void:
+	lulled_until = 0
+	errand_until = 0
+	listens_until = 0
+
+
+## How far this hero is noticed: by ear alone when the eyes do not help, and hardly at all
+## by somebody who is busy with an errand or sure that everything is in order.
+func _senses(body: Actor, hero: Actor, tick: int) -> float:
+	var far: float = float(body.stats["sight"]) if Ailments.sees(body, hero) else C.EARSHOT
+	if errand_until > tick:
+		return minf(far, C.ERRAND_SIGHT)
+	return minf(far, C.LULL_SIGHT) if lulled_until > tick else far
 
 
 ## A hidden hero in the open is found by being close, by a sharp eye, or by one search.
@@ -69,7 +92,7 @@ func notice(match_node: Node, body: Actor, tick: int) -> void:
 		if not hero.is_hero() or hero.hidden == 0 or not hero.in_fight():
 			continue
 		var distance := body.flat_distance(hero.position)
-		if distance > _senses(body, hero) or not match_node.line_clear(body.eye(), hero.eye()):
+		if distance > _senses(body, hero, tick) or not match_node.line_clear(body.eye(), hero.eye()):
 			continue
 		var sense := int(body.stats["perception"])
 		var found := distance <= 2.0 or 10 + sense >= hero.hidden
@@ -91,7 +114,7 @@ func choose_target(match_node: Node, body: Actor, tick: int) -> void:
 	for actor: Actor in match_node.actors.values():
 		if actor.is_foe() or not actor.in_fight() or actor.hidden > 0 or actor.stray or Ailments.charmed_by(body, actor):
 			continue
-		if body.flat_distance(actor.position) > _senses(body, actor) or not match_node.line_clear(body.eye(), actor.eye()):
+		if body.flat_distance(actor.position) > _senses(body, actor, tick) or not match_node.line_clear(body.eye(), actor.eye()):
 			continue
 		var score := _score(match_node, body, actor)
 		if actor.id == target_id:
@@ -140,6 +163,9 @@ func think(match_node: Node, body: Actor, tick: int) -> void:
 		else:
 			body.flee_until = 0
 		return
+	if listens_until > tick:
+		intent = "слушает и вспоминает"
+		return
 	if tick % 6 == body.id % 6:
 		notice(match_node, body, tick)
 		choose_target(match_node, body, tick)
@@ -155,6 +181,11 @@ func think(match_node: Node, body: Actor, tick: int) -> void:
 		last_seen = target.position
 		search_until = tick + 4 * C.TPS
 		body.face_towards(target.position)
+		errand_until = 0
+	elif errand_until > tick:
+		intent = "ушёл по ложному приказу"
+		_walk(match_node, body, errand_to, tick, true)
+		return
 	var persuaded := Ailments.spellbound(body, "suggestion")
 	if body.order == "retreat" or persuaded:
 		intent = "отступает по приказу" if not persuaded else "уходит: так ему внушили"

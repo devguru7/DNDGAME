@@ -82,7 +82,7 @@ func _press(code: Key, shift := false) -> void:
 ## Whatever the server reports reaches the player, and one name never means two things.
 func _names() -> void:
 	const QUIET := ["settled"] # for the bots only
-	const SHARED := ["misty", "exhale", "rebuke", "afflicted", "found", "stage", "wall", "check", "blast", "heal", "shot", "tripped", "hound", "stabilised"] # one story told from two files
+	const SHARED := ["misty", "exhale", "rebuke", "afflicted", "found", "stage", "wall", "check", "blast", "heal", "shot", "tripped", "hound", "stabilised", "surrender", "clue", "deed"] # one story told from two files
 	var sent := {}
 	var call_of := RegEx.create_from_string("(?:\\bemit\\(|\"event\": )\"(\\w+)\"") # directly or through a shared throw
 	for folder: String in ["res://sim", "res://net"]:
@@ -91,7 +91,7 @@ func _names() -> void:
 				for found: RegExMatch in call_of.search_all(FileAccess.get_file_as_string(folder.path_join(file))):
 					sent.get_or_add(found.get_string(1), {})[file] = true
 	var text := ""
-	for place: Array in [["res://view/game_view.gd", "\nfunc _on_event("], ["res://view/sorcerer_view.gd", "\nfunc on_event("], ["res://view/warlock_view.gd", "\nfunc on_event("], ["res://view/kin_view.gd", "\nfunc on_event("]]:
+	for place: Array in [["res://view/game_view.gd", "\nfunc _on_event("], ["res://view/sorcerer_view.gd", "\nfunc on_event("], ["res://view/warlock_view.gd", "\nfunc on_event("], ["res://view/kin_view.gd", "\nfunc on_event("], ["res://view/situations_view.gd", "\nfunc on_event("]]:
 		var part := FileAccess.get_file_as_string(place[0])
 		part = part.substr(part.find(place[1]))
 		text += part.left(part.find("\nfunc ", 10))

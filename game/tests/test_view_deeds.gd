@@ -1,0 +1,140 @@
+extends "res://tests/test_view.gd"
+## The situations in a real window over real sockets: the hint, the second choice, the
+## journal, the master's card, and every event of every situation.
+
+const S := preload("res://core/situations.gd")
+const Deeds := preload("res://view/situations_view.gd")
+
+
+func run(tree: SceneTree) -> void:
+	t = tree
+	_main = Main.new()
+	_server = Server.new()
+	t.root.add_child(_server)
+	var port := 24000 + randi() % 8000
+	t.check(_server.start(port, {"gm": "mastercode", "hero": "herocode"}) == OK, "situation view server starts")
+	await _hero(port)
+	await _master(port)
+	_server.queue_free()
+	_main.free()
+	await _frames(5)
+	t.groups_done += 1
+
+
+func _text() -> String:
+	return _view._place_prompt(_client.snap, _view._my_state(), _client.snap["mission"]) # a window without a mouse asks to be clicked instead
+
+
+func _hero(port: int) -> void:
+	await _join("fighter", "herocode", port)
+	var sim: Node = _server.sim
+	var seat: int = _client.seat
+	var hero: Node = sim.actors[seat]
+	sim.game_master("start", {"scene": "mission"})
+	sim.brains.clear()
+	_view._capture(true)
+	_put(seat, Map.MECHANIC + Vector3(0, 0, 1.4), Map.MECHANIC)
+	t.check(await _until(func() -> bool: return _text().contains("осмотреть оправу линзы (Анализ")), "the hint names the thing, the skill and the bonus: %s" % _text())
+	t.check(_text().contains("Shift+") and _text().contains("(1 из 3)"), "and says that there is more: %s" % _text())
+	_press(KEY_E, true)
+	t.check(await _until(func() -> bool: return _text().contains("понять, чего боится механик")), "Shift with the key turns to the next: %s" % _text())
+	_press(KEY_E, true)
+	_press(KEY_E, true)
+	t.check(await _until(func() -> bool: return _text().contains("осмотреть оправу")), "and round again")
+	t.check(_view._deeds._glints["sailor"][0].visible and not _view._deeds._glints["bells"][0].visible and not _view._deeds._glints["figure"][0].visible, "a glint over what is near, none over the rest")
+	hero.use_inspiration = false
+	sim.dice.script_faces([20])
+	_press(KEY_E)
+	t.check(await _until(func() -> bool: return hero.channel_kind == "sit:crest"), "the key starts it")
+	t.check(await _until(func() -> bool: return _client.snap["mission"]["clues"].size() == 1, 400), "the note is in the journal")
+	await _until(func() -> bool: return _text().contains("чего боится"))
+	t.check(_view._sheet().contains("Эдмар Солт") and not _text().contains("осмотреть оправу"), "what is done is offered no more: %s" % _text())
+	# The rope has its own use, and the squeaking chain is the second thing.
+	_put(seat, Vector3(C.ROPE_POINT.x, 0, C.ROPE_POINT.z + 0.9), C.ROPE_POINT)
+	if S.ALL["chain"]["at"][0].distance_to(hero.position) < S.reach("chain"):
+		t.check(await _until(func() -> bool: return _text().contains("перерезать") and _text().contains("(1 из 2)")), "the rope first: %s" % _text())
+		t.check(_text().contains("СЛ %d" % C.ROPE_BREAK_DC), "with today's number")
+		sim.mission.deeds["chain"] = {"state": "won", "by": seat}
+		t.check(await _until(func() -> bool: return _text().contains("СЛ %d" % C.WEAK_ROPE_DC) and not _text().contains("из 2")), "a weak strand is torn more easily: %s" % _text())
+	# Something more urgent takes the key back.
+	_put(seat, Map.MECHANIC + Vector3(0, 0, 1.4), Map.MECHANIC)
+	await _until(func() -> bool: return _text().contains("чего боится"))
+	hero.prone = true
+	hero.stands_at = 0
+	t.check(await _until(func() -> bool: return _view._deeds.chosen() == ""), "on the ground the key does not start a talk")
+	hero.prone = false
+	# Every story is told without a slip, whoever did it.
+	for id: String in S.ALL:
+		if S.ALL[id].has("built"):
+			continue
+		for success: bool in [true, false]:
+			sim.emit("deed", {"actor": seat, "id": id, "success": success, "text": S.ALL[id]["win" if success else "lose"], "at": hero.position})
+		sim.mission.deeds[id] = {"state": "won", "by": seat}
+		if S.ALL[id].has("personal"):
+			sim.mission.notes.append({"id": id, "text": S.ALL[id]["note"], "seats": [seat]})
+		await _frames(2)
+	sim.emit("mishap", {"actor": seat, "damage": 3})
+	sim.emit("thread", {"actor": seat})
+	sim.emit("deed", {"actor": 0, "id": "sailor", "success": false, "text": "Волна.", "at": Vector3.ZERO})
+	await _frames(20)
+	t.check(not _view._deeds._props["thread"].visible and _view._deeds._props["sailor"].visible and _view._deeds._props["sailor"].position.y > -0.2, "the thread is gone, the sailor stands on the planks")
+	t.check(S.ALL.keys().all(func(id: String) -> bool: return not _view._deeds._glints.has(id) or not _view._deeds._glints[id][0].visible or S.ALL[id].has("again")), "nothing glints that is done")
+	sim.mission.deeds["sailor"] = {"state": "lost", "by": 0}
+	await _frames(10)
+	t.check(not _view._deeds._props["sailor"].visible, "a lost one is not there")
+	sim.game_master("lobby", {})
+	sim.game_master("start", {"scene": "yard"})
+	await _frames(10)
+	t.check(_view._deeds._props.values().all(func(prop: Node3D) -> bool: return not prop.visible), "the free fight has none of it")
+	for result: String in ["wreck", "mirrors"]:
+		var lines := Deeds.aftermath({"deeds": {"sailor": "won", "bird": "won"}}, result)
+		t.check(lines.size() == 2 and lines[0].contains("жив") and lines[1].contains("шлюпки") == (result == "wreck"), "the epilogue remembers them: %s" % [lines])
+	t.check(Deeds.aftermath({"deeds": {"sailor": "lost"}}, "wreck").size() == 2 and Deeds.aftermath({}, "mirrors").is_empty(), "and what was left undone")
+	sim.game_master("lobby", {})
+	sim.remove_hero(seat)
+	await _leave()
+	_server._seats.erase(seat)
+
+
+func _master(port: int) -> void:
+	await _join("fighter", "mastercode", port)
+	var sim: Node = _server.sim
+	sim.add_hero(9, "rogue", "Лев")
+	sim.game_master("start", {"scene": "mission"})
+	sim.brains.clear()
+	sim.actors[9].use_inspiration = false
+	await _frames(6)
+	var judge: Node = _view._hud._judge
+	sim.command(9, "propose", {"about": "", "text": "Свистну чайкам"})
+	t.check(await _until(func() -> bool: return judge.visible and judge._title.text.contains("Свистну чайкам")) and not judge._planned.visible and not judge._story.visible, "a free idea comes without a plan")
+	t.check(judge._win.get_item_metadata(judge._win.selected) == "none", "and with no consequence chosen")
+	sim.game_master("reject", {"pid": sim.proposals.pending()[0]["id"], "note": ""})
+	_put(9, Map.MECHANIC + Vector3(0, 0, 1.4), Map.MECHANIC)
+	await _until(func() -> bool: return sim.command(9, "try", {"id": "crest"}) == "", 5)
+	t.check(await _until(func() -> bool: return judge.visible and judge._title.text.contains("Осмотреть оправу"), 400), "the card of a situation: %s" % judge._title.text)
+	t.check(judge._planned.visible and judge._planned.text.contains("Анализ СЛ 12") and judge._story.text.contains("Успех:") and judge._win.get_item_metadata(judge._win.selected) == "plan" and int(judge._dc.value) == 12, "with the plan on it: %s" % judge._planned.text)
+	sim.dice.script_faces([20])
+	judge._planned.pressed.emit()
+	t.check(await _until(func() -> bool: return sim.mission.notes.size() == 1 and not judge.visible), "one press follows it")
+	# The same card, changed by hand, and the switch that asks no more.
+	sim.command(9, "try", {"id": "fear"})
+	await _until(func() -> bool: return judge.visible, 300)
+	judge._dc.value = 30
+	judge._hidden.button_pressed = true
+	judge._press("check")
+	t.check(await _until(func() -> bool: return sim.mission.tried.has("fear")), "a harder number is the master's right")
+	_view._hud.toggle_director()
+	await _frames(4)
+	var director: Node = _view._hud._director
+	director._listing = true
+	await _frames(6)
+	t.check(director._clues.text.contains("Понять, чего боится механик · Проницательность 12 · не вышло: Лев"), "the list says who has tried: %s" % director._clues.text)
+	director._hands_off.button_pressed = true
+	t.check(await _until(func() -> bool: return sim.hands_off), "the switch reaches the server")
+	sim.dice._queue.clear()
+	sim.dice.script_faces([20, 20]) # he has been caught staring: two dice
+	sim.command(9, "try", {"id": "talk"})
+	t.check(await _until(func() -> bool: return sim.mission.talk == "told", 300) and sim.proposals.pending().is_empty(), "and then nobody is asked")
+	sim.game_master("lobby", {})
+	sim.remove_hero(9)
+	await _leave()

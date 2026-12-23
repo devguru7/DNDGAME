@@ -10,6 +10,7 @@ const Match := preload("res://sim/match.gd")
 const Actor := preload("res://sim/actor.gd")
 const Kin := preload("res://core/kin.gd")
 const Conditions := preload("res://core/conditions.gd")
+const Situations := preload("res://sim/situations.gd")
 
 const REACH := {"fighter": 1.5, "barbarian": 1.5, "monk": 1.5, "rogue": 14.0, "wizard": 14.0, "priest": 13.0, "bard": 13.0, "druid": 13.0, "paladin": 1.5, "ranger": 16.0, "sorcerer": 14.0, "warlock": 16.0}
 const HEALS := {"priest": 1, "bard": 4, "druid": 4, "paladin": 2, "ranger": 4} # the key of the healing word or touch; the ranger holds Shift
@@ -17,7 +18,7 @@ const FASTER := 20
 const LIMIT := 30 * 60 * 9 # nine minutes of play
 
 var sim: Match
-var options := {"party": "fighter,wizard", "seed": "1", "goal": "mirrors", "kin": ""} # goal: or keeper, alive, wait; kin: "any" or a list like elf-wood,dwarf
+var options := {"party": "fighter,wizard", "seed": "1", "goal": "mirrors", "kin": "", "curious": ""} # goal: or keeper, alive, wait; kin: "any" or a list like elf-wood,dwarf; curious=1: they look into the situations on the way
 var failures := 0
 var checks := 0
 var paths: Dictionary = {}
@@ -28,6 +29,10 @@ var marks: Dictionary = {} # stage -> tick it began
 var seen: Dictionary = {}
 var given: Dictionary = {} # gift of a species -> times
 var kins := PackedStringArray()
+var asked: Dictionary = {} # "hero situation" -> true
+var visits: Dictionary = {} # hero id -> places still to see at this stage
+var toured := ""
+var deeds: Dictionary = {} # situation -> [successes, failures]
 var dice := RandomNumberGenerator.new()
 
 
@@ -98,7 +103,9 @@ func _run() -> void:
 		for event: Dictionary in sim.take_events():
 			seen[event["kind"]] = seen.get(event["kind"], 0) + 1
 			names.append(event["kind"])
-			thrown = thrown or event["kind"] in ["wave", "fall", "recover", "misty"] # recover: back up the stairs after a fall; misty: a leap through the air
+			if event["kind"] == "deed":
+				deeds.get_or_add(event["data"]["id"], [0, 0])[0 if event["data"]["success"] else 1] += 1
+			thrown = thrown or event["kind"] in ["wave", "fall", "recover", "misty", "deed"] # recover: back up the stairs after a fall; misty: a leap through the air
 		for hero: Actor in _heroes():
 			if was.has(hero.id) and hero.can_act() and not thrown:
 				var step := hero.flat_distance(was[hero.id])
@@ -133,9 +140,46 @@ func _run() -> void:
 		tick / 1800, tick / 30 % 60, up, party.size(), (tick - marks.get("finale", tick)) / 30, fastest, seen.get("attack", 0), seen.get("death", 0), seen.get("death_save", 0), checks, failures])
 	if not given.is_empty():
 		print("GIFTS ", JSON.stringify(given), " ", " ".join(kins))
+	if not deeds.is_empty():
+		print("DEEDS ", JSON.stringify(deeds))
 	world.queue_free()
 	await process_frame
 	quit(1 if failures > 0 else 0)
+
+
+## Whatever the place offers is tried once; in quiet moments the bots go and look for more.
+func _wonder(hero: Actor, now: bool) -> bool:
+	if now:
+		for id: String in Situations.options(sim, hero):
+			if not asked.has("%d %s" % [hero.id, id]):
+				asked["%d %s" % [hero.id, id]] = true
+				if sim.command(hero.id, "try", {"id": id}) == "":
+					return true
+	if toured != sim.mission.stage:
+		toured = sim.mission.stage
+		visits.clear()
+		for one: Actor in _heroes():
+			var places: Array = []
+			for id: String in Situations.S.ALL:
+				var entry: Dictionary = Situations.S.ALL[id]
+				var spot: Vector3 = entry["at"][0] if entry.has("at") else Map.MECHANIC + Vector3(0, 0, 1.4)
+				if not entry.has("built") and (entry.has("at") or entry["who"] == "mechanic") and (not entry.has("stages") or toured in entry["stages"]) \
+						and {"pier": spot.x < -12.0, "yard": spot.x > -12.0 and spot.y < 1.0, "gallery": spot.y > 3.0}.get(toured, false):
+					places.append(spot)
+			for i in places.size(): # the bots' own dice, not the engine's
+				var other := dice.randi() % places.size()
+				var kept: Vector3 = places[i]
+				places[i] = places[other]
+				places[other] = kept
+			visits[one.id] = [places.slice(0, 4), sim.tick + 40 * C.TPS]
+	var plan: Array = visits.get(hero.id, [[], 0])
+	if plan[0].is_empty() or sim.tick > plan[1] or sim.brains.values().any(func(brain: RefCounted) -> bool: return brain.target_id != 0):
+		return false
+	if hero.position.distance_to(plan[0][0]) < 0.8:
+		plan[0].pop_front()
+		return true
+	_go(hero, plan[0][0])
+	return true
 
 
 func _origin(place: int) -> String:
@@ -216,6 +260,8 @@ func _play(hero: Actor) -> void:
 	if sim.mission.stage == "finale" and options["goal"] == "wait":
 		return # hands down: what happens without the heroes
 	if sim.mission.stage == "finale" and options["goal"] == "mirrors" and _mirror(hero, now):
+		return
+	if options["curious"] != "" and _wonder(hero, now):
 		return
 	var foe: Actor = null
 	for other: Actor in sim.actors.values():

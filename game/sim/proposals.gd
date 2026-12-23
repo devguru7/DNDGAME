@@ -2,7 +2,9 @@ extends RefCounted
 ## "I want to try…": a hero proposes, the game master rules. Text is only ever displayed,
 ## never executed; consequences come from a fixed list of permitted operations.
 
+const C := preload("res://core/config.gd")
 const Skills := preload("res://core/skills.gd")
+const Situations := preload("res://sim/situations.gd")
 
 const CONSEQUENCES := {
 	"none": "Без изменений",
@@ -23,8 +25,9 @@ const CONSEQUENCES := {
 	"bind_foe": "Враг опутан на 12 с",
 	"charm_foe": "Враг не трогает героя 12 с",
 	"move": "Перенести героя к объекту",
+	"plan": "Как задумано в ситуации",
 }
-const ABOUT := {"": "обстановка", "guard": "враг", "rope": "верёвка", "brace": "замок", "mirror": "зеркало", "mechanic": "механик"}
+const ABOUT := {"": "обстановка", "guard": "враг", "rope": "верёвка", "brace": "замок", "mirror": "зеркало", "mechanic": "механик", "deed": "ситуация"}
 const TEXT_LIMIT := 200
 
 var items: Dictionary = {} # id -> proposal
@@ -68,7 +71,7 @@ func add(match_node: Node, seat: int, about: String, text: String) -> String:
 	text = clean(text)
 	if text.is_empty():
 		return "Опишите, что вы делаете"
-	if not ABOUT.has(about):
+	if not ABOUT.has(about) or about == "deed":
 		return "Неизвестный объект"
 	if not open_of(seat).is_empty():
 		return "Мастер ещё не ответил на прошлое предложение"
@@ -92,6 +95,51 @@ func request(match_node: Node, seat: int) -> String:
 	return ""
 
 
+## A hero does what the place offers; the plan is on the card, and the master may change it.
+func add_situation(match_node: Node, actor: Node, id: String) -> void:
+	var entry: Dictionary = Situations.S.ALL[id]
+	var hot: bool = match_node.brains.values().any(func(brain: RefCounted) -> bool: return brain.target_id != 0)
+	items[_next] = {"id": _next, "seat": actor.id, "name": actor.stats["name"], "cls": actor.kind, "about": "deed", "text": entry["title"], "state": "open",
+		"sit": id, "odds": Situations.odds(match_node, actor, id), "answer_by": match_node.tick + (C.ASK_FIGHT_TICKS if hot else C.ASK_TICKS)}
+	match_node.emit("proposal", {"pid": _next, "actor": actor.id, "about": "deed", "text": entry["title"]}, [actor.id])
+	_next += 1
+
+
+func close(match_node: Node, item: Dictionary, why: String) -> void:
+	item["state"] = "cancelled"
+	match_node.emit("proposal_done", {"pid": item["id"], "actor": item["seat"], "verdict": "closed", "note": why}, [item["seat"]])
+
+
+## The verdict of the master on a situation. "" or why it cannot be done now.
+func _judge_situation(match_node: Node, item: Dictionary, kind: String, data: Dictionary, note: String) -> String:
+	var actor: Node = match_node.actors.get(item["seat"])
+	var id: String = item["sit"]
+	if kind == "reject":
+		item["state"] = "rejected"
+		var had: Array = match_node.mission.tried.get_or_add(id, [])
+		if item["seat"] not in had:
+			had.append(item["seat"])
+		match_node.emit("proposal_done", {"pid": item["id"], "actor": item["seat"], "verdict": "rejected", "note": note}, [item["seat"]])
+		if id == "talk":
+			return match_node.mission.game_master(match_node, "stance", {"value": "refuse"})
+		return ""
+	var reason: String = "Герой не может действовать" if actor == null or not actor.can_act() else Situations.refusal(match_node, actor, id)
+	if reason != "":
+		return "Сейчас не выйдет: " + reason
+	if kind == "allow":
+		item["state"] = "done"
+		match_node.emit("proposal_done", {"pid": item["id"], "actor": item["seat"], "verdict": "allowed", "note": note, "effect": "plan"})
+		Situations.settle(match_node, actor, id, true, note)
+		return ""
+	var skill := str(data.get("skill", ""))
+	var dc := int(data.get("dc", 0))
+	if not Skills.LIST.has(skill) or dc < 5 or dc > 30:
+		return "Проверьте навык и СЛ (5–30)"
+	item["state"] = "done"
+	Situations.resolve(match_node, actor, id, {"skill": skill, "dc": dc, "mode": clampi(int(data.get("mode", 0)), -1, 1), "hidden": bool(data.get("hidden", false)), "note": note})
+	return ""
+
+
 ## Every step of "open → rolled → done" happens once; a double click changes nothing.
 func judge(match_node: Node, kind: String, data: Dictionary) -> String:
 	var item: Dictionary = items.get(int(data.get("pid", 0)), {})
@@ -99,6 +147,10 @@ func judge(match_node: Node, kind: String, data: Dictionary) -> String:
 		return "Такого предложения нет"
 	var seat: int = item["seat"]
 	var note := clean(str(data.get("note", "")))
+	if item.has("sit") and item["state"] == "open" and match_node.phase == "running":
+		var own: bool = str(data.get("win", "plan")) != "plan" or str(data.get("lose", "plan")) != "plan"
+		if kind == "reject" or kind in ["allow", "check"] and not own:
+			return _judge_situation(match_node, item, kind, data, note)
 	match kind:
 		"reject":
 			if item["state"] != "open":
@@ -161,6 +213,16 @@ func _perform(match_node: Node, item: Dictionary, effect: String, note: String) 
 		return "Неизвестное последствие"
 	if effect == "none":
 		return ""
+	if effect == "plan":
+		if not item.has("sit"):
+			return "У своего действия нет готового замысла"
+		var doer: Node = match_node.actors.get(item["seat"])
+		if doer == null or not doer.can_act():
+			return "Герой не может действовать"
+		var barrier := Situations.refusal(match_node, doer, item["sit"])
+		if barrier == "":
+			Situations.settle(match_node, doer, item["sit"], item.get("success", true), note)
+		return barrier
 	if match_node.phase != "running":
 		return "Сцена не запущена"
 	if effect == "release_cargo" and (match_node.cargo != "intact" or match_node.queued_effect("release_cargo")):
