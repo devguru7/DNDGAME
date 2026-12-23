@@ -1152,6 +1152,8 @@ func _on_event(event: Dictionary) -> void:
 			_sfx.play("hit")
 		"burning":
 			_hud.add_log("Верёвка загорелась")
+		"rope_doused":
+			_hud.add_log("Верёвка больше не горит · %s" % Grimoire.ALL[data["by"]]["name"])
 		"burn":
 			_hud.add_log("Огонь ест верёвку: -%d" % data["damage"])
 		"stabilised":

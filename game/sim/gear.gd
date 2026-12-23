@@ -497,11 +497,12 @@ static func kindle(m: Node, actor: Actor) -> void:
 		m.emit("kindled", {"actor": actor.id})
 
 
-## Falling down and rolling on the ground takes the action.
-static func douse(m: Node, actor: Actor, by_water := false) -> String:
+## Falling down and rolling on the ground takes the action. What comes from outside does
+## not: by is "wave" or the spell that put the flame out.
+static func douse(m: Node, actor: Actor, by := "") -> String:
 	if actor.ablaze == 0:
 		return "Вы не горите"
-	if not by_water:
+	if by == "":
 		if m.tick < actor.attack_ready_at:
 			return "Действие ещё не восстановилось"
 		actor.attack_ready_at = m.tick + C.FLASK_INTERVAL
@@ -510,7 +511,7 @@ static func douse(m: Node, actor: Actor, by_water := false) -> String:
 		actor.prone = true
 		actor.stands_at = 0
 	actor.ablaze = 0
-	m.emit("doused", {"actor": actor.id, "water": by_water})
+	m.emit("doused", {"actor": actor.id, "by": by})
 	return ""
 
 

@@ -4,6 +4,7 @@ extends Node3D
 
 const C := preload("res://core/config.gd")
 const Items := preload("res://core/items.gd")
+const Grimoire := preload("res://core/grimoire.gd")
 const Wares := preload("res://view/wares.gd")
 const BagPanel := preload("res://view/bag_panel.gd")
 const Settings := preload("res://view/settings.gd")
@@ -509,7 +510,10 @@ func on_event(event: Dictionary) -> bool:
 			view._float_text(actor, "−%d" % data["damage"], FIRE)
 			hud.add_log("%s: огонь −%d" % [who, data["damage"]])
 		"doused":
-			hud.add_log("%s: волна сбила пламя" % who if data["water"] else "%s падает и сбивает пламя" % who)
+			if data["by"] == "":
+				hud.add_log("%s падает и сбивает пламя" % who)
+			else:
+				hud.add_log("%s: пламя погасло · %s" % [who, "волна" if data["by"] == "wave" else str(Grimoire.ALL[data["by"]]["name"])])
 		"scattered":
 			hud.add_log("%s рассыпает калтропы" % who)
 			view._sfx.play("gear_drop")

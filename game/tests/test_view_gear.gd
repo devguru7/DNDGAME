@@ -180,8 +180,10 @@ func _tell(sim: Node, who: int) -> void:
 	for kind: String in ["kindled", "scattered"]:
 		sim.emit(kind, {"actor": who, "at": at})
 	sim.emit("scorched", {"actor": who, "damage": 2})
+	for by: String in ["", "wave", "sleet_storm"]:
+		sim.emit("doused", {"actor": who, "by": by})
+	sim.emit("rope_doused", {"by": "sleet_storm"})
 	for water in [true, false]:
-		sim.emit("doused", {"actor": who, "water": water})
 		sim.emit("snagged", {"actor": who, "face": 3, "bonus": 1, "dc": 15, "saved": water, "damage": 1})
 	sim.emit("pearl", {"actor": who, "circle": 3})
 	sim.emit("crumbled", {"actor": who, "kind": "wand_missiles"})

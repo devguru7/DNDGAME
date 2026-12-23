@@ -22,6 +22,7 @@ func run(tree: SceneTree) -> void:
 	await _wards()
 	await _arms()
 	await _places()
+	await _quenched()
 	await _moved()
 	await _minds()
 	await _bodies()
@@ -613,6 +614,72 @@ func _places() -> void:
 	t.check(not sim.strike(guard, hero, "Стрела", 1, 8, 3, true) and _of(sim.events, "grim_guard").size() == 1 and _of(sim.events, "attack").is_empty(), "no arrow gets through")
 	_dice(sim, [20, 5, 5])
 	t.check(sim.strike(guard, hero, "Огненный снаряд", 1, 10, 0, true, {"magic": true}), "a spell does")
+	_done(sim)
+	t.groups_done += 1
+
+
+## Sleet puts out what burns in it, to the very edge, whoever it is; magic goes on burning.
+func _quenched() -> void:
+	var sim := await _with("wizard", ["sleet_storm", "fog_cloud"], 3.4)
+	var hero: Actor = sim.actors[HERO]
+	var friend: Actor = sim.actors[FRIEND]
+	var guard: Actor = sim.actors[GUARD]
+	sim.friendly_fire = false # the sleet spares friends, yet their fire goes out all the same
+	hero.position = C.ROPE_POINT * Vector3(1, 0, 1) + Vector3(-8, 0, 0)
+	friend.position = C.ROPE_POINT * Vector3(1, 0, 1) + Vector3(-3, 0, 0)
+	guard.position = C.ROPE_POINT * Vector3(1, 0, 1) + Vector3(-2, 0, 1.5)
+	var middle := guard.position
+	# Fog is not water.
+	Gear.kindle(sim, guard)
+	t.check(_cast(sim, "fog_cloud", {"aim": middle}) == "", "fog over the fire")
+	_step(sim, 2)
+	t.check(guard.ablaze > 0, "fog puts nothing out")
+	_fresh(sim)
+	hero.slot_lock_until = 0
+	guard.position = middle
+	# The rope, a friend and a foe burn; the smite and the sphere are magic.
+	Gear.kindle(sim, friend)
+	Gear.kindle(sim, guard)
+	sim.ignite(C.ROPE_POINT, 0.5)
+	t.check(sim.burn_at > 0 and friend.ablaze > 0 and guard.ablaze > 0, "everything is on fire")
+	guard.searing = {"source": FRIEND, "circle": 1, "next": sim.tick + 9000, "until": sim.tick + 18000}
+	Magic._hold(sim, friend, "flaming_sphere", 2, [], {"at": middle + Vector3(0, 0, 2.5)})
+	var health := friend.hp
+	var rope := sim.rope_hp
+	sim.take_events()
+	_dice(sim, [20, 20, 20, 20])
+	t.check(_cast(sim, "sleet_storm", {"aim": middle}) == "", "sleet over the fire")
+	sim.step()
+	var told := sim.take_events()
+	t.check(friend.ablaze == 0 and guard.ablaze == 0, "a friend and a foe burn no more")
+	t.check(sim.burn_at == 0 and sim.cargo == "intact" and sim.rope_hp == rope and not sim.snapshot(false, HERO)["burning"], "neither does the rope, before it has lost anything")
+	t.check(_of(told, "doused").size() == 2 and _of(told, "doused").all(func(event: Dictionary) -> bool: return event["data"].get("by", "") == "sleet_storm") and _of(told, "rope_doused").size() == 1, "and the table hears of all three")
+	t.check(not friend.prone and friend.attack_ready_at <= sim.tick, "nobody has to roll on the ground for it")
+	t.check(not guard.searing.is_empty() and not Magic.mine(sim, FRIEND, "flaming_sphere").is_empty(), "magic fire goes on")
+	sim.dice._queue.clear()
+	_step(sim, C.ROUND + 1)
+	t.check(friend.hp == health and sim.rope_hp == rope and _of(sim.take_events(), "doused").is_empty(), "nothing smoulders on")
+	# While it lasts nothing catches for long; the edge decides.
+	var storm := Magic.mine(sim, HERO, "sleet_storm")
+	t.check(not storm.is_empty(), "the storm still stands")
+	storm["felt"] = {GUARD: sim.tick + 9000}
+	var at: Vector3 = storm["at"]
+	for case: Array in [[5.99, true], [6.01, false]]:
+		guard.position = at + Vector3(0, 0, case[0])
+		Gear.kindle(sim, guard)
+		sim.step()
+		t.check((guard.ablaze == 0) == case[1], "%.2f m from the middle: %s" % [case[0], "out" if case[1] else "it burns"])
+		guard.ablaze = 0
+	guard.position = at + Vector3(0, 9.0, 0)
+	t.check(not Magic.quenches(storm, guard.position) and Magic.quenches(storm, at), "high above it is dry")
+	sim.ignite(C.ROPE_POINT, 0.5)
+	_step(sim, 2)
+	t.check(sim.burn_at == 0 and sim.rope_hp == rope, "a rope lit in the sleet goes out at once")
+	storm["at"] = C.ROPE_POINT * Vector3(1, 0, 1) + Vector3(0, 0, 6.01)
+	sim.ignite(C.ROPE_POINT, 0.5)
+	_dice(sim, [1])
+	_step(sim, 1)
+	t.check(sim.rope_hp == rope - 1, "a rope just outside burns")
 	_done(sim)
 	t.groups_done += 1
 

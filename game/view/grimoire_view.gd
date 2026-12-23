@@ -537,6 +537,7 @@ func _place_there(shown: Dictionary, id: String, circle: int, me: Node3D, aim: D
 		view._marker.ring(center, maxf(0.5, radius), tone)
 	if shown["reason"] == "" and id != "spiritual_weapon":
 		_inside(shown, {"id": id, "at": center, "dir": dir, "radius": radius}, spell["shape"] == "servant" or spell.has("wall"))
+		_quenched(shown, {"id": id, "at": center, "dir": dir, "radius": radius})
 
 
 func _burst(shown: Dictionary, id: String, center: Vector3, words: String) -> void:
@@ -561,6 +562,21 @@ func _inside(shown: Dictionary, charm: Dictionary, wide: bool) -> void:
 			return false
 		return Rules.covers(charm, other.position, _body(other) if wide else 0.0))
 	shown["note"] = str(shown["note"]).replace("Заденет", "Внутри")
+
+
+## Whose fire the place will put out. Only flames the player can see are named.
+func _quenched(shown: Dictionary, charm: Dictionary) -> void:
+	var names := PackedStringArray()
+	for id: int in view.figures:
+		var other: Node = view.figures[id]
+		if other.data["falling"] or other.data["away"] > view._estimated_tick():
+			continue
+		if other.visible and other.data.get("ablaze", false) and Rules.quenches(charm, other.position):
+			names.append(str(other.data["name"]))
+	if view.client.snap.get("burning", false) and Rules.quenches(charm, C.ROPE_POINT):
+		names.append("верёвка")
+	if not names.is_empty():
+		shown["note"] = str(shown["note"]) + " · погаснет: " + ", ".join(names)
 
 
 func _place_again(shown: Dictionary, id: String, charm: Dictionary, state: Dictionary, aim: Dictionary, yaw: float) -> void:

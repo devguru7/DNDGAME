@@ -65,6 +65,11 @@ static func covers(charm: Dictionary, point: Vector3, width := 0.0) -> bool:
 	return Vector2(to.x, to.z).length() <= float(charm["radius"]) + width and absf(to.y) < maxf(3.0, float(charm["radius"]) * 0.6)
 
 
+## Whether a place puts out an open flame at this point. The hint asks the same.
+static func quenches(charm: Dictionary, point: Vector3) -> bool:
+	return G.ALL[charm["id"]].get("quench", false) and covers(charm, point)
+
+
 static func hushed(m: Node, actor: Actor) -> bool:
 	return m.charms.any(func(charm: Dictionary) -> bool: return charm["id"] == "silence" and covers(charm, actor.position))
 
@@ -1040,6 +1045,8 @@ static func _ground(m: Node, charm: Dictionary, caster: Actor, spell: Dictionary
 			return
 	if spell.get("veil", false):
 		m.glooms.append([(charm["at"] as Vector3) + Vector3(0, 1.0, 0), charm["radius"], "fog"])
+	if spell.get("quench", false):
+		_quench(m, charm)
 	if id == "gust_of_wind":
 		for other: Dictionary in m.charms.duplicate():
 			if other["id"] in ["fog_cloud", "stinking_cloud"] and _blown(charm, other):
@@ -1063,6 +1070,15 @@ static func _ground(m: Node, charm: Dictionary, caster: Actor, spell: Dictionary
 		if spell.get("each", false) and m.tick >= int(charm["felt"].get(other.id, 0)):
 			charm["felt"][other.id] = m.tick + C.ROUND
 			_touch(m, charm, other)
+
+
+## The flame does not ask who is a friend: it goes out on everybody.
+static func _quench(m: Node, charm: Dictionary) -> void:
+	for other: Actor in m.Powers._all(m):
+		if other.ablaze > 0 and not other.gone() and quenches(charm, other.position):
+			m.Gear.douse(m, other, charm["id"])
+	if quenches(charm, C.ROPE_POINT):
+		m.quench_rope(charm["id"])
 
 
 ## The strip of wind crosses the round cloud.

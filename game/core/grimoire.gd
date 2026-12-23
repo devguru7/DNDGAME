@@ -11,7 +11,8 @@ extends RefCounted
 ## aims: how many foes or friends; wider: one more for every circle above. keep: needs
 ## concentration. calm: only while nobody looks for the party. ritual: takes no slot, and a
 ## wizard reads it from the book without preparing. own: the touch cannot be lent. again: what a second press costs while the spell lasts. mute: no words are
-## said, so silence does not stop it. voice: the name and the short formula.
+## said, so silence does not stop it. quench: open flames inside
+## go out, magic ones do not. voice: the name and the short formula.
 
 const C := preload("res://core/config.gd")
 const Skills := preload("res://core/skills.gd")
@@ -163,8 +164,8 @@ const ALL := {
 		"text": "сперва лежащим, потом самым раненым", "voice": ["Множественное лечащее слово", "Жизнь, вернись всем"], "heard": ["множественное лечащий слово", "множественное лечащего слово"]},
 	"protection_from_energy": {"name": "Защита от энергии", "page": 157, "school": "abjuration", "circle": 3, "who": ["priest", "druid", "ranger", "sorcerer", "wizard"], "shape": "ally", "touch": true, "lasts": HOUR, "keep": true, "pick": "five",
 		"text": "выбранный вид урона вполовину", "voice": ["Защита от энергии", "Стихия, смирись"]},
-	"sleet_storm": {"name": "Метель", "page": 163, "school": "conjuration", "circle": 3, "who": ["druid", "sorcerer", "wizard"], "shape": "zone", "range": 45.0, "radius": 6.0, "save": "dex", "lasts": MINUTE, "keep": true, "each": true, "rough": true, "veil": true,
-		"text": "ничего не видно, вошедший падает и теряет сосредоточение", "voice": ["Метель", "Метель, накрой"]},
+	"sleet_storm": {"name": "Метель", "page": 163, "school": "conjuration", "circle": 3, "who": ["druid", "sorcerer", "wizard"], "shape": "zone", "range": 45.0, "radius": 6.0, "save": "dex", "lasts": MINUTE, "keep": true, "each": true, "rough": true, "veil": true, "quench": true,
+		"text": "ничего не видно, вошедший падает и теряет сосредоточение, открытый огонь гаснет", "voice": ["Метель", "Метель, накрой"]},
 	"slow": {"name": "Замедление", "page": 163, "school": "transmutation", "circle": 3, "who": ["bard", "sorcerer", "wizard"], "shape": "mind", "range": 36.0, "aims": 6, "near": 6.0, "save": "wis", "lasts": MINUTE, "keep": true, "repeats": true,
 		"text": "вдвое медленнее, КД и ЛОВ −2, без реакций", "voice": ["Замедление", "Время, замри"]},
 	"spirit_guardians": {"name": "Духовные стражи", "page": 164, "school": "conjuration", "circle": 3, "who": ["priest"], "shape": "aura", "radius": 4.5, "foes": true, "save": "wis", "dice": [3, 8], "more": 1, "half": true, "harm": "radiant", "lasts": 10 * MINUTE, "keep": true, "each": true,

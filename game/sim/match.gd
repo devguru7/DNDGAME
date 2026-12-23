@@ -1687,6 +1687,12 @@ func ignite(center: Vector3, radius: float) -> void:
 		emit("burning", {})
 
 
+func quench_rope(by: String) -> void:
+	if burn_at > 0:
+		burn_at = 0
+		emit("rope_doused", {"by": by})
+
+
 func _burn() -> void:
 	if cargo != "intact":
 		burn_at = 0
@@ -1888,10 +1894,10 @@ func _break_wave(body: Actor, hazard: Dictionary) -> void:
 	for actor: Actor in caught:
 		covers[actor.id] = Cover.behind(get_world_3d().direct_space_state, body.eye(), actor.position, actor.tall / 1.8)
 	var victims := _area(caught, total, C.WAVE_DC, true, covers, "bludgeoning")
-	Gear.douse(self, body, true)
+	Gear.douse(self, body, "wave")
 	for entry: Dictionary in victims:
 		var actor: Actor = actors[entry["actor"]]
-		Gear.douse(self, actor, true)
+		Gear.douse(self, actor, "wave")
 		if not entry["saved"] and not actor.dead:
 			_push(actor, dir * C.WAVE_PUSH)
 		if int(entry["damage"]) > 0:

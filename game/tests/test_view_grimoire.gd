@@ -39,6 +39,7 @@ func run(tree: SceneTree) -> void:
 func _parts(port: int) -> void:
 	await _paper(port)
 	await _kept(port)
+	await _smothered(port)
 
 
 ## Every spell has a sign, a tone, a gesture and a voice of its own, and all of them exist.
@@ -364,3 +365,66 @@ func _kept(port: int) -> void:
 	t.check(tome._worn.is_empty() and tome._zones.is_empty() and tome._badges.is_empty(), "another scene begins without yesterday's magic")
 	await _leave()
 	t.groups_done += 1
+
+
+## Sleet over a fire: before the cast the hint names whose flame goes out, and the server
+## puts out exactly those.
+func _smothered(port: int) -> void:
+	await _join("wizard", "herocode", port)
+	var sim: Node = _server.sim
+	var hero := _scene("wizard")
+	var tome := _tome()
+	var rope := Vector3(C.ROPE_POINT.x, 0, C.ROPE_POINT.z)
+	if not sim.actors.has(FRIEND):
+		sim.add_hero(FRIEND, "fighter")
+	sim.friendly_fire = false
+	Settings.pages["wizard"] = {"keys": ["sleet_storm"], "picks": {}}
+	# How far from the middle the rope hangs, and whether the friend burns inside or out.
+	for case: Array in [[2.0, 3.0], [2.0, 6.6], [6.6, 3.0], [6.6, 6.6]]:
+		for charm: Dictionary in sim.charms.duplicate():
+			Rules._end(sim, charm, "test")
+		sim.Powers.end_concentration(sim, hero, "choice")
+		sim.dice._queue.clear()
+		var middle := rope + Vector3(case[0], 0, 0)
+		_put(hero.id, _outlook(middle), middle)
+		_put(FRIEND, _outlook(middle, case[1], hero.position), middle)
+		_put(FOE, _outlook(middle, 4.0, hero.position), middle)
+		_give(hero, "sleet_storm")
+		sim.actors[FRIEND].ablaze = sim.tick + 9000
+		sim.actors[FOE].ablaze = 0
+		sim.burn_at = sim.tick + 9000
+		await _until(func() -> bool: return tome.keys(_view.hero())[0] == "sleet_storm" and _view.client.snap.get("burning", false) and _view.figures.has(FRIEND) and _view.figures[FRIEND].data.get("ablaze", false) \
+			and [hero.id, FRIEND, FOE].all(func(id: int) -> bool: return _view.figures[id].position.distance_to(sim.actors[id].position) < 0.1))
+		await _point_at(middle + Vector3(0, 0.02, 0))
+		_down(KEY_7)
+		await _frames(8)
+		var note := str(_view._shown.get("note", ""))
+		var words := note.get_slice("погаснет: ", 1) if "погаснет: " in note else ""
+		var aim: Vector3 = _view._shown.get("aim", Vector3.INF)
+		t.check(aim.distance_to(middle) < 0.3 and _view._shown.get("reason", "?") == "", "sleet is aimed at the floor: %s" % [_view._shown])
+		_up(KEY_7)
+		await _until(func() -> bool: return not sim.charms.is_empty())
+		await _frames(6)
+		var out_rope: bool = sim.burn_at == 0
+		var out_friend: bool = sim.actors[FRIEND].ablaze == 0
+		t.check(sim.charms.size() == 1 and out_rope == (case[0] < 6.0) and out_friend == (case[1] < 6.0), "%s: the rope %s, the friend %s" % [case, out_rope, out_friend])
+		t.check(("верёвка" in words) == out_rope and (str(sim.actors[FRIEND].stats["name"]) in words) == out_friend and str(sim.actors[FOE].stats["name"]) not in words, "%s: the hint has said the same: %s" % [case, note])
+		if out_rope:
+			t.check(await _until(func() -> bool: return "Верёвка больше не горит" in "\n".join(_view._hud._lines)), "and the log tells of it")
+	await _leave()
+	t.groups_done += 1
+
+
+## A free place so far from the point that sees it, and not on the line of whoever aims there.
+func _outlook(middle: Vector3, far := 7.5, aiming := Vector3.INF) -> Vector3:
+	var sim: Node = _server.sim
+	for i in 24:
+		var spot := middle + Vector3(far, 0, 0).rotated(Vector3.UP, i * TAU / 24)
+		if absf(spot.x) > C.ARENA_HALF_X - 1.0 or absf(spot.z) > C.ARENA_HALF_Z - 1.0 or not Map.walkable(spot.x, spot.z) \
+				or not sim.line_clear(spot + Vector3(0, 1.6, 0), middle + Vector3(0, 0.1, 0)):
+			continue
+		if aiming.is_finite() and (aiming - middle).angle_to(spot - middle) < 0.6:
+			continue
+		return spot
+	t.check(false, "nowhere to stand %.1f m from %s" % [far, middle])
+	return middle

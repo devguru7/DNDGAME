@@ -21,7 +21,7 @@ var checks := 0
 var failures := 0
 # A script error silently aborts a test group, so every group has to report its end.
 var groups_done := 0
-const GROUPS := 269
+const GROUPS := 271
 
 
 func check(condition: bool, label: String) -> void:
