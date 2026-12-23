@@ -6,6 +6,8 @@ const C := preload("res://core/config.gd")
 const Conditions := preload("res://core/conditions.gd")
 const Actor := preload("res://sim/actor.gd")
 
+const LONGEST := 600 # seconds the master may give at once; 0 is until lifted
+
 
 ## ticks 0: until somebody lifts it. extra: {"save": "con", "dc": 15} repeats a saving throw
 ## every six seconds; {"breaks": "attack"} ends it when its bearer attacks.
@@ -59,6 +61,51 @@ static func cure(m: Node, actor: Actor, kind: String, source := -1) -> bool:
 		m.emit("condition_end", {"actor": actor.id, "kind": kind, "still": actor.exhaustion > 0})
 		return true
 	return _drop(m, actor, func(entry: Dictionary) -> bool: return entry["kind"] == kind and (source == -1 or entry["source"] == source))
+
+
+## The master may lay any condition on anybody, or lift it.
+static func ruling(m: Node, verb: String, data: Dictionary) -> String:
+	var actor: Actor = m.actors.get(int(data.get("id", 0)))
+	var kind := str(data.get("kind", ""))
+	if m.phase != "running":
+		return "Сцена не запущена"
+	if actor == null or not Conditions.ALL.has(kind):
+		return "Выберите цель и состояние"
+	if verb == "cure":
+		return _absolve(m, actor, kind)
+	var source := int(data.get("source", 0))
+	match kind:
+		"prone":
+			if not actor.in_fight():
+				return "Цель выбыла"
+			actor.fall_out()
+			actor.stands_at = 0
+			source = 0
+		"grappled": # a hold needs hands: somebody beside has to do it
+			var reason: String = m.Powers.hold(m, m.actors.get(source), actor)
+			if reason != "":
+				return reason
+		_:
+			return afflict(m, actor, kind, source, clampi(int(data.get("seconds", 0)), 0, LONGEST) * C.TPS)
+	m.emit("afflicted", {"actor": actor.id, "kind": kind, "source": source, "until": 0})
+	return ""
+
+
+static func _absolve(m: Node, actor: Actor, kind: String) -> String:
+	if kind == "grappled" and actor.grappled_by != 0:
+		var holder: Actor = m.actors.get(actor.grappled_by)
+		if holder != null:
+			m.Powers.release(m, holder)
+		actor.grappled_by = 0
+	elif kind == "prone" and actor.prone and actor.in_fight():
+		actor.prone = false
+		actor.stands_at = 0
+	elif cure(m, actor, kind):
+		return ""
+	else:
+		return "Цель без сил: её поднимет лечение, а не слово" if kind == "unconscious" and actor.has(kind) else "Этого состояния у цели нет"
+	m.emit("condition_end", {"actor": actor.id, "kind": kind, "still": false})
+	return ""
 
 
 ## One spell from one caster, or that spell from everybody when source is -1.

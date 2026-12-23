@@ -368,8 +368,7 @@ static func upkeep(m: Node, actor: Actor) -> void:
 ## A hold ends when either is out, they are pulled apart, or the foe wrestles free.
 static func _held(m: Node, foe: Actor) -> void:
 	var hero: Actor = m.actors.get(foe.grappled_by)
-	if hero == null or hero.grappling != foe.id or not hero.can_act() or not foe.in_fight() or hero.prone \
-			or hero.flat_distance(foe.position) > C.REACH + foe.radius + 0.4 or absf(hero.position.y - foe.position.y) > 1.2:
+	if hero == null or hero.grappling != foe.id or not _at_hand(hero, foe):
 		if hero != null and hero.grappling == foe.id:
 			hero.grappling = 0
 		foe.grappled_by = 0
@@ -387,6 +386,34 @@ static func _held(m: Node, foe: Actor) -> void:
 		m.emit("escape", {"actor": foe.id, "target": hero.id, "face": face, "bonus": bonus, "dc": C.FIST_DC, "success": free})
 		if free:
 			release(m, hero)
+
+
+static func _at_hand(holder: Actor, held: Actor) -> bool:
+	return holder.can_act() and not holder.prone and held.in_fight() \
+		and holder.flat_distance(held.position) <= C.REACH + held.radius + 0.4 and absf(holder.position.y - held.position.y) <= 1.2
+
+
+static func _seize(m: Node, holder: Actor, held: Actor) -> void:
+	held.grappled_by = holder.id
+	held.escape_at = m.tick + C.ESCAPE_TICKS
+	holder.grappling = held.id
+
+
+## The master's word instead of a saving throw: anybody may hold anybody within reach. The
+## hold itself then lives by the usual rules.
+static func hold(m: Node, holder: Actor, held: Actor) -> String:
+	if holder == null or holder == held:
+		return "Выберите, кто держит"
+	if held.grappled_by != 0:
+		return "Его уже держат"
+	if holder.grappling != 0:
+		return "Руки заняты: сначала снимите прежний захват"
+	if holder.mount != 0 or held.mount != 0:
+		return "Верхом не хватают: сперва нужно спешиться"
+	if not _at_hand(holder, held):
+		return "Схватить может только тот, кто стоит рядом и может действовать"
+	_seize(m, holder, held)
+	return ""
 
 
 static func release(m: Node, hero: Actor) -> void:
@@ -508,9 +535,7 @@ static func _grapple(m: Node, actor: Actor, target: Actor) -> String:
 	var strong := int(target.stats["str_save"]) >= int(target.stats["dex_save"])
 	var roll := save(m, target, "str" if strong else "dex", C.FIST_DC)
 	if not roll["saved"]:
-		target.grappled_by = actor.id
-		target.escape_at = m.tick + C.ESCAPE_TICKS
-		actor.grappling = target.id
+		_seize(m, actor, target)
 	m.emit("grapple", {"actor": actor.id, "target": target.id, "ability": "СИЛ" if strong else "ЛОВ", "face": roll["face"],
 		"bonus": roll["bonus"], "dc": C.FIST_DC, "saved": roll["saved"]})
 	return ""

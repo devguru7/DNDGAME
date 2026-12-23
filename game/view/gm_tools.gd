@@ -101,10 +101,9 @@ func _init() -> void:
 
 	var state := _row(box)
 	for kind: String in Conditions.ALL:
-		if kind != "grappled": # a hold needs hands
-			_condition.add_item(Conditions.ALL[kind]["noun"])
-			_condition.set_item_metadata(_condition.item_count - 1, kind)
-			_condition.set_item_tooltip(_condition.item_count - 1, Conditions.ALL[kind]["text"])
+		_condition.add_item(Conditions.ALL[kind]["noun"])
+		_condition.set_item_metadata(-1, kind)
+		_condition.set_item_tooltip(-1, Conditions.ALL[kind]["text"])
 	_condition.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_condition.item_selected.connect(func(_index: int) -> void: _describe())
 	state.add_child(_condition)
@@ -148,11 +147,12 @@ func _init() -> void:
 	visible = false
 
 
-## Whom one fears or loves has to be somebody; the rest may come from the scene itself.
+## Whom one fears or loves, and who holds, has to be somebody; the rest may come from the scene itself.
 func _describe() -> void:
 	var kind: String = _condition.get_selected_metadata()
 	_condition.tooltip_text = Conditions.ALL[kind]["text"]
 	_source.disabled = not Conditions.ALL[kind].has("needs_source")
+	_span.disabled = not Conditions.timed(kind)
 
 
 func _picked(option: OptionButton) -> int:

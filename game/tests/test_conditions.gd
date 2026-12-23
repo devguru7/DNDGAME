@@ -24,6 +24,7 @@ func run(tree: SceneTree) -> void:
 	await _together()
 	await _buffer()
 	await _by_the_master()
+	await _master_hold()
 	await _saved()
 
 
@@ -428,6 +429,58 @@ func _by_the_master() -> void:
 		t.check(sim.game_master("allow", {"pid": pid, "win": entry[0]}) == "", "is allowed")
 		_steps(sim, 1)
 		t.check(sim.actors[GUARD].has(entry[1]), "%s: %s" % entry)
+	_done(sim)
+	t.groups_done += 1
+
+
+## A hold on the master's word: somebody beside has to do it, and then it is a hold like any
+## other. It works on a hero as well as on a foe.
+func _master_hold() -> void:
+	var sim: Match = await _party(["fighter", "wizard"])
+	for pair: Array in [[HERO, GUARD], [GUARD, HERO], [FRIEND, HERO]]:
+		var held := _put(sim, pair[0], FREE)
+		var holder := _put(sim, pair[1], FREE + Vector3(1.2, 0, 0), FREE)
+		var other := _put(sim, HERO + FRIEND + GUARD - pair[0] - pair[1], FREE + Vector3(0, 0, 1.2))
+		var who := "%s holds %s: " % [holder.kind, held.kind]
+		var lay := func(source: int) -> String: return sim.game_master("afflict", {"id": held.id, "kind": "grappled", "source": source, "seconds": 6})
+		_fresh(sim)
+		t.check(lay.call(0) != "" and lay.call(held.id) != "" and lay.call(77) != "" and not held.has("grappled"), who + "not by nobody, nor by itself")
+		holder.position.x += 3.0
+		t.check(lay.call(holder.id) != "" and not held.has("grappled"), who + "not from afar")
+		holder.position.x -= 3.0
+		holder.prone = true
+		t.check(lay.call(holder.id) != "" and holder.grappling == 0, who + "not lying down")
+		holder.prone = false
+		t.check(lay.call(holder.id) == "" and held.has("grappled") and holder.grappling == held.id, who + "side by side")
+		t.check(lay.call(other.id) == "Его уже держат" and sim.game_master("afflict", {"id": other.id, "kind": "grappled", "source": holder.id}) != "" and not other.has("grappled"), who + "one holds one")
+		held.escape_at = sim.tick + 400
+		_steps(sim, C.ESCAPE_TICKS + 30)
+		t.check(held.has("grappled"), who + "a hold does not run out by the clock")
+		var at := held.position
+		held.dodge_ready_at = 0
+		held.stands_at = 0
+		t.check(sim._dodge(held, Vector2(-1, 0)) != "", who + "no leap out of it")
+		held.wish = Vector3(-1, 0, 0)
+		held.input_until = sim.tick + 100
+		_steps(sim, 5)
+		t.check(held.position.distance_to(at) < 0.05, who + "nor a step")
+		held.wish = Vector3.ZERO
+		held.escape_at = sim.tick + 1
+		_dice(sim, [1, 1, 1])
+		var tries := _of(_steps(sim, 2), "escape")
+		t.check(tries.size() == 1 and not tries[0]["data"]["success"] and held.has("grappled"), who + "a bad try")
+		held.escape_at = sim.tick + 1
+		_dice(sim, [19, 19, 19])
+		tries = _of(_steps(sim, 2), "escape")
+		t.check(tries.size() == 1 and tries[0]["data"]["success"] and not held.has("grappled") and holder.grappling == 0, who + "a good one")
+		t.check(lay.call(holder.id) == "" and sim.game_master("cure", {"id": held.id, "kind": "grappled"}) == "" and not held.has("grappled") and holder.grappling == 0, who + "the master parts them")
+		lay.call(holder.id)
+		sim.interrupt(holder)
+		t.check(not held.has("grappled"), who + "a stunned hand opens")
+	# Whoever fell from wounds is raised by healing, not by a word.
+	_fresh(sim)
+	sim.actors[HERO].hp = 0
+	t.check(sim.game_master("cure", {"id": HERO, "kind": "unconscious"}).begins_with("Цель без сил") and sim.actors[HERO].hp == 0, "0 hit points are no condition to lift")
 	_done(sim)
 	t.groups_done += 1
 

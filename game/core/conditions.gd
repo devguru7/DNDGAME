@@ -16,7 +16,7 @@ const ALL := {
 		"text": "за каждый уровень −2 к броскам d20 и −0,75 м/с; шестой уровень смертелен"},
 	"frightened": {"name": "испуган", "noun": "Испуг", "page": 182, "rules": [], "needs_source": true,
 		"text": "пока видит источник страха, атакует и проверяет навыки с помехой; не может подойти ближе"},
-	"grappled": {"name": "схвачен", "noun": "Захват", "page": 182, "rules": ["still"], "derived": true,
+	"grappled": {"name": "схвачен", "noun": "Захват", "page": 182, "rules": ["still"], "derived": true, "needs_source": true,
 		"text": "не может уйти; других, кроме схватившего, бьёт с помехой"},
 	"incapacitated": {"name": "недееспособен", "noun": "Недееспособность", "page": 184, "rules": ["no_act"],
 		"text": "не может действовать и отвечать; концентрация прервана"},
@@ -71,6 +71,11 @@ const SLOWER := 5.0 / 30.0 # of the walking speed for every level
 
 static func brings(kind: String, rule: String) -> bool:
 	return rule in ALL[kind]["rules"]
+
+
+## Whether the condition runs for a time: levels, a fall and a hold end in their own ways.
+static func timed(kind: String) -> bool:
+	return kind != "exhaustion" and not ALL[kind].has("derived")
 
 
 ## The same for one entry of an actor: its condition, or the spell behind it.

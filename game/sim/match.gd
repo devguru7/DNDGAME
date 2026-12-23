@@ -32,7 +32,6 @@ const Abilities := preload("res://core/abilities.gd")
 const Kin := preload("res://core/kin.gd")
 const Guise := preload("res://core/guise.gd")
 const Ailments := preload("res://sim/ailments.gd")
-const Conditions := preload("res://core/conditions.gd")
 const Powers := preload("res://sim/powers.gd")
 const Save := preload("res://sim/save.gd")
 const Gear := preload("res://sim/gear.gd")
@@ -646,7 +645,7 @@ func game_master(kind: String, data: Dictionary) -> String:
 		"adjust":
 			return _adjust(int(data.get("id", 0)), int(data.get("delta", 0)), str(data.get("reason", "")))
 		"afflict", "cure":
-			return _condition(kind, data)
+			return Ailments.ruling(self, kind, data)
 		"spawn":
 			return _bring_in(str(data.get("what", "")), int(data.get("place", -1)), data.get("at", Vector3.INF))
 		"grant":
@@ -691,33 +690,6 @@ func _adjust(actor_id: int, delta: int, reason: String) -> String:
 	else:
 		hurt(actor, -delta, false)
 	return ""
-
-
-## The master may lay any condition on anyone, or lift it, and always from a named source.
-func _condition(verb: String, data: Dictionary) -> String:
-	var actor: Actor = actors.get(int(data.get("id", 0)))
-	var kind := str(data.get("kind", ""))
-	if phase != "running":
-		return "Сцена не запущена"
-	if actor == null or not Conditions.ALL.has(kind):
-		return "Выберите цель и состояние"
-	if verb == "cure":
-		if kind == "grappled" and actor.grappled_by != 0:
-			Powers.release(self, actors[actor.grappled_by])
-			return ""
-		if kind == "prone" and actor.prone and actor.in_fight():
-			actor.prone = false
-			actor.stands_at = 0
-			return ""
-		return "" if Ailments.cure(self, actor, kind) else "Этого состояния у цели нет"
-	if kind == "prone":
-		if not actor.in_fight():
-			return "Цель выбыла"
-		actor.fall_out()
-		actor.stands_at = 0
-		emit("afflicted", {"actor": actor.id, "kind": kind, "source": 0, "until": 0})
-		return ""
-	return Ailments.afflict(self, actor, kind, int(data.get("source", 0)), clampi(int(data.get("seconds", 0)), 0, 600) * C.TPS)
 
 
 ## place is an index of Map.spawn_places(), or -2 for the point "at" the master looks at.
@@ -933,7 +905,7 @@ func _dodge(actor: Actor, dir: Variant) -> String:
 		return "Уход ещё не восстановился"
 	if actor.prone:
 		return "Лёжа нельзя уйти рывком"
-	if actor.under("still") and actor.grappled_by == 0:
+	if actor.under("still"):
 		return "Вас что-то держит: уйти нельзя"
 	var planar: Vector2 = dir if dir is Vector2 and (dir as Vector2).is_finite() else Vector2.ZERO
 	actor.dodge_dir = Vector3(planar.x, 0, planar.y).normalized() if planar.length() > 0.1 else -actor.forward()

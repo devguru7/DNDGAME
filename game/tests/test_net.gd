@@ -9,6 +9,7 @@ const Transport := preload("res://net/transport.gd")
 const Skills := preload("res://core/skills.gd")
 const Arena := preload("res://sim/arena.gd")
 const Gear := preload("res://sim/gear.gd")
+const Conditions := preload("res://core/conditions.gd")
 const Predictor := preload("res://view/predictor.gd")
 
 var t: SceneTree
@@ -34,6 +35,7 @@ func run(tree: SceneTree) -> void:
 	await _one_flurry()
 	await _one_smite()
 	await _one_hunt()
+	await _conditions()
 	await _prediction()
 	await _mission()
 	t.groups_done += 1
@@ -785,6 +787,54 @@ func _proposals() -> void:
 
 
 ## The own body moves at once, and ends up exactly where the server says.
+## The master lays and lifts each of the fifteen conditions by commands over the wire; nobody
+## else can, and nonsense is refused before anything changes.
+func _conditions() -> void:
+	_start()
+	var gm: Node = await _join("master-code")
+	var player: Node = await _join("hero-code", "fighter", "Герой")
+	await _send(gm, "afflict", {"id": 1, "kind": "blinded", "source": 0, "seconds": 0})
+	t.check(_answers[gm] == ["Сцена не запущена"], "nothing is laid before the start: %s" % [_answers[gm]])
+	await _send(gm, "start", {"scene": "yard"})
+	var hero: Node = server.sim.actors[1]
+	var guard: Node = server.sim.actors[100]
+	server.sim.brains.clear()
+	guard.wish = Vector3.ZERO # nobody drives it now
+	guard.position = hero.position + Vector3(1.2, 0, 0)
+	var data := {"id": 1, "kind": "poisoned", "source": 0, "seconds": 0}
+	for kind: String in ["afflict", "cure"]:
+		await _send(player, kind, data if kind == "afflict" else {"id": 1, "kind": "poisoned"})
+	t.check(_answers[player] == ["Это решает мастер", "Это решает мастер"] and hero.ailments.is_empty(), "a hero lays and lifts nothing: %s" % [_answers[player]])
+	_answers[gm].clear()
+	for wrong: Dictionary in [{"id": "1"}, {"seconds": 6.0}, {"source": null}, {"kind": 7}, {"level": 6}]:
+		await _send(gm, "afflict", data.merged(wrong, true))
+	await _send(gm, "cure", {"id": 1, "kind": "poisoned", "source": 0})
+	t.check(_answers[gm].size() == 6 and _answers[gm].all(func(reason: String) -> bool: return reason == "Неверные данные команды"), "wrong fields are refused by the server: %s" % [_answers[gm]])
+	_answers[gm].clear()
+	for verb: String in ["afflict", "cure"]:
+		await _send(gm, verb, {"id": 1, "kind": "sleepy"})
+		await _send(gm, verb, {"id": 77, "kind": "blinded"})
+	t.check(_answers[gm] == ["Выберите цель и состояние", "Выберите цель и состояние", "Выберите цель и состояние", "Выберите цель и состояние"], "so are an unknown condition and an unknown target: %s" % [_answers[gm]])
+	t.check(Conditions.present(hero.state()).is_empty() and _seen(player, "afflicted").is_empty(), "and nothing has changed")
+	t.check(Conditions.ALL.size() == 15, "fifteen to try")
+	for target: int in [1, 100]: # a hero and a foe
+		for kind: String in Conditions.ALL:
+			_answers[gm].clear()
+			var source := 101 - target if Conditions.ALL[kind].has("needs_source") else 0
+			await _send(gm, "afflict", {"id": target, "kind": kind, "source": source, "seconds": 600})
+			t.check(_answers[gm].is_empty() and server.sim.actors[target].has(kind), "the master lays %s on %d: %s" % [kind, target, _answers[gm]])
+			t.check(kind in Conditions.present(_body(player, target)), "%s on %d: the players see it" % [kind, target])
+			await _send(gm, "cure", {"id": target, "kind": kind})
+			t.check(_answers[gm].is_empty() and not server.sim.actors[target].has(kind), "and lifts %s from %d: %s" % [kind, target, _answers[gm]])
+			t.check(kind not in Conditions.present(_body(player, target)), "%s on %d: the players see that too" % [kind, target])
+			await _send(gm, "cure", {"id": target, "kind": kind})
+			t.check(_answers[gm] == ["Этого состояния у цели нет"], "%s is lifted once: %s" % [kind, _answers[gm]])
+			server.sim.actors[target].prone = false # whoever fainted still lies there
+	t.check(_seen(player, "afflicted").size() == 30 and _seen(player, "condition_end").size() == 30, "each is told once: %d and %d" % [_seen(player, "afflicted").size(), _seen(player, "condition_end").size()])
+	await _close([gm, player])
+	t.groups_done += 1
+
+
 func _prediction() -> void:
 	_start()
 	var world := SubViewport.new()

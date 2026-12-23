@@ -5,6 +5,7 @@ extends "res://tests/test_view.gd"
 const Settings := preload("res://view/settings.gd")
 const SettingsPanel := preload("res://view/settings_panel.gd")
 const Landing := preload("res://core/landing.gd")
+const Conditions := preload("res://core/conditions.gd")
 const Kin := preload("res://core/kin.gd")
 const Menu := preload("res://view/menu.gd")
 
@@ -33,6 +34,7 @@ func run(tree: SceneTree) -> void:
 	t.check(_server.start(port, {"gm": "mastercode", "hero": "herocode"}) == OK, "window test server starts")
 	await _hero_window(port)
 	await _master_window(port)
+	await _condition_buttons(port)
 	_server.queue_free()
 	_main.free()
 	Settings.values = Settings.DEFAULTS.duplicate()
@@ -380,5 +382,45 @@ func _master_window(port: int) -> void:
 	t.check(await _until(func() -> bool: return hud._invite.visible), "a lost friend can be sent a new one")
 	t.check(hud._menu.get_child(0).get_children().any(func(one: Node) -> bool: return one is Button and one.text == "Скопировать приглашение"), "and the personal menu always has it")
 	guest.queue_free()
+	await _leave()
+	t.groups_done += 1
+
+
+## The two buttons of the master's window work for every condition of the list, all the way
+## through the server: once it refused both, and only the simulation had been tested.
+func _condition_buttons(port: int) -> void:
+	await _join("fighter", "mastercode", port)
+	var sim: Node = _server.sim
+	sim.paused = false
+	sim.add_hero(9, "rogue", "Лев")
+	sim.game_master("start", {"scene": "yard"})
+	sim.brains.clear()
+	var hero: Node = sim.actors[9]
+	sim.actors[100].wish = Vector3.ZERO # nobody drives it now
+	sim.actors[100].position = hero.position + Vector3(1.2, 0, 0)
+	var tools: Node = _view._hud._tools
+	if not tools.visible:
+		_press(KEY_N)
+	await _until(func() -> bool: return tools._anyone.item_count == 2 and not tools._condition_buttons[0].disabled)
+	var refused: Array = []
+	_client.command_answered.connect(func(ok: bool, reason: String) -> void:
+		if not ok:
+			refused.append(reason))
+	tools._anyone.select(tools._anyone.get_item_index(9))
+	tools._source.select(tools._source.get_item_index(100))
+	t.check(tools._condition.item_count == Conditions.ALL.size(), "the list has all fifteen: %d" % tools._condition.item_count)
+	for i in tools._condition.item_count:
+		var kind: String = tools._condition.get_item_metadata(i)
+		tools._condition.select(i)
+		tools._condition.item_selected.emit(i)
+		t.check(tools._source.disabled != (kind in ["charmed", "frightened", "grappled"]) and tools._span.disabled == (kind in ["exhaustion", "grappled", "prone"]), "%s: only the fields that matter are open" % kind)
+		tools._condition_buttons[0].pressed.emit()
+		t.check(await _until(func() -> bool: return hero.has(kind)), "the button lays %s: %s" % [kind, refused])
+		tools._condition_buttons[1].pressed.emit()
+		t.check(await _until(func() -> bool: return not hero.has(kind)), "the button lifts %s: %s" % [kind, refused])
+		hero.prone = false
+	t.check(refused.is_empty(), "nothing is refused: %s" % [refused])
+	sim.game_master("lobby", {})
+	sim.remove_hero(9)
 	await _leave()
 	t.groups_done += 1
