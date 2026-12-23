@@ -364,6 +364,8 @@ func _friend(me: Node3D, id: int, spell: Dictionary, what: String) -> String:
 		"enlarge":
 			if other.data["form"] != "" or other.data.get("large", 0) > 0 or Pets.is_pet(other.data["kind"]):
 				return "Сейчас ему не вырасти"
+			if int(other.data["mount"]) != 0:
+				return Pets.reins(int(other.data["mount"]), "large")
 	return "" if other.data["hp"] > 0 else "Он лежит без сознания"
 
 

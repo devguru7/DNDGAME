@@ -289,7 +289,8 @@ func prompt(state: Dictionary) -> String:
 		return ""
 	for steed: Node3D in mine("find_steed"):
 		if _flat(state["pos"], steed.position) <= C.REACH + float(Table.STEED["radius"]) and absf(state["pos"].y - steed.position.y) < 1.0:
-			return "%s — в седло: %s" % [Settings.key_name("use"), steed.data["name"]]
+			var reason := Table.no_seat(state)
+			return reason if reason != "" else "%s — в седло: %s" % [Settings.key_name("use"), steed.data["name"]]
 	return ""
 
 
@@ -472,9 +473,9 @@ func _saddle(actor: int, pet: int, data: Dictionary) -> void:
 			view._hud.add_log("%s вылетает из седла%s" % [view._who(actor), roll])
 			view._float_text(actor, "выбит из седла", Color(1.0, 0.6, 0.4))
 			view._sfx.play("pet_neigh")
-		"low":
+		"no":
 			if own:
-				view.tell("Здесь слишком низко, чтобы сесть верхом")
+				view.tell(str(data["why"]))
 				view._sfx.play("deny")
 
 

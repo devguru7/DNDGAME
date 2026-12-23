@@ -45,6 +45,12 @@ const TROT := 1.4 # the pace without the run key, in walks of a man; with it the
 const GIFT_RANGE := 18.0
 const TOUCH_RISE := 1.2 # how much higher or lower a steed still reaches with its healing touch
 const FALL_DC := 10
+## What does not go with a saddle. The words fit the rider and a friend who casts at the rider.
+const REINS := {
+	"hide": "В седле не спрятаться: сперва нужно спешиться",
+	"shape": "В седле не обернуться зверем: сперва нужно спешиться",
+	"large": "В седле не вырасти: сперва нужно спешиться",
+}
 
 const ZOMBIE := {"name": "Зомби", "title": "Поднятый мертвец", "page": 343, "type": "undead", "max_hp": 15, "ac": 8, "str_save": 1, "dex_save": -2, "con_save": 3, "int_save": -4, "wis_save": 0, "cha_save": -3, "athletics": 1,
 	"abilities": {"str": 13, "dex": 6, "con": 16, "int": 3, "wis": 6, "cha": 5}, "attack": 3, "weapon": "Удар мертвеца", "dice": [1, 8, 1], "harm": "bludgeoning", "interval": 90, "sight": 18.0, "hit_die": 8,
@@ -117,6 +123,25 @@ static func form(kind: String, look: String) -> String:
 
 static func winged(kind: String, look: String) -> bool:
 	return kind == "familiar" and FORMS.get(look, {}).get("wings", false)
+
+
+## Why this is not done in the saddle, "" on foot or when the saddle is no hindrance.
+## The server and the screen ask the same; mount is the steed under the saddle, 0 for none.
+static func reins(mount: int, deed: String) -> String:
+	return "" if mount == 0 else REINS.get(deed, "")
+
+
+## Why one may not get into a saddle now, or "". The rider is in the words of Actor.state().
+static func no_seat(rider: Dictionary) -> String:
+	if rider.get("large", 0) > 0:
+		return "Такому великану скакун не по росту"
+	if rider["form"] != "":
+		return "В зверином облике в седло не сесть"
+	if rider["prone"]:
+		return "Лёжа в седло не сесть: сначала встаньте"
+	if rider["grappled"] != 0:
+		return "Вас держат: в седло не сесть"
+	return "Сначала отпустите того, кого держите" if rider["grappling"] != 0 else ""
 
 
 ## Problems in the tables; an empty list means they are sound.

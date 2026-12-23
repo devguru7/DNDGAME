@@ -18,6 +18,8 @@ func run(tree: SceneTree) -> void:
 	await _steed_comes()
 	await _saddle()
 	await _thrown()
+	await _reins()
+	await _off_by_the_wall()
 	await _gifts()
 	await _dead_rise()
 	await _dead_obey()
@@ -359,6 +361,148 @@ func _thrown() -> void:
 	sim._die(hero)
 	_step(sim, 2)
 	t.check(not sim.actors.has(STEED), "with his death it goes")
+	_done(sim)
+	t.groups_done += 1
+
+
+## Hiding, a beast's shape and a bigger body do not go with a saddle: the reason is said, nothing
+## is paid, and on the ground the same key works.
+func _reins() -> void:
+	var sim := await _with("paladin", [], 14.0)
+	var hero: Actor = sim.actors[HERO]
+	var guard: Actor = sim.actors[GUARD]
+	_ride(sim)
+	guard.position = Vector3(31, 4, 0) # nobody sees the rider
+	t.check(hero.mount == STEED and not Powers.seen_by_foe(sim, hero), "in the saddle, out of sight")
+	# Hiding: the gift of a halfling and the crate in the yard.
+	hero.kin = "halfling"
+	hero.measure()
+	var said := sim.command(HERO, "kin", {"id": "hide"})
+	t.check(said == Following.reins(hero.mount, "hide") and said != "" and hero.hidden == 0 and hero.attack_ready_at <= sim.tick and _of(sim.events, "hide").is_empty(), "a rider does not hide: «%s»" % said)
+	hero.position = Vector3(-3, 0, 0.5) + Vector3(0, 0, 1.6)
+	_step(sim, 1)
+	t.check(sim.Situations.refusal(sim, hero, "crates") == said and "crates" not in sim.Situations.options(sim, hero), "nor behind a crate: «%s»" % sim.Situations.refusal(sim, hero, "crates"))
+	# A friend leads the party past the watch: whoever rides is not hidden with it and hears why.
+	sim.take_events()
+	sim.Situations._succeed(sim, sim.actors[FRIEND], "patrol", null, [sim.actors[FRIEND], hero], 17)
+	var apart := _of(sim.events, "saddle")
+	t.check(sim.actors[FRIEND].hidden == 17 and hero.hidden == 0 and apart.size() == 1 and apart[0]["data"]["why"] == said and apart[0].get("only", []) == [HERO], "past the watch: the walker is hidden, the rider is told: %s" % [apart])
+	# Growing: a goliath's own gift, once a day, and the spell of a friend.
+	hero.kin = "goliath"
+	hero.line = "stone"
+	hero.measure()
+	hero.position = Vector3(-8.0, 0, 3.0)
+	_step(sim, 1)
+	_ready(sim)
+	sim.take_events()
+	said = sim.command(HERO, "kin", {"id": "large"})
+	t.check(said == Following.reins(hero.mount, "large") and said != "" and hero.large_until == 0 and hero.bonus_ready_at <= sim.tick and sim.Kindred.left(hero, "large") == 1, "a rider does not grow, and the gift is kept: «%s»" % said)
+	_step(sim, 2)
+	t.check(hero.mount == STEED and _of(sim.events, "saddle").is_empty(), "and stays in the saddle")
+	sim.add_hero(3, "wizard")
+	var mage: Actor = sim.actors[3]
+	mage.studied.assign(["enlarge"])
+	mage.position = hero.position + Vector3(0, 0, 3.0)
+	mage.yaw = 0.0
+	_ready(sim)
+	mage.attack_ready_at = 0
+	var slots := mage.slots.duplicate()
+	said = _cast(sim, "enlarge", {"target": HERO, "aim": hero.at_height(1.0)}, 3)
+	t.check(said == Following.reins(hero.mount, "large") and hero.large_until == 0 and mage.slots == slots and sim.charms.is_empty(), "the spell is not spent on a rider: «%s»" % said)
+	# A beast's shape: no druid has a steed yet, but whoever sits in a saddle keeps the own body.
+	hero.shape = "wolf"
+	hero.shapes = 1
+	said = sim.Druid.shift(sim, hero)
+	t.check(said == Following.reins(hero.mount, "shape") and said != "" and hero.form == "" and hero.shapes == 1, "a rider does not turn into a beast: «%s»" % said)
+	# On the ground all three work.
+	sim.command(HERO, "use", {})
+	_step(sim, C.STAND_UP_TICKS + 1)
+	_ready(sim)
+	hero.kin = "halfling"
+	hero.line = ""
+	hero.measure()
+	guard.position = Vector3(31, 4, 0)
+	said = sim.command(HERO, "kin", {"id": "hide"})
+	t.check(hero.mount == 0 and said == "", "on foot one may hide: «%s»" % said)
+	hero.hidden = 0
+	hero.kin = "goliath"
+	hero.line = "stone"
+	hero.measure()
+	_ready(sim)
+	hero.position = Vector3(-8.0, 0, 5.0)
+	t.check(sim.command(HERO, "kin", {"id": "large"}) == "" and hero.large_until > sim.tick, "and grow")
+	# Whoever has no way into the saddle hears why at once, and also when it happens on the way up.
+	var steed := _pet(sim, STEED)
+	for row: Array in [["a giant", func() -> void: hero.large_until = sim.tick + 900], ["lying down", func() -> void: hero.prone = true], ["held", func() -> void: hero.grappled_by = GUARD], ["holding", func() -> void: hero.grappling = GUARD]]:
+		hero.large_until = 0
+		hero.measure()
+		hero.position = steed.position + Vector3(-1.2, 0, 0)
+		_ready(sim)
+		t.check(sim.command(HERO, "use", {}) == "" and hero.channel_kind == "mount", "%s: on the way up" % row[0])
+		row[1].call()
+		var why := Following.no_seat(hero.state())
+		sim.take_events()
+		Pets.climbed(sim, hero)
+		var told := _of(sim.events, "saddle")
+		t.check(why != "" and hero.mount == 0 and told.size() == 1 and told[0]["data"].get("why", "") == why, "%s: too late, and it is said: «%s»" % [row[0], why])
+		hero.channel_until = 0
+		t.check(sim.command(HERO, "use", {}) == why, "%s: refused with the same words" % row[0])
+		hero.prone = false
+		hero.grappled_by = 0
+		hero.grappling = 0
+	_done(sim)
+	t.groups_done += 1
+
+
+## Down from the saddle beside every wall, and never into it; a steed that dies throws once.
+func _off_by_the_wall() -> void:
+	var sim := await _with("paladin", [], 14.0)
+	var hero: Actor = sim.actors[HERO]
+	sim.actors[GUARD].position = Vector3(31, 4, 0)
+	sim.actors[FRIEND].position = Vector3(31, 4, 3)
+	var steed := _ride(sim)
+	var space := sim.get_world_3d().direct_space_state
+	var tight := 0
+	var bad: Array = []
+	for x in range(-64, 65, 3):
+		for z in range(-28, 29, 3):
+			var at := Vector3(x * 0.5, 0, z * 0.5)
+			at.y = Map.height_at(at.x, at.z)
+			if not Map.walkable(at.x, at.z) or not sim.Landing.room(space, at, 0.5, [], C.LAYER_WORLD, Kin.body("")["height"] + Following.SADDLE):
+				continue
+			var free := 0
+			for turn in 4:
+				var side: Vector3 = at + Vector3.FORWARD.rotated(Vector3.UP, turn * PI / 2)
+				free += 1 if Map.walkable(side.x, side.z) and sim.Landing.room(space, side, C.ACTOR_RADIUS, [], C.LAYER_WORLD) else 0
+			if free == 4: # an open place tells nothing
+				continue
+			tight += 1
+			hero.position = at
+			hero.yaw = (x + z) * 0.7
+			hero.mount = STEED
+			steed.rider = HERO
+			steed.position = at
+			hero.measure()
+			Pets.unseat(sim, hero, false)
+			if hero.mount != 0 or not Map.walkable(hero.position.x, hero.position.z) or absf(hero.position.y - at.y) > 0.6 or hero.flat_distance(at) > 1.25 \
+					or not sim.Landing.room(space, hero.position, hero.radius, [], C.LAYER_WORLD) or not sim.line_clear(at + Vector3(0, 1.2, 0), hero.position + Vector3(0, 0.6, 0)):
+				bad.append(at)
+	t.check(tight > 40 and bad.is_empty(), "beside %d walls and edges one gets down onto free ground, not at %s" % [tight, bad])
+	# One death, one throw, one saving throw: whatever else hits the steed in the same moment.
+	for row: Array in [[2, "thrown"], [20, "down"]]:
+		for tripped: bool in [false, true]:
+			steed = _again_up(sim)
+			sim.take_events()
+			_dice(sim, [row[0]])
+			if tripped:
+				steed.fall_out()
+			sim.hurt(steed, 99, false)
+			sim._push(steed, Vector3(0, 0, 1.5))
+			_step(sim, 3)
+			var parted := _of(sim.events, "saddle").filter(func(event: Dictionary) -> bool: return event["data"]["what"] in ["thrown", "down"])
+			var rolls := _of(sim.events, "saddle").filter(func(event: Dictionary) -> bool: return event["data"].has("face") and event["data"]["what"] != "down")
+			t.check(parted.size() == 1 and parted[0]["data"]["what"] == row[1] and rolls.size() == 1 and hero.prone == (row[1] == "thrown") and hero.mount == 0 and hero.hp == hero.max_hp,
+				"the steed dies under him%s: %s, once: %s" % [", stumbling" if tripped else "", row[1], _of(sim.events, "saddle").map(func(event: Dictionary) -> String: return event["data"]["what"])])
 	_done(sim)
 	t.groups_done += 1
 

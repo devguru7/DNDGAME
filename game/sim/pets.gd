@@ -407,11 +407,9 @@ static func saddle(m: Node, actor: Actor) -> String:
 
 static func climb(m: Node, actor: Actor) -> String:
 	var what := saddle(m, actor)
-	if what == "mount":
-		if actor.large_until > m.tick:
-			return "Такому великану скакун не по росту"
-		if actor.form != "" or actor.prone or actor.grappled_by != 0 or actor.grappling != 0:
-			return "Сейчас не сесть в седло"
+	var reason := Table.no_seat(actor.state()) if what == "mount" else ""
+	if reason != "":
+		return reason
 	m.mission._channel(m, actor, what, C.STAND_UP_TICKS) # half the pace of a round, like getting up
 	return ""
 
@@ -419,10 +417,13 @@ static func climb(m: Node, actor: Actor) -> String:
 static func climbed(m: Node, actor: Actor) -> void:
 	if actor.channel_kind == "dismount":
 		unseat(m, actor, false)
-	elif saddle(m, actor) == "mount" and actor.form == "" and actor.large_until <= m.tick:
+	elif saddle(m, actor) == "mount":
 		var steed := one(m, actor.id, "find_steed")
-		if not Landing.room(m.get_world_3d().direct_space_state, steed.position, Table.STEED["radius"], [actor.get_rid()], C.LAYER_WORLD | C.LAYER_ACTOR, actor.tall + Table.SADDLE):
-			m.emit("saddle", {"actor": actor.id, "pet": steed.id, "what": "low"})
+		var reason := Table.no_seat(actor.state()) # much may happen on the way up
+		if reason == "" and not Landing.room(m.get_world_3d().direct_space_state, steed.position, Table.STEED["radius"], [actor.get_rid()], C.LAYER_WORLD | C.LAYER_ACTOR, actor.tall + Table.SADDLE):
+			reason = "Здесь слишком низко, чтобы сесть верхом"
+		if reason != "":
+			tell(m, actor, steed.id, reason)
 			return
 		steed.order = "heel"
 		steed.quarry = 0
@@ -432,6 +433,11 @@ static func climbed(m: Node, actor: Actor) -> void:
 		actor.position = steed.position
 		actor.measure()
 		m.emit("saddle", {"actor": actor.id, "pet": steed.id, "what": "up"})
+
+
+## Why the saddle has stood in the way of something nobody has asked for just now.
+static func tell(m: Node, actor: Actor, steed: int, why: String) -> void:
+	m.emit("saddle", {"actor": actor.id, "pet": steed, "what": "no", "why": why}, [actor.id])
 
 
 ## Down beside the steed, on the feet or not.

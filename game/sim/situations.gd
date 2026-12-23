@@ -100,6 +100,8 @@ static func refusal(m: Node, actor: Actor, id: String) -> String:
 		"patrol", "crates":
 			if actor.hidden > 0:
 				return "Вы уже скрыты"
+			if actor.mount != 0:
+				return m.Pets.Table.reins(actor.mount, "hide")
 			if m.Powers.seen_by_foe(m, actor) if id == "patrol" else _over_the_crate(m, actor):
 				return "Вас видят: уйдите за полное укрытие" if id == "patrol" else "Вас видят: пусть ящик будет между вами и врагом"
 		"chain":
@@ -259,7 +261,9 @@ static func _succeed(m: Node, actor: Actor, id: String, foe: Actor, near: Array,
 			_cross(m, actor)
 		"patrol":
 			for hero: Actor in near:
-				if not m.Powers.seen_by_foe(m, hero):
+				if hero.mount != 0:
+					m.Pets.tell(m, hero, hero.mount, m.Pets.Table.reins(hero.mount, "hide"))
+				elif not m.Powers.seen_by_foe(m, hero):
 					hero.hidden = maxi(total, S.ALL[id]["dc"])
 					hero.hide_serial += 1
 		"crates":

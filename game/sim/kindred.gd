@@ -336,6 +336,9 @@ static func _jaunt(m: Node, actor: Actor, aim: Vector3) -> String:
 
 ## Large Form needs the room for a body a third taller and half as wide again.
 static func _grow(m: Node, actor: Actor) -> String:
+	var reason: String = m.Pets.Table.reins(actor.mount, "large")
+	if reason != "":
+		return reason
 	if not room_to_grow(m, actor):
 		return "Здесь не вырасти: мало места"
 	grow(m, actor, m.tick + C.KIN_LARGE_TICKS)

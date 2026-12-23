@@ -115,7 +115,7 @@ func _bird(port: int) -> void:
 	_alike(eyes, "смотреть его глазами", true, "with Shift")
 	await _until(func() -> bool: return _view._pets._box != null and _view._pets._box.visible)
 	t.check(_view._pets._box.visible and "сова" in (_view._pets._box.get_meta("title") as Label).text and _view._pets._screen.world_3d == _view.get_world_3d(), "a small picture of the same world opens")
-	hero.eyes = 0
+	hero.eyes_until = 0
 	await _until(func() -> bool: return not _view._pets._box.visible)
 	t.check(not _view._pets._box.visible and _view._pets._screen.render_target_update_mode == SubViewport.UPDATE_DISABLED, "and closes, and is not drawn in vain")
 	# A touch through it.
@@ -149,8 +149,36 @@ func _bird(port: int) -> void:
 	_alike(_both("find_familiar", {"aim": CENTRE}), "Сменит: сова", true, "another shape")
 	await _until(func() -> bool: return _view.figures.has(bird) and _view.figures[bird].look == "cat")
 	t.check(_view.figures[bird].look == "cat" and sim.actors[bird].look == "cat", "a cat sits where the owl was")
+	await _tall_rider(hero)
 	await _leave()
 	t.groups_done += 1
+
+
+## Enlarge at a friend in the saddle and at the same friend on foot.
+func _tall_rider(hero: Node) -> void:
+	var sim: Node = _server.sim
+	_give(hero, "enlarge")
+	Settings.pages["wizard"]["keys"] = ["enlarge"]
+	sim.add_hero(FRIEND, "paladin")
+	var rider: Node = sim.actors[FRIEND]
+	var steed: Node = Pets.make(sim, rider, "steed", "celestial")
+	rider.position = CENTRE + Vector3(3, 0, 0)
+	steed.position = rider.position
+	steed.rider = FRIEND
+	rider.mount = steed.id
+	rider.measure()
+	await _until(func() -> bool: return _tome().keys(_view.hero())[0] == "enlarge" and _view.figures.has(FRIEND) and int(_view.figures[FRIEND].data["mount"]) == steed.id)
+	await _settled([FRIEND])
+	var slots: Array = hero.slots.duplicate()
+	var both := _both("enlarge", {"ally": FRIEND, "aim": rider.at_height(1.0)})
+	_alike(both, "В седле не вырасти", false, "enlarge, a rider")
+	t.check(both[0]["reason"].ends_with("\n" + both[1]) and hero.slots == slots, "in the same words, and no slot is spent")
+	Pets.unseat(sim, rider, false)
+	await _until(func() -> bool: return int(_view.figures[FRIEND].data["mount"]) == 0)
+	await _settled([FRIEND])
+	_alike(_both("enlarge", {"ally": FRIEND, "aim": rider.at_height(1.0)}), rider.stats["name"], true, "enlarge, the same friend on foot")
+	t.check(rider.large_until > sim.tick, "he grows")
+	sim.remove_hero(FRIEND)
 
 
 ## A key the window polls, not one it is told about.
@@ -206,6 +234,8 @@ func _horse(port: int) -> void:
 	await _frames(20)
 	t.check(rider.position.distance_to(hero.position) < 0.3, "and the forecast agrees with the server: %.2f from %s" % [rider.position.distance_to(hero.position), from])
 	_alike(_both("find_steed", {"target": FOE}), "поводьев", false, "a ridden steed is led by the reins")
+	await _reined(hero)
+	rider = _view.figures[me] # the species has changed, the figure was made anew
 	hero.hp = 20
 	await _until(func() -> bool: return _view.hero()["hp"] == 20)
 	_alike(_both("find_steed", {}, true), "2d8", true, "its gift")
@@ -222,9 +252,57 @@ func _horse(port: int) -> void:
 	await _settled([me])
 	_alike(_both("find_steed", {"target": FOE}), "бить", true, "without a rider it fights")
 	t.check(sim.actors[id].order == "attack", "at the guard")
+	await _no_seat(hero, sim.actors[id])
 	await _touch(hero, sim.actors[id])
 	await _leave()
 	t.groups_done += 1
+
+
+## What does not go with a saddle: the panel warns, and the key gets the words of the server.
+func _reined(hero: Node) -> void:
+	var sim: Node = _server.sim
+	for row: Array in [["halfling", "", "hide"], ["goliath", "stone", "large"]]:
+		hero.kin = row[0]
+		hero.line = row[1]
+		hero.measure()
+		hero.kin_used = {}
+		_ready_again(hero)
+		await _until(func() -> bool: return _view.hero().get("kin", "") == row[0])
+		while _view._blood.gift(_view.hero()) != row[2]:
+			_press(KEY_G, true)
+		t.check("не верхом" in "\n".join(_view._blood.resources(_view.hero(), float(sim.tick))), "%s: the panel says it is not for a rider" % row[2])
+		var said: Array = []
+		var hear := func(ok: bool, reason: String) -> void: said.append("yes" if ok else reason)
+		_client.command_answered.connect(hear)
+		_press(KEY_G)
+		await _until(func() -> bool: return not said.is_empty())
+		_client.command_answered.disconnect(hear)
+		t.check(said == [Following.reins(int(_view.hero()["mount"]), row[2])] and hero.mount != 0 and hero.hidden == 0 and hero.large_until == 0, "%s: the key is answered: %s" % [row[2], said])
+	hero.kin = ""
+	hero.line = ""
+	hero.measure()
+	await _until(func() -> bool: return _view.hero().get("kin", "") == "")
+
+
+## Beside the steed, but with no way into the saddle: the line on the screen and the answer of
+## the server are the same words.
+func _no_seat(hero: Node, steed: Node) -> void:
+	var sim: Node = _server.sim
+	for row: Array in [["", 0], ["large_until", 99999], ["grappling", FOE]]:
+		steed.order = "stay"
+		steed.goal = steed.position
+		_put(hero.id, steed.position + Vector3(1.4, 0, 0), steed.position)
+		if row[0] != "":
+			hero.set(row[0], row[1])
+		_ready_again(hero)
+		await _until(func() -> bool: return _view.hero()["grappling"] == hero.grappling and _view.hero().get("large", 0) == hero.large_until and _view.hero()["pos"].distance_to(hero.position) < 0.01)
+		var line: String = _view._pets.prompt(_view.hero())
+		var said: String = sim.command(hero.id, "use", {})
+		hero.channel_until = 0
+		t.check("в седло:" in line and said == "" if row[0] == "" else line == said and said != "", "%s: the screen «%s», the server «%s»" % [row[0], line, said])
+		if row[0] != "":
+			hero.set(row[0], 0)
+	await _until(func() -> bool: return _view.hero()["grappling"] == 0 and _view.hero().get("large", 0) == 0)
 
 
 ## The healing touch, whoever stands where: the hint names the one the server heals or says

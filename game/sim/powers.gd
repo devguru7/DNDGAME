@@ -831,7 +831,9 @@ static func seen_by_foe(m: Node, actor: Actor) -> bool:
 
 
 static func _hide(m: Node, actor: Actor, with_action := false) -> String:
-	var reason := "" if with_action else _bonus_ready(m, actor)
+	var reason: String = m.Pets.Table.reins(actor.mount, "hide")
+	if reason == "" and not with_action:
+		reason = _bonus_ready(m, actor)
 	if reason != "":
 		return reason
 	if actor.hidden > 0:

@@ -6,6 +6,7 @@ extends Node
 
 const C := preload("res://core/config.gd")
 const Kin := preload("res://core/kin.gd")
+const Following := preload("res://core/pets.gd")
 const Map := preload("res://core/map.gd")
 const Forms := preload("res://core/forms.gd")
 const Landing := preload("res://core/landing.gd")
@@ -177,6 +178,8 @@ func resources(state: Dictionary, tick: float) -> PackedStringArray:
 			line += " · дальше ячейкой %s" % ["I", "II", "III"][int(entry["circle"]) - 1]
 	if entry.get("ready", false):
 		line += " · наготове" if state["blood"]["ready"] else " · придержан"
+	if Following.reins(int(state["mount"]), now) != "":
+		line += " · не верхом"
 	out.append(line)
 	if gifts(state).size() > 1:
 		out.append("Shift+%s — другой дар" % Settings.key_name("gift"))

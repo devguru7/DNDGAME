@@ -4,7 +4,8 @@ extends SceneTree
 ##     --path game --script res://tests/gallery.gd -- cast=fighter,guard view=front pose=slash
 ## view: front, side, back, quarter. pose: rest, walk, run, back, strafe, a clip or a HOLD name.
 ## kin: species for the figures in turn, elf-wood,dwarf; one figure stands once for each of them.
-## gap, tall: metres between the figures and of the frame, for mice and horses. pose=fly for birds.
+## gap, tall: metres between the figures and of the frame, for mice and horses.
+## Birds in the air: cast=familiar:owl,familiar:raven,familiar:hawk pose=fly gap=1.4 tall=1.4
 ## guise: face and colours in turn, hair:braids+eyes:green,hair:bun. heads=1 shows portraits. With one figure and a clip it shows the moments of the clip side by side.
 
 const Figure := preload("res://view/figure.gd")
@@ -41,7 +42,7 @@ func _figure(entry: String) -> Figure:
 
 
 ## Plays the pose for a while with a fixed step, so a picture is the same on any machine.
-func _advance(figure: Figure, pose: String, moment: float) -> void:
+static func advance(figure: Figure, pose: String, moment: float) -> void:
 	var start := figure.position
 	var speeds := {"walk": Vector3(0, 0, -4.5), "run": Vector3(0, 0, -6.2), "back": Vector3(0, 0, 4.5), "strafe": Vector3(4.5, 0, 0)}
 	var step := 1.0 / 60.0
@@ -52,11 +53,12 @@ func _advance(figure: Figure, pose: String, moment: float) -> void:
 		figure.position = start
 		return
 	if pose == "fly":
-		figure._motion.aloft = true
+		figure.aloft = true # the figure tells its motion every frame
 		for i in int((1.0 + moment) * 60.0):
 			figure.position += Vector3(0, 0, -7.0).rotated(Vector3.UP, figure.rotation.y) * step
 			figure._process(step)
-		figure.position = start + Vector3(0, 0.35, 0)
+		figure.position = start
+		figure._body.position = Vector3(0, 0.35, 0) # it is drawn a little behind the point it flies to
 		return
 	if pose == "sneak":
 		figure.data["hidden"] = true
@@ -117,7 +119,7 @@ func _run() -> void:
 			figure.rotation.y = turn
 			world.add_child(figure)
 			figure.set_process(false) # after ready, which switches it on
-			_advance(figure, pose, moment)
+			advance(figure, pose, moment)
 			index += 1
 	var camera := Camera3D.new()
 	world.add_child(camera)

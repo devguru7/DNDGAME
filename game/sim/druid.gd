@@ -59,7 +59,9 @@ static func _fit(m: Node, actor: Actor, radius: float, tall: float, farthest: fl
 
 ## A bonus action and one use; when none is left, Wild Resurgence buys one for a slot.
 static func shift(m: Node, actor: Actor) -> String:
-	var reason: String = m.Powers._bonus_ready(m, actor)
+	var reason: String = m.Pets.Table.reins(actor.mount, "shape")
+	if reason == "":
+		reason = m.Powers._bonus_ready(m, actor)
 	if reason != "":
 		return reason
 	var circle := 0

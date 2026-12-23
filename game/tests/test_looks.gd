@@ -15,6 +15,8 @@ const Kin := preload("res://core/kin.gd")
 const Physique := preload("res://view/physique.gd")
 const Motion := preload("res://view/motion.gd")
 const Wardrobe := preload("res://view/wardrobe.gd")
+const Pets := preload("res://core/pets.gd")
+const Gallery := preload("res://tests/gallery.gd")
 
 const STEP := 1.0 / 60.0
 
@@ -29,6 +31,7 @@ func run(tree: SceneTree) -> void:
 	await _species()
 	await _choice()
 	await _joining()
+	_wings()
 
 
 func _state(kind: String) -> Dictionary:
@@ -53,6 +56,19 @@ func _all() -> Array:
 		for entry: Array in C.LOOKS[kind]:
 			out.append([kind, entry[0]])
 	return out
+
+
+## The gallery shows every bird on the wing where the camera looks, and sitting without the pose.
+func _wings() -> void:
+	for look: String in Pets.FORMS.keys().filter(func(form: String) -> bool: return Pets.winged("familiar", form)):
+		for pose: String in ["rest", "fly"]:
+			var bird := _figure("familiar", look)
+			Gallery.advance(bird, pose, 0.0)
+			var spread: bool = bird._joints["LeftWing"].visible and bird._joints["RightWing"].visible and not bird._joints["Folded"].visible
+			t.check(spread == (pose == "fly") and is_equal_approx(bird._motion._air, 1.0 if pose == "fly" else 0.0), "%s, %s: the wings are %s" % [look, pose, "open" if spread else "folded"])
+			t.check(bird.position == Vector3.ZERO and bird._body.position.length() < 0.5, "%s, %s: it is in the frame: %s" % [look, pose, bird._body.position])
+			bird.free()
+	t.groups_done += 1
 
 
 func _models() -> void:

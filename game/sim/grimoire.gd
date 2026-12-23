@@ -330,6 +330,8 @@ static func _friend(m: Node, actor: Actor, friend: Actor, spell: Dictionary, id:
 		"enlarge":
 			if friend.form != "" or friend.large_until > m.tick or not friend.is_hero():
 				return "Сейчас ему не вырасти"
+			if friend.mount != 0:
+				return m.Pets.Table.reins(friend.mount, "large")
 			if not _tall_enough(m, friend):
 				return "Здесь не вырасти: мало места"
 	if not friend.in_fight():
