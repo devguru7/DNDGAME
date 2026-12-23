@@ -1377,7 +1377,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _action_held() -> String:
-	return "gift" if _held == KinView.GIFT else "book%d" % (_held - GrimoireView.FIRST + 1) if _held >= GrimoireView.FIRST else "skill%d" % _held
+	return "gift" if _held == KinView.GIFT else "item" if _held == GearView.HAND else "book%d" % (_held - GrimoireView.FIRST + 1) if _held >= GrimoireView.FIRST else "skill%d" % _held
 
 
 func _key(event: InputEventKey) -> void:
@@ -1473,7 +1473,9 @@ func _key(event: InputEventKey) -> void:
 				client.send_command("skill", {"n": 5, "alt": false, "target": _thirsty(), "aim": Vector3.ZERO})
 		"item":
 			if playing and not _my_state().is_empty() and client.snap.get("phase", "") == "running":
-				_gear.press(event.shift_pressed)
+				if _gear.press(event.shift_pressed):
+					_spoken.by_hand()
+					_hold(GearView.HAND, false)
 		"bag":
 			if playing:
 				_tome.close()
@@ -1567,6 +1569,14 @@ func _measure(delta: float) -> void:
 		RenderingServer.get_video_adapter_name(), get_viewport().get_visible_rect().size.x, get_viewport().get_visible_rect().size.y]
 
 
+## The key is down: its place is shown from now on, and it acts when the key is let go.
+func _hold(number: int, alt: bool) -> void:
+	_held = number
+	_held_alt = alt
+	_held_for = 0.0
+	_held_gone = false
+
+
 ## Keys 1–3: the server decides whether the class can do it right now.
 func _ability(number: int, alt: bool) -> void:
 	if _hud.menu_open():
@@ -1589,10 +1599,7 @@ func _ability(number: int, alt: bool) -> void:
 		_abyss.toggle()
 		return
 	if _placed_ability(kind, number, alt): # shown first, cast when the key is let go
-		_held = number
-		_held_alt = alt
-		_held_for = 0.0
-		_held_gone = false
+		_hold(number, alt)
 		return
 	_use(number, alt, _aim)
 
@@ -1604,10 +1611,7 @@ func _gift(other: bool) -> void:
 		return
 	_spoken.by_hand()
 	if _blood.press(state, other, _aim):
-		_held = KinView.GIFT
-		_held_alt = false
-		_held_for = 0.0
-		_held_gone = false
+		_hold(KinView.GIFT, false)
 
 
 ## A prepared spell of the book: shown while the key is down, cast when it is let go.
@@ -1617,10 +1621,7 @@ func _from_book(number: int, alt: bool) -> void:
 		return
 	_spoken.by_hand()
 	if _tome.press(state, number):
-		_held = number
-		_held_alt = alt
-		_held_for = 0.0
-		_held_gone = false
+		_hold(number, alt)
 
 
 ## The left button: a second consent, or a blow that takes the unfinished formula back.
@@ -1708,6 +1709,9 @@ func _use_place(number: int, alt: bool, aim: Dictionary, shown: Dictionary) -> v
 		return
 	if number == KinView.GIFT:
 		_blood.send(_my_state(), shown, aim)
+		return
+	if number == GearView.HAND:
+		_gear.send(shown)
 		return
 	if number >= GrimoireView.FIRST:
 		_tome.send(number, alt, aim, shown)
@@ -1808,6 +1812,8 @@ func perform(id: String, alt: bool, aim: Dictionary, yaw: float) -> void:
 func _placed_ability(kind: String, number: int, alt: bool) -> bool:
 	if number == KinView.GIFT:
 		return _blood.placed(_my_state())
+	if number == GearView.HAND:
+		return _gear.placed()
 	if number >= GrimoireView.FIRST:
 		return _my_state().get("form", "") == "" and _tome.at_key(_my_state(), number) != ""
 	if kind == "druid": # a beast points only at the storm it already holds
@@ -1915,6 +1921,9 @@ func _place(number: int, alt: bool, aim: Dictionary, yaw: float) -> Dictionary:
 	if number == KinView.GIFT:
 		_blood.place(shown, aim, yaw)
 		return shown
+	if number == GearView.HAND:
+		_gear.place(shown, me.position, space, aim)
+		return shown
 	if number >= GrimoireView.FIRST:
 		_tome.place(shown, number, alt, aim, yaw)
 		return shown
@@ -2007,6 +2016,11 @@ func _place(number: int, alt: bool, aim: Dictionary, yaw: float) -> Dictionary:
 func _place_step(shown: Dictionary, from: Vector3, space: PhysicsDirectSpaceState3D, aim: Vector3) -> void:
 	var place := _landing(from, space, aim)
 	if place.has("goal"):
+		var state := _my_state()
+		shown["reason"] = Landing.forbids(from, place["goal"], state["fears"], "blinded" in Conditions.present(state))
+		if shown["reason"] != "":
+			_marker.ring(place["goal"], 0.45, Marker.BAD)
+			return
 		shown["aim"] = place["goal"]
 		_marker.ring(place["goal"], 0.45, Marker.GOOD)
 		_marker.strip(place["goal"], Vector3.FORWARD, 0.05, 0.05, Marker.GOOD)

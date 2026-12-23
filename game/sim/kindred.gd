@@ -325,11 +325,9 @@ static func _jaunt(m: Node, actor: Actor, aim: Vector3) -> String:
 	var place := Landing.find(m.get_world_3d().direct_space_state, actor.position, actor.radius, [actor.get_rid()], aim, false, actor.eyes, actor.tall)
 	if place.has("reason"):
 		return str(place["reason"]).replace("Туманный шаг", "Облачный прыжок")
-	if actor.has("blinded"):
-		return "Нужно видеть, куда прыгнуть"
-	for point in actor.fears:
-		if (place["goal"] as Vector3).distance_to(point) < actor.position.distance_to(point) - 0.05:
-			return "Страх не пускает ближе"
+	var reason := Landing.forbids(actor.position, place["goal"], actor.fears, actor.has("blinded"))
+	if reason != "":
+		return reason
 	m.emit("misty", {"actor": actor.id, "from": actor.position, "to": place["goal"], "what": "Облачный прыжок"})
 	actor.position = place["goal"]
 	actor.dodge_until = 0

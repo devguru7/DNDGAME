@@ -26,7 +26,8 @@ static func highest(kind: String) -> int:
 	return 0
 
 
-static func read(m: Node, actor: Actor, thing: Dictionary, target: Actor, aim: Vector3) -> String:
+## exact: the reader was shown this very point, so no other one will do.
+static func read(m: Node, actor: Actor, thing: Dictionary, target: Actor, aim: Vector3, exact := false) -> String:
 	var facts: Dictionary = Items.ALL[thing["kind"]]
 	if actor.kind not in facts["list"]:
 		return "Письмена непонятны: этого заклинания нет в списке вашего класса"
@@ -35,7 +36,7 @@ static func read(m: Node, actor: Actor, thing: Dictionary, target: Actor, aim: V
 	if actor.has("blinded"):
 		return "Нужно видеть письмена"
 	var circle: int = facts["circle"]
-	var reason := _cast(m, actor, facts["spell"], target, aim, true)
+	var reason := _cast(m, actor, facts["spell"], target, aim, exact, true)
 	if reason != "":
 		return reason
 	if circle > highest(actor.kind):
@@ -49,7 +50,7 @@ static func read(m: Node, actor: Actor, thing: Dictionary, target: Actor, aim: V
 			actor.channel_until = 0
 			return ""
 	actor.lent = circle
-	reason = _cast(m, actor, facts["spell"], target, aim, false)
+	reason = _cast(m, actor, facts["spell"], target, aim, exact, false)
 	actor.lent = 0
 	if reason == "":
 		_spend(m, thing)
@@ -64,14 +65,14 @@ static func _spend(m: Node, thing: Dictionary) -> void:
 
 
 ## only_ask: whether it could be cast at all, before a check is rolled for it.
-static func _cast(m: Node, actor: Actor, spell: String, target: Actor, aim: Vector3, only_ask: bool) -> String:
+static func _cast(m: Node, actor: Actor, spell: String, target: Actor, aim: Vector3, exact: bool, only_ask: bool) -> String:
 	if only_ask and spell not in ["haste", "revivify"]:
 		return "" # the shared code asks by itself, and nobody needs a check for these
 	match spell:
 		"missiles":
 			return m.Powers._missiles(m, actor, target, false)
 		"misty":
-			return m.Powers._misty_step(m, actor, aim)
+			return m.Powers._misty_step(m, actor, aim, exact)
 		"fireball":
 			return m.Powers._fireball(m, actor, aim)
 		"bless":

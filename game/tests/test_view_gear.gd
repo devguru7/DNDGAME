@@ -4,6 +4,7 @@ extends "res://tests/test_view.gd"
 
 const Items := preload("res://core/items.gd")
 const Gear := preload("res://sim/gear.gd")
+const Ailments := preload("res://sim/ailments.gd")
 const Wares := preload("res://view/wares.gd")
 
 
@@ -15,6 +16,7 @@ func run(tree: SceneTree) -> void:
 	var port := 24000 + randi() % 8000
 	t.check(_server.start(port, {"gm": "mastercode", "hero": "herocode"}) == OK, "things view server starts")
 	await _hero(port)
+	await _step_of_paper(port)
 	await _master(port)
 	_server.queue_free()
 	_main.free()
@@ -160,6 +162,140 @@ func _hero(port: int) -> void:
 	sim.remove_hero(9)
 	await _leave()
 	_server._seats.erase(seat)
+
+
+## The scroll of the misty step: while the key is down the marker stands where the server
+## will put the reader, and until it is let go nothing is spent.
+func _step_of_paper(port: int) -> void:
+	for cls: String in ["wizard", "sorcerer", "warlock"]:
+		await _join(cls, "herocode", port)
+		var sim: Node = _server.sim
+		var hero: Node = sim.actors[_client.seat]
+		sim.add_hero(9, "fighter", "Лев")
+		sim.game_master("start", {"scene": "yard"})
+		sim.things.clear()
+		sim.brains.clear()
+		sim.guard_attacks = false
+		_view._capture(true)
+		_view._gear.quick = ""
+		var slots: Array = hero.slots.duplicate()
+		var mist := Gear.add(sim, "scroll_misty", hero.id, Vector3.ZERO, 5)
+		_put(100, Vector3(12, 0, 9), Vector3.ZERO)
+		_put(9, Vector3(12, 0, 7), Vector3.ZERO)
+		await _until(func() -> bool: return _view._gear.at_hand().get("kind", "") == "scroll_misty")
+		var chance := RandomNumberGenerator.new()
+		chance.seed = 104
+		var landed := 0
+		for i in (40 if cls == "wizard" else 1):
+			if landed == 5:
+				break
+			var from := Vector3(chance.randf_range(-10, 10), 0, chance.randf_range(-6, 8))
+			var to := from + Vector3(chance.randf_range(2.0, 12.0), 0, 0).rotated(Vector3.UP, chance.randf() * TAU)
+			if cls != "wizard":
+				from = Vector3(-6, 0, 6)
+				to = Vector3(-1, 0, 6)
+			if not Map.walkable(from.x, from.z) or not Map.walkable(to.x, to.z) or not sim.room_at(hero, from):
+				continue
+			var shown := await _hold_paper(hero, from, to)
+			if shown.get("reason", "?") != "": # a wall may be in the way: then the key does nothing
+				continue
+			landed += 1
+			t.check(await _paper_agrees(hero, mist, shown), "%s, from %s to %s: %s, landed at %s" % [cls, from, to, shown, hero.position])
+			mist["n"] = 5
+		t.check(landed == (5 if cls == "wizard" else 1) and hero.slots == slots, "%s: %d steps without a slot" % [cls, landed])
+		if cls == "wizard":
+			await _paper_edges(hero, mist)
+		sim.game_master("lobby", {})
+		sim.remove_hero(9)
+		var seat: int = _client.seat
+		sim.remove_hero(seat)
+		await _leave()
+		_server._seats.erase(seat)
+	t.groups_done += 1
+
+
+func _key_6(down: bool) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = KEY_6
+	event.pressed = down
+	_view._unhandled_input(event)
+
+
+## The reader stands there, aims and holds the key down. Returns what the screen promises.
+func _hold_paper(hero: Node, from: Vector3, to: Vector3) -> Dictionary:
+	hero.bonus_ready_at = 0
+	_put(hero.id, from, to)
+	await _until(func() -> bool: return _view.figures[hero.id].position.distance_to(hero.position) < 0.05)
+	await _point_at(Vector3(to.x, Map.height_at(to.x, to.z), to.z))
+	_key_6(true)
+	await _frames(8)
+	return _view._shown.duplicate()
+
+
+## Held, the scroll is whole and the marker is seen; let go, the hero is on the marker.
+func _paper_agrees(hero: Node, mist: Dictionary, shown: Dictionary) -> bool:
+	var before: Vector3 = hero.position
+	var had: int = mist["n"]
+	var ring: Node3D = _view._marker._parts[0]
+	var honest: bool = _view._held != 0 and ring.is_visible_in_tree() and ring.position.distance_to(shown["aim"]) < 0.1 and before.distance_to(shown["aim"]) <= C.MISTY_RANGE
+	_key_6(false)
+	await _until(func() -> bool: return mist["n"] < had, 60)
+	return honest and mist["n"] == had - 1 and hero.position.distance_to(shown["aim"]) < 0.02 and _view._held == 0
+
+
+func _paper_edges(hero: Node, mist: Dictionary) -> void:
+	var sim: Node = _server.sim
+	# Taken back with Escape and with the right button.
+	for way: String in ["Escape", "the right button"]:
+		var shown := await _hold_paper(hero, Vector3(-6, 0, 6), Vector3(-1, 0, 6))
+		t.check(shown.get("reason", "?") == "" and shown["note"] == "Свиток туманного шага ×5", "the hint names what will be read: %s" % [shown])
+		if way == "Escape":
+			_press(KEY_ESCAPE)
+		else:
+			var click := InputEventMouseButton.new()
+			click.button_index = MOUSE_BUTTON_RIGHT
+			click.pressed = true
+			_view._unhandled_input(click)
+		_key_6(false)
+		await _frames(12)
+		t.check(mist["n"] == 5 and hero.position.distance_to(Vector3(-6, 0, 6)) < 0.1 and _view._held == 0 and not _view._hud.menu_open(), "%s takes it back, the scroll is whole" % way)
+	# A quick tap is shown first and then does the same.
+	await _hold_paper(hero, Vector3(-6, 0, 6), Vector3(-1, 0, 6))
+	_view._drop_held()
+	_press(KEY_6)
+	t.check(mist["n"] == 5 and _view._held != 0, "a tap does not act before it is seen")
+	t.check(await _until(func() -> bool: return mist["n"] == 4 and hero.position.distance_to(Vector3(-1, 0, 6)) < 0.5), "and then it acts: %s" % hero.position)
+	mist["n"] = 5
+	# Farther than nine metres, onto a friend, up a slope.
+	var far := await _hold_paper(hero, Vector3(-6, 0, 6), Vector3(5, 0, 6))
+	t.check(await _paper_agrees(hero, mist, far) and hero.position.distance_to(Vector3(-6, 0, 6)) > 8.0, "too far: as far as it reaches, %s" % [far])
+	mist["n"] = 5
+	_put(9, Vector3(-1, 0, 6), Vector3.ZERO)
+	await _frames(12)
+	var beside := await _hold_paper(hero, Vector3(-6, 0, 6), Vector3(-1, 0, 6))
+	t.check(await _paper_agrees(hero, mist, beside) and hero.position.distance_to(sim.actors[9].position) >= 0.75, "a taken place: beside the friend, %s" % [beside])
+	mist["n"] = 5
+	_put(9, Vector3(12, 0, 7), Vector3.ZERO)
+	var slope := await _hold_paper(hero, Vector3(10.5, 0, -12), Vector3(17, 0, -12))
+	t.check(await _paper_agrees(hero, mist, slope) and hero.position.y > 0.2, "up a slope: %s" % [slope])
+	mist["n"] = 5
+	# What forbids the step is said while the key is down, and the server says no to the same.
+	for kind: String in ["frightened", "blinded"]:
+		_put(100, Vector3(2, 0, 6), Vector3.ZERO)
+		Ailments.afflict(sim, hero, kind, 100, 9000)
+		await _frames(8)
+		var no := await _hold_paper(hero, Vector3(-6, 0, 6), Vector3(-2, 0, 6))
+		t.check(no.get("reason", "") == {"frightened": "Страх не пускает ближе", "blinded": "Нужно видеть, куда шагнуть"}[kind], "%s: the hint says no: %s" % [kind, no])
+		_key_6(false)
+		await _frames(12)
+		t.check(mist["n"] == 5 and hero.position.distance_to(Vector3(-6, 0, 6)) < 0.1, "nothing is spent")
+		t.check(sim.command(hero.id, "item", {"do": "use", "id": mist["id"], "target": 0, "rope": false, "aim": Vector3(-2, 0, 6), "alt": true}) != "" and mist["n"] == 5, "the server would refuse too")
+		Ailments.cure(sim, hero, kind)
+	# The scroll is gone while the key is down: nothing is left to show or to send.
+	await _hold_paper(hero, Vector3(-6, 0, 6), Vector3(-1, 0, 6))
+	sim.things.erase(mist["id"])
+	t.check(await _until(func() -> bool: return _view._held == 0 and _view._shown.is_empty()), "no scroll, no marker")
+	_key_6(false)
 
 
 func _tell(sim: Node, who: int) -> void:

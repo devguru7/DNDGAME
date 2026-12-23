@@ -302,6 +302,23 @@ func _scrolls() -> void:
 	var mist := Gear.add(sim, "scroll_misty", 1)
 	var ver: int = sim.ctrl_ver
 	t.check(_read(sim, 1, mist, 0, Vector3(-8, 0, 1)) == "" and mage.position.distance_to(Vector3(-8, 0, 1)) < 0.6, "nine metres at most, no slot: %s, %d" % [mage.position, ver])
+	# Nine metres and not a centimetre more; the point that was shown or none at all.
+	mist = Gear.add(sim, "scroll_misty", 1, Vector3.ZERO, 3)
+	for wanted: float in [9.0, 9.01]:
+		mage.position = Vector3(-6, 0, 6)
+		mage.bonus_ready_at = 0
+		await t.physics_frame
+		var left: int = mist["n"]
+		var answer := _read(sim, 1, mist, 0, mage.position + Vector3.RIGHT * wanted)
+		var went := mage.position.distance_to(Vector3(-6, 0, 6))
+		t.check((answer == "" and absf(went - 9.0) < 0.001 and mist["n"] == left - 1) if wanted == 9.0 else (answer == "Туманный шаг — не дальше 9 м" and went == 0.0 and mist["n"] == left), "%.2f m by a scroll: %s, %.3f, %d left" % [wanted, answer, went, mist["n"]])
+	mage.position = Vector3(-6, 0, 6)
+	mage.bonus_ready_at = 0
+	sim.actors[2].position = Vector3(-1, 0, 6)
+	await t.physics_frame
+	var taken := {"do": "use", "id": mist["id"], "target": 0, "aim": Vector3(-1, 0, 6), "rope": false}
+	t.check(sim.command(1, "item", taken.merged({"alt": true})) == "Нет видимого свободного места" and mist["n"] == 2 and mage.position == Vector3(-6, 0, 6), "a shown point that has been taken since is refused, the scroll is whole")
+	t.check(sim.command(1, "item", taken) == "" and mist["n"] == 1 and mage.position.distance_to(Vector3(-1, 0, 6)) > 0.75, "nobody was shown a point: the nearest free one does")
 	# The reader heals with his own ability.
 	var ranger: Actor = sim.actors[3]
 	sim.actors[2].position = ranger.position + Vector3(0, 0, -1)

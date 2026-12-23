@@ -25,6 +25,16 @@ static func room(space: PhysicsDirectSpaceState3D, at: Vector3, radius: float, e
 	return space.intersect_shape(query, 1).is_empty()
 
 
+## Why this hero may not go to a free spot, or "".
+static func forbids(from: Vector3, goal: Vector3, fears: Array, blinded: bool) -> String:
+	if blinded:
+		return "Нужно видеть, куда шагнуть"
+	for point: Vector3 in fears:
+		if goal.distance_to(point) < from.distance_to(point) - 0.05:
+			return "Страх не пускает ближе"
+	return ""
+
+
 ## {"goal": point} or {"reason": text}. aim is a point on the ground the player looks at.
 static func find(space: PhysicsDirectSpaceState3D, from: Vector3, radius: float, exclude: Array[RID], aim: Vector3, exact := false, eyes := 1.5, tall := 1.8, reach := C.MISTY_RANGE) -> Dictionary:
 	var flat := Vector3(aim.x - from.x, 0, aim.z - from.z)

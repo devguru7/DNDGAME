@@ -769,11 +769,9 @@ static func _misty_step(m: Node, actor: Actor, aim: Vector3, exact := false) -> 
 	var place := Landing.find(m.get_world_3d().direct_space_state, actor.position, actor.radius, [actor.get_rid()], aim, exact, actor.eyes, actor.tall)
 	if place.has("reason"):
 		return place["reason"]
-	if actor.has("blinded"):
-		return "Нужно видеть, куда шагнуть"
-	for point in actor.fears:
-		if (place["goal"] as Vector3).distance_to(point) < actor.position.distance_to(point) - 0.05:
-			return "Страх не пускает ближе"
+	reason = Landing.forbids(actor.position, place["goal"], actor.fears, actor.has("blinded"))
+	if reason != "":
+		return reason
 	_spend(m, actor, slot["circle"])
 	actor.bonus_ready_at = m.tick + C.BONUS_TICKS
 	m.emit("misty", {"actor": actor.id, "from": actor.position, "to": place["goal"]})

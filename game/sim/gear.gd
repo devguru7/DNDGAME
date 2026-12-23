@@ -290,7 +290,7 @@ static func _use(m: Node, actor: Actor, thing: Dictionary, target: Actor, aim: V
 		"scatter":
 			return _scatter(m, actor, thing)
 		"scroll":
-			return Scrolls.read(m, actor, thing, target, aim)
+			return Scrolls.read(m, actor, thing, target, aim, bool(data.get("alt", false)))
 		"heels":
 			return _heels(m, actor, thing)
 		"pearl":

@@ -10,6 +10,7 @@ const BagPanel := preload("res://view/bag_panel.gd")
 const Settings := preload("res://view/settings.gd")
 const Arena := preload("res://sim/arena.gd")
 
+const HAND := 8 # the number of the thing at hand among the abilities of game_view
 const NAMED := 4.0 # from how far the name of a thing is read
 const FIRE := Color(1.0, 0.5, 0.12)
 const ACID := Color(0.6, 1.0, 0.2)
@@ -323,16 +324,34 @@ func _in_the_fire(at: Vector3) -> PackedStringArray:
 	return out
 
 
+## Whether the thing at hand acts in a place that has to be seen first.
+func placed() -> bool:
+	var thing := at_hand()
+	return not thing.is_empty() and Items.ALL[thing["kind"]].get("aim", "") == "place"
+
+
+## Fills `shown` the way the server will act. See game_view._place.
+func place(shown: Dictionary, from: Vector3, space: PhysicsDirectSpaceState3D, aim: Dictionary) -> void:
+	shown["note"] = _named(at_hand())
+	view._place_step(shown, from, space, aim["aim"])
+
+
+## The key is let go: the thing is used exactly where it was shown.
+func send(shown: Dictionary) -> void:
+	view.client.send_command("item", {"do": "use", "id": at_hand()["id"], "target": 0, "rope": false, "aim": shown["aim"], "alt": true})
+
+
 ## The key of the thing at hand; Shift takes the next one, or three charges of a wand.
-func press(other: bool) -> void:
+## Returns true when its place is to be shown first, while the key is down.
+func press(other: bool) -> bool:
 	var thing := at_hand()
 	var dead: Dictionary = {} if view.master or other or _me().is_empty() else fallen(_me())
 	if not dead.is_empty(): # nothing at hand is worth more than this minute
 		view.client.send_command("item", {"do": "use", "id": dead["id"], "target": 0, "rope": false, "aim": Vector3.ZERO})
-		return
+		return false
 	if view.master or thing.is_empty():
 		view._hud.toast("Под рукой ничего нет: сумка — %s" % Settings.key_name("bag"))
-		return
+		return false
 	var usable := _ready_to_use()
 	if other:
 		var kinds: Array = []
@@ -342,7 +361,9 @@ func press(other: bool) -> void:
 		quick = kinds[(kinds.find(thing["kind"]) + 1) % kinds.size()]
 		view._sfx.play("ping")
 		view._hud.toast("Под рукой: %s" % Items.ALL[quick]["name"])
-		return
+		return false
+	if placed():
+		return true
 	var aim: Dictionary = view._aim
 	var use: String = Items.ALL[thing["kind"]]["use"]
 	var spell: String = Items.ALL[thing["kind"]].get("spell", "")
@@ -351,8 +372,9 @@ func press(other: bool) -> void:
 		if not caught.is_empty():
 			_warned = Time.get_ticks_msec() / 1000.0
 			view._hud.toast("В огне окажутся: %s. Ещё раз — всё равно читать" % ", ".join(caught))
-			return
+			return false
 	view.client.send_command("item", {"do": "use", "id": thing["id"], "target": view._thirsty() if use == "drink" or spell == "cure" else aim["ally"] if spell in ["bless", "haste"] else aim["target"], "rope": aim["rope"], "aim": aim["aim"]})
+	return false
 
 
 ## Before every hint: a friend in need or a held spell takes the action key away.
