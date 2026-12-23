@@ -6,7 +6,9 @@ extends SceneTree
 ## suites here, "-- serial" all of them one after another in this process.
 
 ## Loaded at run time: a script that does not compile must fail the run, not hang it.
-const SUITES := ["test_sim", "test_mission", "test_situations", "test_gear", "test_wonders", "test_grimoire", "test_pets", "test_view_wonders", "test_heroes", "test_barbarian", "test_conditions", "test_bard", "test_druid", "test_monk", "test_paladin", "test_ranger", "test_sorcerer", "test_warlock", "test_kin", "test_regressions", "test_save", "test_gifts", "test_guise", "test_looks", "test_moves", "test_window", "test_net", "test_processes", "test_voice", "test_view", "test_view_more", "test_view_beast", "test_view_deeds", "test_view_grimoire", "test_view_pets", "test_view_charms", "test_view_charms_more", "test_view_gear", "test_practice"]
+## From the quickest to the slowest by the last full run, which starts them from the end: a long
+## suite begun late would keep the whole run waiting. The run prints the seconds of each.
+const SUITES := ["test_moves", "test_pets", "test_wonders", "test_sorcerer", "test_save", "test_warlock", "test_looks", "test_paladin", "test_ranger", "test_gear", "test_kin", "test_monk", "test_conditions", "test_heroes", "test_guise", "test_sim", "test_barbarian", "test_view_wonders", "test_grimoire", "test_window", "test_bard", "test_situations", "test_view_deeds", "test_view_grimoire", "test_druid", "test_view_pets", "test_gifts", "test_view_gear", "test_view", "test_view_more", "test_mission", "test_regressions", "test_net", "test_processes", "test_view_charms_more", "test_voice", "test_view_charms", "test_view_beast", "test_practice"]
 
 ## A script error anywhere fails the run, even inside a signal handler.
 class Watch extends Logger:
