@@ -6,6 +6,7 @@ extends "res://tests/test_view.gd"
 
 const Abilities := preload("res://core/abilities.gd")
 const Phrases := preload("res://voice/phrases.gd")
+const Grimoire := preload("res://core/grimoire.gd")
 const Voice := preload("res://voice/voice.gd")
 const Settings := preload("res://view/settings.gd")
 const VoicePanel := preload("res://view/voice_panel.gd")
@@ -57,6 +58,7 @@ func run(tree: SceneTree) -> void:
 	t = tree
 	_table()
 	_phrases()
+	_book()
 	await _thread()
 	await _window()
 
@@ -141,6 +143,36 @@ func _phrases() -> void:
 	var grammar := Phrases.grammar("wizard", func(word: String) -> bool: return word != "взорвись")
 	t.check("огненный шар" in grammar and "лёд стели" in grammar and "пламя взорвись" not in grammar and "[unk]" in grammar and "не" in grammar, "words missing from the dictionary are left out")
 	t.check(Phrases.guess("wizard", [{"partial": "огненный"}]).size() == 2 and Phrases.guess("wizard", [{"partial": "туманный шаг"}]) == ["misty_step"] and Phrases.guess("wizard", [{"partial": "туманный"}]).is_empty(), "the page answers before the end")
+	t.groups_done += 1
+
+
+## The book: only what lies on the quick keys is a formula, the rest is known and refused.
+func _book() -> void:
+	for kind: String in Grimoire.ROOM:
+		var able := Grimoire.list_of(kind).filter(func(id: String) -> bool: return Grimoire.ALL[id]["shape"] != "auto")
+		for id: String in able:
+			for phrase: String in Phrases._ways(id):
+				var said := _said(phrase.replace(",", " , ") + "!")
+				t.check(Phrases.judge(kind, said, [], [id]).get("id", "") == id, "%s: «%s» means %s" % [kind, phrase, id])
+				var closed := Phrases.judge(kind, said)
+				t.check(closed["verdict"] == "none" and closed["why"] == "closed" and closed["text"] == Grimoire.ALL[id]["name"], "%s: without a key «%s» is only named: %s" % [kind, phrase, closed])
+				if kind == "wizard" or id not in Grimoire.list_of("wizard"):
+					t.check(Phrases.judge("fighter" if kind != "wizard" else "priest", said)["verdict"] == "none", "and to another it is nothing")
+		var twins := {} # any four together: no two of them, and nothing of the class, share a phrase
+		for id: String in Phrases.spoken(kind, able):
+			for phrase: String in Phrases._ways(id):
+				twins.get_or_add(Abilities.normal(phrase), []).append(id)
+		t.check(twins.values().all(func(ids: Array) -> bool: return ids.size() == 1), "%s: one phrase, one spell: %s" % [kind, twins.values().filter(func(ids: Array) -> bool: return ids.size() > 1)])
+		for text: String in FileAccess.get_file_as_string("res://tests/voice_negatives.txt").split("\n", false):
+			t.check(Phrases.judge(kind, _said(text), [], able)["verdict"] == "none", "%s with the whole book: «%s» does nothing" % [kind, text])
+	for id: String in Grimoire.ALL:
+		for phrase: String in Phrases._ways(id):
+			t.check(not Array(Abilities.normal(phrase).split(" ")).any(func(word: String) -> bool: return word in Phrases.NOT), "%s: «%s» has no «не» in it" % [id, phrase])
+	var pair := ["jump", "grease"]
+	t.check(Phrases.starts("wizard", ["jump", "expeditious_retreat"]).get("ноги", []) == ["jump", "expeditious_retreat"] and Phrases.starts("wizard", pair).get("ноги", []).is_empty(), "two formulas that begin alike offer a choice")
+	t.check(Phrases.judge("wizard", _said("ноги"), [], ["jump", "expeditious_retreat"])["verdict"] == "choose" and Phrases.judge("wizard", _said("прыгайте"), ["jump", "expeditious_retreat"], ["jump", "expeditious_retreat"]).get("id", "") == "jump", "and the second word is enough to make it")
+	var grammar := Phrases.grammar("wizard", Callable(), ["web"])
+	t.check("нити свяжите" in grammar and "молния ударь" in grammar and grammar.size() < 700, "the narrow recogniser knows them all: %d phrases" % grammar.size())
 	t.groups_done += 1
 
 
@@ -541,6 +573,45 @@ func _window() -> void:
 	sim.brains.clear()
 	await _frames(60)
 	t.check(_kinds("attack").is_empty() and sim.actors[seat].slots == full, "a new scene does not inherit the formula")
+
+	# The book: what lies on its four keys can be said, with the same place, price and consent.
+	Settings.pages.erase("wizard")
+	wizard = sim.actors[seat]
+	wizard.react = "off"
+	guard = sim.actors[100]
+	guard.max_hp = 9999
+	guard.hp = 9999
+	_rest(wizard)
+	_put(seat, Vector3(-4, 0, 6), Vector3(6, 0, 6))
+	_put(100, Vector3(4, 0, 6), Vector3(-1, 0, 6))
+	_put(4, Vector3(0, 0, 6), Vector3(6, 0, 6))
+	await _frames(20)
+	await _point_at(guard.position + Vector3(0, 0.3, 0))
+	_down(KEY_CTRL)
+	await _frames(3)
+	var shown: Dictionary = _view._hud._page._names
+	t.check(shown.has("web") and shown["web"].text.to_lower().contains("нити, свяжите"), "the page of formulas has the four spells of the book: %s" % [shown.keys()])
+	Ear.formula = "отмена"
+	_down(KEY_CTRL, false)
+	await _frames(20)
+	await _say("молния ударь")
+	t.check(_view._spoken.stage == "confirm" and _view._spoken.note.contains("Ася") and wizard.slots == full, "a bolt through a friend waits for a second word: " + _view._spoken.note)
+	_mouse(MOUSE_BUTTON_RIGHT)
+	await _frames(10)
+	_put(4, Vector3(-6, 0, 9), Vector3(6, 0, 6))
+	await _frames(15)
+	_heard.clear()
+	await _say("молния ударь")
+	t.check(_kinds("grimoire").size() == 1 and _kinds("grimoire")[0]["data"]["spell"] == "lightning_bolt" and wizard.slots[2] == full[2] - 1, "with nobody in the way it flies at once: %s" % [wizard.slots])
+	_rest(wizard)
+	await _say("кислота жги")
+	t.check(_view._spoken.note.contains("не лежит") and _view._spoken.note.contains("Кислотная стрела") and wizard.slots == full, "a spell without a key is named, not cast: " + _view._spoken.note)
+	sim.charms.clear()
+	_heard.clear()
+	await _say("нити свяжите")
+	t.check(sim.charms.size() == 1 and sim.charms[0]["id"] == "web" and wizard.slots[1] == full[1] - 1 and sim.charms[0]["at"].distance_to(guard.position) < 2.5, "the web falls where the hero looked: %s" % [sim.charms])
+	sim.Powers.end_concentration(sim, wizard, "")
+	_rest(wizard)
 
 	await _say("щит прикрой")
 	t.check(sim.actors[seat].react == "first" and sim.actors[seat].slots == full, "«Щит» only sets the reaction: " + sim.actors[seat].react)

@@ -64,6 +64,10 @@ func _copy(state: Dictionary) -> void:
 	body.haste_until = state["haste"]
 	body.heels_until = state["heels"]
 	body.pinned_until = state["pinned"]
+	body.away_until = state["away"]
+	body.flying = state["flying"]
+	body.springy = state["springy"]
+	body.leaping = state["leaping"]
 	body.fears.assign(state["fears"])
 	body.ailments.assign((state["ailments"] as Array).map(func(entry: Array) -> Dictionary: return {"kind": entry[0], "until": entry[1], "source": entry[2], "spell": entry[3]}))
 	body.falling_until = 1 if state["falling"] else 0
@@ -78,9 +82,10 @@ func _apply(input: Dictionary, tick: int) -> void:
 	var move: Vector2 = input["move"]
 	body.wish = Vector3(move.x, 0, move.y)
 	body.running = input["run"]
-	if not _dodge.is_empty() and input["seq"] >= _dodge["from"] and input["seq"] < _dodge["from"] + C.DODGE_TICKS:
+	if not _dodge.is_empty() and input["seq"] >= _dodge["from"] and input["seq"] < _dodge["from"] + _dodge["ticks"]:
 		body.dodge_until = tick
 		body.dodge_dir = _dodge["dir"]
+		body.leaping = _dodge["ticks"] == C.LEAP_TICKS
 	body.move_tick(tick)
 
 
@@ -99,7 +104,7 @@ func push(seq: int, move: Vector2, yaw: float, running: bool) -> void:
 
 
 func start_dodge(next_seq: int, direction: Vector3) -> void:
-	_dodge = {"from": next_seq, "dir": direction}
+	_dodge = {"from": next_seq, "dir": direction, "ticks": C.LEAP_TICKS if body != null and body.springy else C.DODGE_TICKS}
 
 
 ## state: own actor from the snapshot; acknowledged: last input the server has applied.
@@ -110,7 +115,7 @@ func reconcile(state: Dictionary, snapshot_tick: int, acknowledged: int) -> void
 	while not _history.is_empty() and _history[0]["seq"] <= acknowledged:
 		_history.pop_front()
 	_copy(state)
-	if not _dodge.is_empty() and (state["dodge_until"] > snapshot_tick or acknowledged >= _dodge["from"] + C.DODGE_TICKS):
+	if not _dodge.is_empty() and (state["dodge_until"] > snapshot_tick or acknowledged >= _dodge["from"] + _dodge["ticks"]):
 		_dodge = {}
 	_tick = snapshot_tick
 	for input in _history:

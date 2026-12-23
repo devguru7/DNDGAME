@@ -12,6 +12,8 @@ const Kin := preload("res://core/kin.gd")
 const Conditions := preload("res://core/conditions.gd")
 const Situations := preload("res://sim/situations.gd")
 const Gear := preload("res://sim/gear.gd")
+const Grimoire := preload("res://core/grimoire.gd")
+const Charms := preload("res://sim/grimoire.gd")
 const Items := preload("res://core/items.gd")
 
 const REACH := {"fighter": 1.5, "barbarian": 1.5, "monk": 1.5, "rogue": 14.0, "wizard": 14.0, "priest": 13.0, "bard": 13.0, "druid": 13.0, "paladin": 1.5, "ranger": 16.0, "sorcerer": 14.0, "warlock": 16.0}
@@ -20,7 +22,7 @@ const FASTER := 20
 const LIMIT := 30 * 60 * 9 # nine minutes of play
 
 var sim: Match
-var options := {"party": "fighter,wizard", "seed": "1", "goal": "mirrors", "kin": "", "curious": "", "loot": ""} # goal: or keeper, alive, wait; kin: "any" or a list like elf-wood,dwarf; curious=1: they look into the situations on the way; loot=1: they gather things and use them
+var options := {"party": "fighter,wizard", "seed": "1", "goal": "mirrors", "kin": "", "curious": "", "loot": "", "book": ""} # goal: or keeper, alive, wait; kin: "any" or a list like elf-wood,dwarf; curious=1: they look into the situations on the way; loot=1: they gather things and use them; book=1: they prepare spells at random and cast them all
 var failures := 0
 var checks := 0
 var paths: Dictionary = {}
@@ -31,6 +33,7 @@ var marks: Dictionary = {} # stage -> tick it began
 var seen: Dictionary = {}
 var given: Dictionary = {} # gift of a species -> times
 var kins := PackedStringArray()
+var read: Dictionary = {} # spell of the grimoire -> times
 var asked: Dictionary = {} # "hero situation" -> true
 var visits: Dictionary = {} # hero id -> places still to see at this stage
 var toured := ""
@@ -77,6 +80,16 @@ func _run() -> void:
 	if options["goal"] == "alive":
 		for hero: Actor in _heroes():
 			hero.mercy = true
+	if options["book"] != "":
+		for hero: Actor in _heroes():
+			var list: Array = []
+			var able := Grimoire.list_of(hero.kind)
+			for i in able.size() * 3:
+				var id: String = able[dice.randi() % able.size()] if not able.is_empty() else ""
+				if id != "" and id not in list and Grimoire.refusal(hero.kind, list, id) == "":
+					list.append(id)
+			if not able.is_empty():
+				_check(sim.command(hero.id, "study", {"list": list}) == "" and hero.studied.size() == list.size(), "%s prepares %s" % [hero.kind, list])
 	# The master takes the guard for five seconds in the middle of the fight.
 	var lent := 0
 	var tick := 0
@@ -94,8 +107,11 @@ func _run() -> void:
 		if sim.mission.stage in ["yard", "gallery"] and not _standing().is_empty() and _standing().all(func(hero: Actor) -> bool: return hero.position.y > 3.8):
 			_check(sim.game_master("countdown", {}) == "", "the master starts the countdown")
 		var was := {}
+		var was_flying := {}
 		for hero: Actor in _heroes():
 			was[hero.id] = hero.position
+			if hero.flying:
+				was_flying[hero.id] = true
 			_play(hero)
 		sim.step()
 		if not marks.has(sim.mission.stage):
@@ -107,12 +123,14 @@ func _run() -> void:
 			names.append(event["kind"])
 			if event["kind"] == "deed":
 				deeds.get_or_add(event["data"]["id"], [0, 0])[0 if event["data"]["success"] else 1] += 1
-			thrown = thrown or event["kind"] in ["wave", "fall", "recover", "misty", "deed"] # recover: back up the stairs after a fall; misty: a leap through the air
+			thrown = thrown or event["kind"] in ["wave", "fall", "recover", "misty", "deed", "grim_touch", "wild_shape"] or event["kind"] == "grimoire" and event["data"]["spell"] == "thunderwave" # grim_touch: thrown by a gust; wild_shape: a larger body steps off the wall; recover: back up the stairs after a fall; misty: a leap through the air
 		for hero: Actor in _heroes():
 			if was.has(hero.id) and hero.can_act() and not thrown:
 				var step := hero.flat_distance(was[hero.id])
 				var pace := 2.0 if hero.dash_until >= sim.tick else C.RUN_SPEED / C.WALK_SPEED # a dash doubles the walk
 				var longer := C.WALK_SPEED * Conditions.SLOWER * 2.0 if hero.stride_until >= sim.tick else 0.0 # Longstrider
+				if hero.flying or was_flying.has(hero.id): # Fly doubles it too
+					pace *= 2.0
 				var above := step * 30.0 - (hero.base_speed + longer) * pace
 				if above > 0.35 and fastest < 0.35:
 					print("  9 jump of ", step, " m by ", hero.id, " ", hero.kind, " at tick ", tick, " ", sim.mission.stage, " from ", was[hero.id], " to ", hero.position, " · ", names)
@@ -148,6 +166,8 @@ func _run() -> void:
 			if seen.has(kind):
 				used[kind] = seen[kind]
 		print("THINGS ", JSON.stringify(used))
+	if not read.is_empty():
+		print("BOOK ", JSON.stringify(read))
 	if not deeds.is_empty():
 		print("DEEDS ", JSON.stringify(deeds))
 	world.queue_free()
@@ -322,6 +342,8 @@ func _play(hero: Actor) -> void:
 		_face(hero, hero.position + hero.forward())
 		return
 	var now := sim.tick % 15 == hero.id
+	if now and hero.has("restrained") and hero.ablaze == 0: # torn out of a friend's web as out of a foe's
+		sim.command(hero.id, "use", {})
 	# Someone on the floor: words from afar, hands when close.
 	for other: Actor in _heroes():
 		if other.dying and (hero.kind in ["druid", "ranger"] and hero.slots.max() > 0 or hero.kind == "paladin" and hero.lay > 0) and hero.flat_distance(other.position) < 9.0: # a touch: come up, on two feet
@@ -354,6 +376,8 @@ func _play(hero: Actor) -> void:
 				and (foe == null or hero.flat_distance(other.position) < hero.flat_distance(foe.position)):
 			foe = other
 	if foe != null:
+		if options["book"] != "" and sim.tick % 5 == hero.id % 5 and (sim.tick >= hero.attack_ready_at or sim.tick >= hero.bonus_ready_at) and _read(hero, foe):
+			return
 		if hero.kin != "" and sim.tick % 45 == hero.id:
 			_gift(hero, foe)
 		if hero.kind == "barbarian" and now and hero.flat_distance(foe.position) < 5.0:
@@ -389,6 +413,8 @@ func _play(hero: Actor) -> void:
 		return
 	if hero.kind == "warlock" and now and hero.slots[2] < C.PACT_SLOTS and hero.rite.is_empty() and not hero.cunning:
 		sim.command(hero.id, "gift", {"id": "rite"}) # nobody near: a minute for one slot
+	if now and str(hero.conc.get("kind", "")).begins_with(Grimoire.MARK) and Grimoire.ALL[hero.conc["kind"].trim_prefix(Grimoire.MARK)]["shape"] == "zone":
+		sim.command(hero.id, "drop", {}) # nobody to hold: do not leave it in the way
 	match sim.mission.stage:
 		"pier":
 			_go(hero, Vector3(-8, 0, 1.0 * hero.id - 3.0))
@@ -396,6 +422,31 @@ func _play(hero: Actor) -> void:
 			_face(hero, hero.position + hero.forward())
 		_:
 			_go(hero, Map.ring_point(145.0 + hero.id * 12.0, 9.8))
+
+
+## The next spell of the book, whatever it is, where it may do something. Most fail for want
+## of a slot or a target: the point is that a mission survives any of them.
+func _read(hero: Actor, foe: Actor) -> bool:
+	if hero.form != "" or not Grimoire.ROOM.has(hero.kind):
+		return false
+	var able := Grimoire.ready(hero.kind, hero.studied).filter(func(id: String) -> bool: return Grimoire.ALL[id]["shape"] != "auto")
+	for turn in mini(able.size(), 3):
+		var id: String = able[dice.randi() % able.size()]
+		var spell: Dictionary = Grimoire.ALL[id]
+		var going: Dictionary = Charms.mine(sim, hero.id, id)
+		if not going.is_empty() and not spell.has("again") or spell.get("keep", false) and going.is_empty() and not hero.conc.is_empty() and dice.randf() < 0.8:
+			continue
+		var target := foe.id
+		if spell["shape"] in ["ally", "allies"] or spell["shape"] == "any" and dice.randf() < 0.5:
+			var friends := _heroes()
+			target = friends[dice.randi() % friends.size()].id
+		_face(hero, foe.position)
+		var picks: Array = Grimoire.picks(id)
+		if sim.command(hero.id, "spell", {"id": id, "alt": dice.randf() < 0.3, "target": target, "aim": foe.position + Vector3(0, 0.05 if spell.get("flat", false) else 0.9, 0), "yaw": atan2(hero.position.x - foe.position.x, hero.position.z - foe.position.z),
+				"pick": picks[dice.randi() % picks.size()][0] if not picks.is_empty() else ""}) == "":
+			read[id] = read.get(id, 0) + 1
+			return true
+	return false
 
 
 ## Whatever the blood gives, one gift after another, wherever it may help: a readiness is

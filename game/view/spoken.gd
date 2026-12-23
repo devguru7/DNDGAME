@@ -6,7 +6,7 @@ extends Node
 ## owner, a lost window, a cancel, an action by hand or after a short time. The action
 ## itself goes through the same function as the keys.
 
-const Abilities := preload("res://core/abilities.gd")
+const Phrases := preload("res://voice/phrases.gd")
 const Settings := preload("res://view/settings.gd")
 const Voice := preload("res://voice/voice.gd")
 
@@ -60,7 +60,7 @@ func yaw() -> float:
 
 func press() -> void:
 	var state: Dictionary = view.hero()
-	if state.is_empty() or Abilities.spoken(state["kind"]).is_empty():
+	if state.is_empty() or Phrases.spoken(state["kind"]).is_empty():
 		view.tell("Этому герою формулы не нужны: всё под рукой")
 		return
 	if stage == "confirm":
@@ -154,8 +154,8 @@ func _process(delta: float) -> void:
 	_note_left -= delta
 	if _note_left <= 0.0:
 		note = ""
-	if voice != null and voice.state in ["starting", "ready"] and not view.hero().is_empty():
-		voice.prepare(view.hero()["kind"])
+	if voice != null and not voice.reserved and voice.state in ["starting", "ready"] and not view.hero().is_empty():
+		voice.prepare(view.hero()["kind"], view.quick_spells())
 	if stage == "":
 		if page and not view.magic_key_down():
 			page = false
@@ -215,7 +215,7 @@ func _on_decided(id: int, verdict: Dictionary) -> void:
 		"cancel":
 			cancel(TAKEN_BACK)
 		_:
-			cancel({"silence": "Ничего не слышно. Проверьте микрофон в настройках", "refusal": "Похоже на разговор: заклинания нет",
+			cancel({"closed": "«%s» не лежит на быстрых клавишах: откройте гримуар (%s)" % [verdict["text"], Settings.key_name("book")], "silence": "Ничего не слышно. Проверьте микрофон в настройках", "refusal": "Похоже на разговор: заклинания нет",
 				"unsure": "Неразборчиво. Повторите", "late": "Компьютер не успевает распознавать. Используйте клавиши"}.get(verdict["why"],
 				"Не формула: «%s»" % verdict["text"]))
 
@@ -245,6 +245,6 @@ func _cast(id: String) -> void:
 	var at := _aim
 	var facing := _yaw
 	_end()
-	_say(Abilities.ALL[id]["name"] + "!")
+	_say(Phrases.entry(id)["name"] + "!")
 	view.perform(id, false, at, facing)
 	ended.emit("cast")

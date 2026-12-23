@@ -150,7 +150,7 @@ static func again(m: Node, actor: Actor) -> void:
 static func fresh_dead(m: Node, actor: Actor) -> Actor:
 	var best: Actor = null
 	for other: Actor in m.actors.values():
-		if other != actor and other.is_hero() and other.dead and other.falling_until == 0 and m.tick - other.died_at <= C.REVIVE_TICKS \
+		if other != actor and other.is_hero() and other.dead and not other.gone() and m.tick - other.died_at <= C.REVIVE_TICKS \
 				and actor.flat_distance(other.position) <= C.REACH and absf(actor.position.y - other.position.y) < 1.2:
 			if best == null or actor.flat_distance(other.position) < actor.flat_distance(best.position):
 				best = other

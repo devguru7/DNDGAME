@@ -1,7 +1,7 @@
 extends RefCounted
 ## Shared constants. One world unit is one metre; the server runs 30 ticks per second.
 
-const VERSION := "0.7-o"
+const VERSION := "0.7-p"
 const PORT := 7777
 const TPS := 30
 const SNAPSHOT_EVERY := 2
@@ -13,6 +13,8 @@ const WALK_SPEED := 4.5
 const RUN_SPEED := 6.2
 const DODGE_DISTANCE := 2.4
 const DODGE_TICKS := 10
+const LEAP_DISTANCE := 9.0 # the spell Jump turns one dodge a round into this
+const LEAP_TICKS := 18
 const DODGE_COOLDOWN := 90
 const INPUT_BUFFER_TICKS := 4
 const REACH := 1.5

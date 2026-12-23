@@ -24,6 +24,7 @@ var lulled_until := 0 # the roll call was answered: nothing to worry about
 var errand_until := 0 # sent away by a false order
 var errand_to := Vector3.ZERO
 var listens_until := 0 # the keeper thinks of its vow
+var _shunned: Dictionary = {} # hero id -> until when a sanctuary keeps this monster off
 
 var _path := PackedVector3Array()
 var _path_goal := Vector3.INF
@@ -60,6 +61,13 @@ func take_order(match_node: Node, body: Actor, order: String) -> void:
 			if nearest < INF and nearest > farthest:
 				farthest = nearest
 				retreat_to = spot
+
+
+## A sanctuary has turned the blow away: somebody else, for a round.
+func shun(hero: int, until: int) -> void:
+	_shunned[hero] = until
+	if target_id == hero:
+		target_id = 0
 
 
 func send_off(match_node: Node, body: Actor, to: Vector3, ticks: int) -> void:
@@ -112,7 +120,7 @@ func choose_target(match_node: Node, body: Actor, tick: int) -> void:
 	var best_score := -INF
 	var current_score := -INF
 	for actor: Actor in match_node.actors.values():
-		if actor.is_foe() or not actor.in_fight() or actor.hidden > 0 or actor.stray or Ailments.charmed_by(body, actor):
+		if actor.is_foe() or not actor.in_fight() or actor.hidden > 0 or actor.stray or Ailments.charmed_by(body, actor) or _shunned.get(actor.id, 0) > tick:
 			continue
 		if body.flat_distance(actor.position) > _senses(body, actor, tick) or not match_node.line_clear(body.eye(), actor.eye()):
 			continue
@@ -177,6 +185,13 @@ func think(match_node: Node, body: Actor, tick: int) -> void:
 		intent = "поднимается"
 		match_node.stand_up(body)
 		return
+	# Out of the fire, the web or the swarm, unless there is somebody to hit right here.
+	if not body.under("still") and (target == null or body.kind == "lookout" or not match_node.in_reach(body, target.position, target.radius)):
+		var way: Vector3 = match_node.Grimoire.way_out(match_node, body.position)
+		if way.is_finite() and body.order != "hold":
+			intent = "выбирается из-под заклинания"
+			steer(match_node, body, way, tick)
+			return
 	if target != null:
 		last_seen = target.position
 		search_until = tick + 4 * C.TPS
@@ -257,7 +272,7 @@ func choose_post(match_node: Node, body: Actor, focus: Vector3) -> Vector3:
 	var best := body.position
 	var best_score := -INF
 	for spot: Vector3 in Map.posts(body.position.y > 2.0):
-		if not match_node.line_clear(spot + Vector3(0, 1.5, 0), focus + Vector3(0, 1.5, 0)) or match_node.post_taken(body.id, spot):
+		if not match_node.line_clear(spot + Vector3(0, 1.5, 0), focus + Vector3(0, 1.5, 0)) or match_node.post_taken(body.id, spot) or match_node.Grimoire.harmful(match_node, spot):
 			continue
 		var distance := Vector2(spot.x - focus.x, spot.z - focus.z).length()
 		var score := -absf(distance - 11.0) - body.flat_distance(spot) * 0.3

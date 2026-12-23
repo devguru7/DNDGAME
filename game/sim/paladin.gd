@@ -175,7 +175,7 @@ static func _lay(m: Node, actor: Actor, target: Actor) -> String:
 	if actor.lay <= 0:
 		return EMPTY_HANDS
 	var ally := target if target != null and not target.is_foe() else actor
-	if ally.dead or ally.captured or ally.falling_until > 0:
+	if ally.dead or ally.captured or ally.gone():
 		return "Эту цель уже не вылечить"
 	if ally != actor and (actor.flat_distance(ally.position) > C.REACH + 0.3 or absf(actor.position.y - ally.position.y) > 1.2):
 		return "Нужно касание: подойдите вплотную"

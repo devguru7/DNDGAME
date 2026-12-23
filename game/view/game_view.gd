@@ -37,6 +37,8 @@ const WarlockView := preload("res://view/warlock_view.gd")
 const KinView := preload("res://view/kin_view.gd")
 const SituationsView := preload("res://view/situations_view.gd")
 const GearView := preload("res://view/gear_view.gd")
+const Grimoire := preload("res://core/grimoire.gd")
+const GrimoireView := preload("res://view/grimoire_view.gd")
 const Situations := preload("res://core/situations.gd")
 const Warlock := preload("res://core/pact.gd")
 const Sorcery := preload("res://core/sorcery.gd")
@@ -67,6 +69,7 @@ var _abyss := WarlockView.new()
 var _blood := KinView.new()
 var _deeds := SituationsView.new()
 var _gear := GearView.new()
+var _tome := GrimoireView.new()
 var _scenery := Scenery.new()
 var _arena := Arena.new()
 var _camera := Camera3D.new()
@@ -135,6 +138,8 @@ func setup(main_node: Node, client_node: Node, host_info: Dictionary) -> void:
 	_deeds.setup(self)
 	add_child(_gear)
 	_gear.setup(self)
+	add_child(_tome)
+	_tome.setup(self)
 	add_child(_abyss)
 	_abyss.setup(self, _hud)
 	client.welcomed.connect(_on_welcomed)
@@ -502,7 +507,7 @@ func _jolt(at: Vector3, strength: float) -> void:
 func _on_event(event: Dictionary) -> void:
 	var data: Dictionary = event["data"]
 	var actor: int = data.get("actor", 0)
-	if _magic.on_event(event) or _abyss.on_event(event) or _blood.on_event(event) or _deeds.on_event(event) or _gear.on_event(event):
+	if _magic.on_event(event) or _abyss.on_event(event) or _blood.on_event(event) or _deeds.on_event(event) or _gear.on_event(event) or _tome.on_event(event):
 		return
 	match event["kind"]:
 		"join":
@@ -529,6 +534,8 @@ func _on_event(event: Dictionary) -> void:
 					extras_first = " · восьмёрки: ещё %dd8" % (data["faces"].size() - data["first"])
 			elif data["weapon"] in [Warlock.VOLLEYS["blast"]["name"], Warlock.VOLLEYS["rays"]["name"]]:
 				pass # see "ray"
+			elif GrimoireView.cast_already(data["weapon"]): # see "grimoire"
+				_tome.strike(actor, data["weapon"], int(str(data["target"])) if str(data["target"]).is_valid_int() else 0)
 			elif smite.is_empty():
 				_swing(actor, move, data.get("series", false))
 			elif figures.has(actor):
@@ -555,7 +562,7 @@ func _on_event(event: Dictionary) -> void:
 				extras += " · уязвимость: вдвое"
 			if data.get("deflected", 0) > 0:
 				extras += " · отведено %d" % data["deflected"]
-			extras += WarlockView.extras(data) + KinView.extras(data)
+			extras += WarlockView.extras(data) + KinView.extras(data) + GrimoireView.extras(data)
 			if not smite.is_empty():
 				extras += " · %s (%s): %dd%d = %d" % [C.SMITES[smite["kind"]]["name"], "даром" if smite["free"] else ["", "I", "II"][smite["circle"]], smite["faces"].size(), C.SMITES[smite["kind"]]["die"], smite["damage"]]
 			_hud.add_log("%s » %s · %s · %s%s" % [_who(actor), target_name, data["weapon"], _dice(data), extras])
@@ -1331,7 +1338,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif not event.pressed and _magic_down and Settings.action_of(event.physical_keycode) == "magic":
 			_magic_down = false
 			_spoken.release()
-		elif not event.pressed and _held != 0 and Settings.action_of(event.physical_keycode) == ("gift" if _held == KinView.GIFT else "skill%d" % _held):
+		elif not event.pressed and _held != 0 and Settings.action_of(event.physical_keycode) == _action_held():
 			_held_gone = true
 		return
 	if _hud.menu_open() or _hud.asking() or _hud.dressing():
@@ -1372,6 +1379,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					_strike()
 
 
+func _action_held() -> String:
+	return "gift" if _held == KinView.GIFT else "book%d" % (_held - GrimoireView.FIRST + 1) if _held >= GrimoireView.FIRST else "skill%d" % _held
+
+
 func _key(event: InputEventKey) -> void:
 	if _hud.asking() or _typing():
 		return
@@ -1381,7 +1392,7 @@ func _key(event: InputEventKey) -> void:
 		return
 	if playing and (_magic.key(event) or _abyss.key(event)):
 		return
-	if _gear.panel.key(event.physical_keycode):
+	if _gear.panel.key(event.physical_keycode) or _tome.panel.key(event.physical_keycode):
 		get_viewport().set_input_as_handled()
 		return
 	match event.physical_keycode:
@@ -1452,6 +1463,12 @@ func _key(event: InputEventKey) -> void:
 			_ability(3, event.shift_pressed)
 		"skill4":
 			_ability(4, event.shift_pressed)
+		"book":
+			if playing:
+				_gear.close()
+				_tome.toggle()
+		"book1", "book2", "book3", "book4":
+			_from_book(GrimoireView.FIRST + action.trim_prefix("book").to_int() - 1, event.shift_pressed)
 		"gift":
 			_gift(event.shift_pressed)
 		"potion":
@@ -1462,6 +1479,7 @@ func _key(event: InputEventKey) -> void:
 				_gear.press(event.shift_pressed)
 		"bag":
 			if playing:
+				_tome.close()
 				_gear.toggle()
 		"grip":
 			if playing and _my_state().get("kind", "") == "fighter":
@@ -1595,6 +1613,19 @@ func _gift(other: bool) -> void:
 		_held_gone = false
 
 
+## A prepared spell of the book: shown while the key is down, cast when it is let go.
+func _from_book(number: int, alt: bool) -> void:
+	var state := _my_state()
+	if master or state.is_empty() or _hud.menu_open() or client.snap.get("phase", "") != "running" or state["hp"] <= 0:
+		return
+	_spoken.by_hand()
+	if _tome.press(state, number):
+		_held = number
+		_held_alt = alt
+		_held_for = 0.0
+		_held_gone = false
+
+
 ## The left button: a second consent, or a blow that takes the unfinished formula back.
 func _strike() -> void:
 	if _spoken.stage == "confirm":
@@ -1681,6 +1712,9 @@ func _use_place(number: int, alt: bool, aim: Dictionary, shown: Dictionary) -> v
 	if number == KinView.GIFT:
 		_blood.send(_my_state(), shown, aim)
 		return
+	if number >= GrimoireView.FIRST:
+		_tome.send(number, alt, aim, shown)
+		return
 	var kind: String = _my_state()["kind"]
 	client.send_command("skill", {"n": number, "alt": alt or (kind == "wizard" and number == 2),
 		"target": aim["ally"] if kind == "priest" else aim["target"], "aim": shown["aim"], "yaw": float(shown["yaw"])})
@@ -1715,12 +1749,23 @@ func magic_key_down() -> bool:
 	return _magic_down
 
 
+## The spells that lie on the four keys of the book: they can be said too.
+func quick_spells() -> Array:
+	var state := hero()
+	return _tome.keys(state).filter(func(id: String) -> bool: return id != "") if GrimoireView.reads(state) else []
+
+
 func may_cast() -> bool:
 	return client.snap.get("phase", "") == "running" and hero().get("hp", 0) > 0 and not _hud.menu_open() and not _hud.asking()
 
 
 ## Why a spell needs a second word, or "".
 func danger_of(id: String, aim: Dictionary, yaw: float) -> String:
+	if Grimoire.ALL.has(id):
+		if _my_state().get("form", "") != "" or not Grimoire.ALL[id].has("save") and not Grimoire.ALL[id].has("harm") or not _tome.mine(id).is_empty():
+			return ""
+		var there := _place(_tome.number_of(id), false, aim, yaw)
+		return "" if there["friends"].is_empty() or there["reason"] != "" else "«%s» заденет своих: %s. ЛКМ — бросить, ПКМ — отмена" % [Grimoire.ALL[id]["name"], ", ".join(there["friends"])]
 	var harm: String = {"fireball": "Огонь заденет", "hypnotic_pattern": "Узор заденет", "entangle": "Корни схватят", "call_lightning": "Молния заденет", "spike_growth": "Шипы поранят",
 		"sorcerer_fireball": "Взрыв заденет", "dread": "Ужас погонит", "dragon_breath": "Дыхание заденет", "darkness": "Тьма ослепит"}.get(id, "")
 	if harm == "" or not _placed_ability(Abilities.ALL[id]["class"], Abilities.ALL[id]["key"], Abilities.ALL[id].has("alt")):
@@ -1732,6 +1777,10 @@ func danger_of(id: String, aim: Dictionary, yaw: float) -> String:
 func perform(id: String, alt: bool, aim: Dictionary, yaw: float) -> void:
 	_drop_held()
 	_said = [id, Time.get_ticks_msec()]
+	if Grimoire.ALL.has(id):
+		if _tome.press(_my_state(), _tome.number_of(id)):
+			_use_place(_tome.number_of(id), alt, aim, _place(_tome.number_of(id), alt, aim, yaw))
+		return
 	var number: int = Abilities.ALL[id]["key"]
 	alt = alt or Abilities.ALL[id].has("alt")
 	if id in ["shield", "sorcerer_shield"]:
@@ -1757,6 +1806,8 @@ func perform(id: String, alt: bool, aim: Dictionary, yaw: float) -> void:
 func _placed_ability(kind: String, number: int, alt: bool) -> bool:
 	if number == KinView.GIFT:
 		return _blood.placed(_my_state())
+	if number >= GrimoireView.FIRST:
+		return _my_state().get("form", "") == "" and _tome.at_key(_my_state(), number) != ""
 	if kind == "druid": # a beast points only at the storm it already holds
 		var state := _my_state()
 		return number in [2, 3] if state.get("form", "") == "" else number == 3 and state.get("conc", "") == "storm"
@@ -1831,6 +1882,9 @@ func _show_held(delta: float) -> void:
 
 ## The place or the target of the spell the recogniser takes the words for.
 func _show_spoken(id: String, aim: Dictionary, yaw: float) -> void:
+	if Grimoire.ALL.has(id):
+		_shown = _place(_tome.number_of(id), false, aim, yaw) if _my_state().get("form", "") == "" else {}
+		return
 	var entry: Dictionary = Abilities.ALL[id]
 	if _placed_ability(entry["class"], entry["key"], entry.has("alt")):
 		_shown = _place(entry["key"], entry.has("alt"), aim, yaw)
@@ -1858,6 +1912,9 @@ func _place(number: int, alt: bool, aim: Dictionary, yaw: float) -> Dictionary:
 	var shown := {"aim": aim["aim"], "reason": "", "note": "", "friends": PackedStringArray(), "ids": [], "yaw": yaw}
 	if number == KinView.GIFT:
 		_blood.place(shown, aim, yaw)
+		return shown
+	if number >= GrimoireView.FIRST:
+		_tome.place(shown, number, alt, aim, yaw)
 		return shown
 	if state["kind"] == "sorcerer":
 		_magic.place(shown, number, alt, aim, yaw)
@@ -2105,7 +2162,7 @@ func _wonders() -> Array:
 
 
 static func conc_name(kind: String) -> String:
-	return Wonders.ALL[kind.trim_prefix(WONDER)]["name"] if kind.begins_with(WONDER) else CONC[kind]
+	return Wonders.ALL[kind.trim_prefix(WONDER)]["name"] if kind.begins_with(WONDER) else GrimoireView.G.title(kind) if kind.begins_with(GrimoireView.G.MARK) else CONC[kind]
 
 
 ## What the player is most likely talking about when proposing an action.
@@ -2342,6 +2399,7 @@ func _process(delta: float) -> void:
 	_show_held(delta)
 	_show_focus(delta)
 	_magic.refresh()
+	_tome.refresh(delta)
 	_abyss.refresh()
 	_blood.refresh()
 	_deeds.refresh(delta)
@@ -2527,7 +2585,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 		mine = "%s · КД %d\n%d / %d HP%s%s" % [state["title"], state["ac"], state["hp"], state["max_hp"],
 			" +%d врем." % state["temp_hp"] if state["temp_hp"] > 0 else "", _resources(state, tick)]
 		var ailing := Conditions.present(state)
-		_hud.set_blind(("blinded" in ailing or _abyss.blinds()) and state["hp"] > 0)
+		_hud.set_blind(("blinded" in ailing or _abyss.blinds()) and state["hp"] > 0, _tome.haze() if state["hp"] > 0 and _tome.blinds() else Color(0, 0, 0, 0))
 		_sfx.deaf = "deafened" in ailing
 		var helpless := Conditions.helpless(state)
 		_hud.set_health(state["hp"], state["max_hp"])
@@ -2592,7 +2650,10 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 		if phase == "running":
 			abilities += "\n" + _blood.key_line(state, tick) + _gear.key_line(state) + "%s %s    %s Действие    %s Зелье ×%d    %s Живым: %s    %s Своё действие    %s Чат" % [Settings.key_name("react"), _reaction_name(state),
 				Settings.key_name("use") + (" Следы," if state["kind"] == "ranger" else ""), Settings.key_name("potion"), state["potions"], Settings.key_name("mercy"), "ДА" if state["mercy"] else "нет", Settings.key_name("propose"), Settings.key_name("chat")]
-		if _gear.panel.visible: # the bag covers the middle
+			var book: String = _tome.key_line(state)
+			if book != "":
+				abilities += "\n" + book
+		if _gear.panel.visible or _tome.open(): # the bag or the book covers the middle
 			prompt = ""
 		elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not _hud.menu_open() and not _hud.asking() and not _hud.dressing():
 			prompt = "Щёлкните, чтобы управлять мышью"
@@ -2605,7 +2666,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 	_hud.set_texts(top, "\n".join(group), mine, abilities, prompt)
 	var marked: bool = _aim["ally"] != 0 and state.get("kind", "") in MENDERS and state.get("form", "") == "" or _aim["target"] != 0 or _aim["rope"] or _aim["brace"] != ""
 	var color := Color(1.0, 0.3, 0.2) if _aim["blocked"] else (Color(1.0, 0.75, 0.35) if marked else Color.WHITE)
-	_hud.set_crosshair(not master and not _gear.panel.visible, color)
+	_hud.set_crosshair(not master and not _gear.panel.visible and not _tome.open(), color)
 	var outcome := ""
 	if phase == "ended":
 		outcome = _epilogue(snap)
@@ -2637,6 +2698,7 @@ func _condition(state: Dictionary, tick: float) -> String:
 	for found: Array in client.snap.get("sensed", []):
 		if found[0] == state["id"]:
 			words.append(UNHOLY[found[1]])
+	words.append_array(_tome.words(state["id"]))
 	return "" if words.is_empty() else " · " + ", ".join(words)
 
 
@@ -2710,6 +2772,7 @@ func _resources(state: Dictionary, tick: float) -> String:
 	if state["kind"] == "druid":
 		lines.append("Облики  %d из %d · %s%s" % [state["shapes"], C.SHAPES, "" if state["form"] == "" else "сейчас ", str(Forms.ALL[state["shape"] if state["form"] == "" else state["form"]]["name"]).to_lower()])
 	lines.append_array(_blood.resources(state, tick))
+	lines.append_array(_tome.resources(state, tick))
 	var states := Conditions.words(state, tick, C.TPS)
 	for i in states.size():
 		states[i] = states[i].left(1).to_upper() + states[i].substr(1)

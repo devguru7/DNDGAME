@@ -24,6 +24,8 @@ const Hound := preload("res://sim/hound.gd")
 const Sorcerer := preload("res://sim/sorcerer.gd")
 const Warlock := preload("res://sim/warlock.gd")
 const Kindred := preload("res://sim/kindred.gd")
+const Grimoire := preload("res://sim/grimoire.gd")
+const Abilities := preload("res://core/abilities.gd")
 const Kin := preload("res://core/kin.gd")
 const Guise := preload("res://core/guise.gd")
 const Ailments := preload("res://sim/ailments.gd")
@@ -77,6 +79,9 @@ var glooms: Array = [] # balls of magical darkness: [centre, radius]; the bodies
 var trails: Dictionary = {} # foe id -> where it has walked, for whoever reads tracks
 var burn_at := 0 # the next tick the burning rope takes fire damage
 var friendly_fire := true # chosen by the master before the fight
+var charms: Array = [] # the spells of the book that last, see sim/grimoire.gd
+var next_charm := 1
+var sharing := false # a wound is being shared by a warding bond just now
 var _chased := 0 # who runs away in the boots of speed while a blow follows
 var hands_off := false # the master lets the situations go as planned, without a card
 var _offered: Dictionary = {} # hero id -> [when and in what state it was asked, the offers]
@@ -192,7 +197,8 @@ func add_hero(seat: int, hero_class: String, hero_name: String = "", look: Strin
 	var blood := Kin.split(origin)
 	guise = Guise.clean(guise, blood[0], blood[1])
 	bio = Guise.clean_bio(bio)
-	_seats[seat] = {"cls": hero_class, "name": hero_name, "look": look, "origin": Kin.join(blood[0], blood[1]), "guise": guise, "bio": bio}
+	var studied: Array = _seats[seat].get("studied", []) if _seats.get(seat, {}).get("cls", "") == hero_class else []
+	_seats[seat] = {"cls": hero_class, "name": hero_name, "studied": studied, "look": look, "origin": Kin.join(blood[0], blood[1]), "guise": guise, "bio": bio}
 	var hero := Actor.new()
 	var data := Kin.fit(C.HEROES[hero_class], blood[0], blood[1])
 	data["title"] = data["name"]
@@ -204,6 +210,8 @@ func add_hero(seat: int, hero_class: String, hero_name: String = "", look: Strin
 	hero.guise = guise
 	hero.bio = bio
 	hero.face_towards(Map.GALLERY if mission.stage in ["gallery", "finale"] else C.CARGO_CENTER)
+	if not studied.is_empty():
+		hero.studied.assign(studied)
 	actors[seat] = hero
 	hero.gloom = glooms
 	add_child(hero)
@@ -320,6 +328,7 @@ func _clear_world(next_phase: String) -> void:
 	burn_at = 0
 	trails.clear()
 	glooms.clear()
+	charms.clear()
 	toys.clear()
 	things.clear()
 	next_thing = 1
@@ -376,7 +385,7 @@ func restore(saved: Dictionary) -> void:
 		var actor: Actor = actors.get(body["id"])
 		if actor == null:
 			continue
-		actor.hp = body["hp"]
+		actor.hp = int(body["hp"])
 		actor.dying = body["dying"]
 		actor.stable = body["stable"]
 		actor.tally = (body["tally"] as Dictionary).duplicate()
@@ -396,7 +405,9 @@ func restore(saved: Dictionary) -> void:
 			actor.next_death_save = C.DEATH_SAVE_TICKS
 	things = saved.get("things", {}).duplicate(true)
 	next_thing = int(saved.get("next_thing", 1))
-	_heroes().map(func(actor: Actor) -> void: Gear.refit(self, actor))
+	for hero: Actor in _heroes(): # things first: an amulet raises the limit, Aid does not come back
+		Gear.refit(self, hero)
+		hero.hp = mini(hero.hp, hero.max_hp)
 	emit("phase", {"phase": phase})
 	emit("restored", {})
 
@@ -781,6 +792,12 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 			"warlock":
 				return Warlock.learn(actor, str(data.get("craft", "")))
 		return "Умение чародея и колдуна"
+	if kind == "study" and actor.is_hero(): # the same: chosen in the room or before the first spell
+		var list: Variant = data.get("list", [])
+		var refused: String = Grimoire.study(actor, list if list is Array else [])
+		if refused == "" and _seats.has(actor_id):
+			_seats[actor_id]["studied"] = actor.studied.duplicate()
+		return refused
 	if kind == "insp" and actor.is_hero():
 		actor.use_inspiration = bool(data.get("value", true))
 		return ""
@@ -794,9 +811,16 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 		return "Страх гонит прочь" if actor.is_hero() else "Бежит прочь от страха"
 	if kind in ["attack", "wave"] and not actor.is_hero() and Ailments.spellbound(actor, "suggestion"):
 		return "Ему внушили уйти: он ни на кого не нападает"
+	if kind in ["attack", "skill"] and actor.is_hero() and Grimoire.hushed(self, actor) and _speaks(actor, kind, data):
+		return Grimoire.HUSHED
 	match kind:
 		"attack":
 			return _swing(actor, data)
+		"spell": # a spell of the book, by its name
+			var turn: Variant = data.get("yaw")
+			if turn is float and is_finite(turn):
+				actor.yaw = wrapf(turn, -PI, PI)
+			return Grimoire.cast(self, actor, str(data.get("id", "")), data)
 		"shove":
 			if actor.kind not in ["fighter", "barbarian"]:
 				return "Умение воина и варвара"
@@ -889,6 +913,15 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 	return "Неизвестная команда"
 
 
+## Whether this key says words: only those are lost in a magical silence.
+func _speaks(actor: Actor, kind: String, data: Dictionary) -> bool:
+	if actor.form != "":
+		return false
+	if kind == "attack":
+		return actor.kind in ["wizard", "priest", "bard", "druid", "sorcerer"] or actor.kind == "warlock" and actor.weapon == "beam"
+	return Abilities.ALL.get(Abilities.by_key(actor.kind, int(data.get("n", 0)), bool(data.get("alt", false))), {}).has("circle")
+
+
 func stand_up(actor: Actor) -> void:
 	if actor.prone and actor.stands_at == 0 and not actor.under("still"): # speed 0: no way up
 		actor.stands_at = tick + C.STAND_UP_TICKS
@@ -904,7 +937,11 @@ func _dodge(actor: Actor, dir: Variant) -> String:
 	var planar: Vector2 = dir if dir is Vector2 and (dir as Vector2).is_finite() else Vector2.ZERO
 	actor.dodge_dir = Vector3(planar.x, 0, planar.y).normalized() if planar.length() > 0.1 else -actor.forward()
 	Powers.release(self, actor)
-	actor.dodge_until = tick + C.DODGE_TICKS
+	actor.leaping = actor.springy
+	if actor.leaping:
+		Grimoire.on(self, actor.id, "jump")["felt"][actor.id] = tick + C.ROUND
+		emit("grim_leap", {"actor": actor.id, "from": actor.position})
+	actor.dodge_until = tick + (C.LEAP_TICKS if actor.leaping else C.DODGE_TICKS)
 	actor.dodge_ready_at = tick + C.DODGE_COOLDOWN
 	actor.channel_until = 0
 	return ""
@@ -959,6 +996,11 @@ func _attack_command(actor: Actor, data: Dictionary) -> String:
 		"bard": # words for the living, the dagger for a lock
 			return _melee(actor, null, false, brace, "Кинжал", 4, 2) if brace != "" else Bard.mock(self, actor, target)
 		"druid":
+			if actor.form == "" and target != null and not Grimoire.mine(self, actor.id, "shillelagh").is_empty() and in_reach(actor, target.position, target.radius) and _level(actor, target.position.y) and line_clear(actor.eye(), target.eye()):
+				actor.attack_ready_at = tick + C.DRUID_INTERVAL
+				actor.channel_until = 0
+				_roll_attack(actor, target, "Посох", 1, 10, 4, false, {"type": "force"})
+				return ""
 			return _wisp(actor, target, to_rope, brace, aim_point) if actor.form == "" else Druid.maul(self, actor, target, to_rope, brace)
 		"monk":
 			actor.attack_ready_at = tick + C.MONK_INTERVAL
@@ -1178,15 +1220,19 @@ func _ally_beside(source: Actor, target: Actor) -> bool:
 
 ## options: "dis" extra disadvantage, "sneak", "vex", "reaction" for an opportunity attack.
 func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, sides: int, bonus: int, ranged: bool, options: Dictionary = {}) -> bool:
-	var near := source.flat_distance(target.position) <= C.REACH + target.radius
+	var near := bool(options.get("near", source.flat_distance(target.position) <= C.REACH + target.radius))
+	if Grimoire.guard(self, source, target, weapon, ranged) != "":
+		source.hidden = 0
+		return false
 	var states := Ailments.on_attack(self, source, target)
+	var charmed := Grimoire.tilt(self, source, target)
 	if source.kind == "barbarian":
 		if source.reckless and not bool(options.get("reaction", false)):
 			source.reckless_until = tick + C.RECKLESS_TICKS
 		Powers.prolong(self, source)
 	var advantage: bool = states[0] or bool(options.get("adv", false)) or (target.prone and near) or source.hidden > 0 or source.reckless_until > tick or target.reckless_until > tick
 	var disadvantage: bool = states[1] or (target.prone and not near) or (ranged and _hostile_adjacent(source)) \
-		or target.hidden > 0 or target.id == _chased or bool(options.get("dis", false))
+		or target.hidden > 0 or target.id == _chased or charmed[1] or bool(options.get("dis", false))
 	if source.form == "wolf" and _ally_beside(source, target): # Pack Tactics
 		advantage = true
 	if Monk.evades(self, target) and Ailments.sees(target, source):
@@ -1211,6 +1257,8 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 	var face := Kindred.d20(self, source, advantage, disadvantage)
 	var bless := Powers.bless_die(self, source)
 	var edge := Items.edge(source.stats, weapon, ranged)
+	var honed := Grimoire.edge(self, source, weapon)
+	edge = [edge[0] + honed, edge[1] + honed]
 	bonus += edge[1]
 	var to_hit := int(options.get("to_hit", source.stats["attack"])) + bless - Ailments.burden(source) + edge[0]
 	if Paladin.hallowed(self, source) and not ranged:
@@ -1231,11 +1279,15 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 	if hit and not target.is_foe() and face != 20:
 		to_hit -= Bard.cut(self, source, face + to_hit - armor)
 		hit = Rules.attack_hits(face, to_hit, armor)
+	var glass := Grimoire.mirrored(self, source, target) if hit else -1
+	hit = hit and glass == -1
 	var critical := hit and (face == 20 or (near and target.under("felled")))
 	var data := {
 		"actor": source.id, "target": target.id, "weapon": weapon, "face": face, "bonus": to_hit, "bless": bless,
 		"ac": armor, "hit": hit, "crit": critical, "adv": advantage, "dis": disadvantage, "cover": cover,
 	}
+	if glass != -1:
+		data["glass"] = glass
 	if options.has("move"):
 		data["move"] = options["move"]
 		data["series"] = options.get("series", false)
@@ -1317,8 +1369,13 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 		if not giant.is_empty():
 			data["giant"] = giant
 			total += Powers.soak(self, target, Rules.total(dice_array(giant["faces"])), giant["type"])
+		for charm: Array in Grimoire.extra(self, source, target, weapon, critical, options):
+			var gain := Powers.soak(self, target, Rules.total(dice_array(charm[1])), charm[2] if charm[2] != "" else harm) if charm[3] > 0 else -Rules.total(dice_array(charm[1]))
+			data.get_or_add("charms", []).append([charm[0], charm[1], charm[3]])
+			total = maxi(1 if total > 0 else 0, total + gain)
 		total = Kindred.weaken(self, source, total)
 		data["damage"] = total
+		options["dealt"] = total
 		if options.get("vex", false) and total > 0:
 			source.vex_target = target.id
 			source.vex_until = tick + C.VEX_TICKS
@@ -1383,6 +1440,7 @@ func hurt(target: Actor, amount: int, critical: bool) -> void:
 	amount = Kindred.endure(self, target, amount)
 	if amount <= 0:
 		return
+	Grimoire.stung(self, target, amount)
 	var taken := amount
 	if target.hp > 0: # temporary hit points go first; the blow still shakes concentration
 		var buffer := mini(target.temp_hp, amount)
@@ -1516,6 +1574,7 @@ func _push(target: Actor, motion: Vector3) -> void:
 func _check_fall(actor: Actor, was: float) -> void:
 	if actor.falling_until > 0 or actor.dead or was < 3.0 or actor.position.y > was - 1.5:
 		return
+	Grimoire.feather(self, actor)
 	Powers.end_concentration(self, actor, "down")
 	actor.fall_out()
 	actor.stands_at = 0
@@ -1538,6 +1597,11 @@ func _land(actor: Actor) -> void:
 			actor.position = spot
 			break
 		actor.position = Map.ring_point(Map.SAFE_DEGREES)
+	if actor.feathered: # the word has carried this one down unhurt and on its feet
+		actor.feathered = false
+		actor.prone = false
+		emit("recover", {"actor": actor.id, "damage": 0})
+		return
 	var amount := Powers.soak(self, actor, Rules.total(dice.rolls(C.FALL_DICE[0], C.FALL_DICE[1])), "bludgeoning")
 	amount = Monk.soft_landing(self, actor, amount)
 	emit("recover", {"actor": actor.id, "damage": amount})
@@ -1615,6 +1679,7 @@ func _shoots(actor: Actor) -> bool:
 
 ## Fire takes hold of the rope; it then loses 1d4 every few seconds.
 func ignite(center: Vector3, radius: float) -> void:
+	Grimoire.burn(self, center, radius)
 	if cargo == "intact" and burn_at == 0 and center.distance_to(C.ROPE_POINT) <= radius and line_clear(center, C.ROPE_POINT):
 		burn_at = tick + 1
 		emit("burning", {})
@@ -1952,7 +2017,7 @@ func _apply_effects() -> void:
 					var center := foe.position
 					var amount := dice.roll(6)
 					for other: Actor in actors.values():
-						if not other.dead and other.falling_until == 0 and other.position.distance_to(center) <= 2.5:
+						if not other.dead and not other.gone() and other.position.distance_to(center) <= 2.5:
 							emit("harm", {"actor": other.id, "damage": amount})
 							hurt(other, amount, false)
 			"slow_foe":
@@ -2108,6 +2173,7 @@ func step() -> void:
 	ids.sort()
 	var before := {}
 	Warlock.shade(self)
+	Grimoire.step(self)
 	for actor_id: int in ids:
 		var actor: Actor = actors[actor_id]
 		Powers.upkeep(self, actor)
@@ -2196,7 +2262,7 @@ func step() -> void:
 
 
 func _death_save(actor: Actor) -> void:
-	var face := Kindred.d20(self, actor, false, false)
+	var face := Kindred.d20(self, actor, not Grimoire.on(self, actor.id, "beacon_of_hope").is_empty(), false)
 	var bless := Powers.bless_die(self, actor)
 	bless += Paladin.aura(self, actor) - Ailments.burden(actor) # it is a saving throw as well
 	if Gear.has(actor, "periapt_closure"):
@@ -2236,7 +2302,7 @@ func _check_outcome() -> void:
 	for actor: Actor in actors.values():
 		if actor.is_hero():
 			heroes += 1
-			if actor.in_fight() or actor.dying or actor.falling_until > 0:
+			if actor.in_fight() or actor.dying or actor.gone() and not actor.dead:
 				hopeful += 1
 	if heroes > 0 and hopeful == 0:
 		finish("defeat")
@@ -2331,6 +2397,7 @@ func snapshot(for_master: bool, seat: int = -1, list: Array[Dictionary] = bodies
 		"epoch": epoch, "ctl": ctl_for(for_master), "tick": tick, "phase": phase, "paused": paused, "result": result,
 		"cargo": cargo, "cargo_hit_at": cargo_hit_at, "actors": list, "friendly": friendly_fire,
 		"burning": burn_at > 0, "toys": toys, "ground": Gear.ground(self),
+		"charms": charms.map(func(charm: Dictionary) -> Array: return [charm["n"], charm["id"], charm["by"], charm["until"], charm["targets"], charm["at"], charm["dir"], charm["radius"], charm["pick"], charm["left"]]),
 		"mission": {"scene": mission.scene, "stage": mission.stage, "time_left": mission.time_left(tick),
 			"gate": mission.gate_open, "braces": mission.braces.duplicate(), "turned": mission.turned.keys(),
 			"key": mission.lock_key, "clues": mission.journal(self, 0 if for_master else seat), "deeds": mission.seen_deeds(0 if for_master else seat), "phase2": mission.phase2, "checkpoint": not mission.checkpoint.is_empty(),
@@ -2351,6 +2418,9 @@ func snapshot(for_master: bool, seat: int = -1, list: Array[Dictionary] = bodies
 		if actors.has(seat):
 			snap["can"] = _offers(actors[seat])
 			snap["bag"] = Gear.bag(self, seat)
+			if Grimoire.G.ROOM.has(actors[seat].kind):
+				snap["book"] = {"studied": actors[seat].studied, "sealed": actors[seat].sealed, "calm": Grimoire.calm(self),
+					"prayed": _heroes().filter(func(hero: Actor) -> bool: return hero.prayed).map(func(hero: Actor) -> int: return hero.id)}
 			snap["tried"] = mission.tried.keys().filter(func(id: String) -> bool: return seat in mission.tried[id])
 		if actors.has(seat) and actors[seat].sense_until > tick: # nobody else feels what a paladin feels
 			snap["sensed"] = Paladin.sensed(self, actors[seat])

@@ -616,6 +616,8 @@ def glass(track):  # a flask bursts: a crack and the splinters after it
 
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
+    import book  # the grimoire has a file of its own
+    book.build()
     write('stone', 0.7, stone, 0.6, False, 'kin')
     write('defy', 1.2, defy, 0.65, False, 'kin')
     write('luck', 0.6, luck, 0.35, False, 'kin')

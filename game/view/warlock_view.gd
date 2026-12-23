@@ -311,7 +311,7 @@ func _shade() -> void:
 			_glooms[id]["node"].queue_free()
 			_glooms.erase(id)
 	for id: int in view.figures:
-		view.figures[id].visible = not hides(view.figures[id])
+		view.figures[id].visible = not hides(view.figures[id]) and not view._tome.hides(view.figures[id])
 
 
 # --- what has happened ----------------------------------------------------------------

@@ -106,7 +106,7 @@ func _names() -> void:
 				for found: RegExMatch in call_of.search_all(FileAccess.get_file_as_string(folder.path_join(file))):
 					sent.get_or_add(found.get_string(1), {})[file] = true
 	var text := ""
-	for place: Array in [["res://view/game_view.gd", "\nfunc _on_event("], ["res://view/sorcerer_view.gd", "\nfunc on_event("], ["res://view/warlock_view.gd", "\nfunc on_event("], ["res://view/kin_view.gd", "\nfunc on_event("], ["res://view/situations_view.gd", "\nfunc on_event("], ["res://view/gear_view.gd", "\nfunc on_event("]]:
+	for place: Array in [["res://view/game_view.gd", "\nfunc _on_event("], ["res://view/sorcerer_view.gd", "\nfunc on_event("], ["res://view/warlock_view.gd", "\nfunc on_event("], ["res://view/kin_view.gd", "\nfunc on_event("], ["res://view/situations_view.gd", "\nfunc on_event("], ["res://view/gear_view.gd", "\nfunc on_event("], ["res://view/grimoire_view.gd", "\nfunc on_event("]]:
 		var part := FileAccess.get_file_as_string(place[0])
 		part = part.substr(part.find(place[1]))
 		text += part.left(part.find("\nfunc ", 10))

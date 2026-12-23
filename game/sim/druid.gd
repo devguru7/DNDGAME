@@ -186,7 +186,7 @@ static func rooted_ground(center: Vector3, dir: Vector3, point: Vector3) -> bool
 
 
 ## Plants that hold a body in place, and how hard it is to tear them.
-const BONDS := {"entangle": C.SPELL_DC, "ensnare": C.RANGER_DC}
+const BONDS := {"entangle": C.SPELL_DC, "ensnare": C.RANGER_DC, "web": C.SPELL_DC}
 
 
 static func bonds(actor: Actor) -> String:
@@ -202,6 +202,9 @@ static func struggle(m: Node, actor: Actor) -> String:
 	if spell == "":
 		return "Вас ничто не держит"
 	var dc: int = BONDS[spell]
+	for entry: Dictionary in actor.ailments:
+		if entry.get("spell", "") == spell:
+			dc = entry.get("bond", dc)
 	var reason: String = m.Powers._main_ready(m, actor)
 	if reason != "":
 		return reason
@@ -272,7 +275,7 @@ static func _strike(m: Node, actor: Actor, point: Vector3) -> void:
 	m.emit("lightning", {"actor": actor.id, "at": point, "total": total})
 	var victims: Array[Dictionary] = []
 	for other: Actor in m.Powers._all(m):
-		if other.dead or other.captured or other.falling_until > 0 or (not other.is_foe() and other != actor and not m.friendly_fire) \
+		if other.dead or other.captured or other.gone() or (not other.is_foe() and other != actor and not m.friendly_fire) \
 				or not in_bolt(point, other.position, other.radius):
 			continue
 		var roll: Dictionary = m.Powers.save(m, other, "dex", C.SPELL_DC)
@@ -302,7 +305,7 @@ static func _lands_aid(m: Node, actor: Actor, aim: Vector3) -> String:
 	var foes: Array[Actor] = []
 	var friend: Actor = null
 	for other: Actor in m.Powers._all(m):
-		if other.dead or other.captured or other.falling_until > 0 or not in_gift(center, other.at_height(0.9), other.radius) or not m.line_clear(center, other.at_height(0.9)):
+		if other.dead or other.captured or other.gone() or not in_gift(center, other.at_height(0.9), other.radius) or not m.line_clear(center, other.at_height(0.9)):
 			continue
 		if other.is_foe():
 			if other.in_fight() and not Ailments.charmed_by(actor, other):
@@ -341,7 +344,7 @@ static func cure_wounds(m: Node, actor: Actor, target: Actor, highest: bool, wis
 	if reason != "":
 		return reason
 	var ally := target if target != null and not target.is_foe() else actor
-	if ally.dead or ally.falling_until > 0:
+	if ally.dead or ally.gone():
 		return "Эту цель уже не вылечить"
 	if ally != actor and (not m.in_reach(actor, ally.position, ally.radius) or absf(actor.position.y - ally.position.y) > 1.2 or not m.line_clear(actor.eye(), ally.at_height(0.3))):
 		return "Нужно коснуться: подойдите вплотную"
@@ -353,5 +356,5 @@ static func cure_wounds(m: Node, actor: Actor, target: Actor, highest: bool, wis
 	var circle: int = slot["circle"]
 	m.Powers._spend(m, actor, circle)
 	actor.attack_ready_at = m.tick + interval
-	m.emit("heal", {"actor": actor.id, "target": ally.id, "amount": m.Powers.heal(m, ally, Rules.total(m.dice.rolls(2 * circle, 8)) + wisdom), "what": "Лечение ран %s" % ["I", "II", "III"][circle - 1]})
+	m.emit("heal", {"actor": actor.id, "target": ally.id, "amount": m.Powers.heal(m, ally, m.Powers.mend(m, ally, 2 * circle, 8) + wisdom), "what": "Лечение ран %s" % ["I", "II", "III"][circle - 1]})
 	return ""

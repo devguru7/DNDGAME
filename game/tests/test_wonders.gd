@@ -5,6 +5,7 @@ extends "res://tests/test_gear.gd"
 const Abilities := preload("res://core/abilities.gd")
 const Kin := preload("res://core/kin.gd")
 const Book := preload("res://core/wonders.gd")
+const Grimoire := preload("res://core/grimoire.gd")
 const Wonders := preload("res://sim/wonders.gd")
 const Scrolls := preload("res://sim/scrolls.gd")
 const Proposals := preload("res://sim/proposals.gd")
@@ -29,6 +30,54 @@ func _json(path: String) -> Variant:
 	return JSON.parse_string(FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../docs/registry").path_join(path)))
 
 
+## The book of the game against the facts of the SRD: who, when, how far, how long.
+func _letters(claimed: Dictionary) -> void:
+	const CLASSES := {"Bard": "bard", "Cleric": "priest", "Druid": "druid", "Paladin": "paladin", "Ranger": "ranger", "Sorcerer": "sorcerer", "Warlock": "warlock", "Wizard": "wizard"}
+	const LASTS := {"Instantaneous": 0, "1 round": C.ROUND, "up to 1 minute": 1800, "1 minute": 1800, "up to 10 minutes": 18000, "10 minutes": 18000, "up to 1 hour": 108000, "1 hour": 108000, "8 hours": 864000, "24 hours": 2592000}
+	const TIMES := {"auto": "Reaction", "main": "Action", "bonus": "Bonus Action"}
+	# Where the letters differ and the rule does not: what is said in the registry, a reach that
+	# has doubled by the fifth level, a circle nobody has yet, the height of a cylinder.
+	const OWN := {"feather_fall": ["lasts"], "prayer_of_healing": ["time"], "true_strike": ["range"], "vampiric_touch": ["range"], "spare_the_dying": ["range"], "guiding_bolt": ["lasts"],
+		"phantasmal_force": ["area"], "sleet_storm": ["area"], "slow": ["area"], "bestow_curse": ["rises"]}
+	const RISES := ["aid", "magic_weapon"] # their steps are not a die or a head more
+	var faults := PackedStringArray()
+	for id: String in Grimoire.ALL:
+		var spell: Dictionary = Grimoire.ALL[id]
+		var fact: Dictionary = claimed.get("book:" + id, {})
+		if fact.is_empty():
+			faults.append(id + " is not in the registry")
+			continue
+		var who: Array = fact["classes"].map(func(cls: String) -> String: return CLASSES[cls])
+		var own: Array = spell["who"].duplicate()
+		who.sort()
+		own.sort()
+		var skip: Array = OWN.get(id, [])
+		if who != own:
+			faults.append("%s: %s, not %s" % [id, own, who])
+		if int(fact["circle"]) != int(spell["circle"]) or int(fact["page"]) != int(spell["page"]) or fact["school"].to_lower() != spell["school"]:
+			faults.append("%s: circle, page or school" % id)
+		if fact["concentration"] != spell.get("keep", false):
+			faults.append("%s: concentration is %s" % [id, fact["concentration"]])
+		if "time" not in skip and fact["time"] != TIMES["auto" if spell["shape"] == "auto" else spell.get("time", "main")]:
+			faults.append("%s: %s" % [id, fact["time"]])
+		var reach: String = fact["range"]
+		if "range" not in skip and (reach == "Touch") != spell.get("touch", false) and spell["shape"] != "self":
+			faults.append("%s: range %s" % [id, reach])
+		if "range" not in skip and reach.ends_with(" feet") and absf(reach.to_float() * 0.3 - float(spell.get("range", -1.0))) > 0.01:
+			faults.append("%s: %s is not %s m" % [id, reach, spell.get("range")])
+		if "lasts" not in skip and LASTS.get(fact["duration"], -1) != int(spell.get("lasts", 0)):
+			faults.append("%s: lasts %s, not %s" % [id, fact["duration"], spell.get("lasts", 0)])
+		if fact["components"].has("V") == spell.get("mute", false):
+			faults.append("%s: words %s" % [id, fact["components"]])
+		if "area" not in skip and fact["area"] != "" and not ["radius", "length", "square", "width", "wall"].any(func(side: String) -> bool: return absf(fact["area"].to_float() * 0.3 - float(spell.get(side, -1.0))) < 0.01):
+			faults.append("%s: area %s" % [id, fact["area"]])
+		if "rises" not in skip and fact["upcast"] != (spell.has("more") or spell.has("wider") or spell.has("grow") or id in RISES):
+			faults.append("%s: a higher slot: %s" % [id, fact["upcast"]])
+		if spell.has("save") and not fact["saves"].any(func(save: String) -> bool: return save.to_lower().begins_with(spell["save"])):
+			faults.append("%s: saves %s" % [id, fact["saves"]])
+	t.check(faults.is_empty(), "the book says what the SRD says: %s" % "; ".join(faults))
+
+
 func _registry() -> void:
 	var facts: Array = _json("spells.json")
 	var status: Dictionary = _json("spells_status.json")
@@ -51,7 +100,7 @@ func _registry() -> void:
 			faults.append("%s: состояние без основания" % spell["name"])
 		for id: String in own.get("by", []):
 			claimed[id] = spell
-			var there := Kin.GIFTS.has(id.trim_prefix("kin:")) if id.begins_with("kin:") else Items.ALL.has(id.trim_prefix("item:")) if id.begins_with("item:") else Abilities.ALL.has(id)
+			var there := Kin.GIFTS.has(id.trim_prefix("kin:")) if id.begins_with("kin:") else Grimoire.ALL.has(id.trim_prefix("book:")) if id.begins_with("book:") else Items.ALL.has(id.trim_prefix("item:")) if id.begins_with("item:") else Abilities.ALL.has(id)
 			if not there:
 				faults.append("%s: в игре нет %s" % [spell["name"], id])
 	t.check(names.size() == 339 and not names.has(""), "every spell has its own Russian name")
@@ -67,6 +116,7 @@ func _registry() -> void:
 	for gift: String in Kin.GIFTS:
 		if Kin.GIFTS[gift].has("circle"):
 			t.check(claimed.has("kin:" + gift) and int(claimed["kin:" + gift]["circle"]) == int(Kin.GIFTS[gift]["circle"]), "the gift %s is in the registry" % gift)
+	_letters(claimed)
 	var classes := {"Bard": "bard", "Cleric": "priest", "Druid": "druid", "Paladin": "paladin", "Ranger": "ranger", "Sorcerer": "sorcerer", "Warlock": "warlock", "Wizard": "wizard"}
 	for kind: String in Items.ALL:
 		if Items.ALL[kind].get("use", "") == "scroll":

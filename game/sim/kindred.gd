@@ -222,7 +222,7 @@ static func _faerie(m: Node, actor: Actor, aim: Vector3) -> String:
 	m.Powers._concentrate(m, actor, {"kind": "faerie", "until": m.tick + C.HOLD_TICKS, "targets": []})
 	var victims: Array[Dictionary] = []
 	for other: Actor in m.Powers._all(m):
-		if not other.in_fight() or other.falling_until > 0 or (not other.is_foe() and not m.friendly_fire) \
+		if not other.in_fight() or other.gone() or (not other.is_foe() and not m.friendly_fire) \
 				or not Bard.in_square(center, dir, other.position, 6.0) or not m.line_clear(center + Vector3(0, 0.6, 0), other.eye()):
 			continue
 		var roll: Dictionary = m.Powers.save(m, other, "dex", dc)
@@ -301,7 +301,7 @@ static func caught(m: Node, actor: Actor, shape: String) -> Array[Actor]:
 	var out: Array[Actor] = []
 	var tip := Sorcerer.mouth(actor.position, actor.tall)
 	for other: Actor in m.Powers._all(m):
-		if other == actor or other.dead or other.captured or other.falling_until > 0 or (not other.is_foe() and not m.friendly_fire):
+		if other == actor or other.dead or other.captured or other.gone() or (not other.is_foe() and not m.friendly_fire):
 			continue
 		if reaches(tip, actor.forward(), shape, other.at_height(1.0), other.radius) and (m.line_clear(tip, other.eye()) or m.line_clear(tip, other.at_height(0.5))):
 			out.append(other)
@@ -338,13 +338,21 @@ static func _jaunt(m: Node, actor: Actor, aim: Vector3) -> String:
 
 ## Large Form needs the room for a body a third taller and half as wide again.
 static func _grow(m: Node, actor: Actor) -> String:
-	var after := Kin.body(actor.kin, true)
-	if not Landing.room(m.get_world_3d().direct_space_state, actor.position, after["radius"], [actor.get_rid()], C.LAYER_WORLD | C.LAYER_ACTOR, after["height"]):
+	if not room_to_grow(m, actor):
 		return "Здесь не вырасти: мало места"
-	actor.large_until = m.tick + C.KIN_LARGE_TICKS
+	grow(m, actor, m.tick + C.KIN_LARGE_TICKS)
+	return ""
+
+
+static func room_to_grow(m: Node, actor: Actor) -> bool:
+	var after := Kin.body(actor.kin, true)
+	return Landing.room(m.get_world_3d().direct_space_state, actor.position, after["radius"], [actor.get_rid()], C.LAYER_WORLD | C.LAYER_ACTOR, after["height"])
+
+
+static func grow(m: Node, actor: Actor, until: int) -> void:
+	actor.large_until = until
 	actor.measure()
 	m.emit("grow", {"actor": actor.id, "large": true})
-	return ""
 
 
 static func shrink(m: Node, actor: Actor) -> String:
@@ -370,7 +378,7 @@ static func felt(m: Node, actor: Actor) -> Array:
 	if actor.tremor_until <= m.tick or actor.form != "" or not Map.stone(actor.position.x, actor.position.z):
 		return out
 	for other: Actor in m.actors.values():
-		if other.is_foe() and other.in_fight() and other.falling_until == 0 and Map.stone(other.position.x, other.position.z) and other.position.distance_to(actor.position) <= C.KIN_TREMOR_RANGE:
+		if other.is_foe() and other.in_fight() and not other.gone() and Map.stone(other.position.x, other.position.z) and other.position.distance_to(actor.position) <= C.KIN_TREMOR_RANGE:
 			out.append([other.id, "steps"])
 	return out
 

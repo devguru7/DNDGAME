@@ -11,6 +11,7 @@ const Skills := preload("res://core/skills.gd")
 const Actor := preload("res://sim/actor.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Scrolls := preload("res://sim/scrolls.gd")
+const Grimoire := preload("res://sim/grimoire.gd")
 
 const NOT_YOURS := "Этой вещи у вас нет"
 const PAWS := "В облике зверя вещами не пользуются"
@@ -53,7 +54,7 @@ static func refit(m: Node, actor: Actor) -> void:
 	actor.stats = fresh
 	if actor.form != "":
 		actor.wear(actor.form)
-	actor.max_hp = int(fresh["max_hp"])
+	actor.max_hp = int(fresh["max_hp"]) + int(Grimoire.on(m, actor.id, "aid").get("left", 0))
 	actor.hp = mini(actor.hp, actor.max_hp) # and never more for putting something on
 
 
@@ -310,7 +311,7 @@ static func _drink(m: Node, actor: Actor, thing: Dictionary, target: Actor) -> S
 		return "Бонусное действие ещё не восстановилось"
 	var facts: Dictionary = Items.ALL[thing["kind"]]
 	var drinker := actor
-	if target != null and target != actor and target.is_hero() and not target.dead and target.falling_until == 0 and _reaches(m, actor, target.position):
+	if target != null and target != actor and target.is_hero() and not target.dead and not target.gone() and _reaches(m, actor, target.position):
 		drinker = target
 	var amount := 0
 	if facts.has("heal"):

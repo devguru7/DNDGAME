@@ -4,6 +4,7 @@ extends RefCounted
 ## chosen only when the whole phrase is a formula; the nearest spell is never guessed.
 
 const Abilities := preload("res://core/abilities.gd")
+const Grimoire := preload("res://core/grimoire.gd")
 
 const SURE := 0.6 # the least confidence of any word
 const EXTRA := 2 # syllables the open recogniser may hear beyond the formula
@@ -18,22 +19,39 @@ const DECOYS := {"wizard": ["пламя свечи", "щит веры", "поп�
 	"paladin": ["божественная искра", "звезда сияй"],
 	"warlock": ["замёрз человек", "замёрзла человек", "тьма кругом", "злая шутка", "не сглаз", "не сглазил", "клинок сломан", "лозы держите", "звериный облик"],
 	"ranger": ["пёс ждать", "щит висит", "щит воина", "волшебная стрела", "сиди тихо", "пошли наверх", "пёс голодный", "включи микрофон", "скорый поход", "скоро ход", "шар катился", "шар покатился", "раны заживут", "раны затянулись", "раны затянутся"]}
+## Talk that sounds like a formula of the book, known while the spell lies on a key.
+const NEARBY := {"moonbeam": ["луна взошла", "луна скрылась", "луна зашла", "луна светит"]}
 const CANCEL := ["отмена", "отменить"]
 ## Everyday words give ordinary speech somewhere to go instead of a formula.
 const COMMON := "не ни нет как где кто что это мне меня у на в и а ну да он она мы ты я его если или уже был была было надо сейчас потом может давай скажи сказать говорю говорить кидай хочу дай с из за по под сюда там тут еще какой почему когда когда-нибудь пожалуйста будет вот вчера кончились нас мой моя твой только очень бы же"
 
 
+## An ability of a class or a spell of the grimoire: no name is in both tables.
+static func entry(id: String) -> Dictionary:
+	return Abilities.ALL[id] if Abilities.ALL.has(id) else Grimoire.ALL[id]
+
+
+## Everything this hero can say. book: the spells on the four quick keys.
+static func spoken(kind: String, book: Array = []) -> Array:
+	return Abilities.spoken(kind) + book
+
+
+static func _ways(id: String) -> Array:
+	return entry(id)["voice"] + entry(id).get("heard", [])
+
+
 ## What the narrow recogniser listens for. Words missing from its dictionary are left out.
-static func grammar(kind: String, knows := Callable()) -> PackedStringArray:
+static func grammar(kind: String, knows := Callable(), book: Array = []) -> PackedStringArray:
 	var out := PackedStringArray()
-	for id: String in Abilities.spoken(kind):
-		var entry: Dictionary = Abilities.ALL[id]
-		for phrase: String in entry["voice"] + entry["heard"] + ([entry["word"]] if entry.has("word") else []):
+	for id: String in spoken(kind, book):
+		for phrase: String in _ways(id) + ([entry(id)["word"]] if entry(id).has("word") else []):
 			out.append(phrase.to_lower().replace(",", ""))
-	for start: String in starts(kind):
+	for start: String in starts(kind, book):
 		out.append(start)
 	out.append_array(PackedStringArray(DECOYS.get(kind, [])))
-	out.append_array(foreign(kind))
+	for id: String in book:
+		out.append_array(PackedStringArray(NEARBY.get(id, [])))
+	out.append_array(foreign(kind, book))
 	out.append_array(PackedStringArray(CANCEL))
 	out.append_array(COMMON.split(" "))
 	if knows.is_valid():
@@ -46,22 +64,23 @@ static func grammar(kind: String, knows := Callable()) -> PackedStringArray:
 	return out
 
 
-## What the other classes say: known as it is, a friend's spell does not become one's own.
-static func foreign(kind: String) -> PackedStringArray:
+## What the other classes say and what waits in the book without a key: known as it is, a
+## friend's spell does not become one's own.
+static func foreign(kind: String, book: Array = []) -> PackedStringArray:
 	var out := PackedStringArray()
-	for id: String in Abilities.ALL:
-		for phrase: String in Abilities.ALL[id].get("voice", []):
+	for id: String in Abilities.ALL.keys() + Grimoire.ALL.keys():
+		for phrase: String in entry(id).get("voice", []):
 			var text := phrase.to_lower().replace(",", "")
-			if exact(kind, Abilities.normal(phrase)) == "" and text not in out:
+			if exact(kind, Abilities.normal(phrase), book) == "" and text not in out:
 				out.append(text)
 	return out
 
 
 ## First words shared by two abilities: {"огненный": ["fire_bolt", "fireball"]}.
-static func starts(kind: String) -> Dictionary:
+static func starts(kind: String, book: Array = []) -> Dictionary:
 	var found := {}
-	for id: String in Abilities.spoken(kind):
-		for phrase: String in Abilities.ALL[id]["voice"]:
+	for id: String in spoken(kind, book):
+		for phrase: String in entry(id)["voice"]:
 			var words := Abilities.normal(phrase).split(" ")
 			if words.size() > 1:
 				var owners: Array = found.get_or_add(words[0], [])
@@ -73,9 +92,9 @@ static func starts(kind: String) -> Dictionary:
 	return found
 
 
-static func exact(kind: String, text: String) -> String:
-	for id: String in Abilities.spoken(kind):
-		for phrase: String in Abilities.ALL[id]["voice"] + Abilities.ALL[id]["heard"]:
+static func exact(kind: String, text: String, book: Array = []) -> String:
+	for id: String in spoken(kind, book):
+		for phrase: String in _ways(id):
 			if Abilities.normal(phrase) == text:
 				return id
 	return ""
@@ -88,18 +107,23 @@ static func syllables(text: String) -> int:
 	return count
 
 
+## The last word of the short formula: enough to choose between two that begin alike.
+static func _last(id: String) -> String:
+	return Abilities.normal(entry(id)["voice"][1]).get_slice(" ", 1) if entry(id)["voice"].size() > 1 else ""
+
+
 ## What the page may answer to while the player still speaks. It never casts anything.
-static func guess(kind: String, parts: Array) -> Array:
+static func guess(kind: String, parts: Array, book: Array = []) -> Array:
 	var text := _joined(parts, "partial")
-	var id := exact(kind, text)
-	return [id] if id != "" else starts(kind).get(text, [])
+	var id := exact(kind, text, book)
+	return [id] if id != "" else starts(kind, book).get(text, [])
 
 
 ## heard: {"formula": [{"text", "result": [{"conf"}]}], "speech": [{"text"}]}.
 ## between: two abilities on offer, so that one word is enough to choose.
 ## Returns {"verdict": "cast", "id"}, {"verdict": "choose", "ids"}, {"verdict": "cancel"} or
 ## {"verdict": "none", "why": "silence" | "refusal" | "unsure" | "other"}, always with "text".
-static func judge(kind: String, heard: Dictionary, between: Array = []) -> Dictionary:
+static func judge(kind: String, heard: Dictionary, between: Array = [], book: Array = []) -> Dictionary:
 	var text := _joined(heard.get("formula", []), "")
 	var speech := _joined(heard.get("speech", []), "")
 	var shown := speech if speech != "" else text
@@ -114,15 +138,16 @@ static func judge(kind: String, heard: Dictionary, between: Array = []) -> Dicti
 		text = bare
 	if text in CANCEL:
 		return {"verdict": "cancel", "text": text}
-	var id := exact(kind, text)
-	var ids: Array = starts(kind).get(text, [])
+	var id := exact(kind, text, book)
+	var ids: Array = starts(kind, book).get(text, [])
 	if id == "":
 		for other: String in between:
-			if Abilities.ALL[other].get("word", "") == text:
+			if entry(other).get("word", _last(other)) == text:
 				id = other
 				ids = []
 	if id == "" and ids.is_empty():
-		return {"verdict": "none", "why": "other", "text": shown}
+		var closed := exact("", text, Grimoire.list_of(kind) if Grimoire.ROOM.has(kind) else [])
+		return {"verdict": "none", "why": "closed" if closed != "" else "other", "text": entry(closed)["name"] if closed != "" else shown}
 	if syllables(speech) - syllables(text) > EXTRA:
 		return {"verdict": "none", "why": "other", "text": speech}
 	if _aside(heard["formula"], heard.get("speech", [])) > ASIDE:

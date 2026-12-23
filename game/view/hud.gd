@@ -30,6 +30,7 @@ var _prompt := Label.new()
 var _log := Label.new()
 var _toast := Label.new()
 var _alarm := Label.new()
+const DARK := Color(0.01, 0.015, 0.02, 0.965)
 var _crosshair := Label.new()
 var _invite := VBoxContainer.new()
 var _dark := ColorRect.new() # a blinded hero sees no more than this
@@ -97,6 +98,22 @@ func _backdrop(node: Label) -> void:
 	node.add_theme_stylebox_override("normal", style)
 
 
+## Health, state and journal stand above the lines of abilities, however many there are.
+func _stack() -> void:
+	var over := maxf(84.0, _abilities.size.y + 28.0)
+	for entry: Array in [[_health, over], [_self, over + 26.0], [_log, over + 2.0]]:
+		var node: Control = entry[0]
+		var tall := node.offset_bottom - node.offset_top
+		node.offset_bottom = -float(entry[1])
+		node.offset_top = node.offset_bottom - tall
+
+
+## The page of the book lies where the hero's lines and the journal are. The bar of health stays.
+func make_room(yes: bool) -> void:
+	_self.visible = not yes
+	_log.visible = not yes
+
+
 func _button(parent: Control, text: String, name: String) -> Button:
 	var button := Button.new()
 	button.text = text
@@ -110,7 +127,7 @@ func setup(master: bool) -> void:
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
-	_dark.color = Color(0.01, 0.015, 0.02, 0.965)
+	_dark.color = DARK
 	_dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_dark.visible = false
 	_root.add_child(_dark) # over the world, under every word
@@ -138,8 +155,6 @@ func setup(master: bool) -> void:
 	_subtitle.add_theme_color_override("font_color", Color(1.0, 0.92, 0.7))
 	_label(_self, Control.PRESET_BOTTOM_LEFT, 20)
 	_self.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_self.offset_bottom -= 94 # above the two lines of abilities
-	_self.offset_top -= 94
 	_health.show_percentage = false
 	_health.custom_minimum_size = Vector2(240, 14)
 	for pair: Array in [["background", Color(0.12, 0.05, 0.05, 0.85)], ["fill", Color(0.78, 0.22, 0.18)]]:
@@ -148,8 +163,6 @@ func setup(master: bool) -> void:
 		_health.add_theme_stylebox_override(pair[0], style)
 	_root.add_child(_health)
 	_health.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 16)
-	_health.offset_top -= 68
-	_health.offset_bottom -= 68
 	_health.visible = not master
 	_label(_abilities, Control.PRESET_CENTER_BOTTOM, 18)
 	_abilities.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -170,11 +183,11 @@ func setup(master: bool) -> void:
 	_log.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_log.custom_minimum_size = Vector2(370, 0)
 	_log.offset_left = _log.offset_right - 370
-	_log.offset_bottom -= 70
-	_log.offset_top -= 70
 	if master: # the right edge belongs to the master's panel
 		_log.offset_left -= 300
 		_log.offset_right -= 300
+	_abilities.resized.connect(_stack)
+	_stack()
 	_label(_status, Control.PRESET_CENTER_BOTTOM, 15)
 	_status.offset_top -= 42
 	_status.offset_bottom -= 42
@@ -494,8 +507,10 @@ func set_alarm(text: String) -> void:
 	_alarm.text = text
 
 
-func set_blind(on: bool) -> void:
-	_dark.visible = on
+## haze: standing in a cloud, where at least the light comes through.
+func set_blind(on: bool, haze := Color(0, 0, 0, 0)) -> void:
+	_dark.visible = on or haze.a > 0.0
+	_dark.color = DARK if on else haze
 
 
 func set_gm_info(text: String) -> void:

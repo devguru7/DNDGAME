@@ -68,7 +68,13 @@ var _first_person := false
 var _hidden := false
 var _near := false
 var _large := false
-var _stone: StandardMaterial3D # petrified: laid over everything
+var _stone: StandardMaterial3D # petrified, barked or red-hot: laid over everything
+var _coat := Color(0, 0, 0, 0)
+var coat := Color(0, 0, 0, 0) # what a spell has covered the body with, see grimoire_view.gd
+var ghostly := 0.0 # how much of a phantom it is: a reflection, not a body
+var lift := 0.0 # metres above the floor
+var shrunk := 1.0 # an enemy made smaller
+var echoes: Array[Node3D] = [] # reflections that repeat every movement
 var _frozen := false
 var _faint := 0.0
 var _back_shield: Node3D # where the shield hangs while both hands hold the sword
@@ -349,7 +355,7 @@ func apply(state: Dictionary) -> void:
 		_show("Stowed", state.get("react", "") != "on")
 	var ailing := Conditions.present(state)
 	_fade(state.get("hidden", false) or "invisible" in ailing)
-	_turn_to_stone("petrified" in ailing)
+	_cover(Color(0.52, 0.53, 0.52, 0.86) if "petrified" in ailing else coat)
 	_frozen = "petrified" in ailing or "paralyzed" in ailing
 	_motion.dazed = Conditions.helpless(state) != "" and not _frozen
 	_motion.angry = kind == "barbarian" and state.get("rage", 0) > 0
@@ -375,13 +381,14 @@ func apply(state: Dictionary) -> void:
 	_label.modulate = Color(1.0, 0.72, 0.5) if C.MONSTERS.has(kind) else Color(0.85, 0.95, 1.0)
 
 
-func _turn_to_stone(on: bool) -> void:
-	if on == (_stone != null):
+func _cover(color: Color) -> void:
+	if color == _coat:
 		return
+	_coat = color
 	_stone = null
-	if on:
+	if color.a > 0.0:
 		_stone = StandardMaterial3D.new()
-		_stone.albedo_color = Color(0.52, 0.53, 0.52, 0.86)
+		_stone.albedo_color = color
 		_stone.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	for mesh: Node in _body.find_children("*", "MeshInstance3D", true, false):
 		(mesh as MeshInstance3D).material_overlay = _stone
@@ -592,7 +599,7 @@ func set_near(on: bool) -> void:
 
 
 func _repaint() -> void:
-	var faint := 0.8 if _near else (0.65 if _hidden else 0.0)
+	var faint := maxf(ghostly, 0.8 if _near else (0.65 if _hidden else 0.0))
 	if faint == _faint:
 		return
 	_faint = faint
@@ -653,8 +660,20 @@ func set_first_person(on: bool) -> void:
 		arm.scale = Vector3.ONE * ((0.6 if side[1] > 0 or kind == "bard" else 0.5) if on else 1.0)
 
 
+## Something a spell hangs on a joint: "RightItem", "Head", … Falls back to the body.
+func wear(joint: String, thing: Node3D) -> void:
+	(_joints[joint] if _joints.has(joint) else _body).add_child(thing)
+
+
+func set_ghostly(how: float) -> void:
+	ghostly = how
+	_repaint()
+
+
 ## Both hands come forward to shape a spell; a priest lifts the open hand.
 func cast(clip := "") -> void:
+	for echo in echoes:
+		echo.cast(clip)
 	if form != "":
 		_motion.play("bark" if form == "hound" else "howl")
 		return
@@ -722,6 +741,8 @@ func glide() -> void:
 
 ## move: the blow the server names, a monk's fist, palm or foot.
 func swing(move := "") -> void:
+	for echo in echoes:
+		echo.swing(move)
 	_windup = 0.0
 	_swings += 1
 	if kind == "monk":
@@ -803,17 +824,17 @@ func _process(delta: float) -> void:
 		rotation.y = lerp_angle(rotation.y, target_yaw, 1.0 - exp(-delta * 20.0))
 	var down: bool = data["dead"] or data["prone"] or data.get("captured", false)
 	var lies := down and not _first_person
-	if not is_equal_approx(_body.scale.x, _size):
-		_body.scale = Vector3.ONE * lerpf(_body.scale.x, _size, 1.0 - exp(-delta * 5.0))
+	if not is_equal_approx(_body.scale.x, _size * shrunk):
+		_body.scale = Vector3.ONE * lerpf(_body.scale.x, _size * shrunk, 1.0 - exp(-delta * 5.0))
 	if form == "":
 		_body.rotation.x = lerp_angle(_body.rotation.x, PI / 2 if lies else 0.0, 1.0 - exp(-delta * 12.0))
 		_body.rotation.z = _body.rotation.z + delta * 6.0 if falling and not _first_person else 0.0
-		_body.position.y = lerpf(_body.position.y, 0.27 * _body.scale.x if down else 0.0, 1.0 - exp(-delta * 12.0))
+		_body.position.y = lerpf(_body.position.y, 0.27 * _body.scale.x if down else lift, 1.0 - exp(-delta * (12.0 if down else 5.0)))
 	else: # a beast lies on its side
 		_body.rotation.z = _body.rotation.z + delta * 6.0 if falling and not _first_person else lerp_angle(_body.rotation.z, PI / 2 if lies else 0.0, 1.0 - exp(-delta * 12.0))
 		var height: float = Forms.body(form)["height"]
 		_body.position.x = lerpf(_body.position.x, height * 0.6 if lies else 0.0, 1.0 - exp(-delta * 12.0))
-		_body.position.y = lerpf(_body.position.y, height * 0.19 if lies else 0.0, 1.0 - exp(-delta * 12.0))
+		_body.position.y = lerpf(_body.position.y, height * 0.19 if lies else lift, 1.0 - exp(-delta * 12.0))
 	if _die != null and _die.visible:
 		_die.rotation.y += delta * 2.0
 		_die.position.y = _crown() + 0.03 * sin(Time.get_ticks_msec() * 0.003)

@@ -371,7 +371,7 @@ static func _in_cone(m: Node, actor: Actor, length: float) -> Array[Actor]:
 	var out: Array[Actor] = []
 	var tip := mouth(actor.position, actor.tall)
 	for other: Actor in m.Powers._all(m):
-		if other == actor or other.dead or other.captured or other.falling_until > 0 or (not other.is_foe() and not m.friendly_fire):
+		if other == actor or other.dead or other.captured or other.gone() or (not other.is_foe() and not m.friendly_fire):
 			continue
 		if Sorcery.in_cone(tip, actor.forward(), length, other.at_height(1.0), other.radius) and (m.line_clear(tip, other.eye()) or m.line_clear(tip, other.at_height(0.5))):
 			out.append(other)

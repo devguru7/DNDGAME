@@ -31,6 +31,7 @@ var fault := "" # why not ready, for the player
 var level := 0.0 # loudness of the last moment, 0..1
 var gain := 1.0
 var auto := false # the end of the phrase ends the request
+var reserved := false # a trial in the settings listens for a class of its own
 var measured := {} # {"wait": ms from the end of the request to the answer}
 var raw: Dictionary = {} # what both recognisers wrote last; stays in memory, for tests/voice_bench.gd
 
@@ -40,6 +41,7 @@ var _wake := Semaphore.new()
 var _jobs: Array = [] # [what, request, ...]
 var _waiting := 0 # frames sent to the thread and not heard yet
 var _kind := ""
+var _book: Array = []
 var _next := 0
 var _request := 0 # the open one, 0 when nobody speaks
 var _stage := 0 # of the open request: 1 listening, 2 the last sounds, 3 waiting for the answer
@@ -108,18 +110,19 @@ func _exit_tree() -> void:
 		current = null
 
 
-## Which formulas to listen for. Changes with the hero.
-func prepare(kind: String) -> void:
-	if kind == _kind:
+## Which formulas to listen for. Changes with the hero and with the spells on the quick keys.
+func prepare(kind: String, book: Array = []) -> void:
+	if kind == _kind and book == _book:
 		return
 	drop()
 	_kind = kind
+	_book = book.duplicate()
 	if _thread != null:
 		_prepare()
 
 
 func _prepare() -> void:
-	_send(["prepare", 0, _kind, _rate()])
+	_send(["prepare", 0, _kind, _rate(), _book])
 
 
 func _rate() -> float:
@@ -298,7 +301,7 @@ func _partial(id: int, text: String, over: bool) -> void:
 		return
 	var parsed: Variant = JSON.parse_string(text)
 	if parsed is Array:
-		guessed.emit(id, Phrases.guess(_kind, parsed))
+		guessed.emit(id, Phrases.guess(_kind, parsed, _book))
 	if over and auto and _stage == 1:
 		_ended_at = Time.get_ticks_msec()
 		_close()
@@ -311,7 +314,7 @@ func _heard(id: int, text: String, peak: int) -> void:
 	_stage = 0
 	var parsed: Variant = JSON.parse_string(text)
 	raw = parsed if parsed is Dictionary else {}
-	var verdict := Phrases.judge(_kind, raw, _between)
+	var verdict := Phrases.judge(_kind, raw, _between, _book)
 	if peak < QUIET:
 		verdict = {"verdict": "none", "why": "silence", "text": ""}
 	_answer(id, verdict)
@@ -355,7 +358,7 @@ func _work() -> void:
 				_opened.call_deferred(error)
 			"prepare":
 				var knows := func(word: String) -> bool: return engine.knows(word) != ""
-				var problem: String = engine.configure(JSON.stringify(Phrases.grammar(job[2], knows)), float(job[3]))
+				var problem: String = engine.configure(JSON.stringify(Phrases.grammar(job[2], knows, job[4])), float(job[3]))
 				if problem != "":
 					_opened.call_deferred(problem)
 				request = 0

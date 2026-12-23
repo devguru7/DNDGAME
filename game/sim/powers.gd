@@ -22,6 +22,7 @@ const Scrolls := preload("res://sim/scrolls.gd")
 const Kindred := preload("res://sim/kindred.gd")
 const Kin := preload("res://core/kin.gd")
 const Sorcery := preload("res://core/sorcery.gd")
+const Grimoire := preload("res://sim/grimoire.gd")
 
 
 # --- dice ------------------------------------------------------------------
@@ -33,9 +34,9 @@ static func blessed(m: Node, actor: Actor) -> bool:
 	return actor.brews.has("heroism")
 
 
-## Several blessings still give one d4, and only to attacks and saves.
+## Several blessings still give one d4, and only to attacks and saves. A bane takes one.
 static func bless_die(m: Node, actor: Actor) -> int:
-	return m.dice.roll(4) if actor.is_hero() and blessed(m, actor) else 0
+	return (m.dice.roll(4) if actor.is_hero() and blessed(m, actor) else 0) - (m.dice.roll(4) if Grimoire.baned(m, actor) else 0)
 
 
 ## Heroic inspiration rerolls one failed d20; the new face has to be kept.
@@ -67,11 +68,12 @@ static func rescue(m: Node, actor: Actor, face: int, bonus: int, goal: int, atta
 static func save(m: Node, actor: Actor, ability: String, dc: int, cover := 0, favoured := false, hindered := false, against := "") -> Dictionary:
 	if actor.under("limp") and ability in ["str", "dex"]:
 		return {"face": 0, "bonus": 0, "bless": 0, "saved": false}
-	var bonus := int(actor.stats[ability + "_save"]) + cover + Paladin.aura(m, actor) - Ailments.burden(actor)
+	var charmed: Array = Grimoire.save_tilt(m, actor, ability, against)
+	var bonus := int(actor.stats[ability + "_save"]) + cover + Paladin.aura(m, actor) - Ailments.burden(actor) + int(charmed[0])
 	# Danger Sense helps a barbarian who can act, a rage every barbarian's Strength.
 	var better := actor.kind == "barbarian" and ((ability == "dex" and actor.can_act()) or (ability == "str" and raging(m, actor)))
-	better = better or favoured or against == "poisoned" and actor.brews.has("antitoxin") or ability == "dex" and (Monk.evades(m, actor) or Scrolls.hasted(m, actor)) or Kin.favours(Kindred.of(actor), ability, against)
-	var face := Kindred.d20(m, actor, better, hindered or ability == "dex" and actor.has("restrained") or ability == "str" and Kindred.enfeebled(m, actor))
+	better = better or charmed[1] or favoured or against == "poisoned" and actor.brews.has("antitoxin") or ability == "dex" and (Monk.evades(m, actor) or Scrolls.hasted(m, actor)) or Kin.favours(Kindred.of(actor), ability, against)
+	var face := Kindred.d20(m, actor, better, hindered or charmed[2] or ability == "dex" and actor.has("restrained") or ability == "str" and Kindred.enfeebled(m, actor))
 	var extra := bless_die(m, actor)
 	var last := rescue(m, actor, face, bonus + extra, dc)
 	bonus += last["extra"]
@@ -83,14 +85,15 @@ static func save(m: Node, actor: Actor, ability: String, dc: int, cover := 0, fa
 ## the situation gives: 1 advantage, -1 disadvantage; the conditions add their own, a
 ## listener charmed by the hero is easier to talk to, and a bard performs by playing.
 static func check(m: Node, actor: Actor, skill: String, dc: int, mode := 0, listener: Actor = null) -> Dictionary:
-	var bonus := Skills.bonus(actor.stats, skill) - Ailments.burden(actor) + (Ranger.hush(m, actor) if skill == "stealth" else 0)
+	var charmed: Array = Grimoire.check_tilt(m, actor, skill)
+	var bonus: int = Skills.bonus(actor.stats, skill) - Ailments.burden(actor) + int(charmed[0]) + (Ranger.hush(m, actor) if skill == "stealth" else 0)
 	var strong: bool = Skills.LIST[skill][0] == "str"
 	if raging(m, actor) and skill in PRIMAL: # Primal Knowledge: these become Strength checks
 		bonus += Skills.modifier(int(actor.stats["abilities"]["str"])) - Skills.modifier(int(actor.stats["abilities"][Skills.LIST[skill][0]]))
 		strong = true
 	var fond: bool = listener != null and skill in Skills.SOCIAL and Ailments.charmed_by(listener, actor)
 	var played: bool = skill == "performance" and Skills.handy(actor.stats, skill) or skill in actor.stats.get("gear", {}).get("eager", [])
-	var face := Kindred.d20(m, actor, mode > 0 or fond or played or strong and (raging(m, actor) or actor.large_until > m.tick), mode < 0 or Ailments.weak(m, actor, Skills.LIST[skill][0]))
+	var face := Kindred.d20(m, actor, mode > 0 or charmed[1] or fond or played or strong and (raging(m, actor) or actor.large_until > m.tick), mode < 0 or charmed[2] or Ailments.weak(m, actor, Skills.LIST[skill][0]))
 	var last := rescue(m, actor, face, bonus, dc)
 	face = last["face"]
 	bonus += last["extra"]
@@ -122,7 +125,10 @@ static func raging(m: Node, actor: Actor) -> bool:
 ## What is left of the damage after resistance, vulnerability and immunity; a saved half
 ## has already been taken. Stone resists everything, rage only weapons and falls.
 static func soak(m: Node, target: Actor, amount: int, type: String) -> int:
-	var resistant: bool = type in target.stats.get("resist", []) or target.brews.has("resist_" + type) or (type in HARD and raging(m, target)) or target.has("petrified")
+	if Grimoire.immune(m, target, type):
+		return 0
+	amount = Grimoire.ease(m, target, amount, type)
+	var resistant: bool = type in target.stats.get("resist", []) or Grimoire.resists(m, target, type) or target.brews.has("resist_" + type) or (type in HARD and raging(m, target)) or target.has("petrified")
 	return Rules.soak(amount, resistant, type in target.stats.get("vulnerable", []), type in target.stats.get("immune", []))
 
 
@@ -207,14 +213,16 @@ static func armor(m: Node, actor: Actor) -> int:
 		value = C.SHADOW_AC + int(actor.stats.get("gear", {}).get("ac", 0))
 	elif actor.grip != "two":
 		value += int(actor.stats.get("gear", {}).get("guard", 0))
+	value = Grimoire.armor(m, actor, value)
 	if actor.shield_until > m.tick:
 		value += C.SHIELD_AC
 	if Scrolls.hasted(m, actor):
 		value += C.HASTE_AC
 	for other: Actor in m.actors.values():
 		if other.conc.get("kind", "") == "faith" and actor.id in other.conc["targets"]:
-			return value + C.FAITH_AC
-	return value
+			value += C.FAITH_AC
+			break
+	return Grimoire.armor_more(m, actor, value)
 
 
 const CHARMED := "Вы очарованы: поднять руку на эту цель нельзя"
@@ -258,9 +266,15 @@ static func _spend(m: Node, actor: Actor, circle: int) -> void:
 		actor.slot_lock_until = m.tick + C.SLOT_LOCK_TICKS
 	actor.hidden = 0 # the words give the caster away
 	actor.channel_until = 0
+	Grimoire.unwarded(m, actor)
 
 
 # --- health ----------------------------------------------------------------
+
+## The dice of healing: all at their highest for whoever has a beacon of hope.
+static func mend(m: Node, target: Actor, count: int, sides: int) -> int:
+	return count * sides if not Grimoire.on(m, target.id, "beacon_of_hope").is_empty() else Rules.total(m.dice.rolls(count, sides))
+
 
 static func heal(m: Node, target: Actor, amount: int) -> int:
 	if target.dead or target.captured or amount <= 0 or target.chilled_until > m.tick:
@@ -285,6 +299,7 @@ static func end_concentration(m: Node, caster: Actor, reason: String) -> void:
 		Ailments.lift(m, other, kind, caster.id)
 	if kind == "haste":
 		Scrolls.tire(m, caster.id)
+	Grimoire.dropped(m, caster.id, kind)
 	m.emit("conc_end", {"actor": caster.id, "spell": kind, "reason": reason})
 
 
@@ -309,6 +324,8 @@ static func concentration_damage(m: Node, caster: Actor, amount: int) -> void:
 
 ## Difficult ground: ice for everybody, roots for everybody as well, their caster included.
 static func rough_ground(m: Node, actor: Actor) -> bool:
+	if actor.flying:
+		return false
 	for caster: Actor in m.actors.values():
 		if caster.conc.get("kind", "") == "entangle" and Druid.rooted_ground(caster.conc["zone"]["at"], caster.conc["zone"]["dir"], actor.position):
 			return true
@@ -341,7 +358,7 @@ static func upkeep(m: Node, actor: Actor) -> void:
 	Scrolls.upkeep(m, actor)
 	if actor.surge_swings > 0 and m.tick >= actor.surge_until:
 		actor.surge_swings = 0
-	actor.slowed = actor.slow_until > m.tick or rough_ground(m, actor)
+	actor.slowed = actor.slow_until > m.tick or actor.mired or rough_ground(m, actor)
 	if actor.grappled_by != 0:
 		_held(m, actor)
 	Ailments.upkeep(m, actor)
@@ -560,7 +577,7 @@ static func _divine_spark(m: Node, actor: Actor, target: Actor) -> String:
 	if actor.sparks <= 0:
 		return "Божественный канал исчерпан до отдыха"
 	var goal := target if target != null else actor
-	if goal.dead or goal.captured or goal.falling_until > 0:
+	if goal.dead or goal.captured or goal.gone():
 		return "Эту цель не достать"
 	if goal != actor and (actor.eye().distance_to(goal.eye()) > C.SPARK_RANGE or not (m.line_clear(actor.eye(), goal.eye()) or m.line_clear(actor.eye(), goal.position + Vector3(0, 0.3, 0)))):
 		return "Цели не видно или она дальше 9 м"
@@ -574,7 +591,7 @@ static func _divine_spark(m: Node, actor: Actor, target: Actor) -> String:
 	actor.attack_ready_at = m.tick + C.PRIEST_INTERVAL
 	actor.channel_until = 0
 	actor.hidden = 0
-	var amount: int = m.dice.roll(8) + 4
+	var amount: int = (m.dice.roll(8) if goal.is_foe() else mend(m, goal, 1, 8)) + 4
 	if not goal.is_foe():
 		m.emit("heal", {"actor": actor.id, "target": goal.id, "amount": heal(m, goal, amount), "what": "Божественная искра"})
 		return ""
@@ -595,7 +612,7 @@ static func _potion(m: Node, actor: Actor, target: Actor) -> String:
 	if actor.potions <= 0:
 		return "Зелья кончились"
 	var drinker := actor
-	if target != null and target != actor and not target.is_foe() and not target.dead and target.falling_until == 0 \
+	if target != null and target != actor and not target.is_foe() and not target.dead and not target.gone() \
 			and actor.flat_distance(target.position) <= C.REACH + 0.3 and absf(actor.position.y - target.position.y) < 1.2:
 		drinker = target
 	if drinker.hp >= drinker.max_hp:
@@ -603,15 +620,16 @@ static func _potion(m: Node, actor: Actor, target: Actor) -> String:
 	actor.potions -= 1
 	actor.bonus_ready_at = m.tick + C.BONUS_TICKS
 	actor.channel_until = 0
-	m.emit("heal", {"actor": actor.id, "target": drinker.id, "amount": heal(m, drinker, Rules.total(m.dice.rolls(2, 4)) + 2), "what": "Зелье лечения"})
+	m.emit("heal", {"actor": actor.id, "target": drinker.id, "amount": heal(m, drinker, mend(m, drinker, 2, 4) + 2), "what": "Зелье лечения"})
 	return ""
 
 
-## A short rest: hit dice until whole, then what each class gets back.
-static func rest(m: Node) -> void:
+## A short rest: hit dice until whole, then what each class gets back. only: whom a prayer
+## reaches; nobody means everybody.
+static func rest(m: Node, only: Array = []) -> void:
 	var lines: Array = []
 	for hero: Actor in _all(m):
-		if not hero.is_hero() or hero.dead or hero.hp <= 0:
+		if not only.is_empty() and hero not in only or not hero.is_hero() or hero.dead or hero.hp <= 0:
 			continue
 		var before := hero.hp
 		while hero.hp < hero.max_hp and hero.hit_dice > 0:
@@ -671,7 +689,7 @@ static func _second_wind(m: Node, actor: Actor) -> String:
 		return "Вы и так целы"
 	actor.winds -= 1
 	actor.bonus_ready_at = m.tick + C.BONUS_TICKS
-	var healed := heal(m, actor, m.dice.roll(10) + 5)
+	var healed := heal(m, actor, mend(m, actor, 1, 10) + 5)
 	actor.disengage_until = m.tick + C.TPS # a step back that provokes nobody
 	m.emit("heal", {"actor": actor.id, "target": actor.id, "amount": healed, "what": "Второе дыхание"})
 	return ""
@@ -712,7 +730,7 @@ static func explode(m: Node, actor: Actor, aim: Vector3, total: int, dc: int, el
 	center -= (center - actor.eye()).normalized() * 0.15
 	var caught: Array = []
 	for other: Actor in _all(m):
-		if other.dead or other.falling_until > 0 or (not other.is_foe() and other != actor and not m.friendly_fire):
+		if other.dead or other.gone() or (not other.is_foe() and other != actor and not m.friendly_fire):
 			continue
 		var middle: Vector3 = other.at_height(0.9)
 		if center.distance_to(middle) > C.FIREBALL_RADIUS + other.radius:
@@ -838,7 +856,7 @@ static func _healing_word(m: Node, actor: Actor, target: Actor, highest: bool) -
 	if reason != "":
 		return reason
 	var ally := target if target != null and not target.is_foe() else actor
-	if ally.dead or ally.falling_until > 0:
+	if ally.dead or ally.gone():
 		return "Эту цель уже не вылечить"
 	if actor.eye().distance_to(ally.eye()) > C.HEAL_RANGE or not (ally == actor or m.line_clear(actor.eye(), ally.eye()) or m.line_clear(actor.eye(), ally.position + Vector3(0, 0.3, 0))):
 		return "Союзника не видно или он дальше 18 м"
@@ -852,7 +870,7 @@ static func _healing_word(m: Node, actor: Actor, target: Actor, highest: bool) -
 	_spend(m, actor, slot["circle"])
 	actor.bonus_ready_at = m.tick + C.BONUS_TICKS
 	var circle: int = slot["circle"]
-	var healed := heal(m, ally, Rules.total(m.dice.rolls(2 * circle, 4)) + 4)
+	var healed := heal(m, ally, mend(m, ally, 2 * circle, 4) + 4)
 	m.emit("heal", {"actor": actor.id, "target": ally.id, "amount": healed, "what": "Лечащее слово %s" % ["I", "II", "III"][circle - 1]})
 	return ""
 

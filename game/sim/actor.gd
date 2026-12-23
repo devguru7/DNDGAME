@@ -10,6 +10,7 @@ const Sorcery := preload("res://core/sorcery.gd")
 const Pact := preload("res://core/pact.gd")
 const Kin := preload("res://core/kin.gd")
 const Kindred := preload("res://sim/kindred.gd")
+const Grimoire := preload("res://core/grimoire.gd")
 
 var id := 0
 var kind := "fighter"
@@ -176,6 +177,15 @@ var brews: Dictionary = {} # what was drunk and still works, core/items.gd BREWS
 var ablaze := 0 # anybody: the tick the fire bites next, 0 when not burning
 var pinned_until := 0 # anybody: stepped on a caltrop
 var lent := 0 # the circle of a spell cast for free, only while it is being cast
+var studied: Array[String] = [] # the spells of the book this hero has prepared
+var sealed := false # the first of them was cast, so the choice is made
+var prayed := false # Prayer of Healing helps once until a long rest
+var away_until := 0 # anybody: blinked out of this world
+var feathered := false # a word has made the fall soft
+var leaping := false # this dodge is a leap of nine metres
+var mired := false # the ground or a spell halves the pace; these three are renewed every tick
+var flying := false
+var springy := false # the leap is ready
 var clock := 0 # the last tick this body moved, for the timed speed changes
 
 var _capsule := CollisionShape3D.new()
@@ -195,6 +205,7 @@ func setup(actor_id: int, actor_kind: String, data: Dictionary, at: Vector3) -> 
 	hp = max_hp
 	position = at
 	var body: Dictionary = C.HOUND if kind == "hound" else C.MONSTERS.get(kind, {})
+	studied.assign(Grimoire.FIRST.get(kind, []))
 	kin = data.get("kin", "")
 	line = data.get("line", "")
 	radius = float(body.get("radius", C.ACTOR_RADIUS))
@@ -278,6 +289,8 @@ func solid() -> void:
 ## Everything a class spends, as after a long rest.
 func refill() -> void:
 	potions = C.POTIONS
+	sealed = false
+	prayed = false
 	hit_dice = C.HIT_DICE
 	slots = C.slots_of(kind)
 	Kindred.refresh(self)
@@ -327,7 +340,12 @@ func is_foe() -> bool:
 
 ## Still a party to the fight: may be struck, helped and counted, even when helpless.
 func in_fight() -> bool:
-	return not dead and not captured and hp > 0 and falling_until == 0
+	return not dead and not captured and hp > 0 and not gone()
+
+
+## Out of everybody's reach for a moment: falling into the sea or blinked away.
+func gone() -> bool:
+	return falling_until > 0 or away_until > clock
 
 
 func can_act() -> bool:
@@ -358,13 +376,14 @@ func has(condition: String) -> bool:
 	return false
 
 
-## Whether magical darkness hides the other body from this one.
+## Whether magical darkness hides the other body from this one. The Devil's Sight pierces
+## darkness, not fog: those balls carry a third element.
 func dark_to(other: Node3D) -> bool:
 	if gloom.is_empty() or other == self:
 		return false
 	var there: Vector3 = other.eye()
 	if kind == "warlock" and "sight" in gifts and eye().distance_to(there) <= C.DEVIL_SIGHT:
-		return false
+		return Pact.veiled(eye(), there, gloom.filter(func(ball: Array) -> bool: return ball.size() > 2))
 	return Pact.veiled(eye(), there, gloom)
 
 
@@ -466,7 +485,7 @@ func move_tick(tick: int) -> void:
 		return
 	var feet := (2 if stride_until > tick else 0) - (2 if lamed_until > tick else 0) - exhaustion # in fives
 	var pace := maxf(0.0, base_speed + C.WALK_SPEED * Conditions.SLOWER * feet)
-	if haste_until > tick or heels_until > tick: # the two do not add up
+	if haste_until > tick or heels_until > tick or flying: # they do not add up
 		pace *= 2.0
 	var speed := pace * (C.RUN_SPEED / C.WALK_SPEED if running else 1.0)
 	if dash_until > tick:
@@ -478,7 +497,7 @@ func move_tick(tick: int) -> void:
 		speed = 0.0
 	if dodge_until >= tick: # exactly DODGE_TICKS steps after the press
 		direction = dodge_dir
-		speed = C.DODGE_DISTANCE / (float(C.DODGE_TICKS) / C.TPS)
+		speed = C.LEAP_DISTANCE / (float(C.LEAP_TICKS) / C.TPS) if leaping else C.DODGE_DISTANCE / (float(C.DODGE_TICKS) / C.TPS)
 	elif slowed or grappling != 0:
 		speed *= 0.5
 	if not fears.is_empty() and flee_until <= tick: # terror itself runs any way that leads out
@@ -541,6 +560,8 @@ func slide(motion: Vector3) -> void:
 	if gone.length() > longest:
 		position = from + gone.limit_length(longest)
 	position.y = Map.height_at(position.x, position.z)
+	if flying and position.y < from.y - 1.5: # wings do not carry anybody off the gallery by mistake
+		position = from
 
 
 func state() -> Dictionary:
@@ -554,7 +575,7 @@ func state() -> Dictionary:
 		"react": react, "slots": slots.duplicate(), "winds": winds, "surges": surges, "surge_swings": surge_swings,
 		"arrows": arrows, "weapon": weapon, "bonus_ready": bonus_ready_at, "reaction_ready": reaction_ready_at,
 		"slot_lock": slot_lock_until, "shield": shield_until, "hidden": hidden > 0, "conc": conc.get("kind", ""),
-		"dash": dash_until, "disengage": disengage_until, "slowed": slowed, "falling": falling_until > 0,
+		"dash": dash_until, "disengage": disengage_until, "slowed": slowed, "falling": falling_until > 0, "away": away_until, "flying": flying, "springy": springy, "leaping": leaping,
 		"inspiration": inspiration, "use_inspiration": use_inspiration, "grip": grip, "trick": trick,
 		"grappling": grappling, "grappled": grappled_by, "ailments": ailments.map(func(entry: Dictionary) -> Array: return [entry["kind"], entry["until"], entry["source"], entry.get("spell", "")]),
 		"exhaustion": exhaustion, "temp_hp": temp_hp, "fears": fears.duplicate(), "sparks": sparks, "potions": potions, "hit_dice": hit_dice,
@@ -565,8 +586,10 @@ func state() -> Dictionary:
 		"smite": smite, "smiting": smiting, "smite_free": smite_free, "lay": lay, "portion": portion, "blade": blade_until, "sense": sense_until, "searing": not searing.is_empty(),
 		"marks": marks, "prey": prey, "prey_used": prey_used, "snaring": snaring, "stride": stride_until, "haste": haste_until, "heels": heels_until, "died": died_at if dead else 0, "lamed": lamed_until, "pinned": pinned_until, "ablaze": ablaze > 0, "brews": brews.keys(), "owner": owner_id, "order": order if kind == "hound" else "",
 	}
+	if large_until > 0 or kin != "": # by blood or by a spell
+		out["large"] = large_until
 	if kin != "":
-		out.merge({"kin": kin, "line": line, "large": large_until, "blood": {"used": kin_used.duplicate(), "ready": kin_ready, "tremor": tremor_until}})
+		out.merge({"kin": kin, "line": line, "blood": {"used": kin_used.duplicate(), "ready": kin_ready, "tremor": tremor_until}})
 	if kind == "sorcerer":
 		out["sorcery"] = {"points": points, "innates": innates, "innate": innate_until, "element": element, "known": known.duplicate(), "craft": craft.duplicate(), "crafted": crafted}
 	if kind == "warlock":

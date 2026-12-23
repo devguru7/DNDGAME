@@ -25,7 +25,7 @@ static func inspire(m: Node, actor: Actor, target: Actor, alt: bool) -> String:
 		return "Кости вдохновения кончились: Shift вернёт одну за ячейку"
 	if target == null or not target.is_hero() or target == actor:
 		return "Наведите на союзника: себя вдохновить нельзя"
-	if not target.in_fight() or target.has("unconscious") or target.falling_until > 0:
+	if not target.in_fight() or target.has("unconscious") or target.gone():
 		return "Союзник вас сейчас не услышит"
 	if actor.eye().distance_to(target.eye()) > C.BARD_RANGE:
 		return "Слишком далеко: до 18 м"
@@ -199,7 +199,7 @@ static func pattern(m: Node, actor: Actor, aim: Vector3) -> String:
 	var victims: Array[Dictionary] = []
 	var caught: Array[Actor] = []
 	for other: Actor in m.Powers._all(m):
-		if other == actor or not other.in_fight() or other.falling_until > 0 or (not other.is_foe() and not m.friendly_fire) \
+		if other == actor or not other.in_fight() or other.gone() or (not other.is_foe() and not m.friendly_fire) \
 				or not in_square(center, dir, other.position) or other.has("blinded") or not m.line_clear(center + Vector3(0, 0.6, 0), other.eye()):
 			continue
 		var roll: Dictionary = m.Powers.save(m, other, "wis", C.SPELL_DC, 0, false, false, "charmed")
@@ -231,7 +231,7 @@ static func in_square(center: Vector3, dir: Vector3, point: Vector3, size := C.P
 static func dreamer_beside(m: Node, actor: Actor, reach := C.REACH) -> Actor:
 	var best: Actor = null
 	for other: Actor in m.Powers._all(m):
-		if other != actor and other.is_foe() == actor.is_foe() and Ailments.spellbound(other, "hypnotic") and actor.flat_distance(other.position) <= reach + other.radius \
+		if other != actor and other.is_foe() == actor.is_foe() and (Ailments.spellbound(other, "hypnotic") or Ailments.spellbound(other, "sleep")) and actor.flat_distance(other.position) <= reach + other.radius \
 				and absf(actor.position.y - other.position.y) < 1.2 and (best == null or actor.flat_distance(other.position) < actor.flat_distance(best.position)):
 			best = other
 	return best
@@ -245,4 +245,5 @@ static func shake(m: Node, actor: Actor, other: Actor) -> String:
 	actor.channel_until = 0
 	m.emit("shaken", {"actor": actor.id, "target": other.id})
 	Ailments.lift(m, other, "hypnotic")
+	Ailments.lift(m, other, "sleep")
 	return ""

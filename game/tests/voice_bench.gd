@@ -5,7 +5,8 @@ extends SceneTree
 ##   TB_CLIPS=<folder with list.json and .wav> godot --headless --path game \
 ##     --script res://tests/voice_bench.gd -- slice=0/4 snr=10
 ##
-## list.json: [[file without .wav, ability or "" for talk, class, text, speaker], ...].
+## list.json: [[file without .wav, ability or "" for talk, class, text, speaker, spells on the
+## four quick keys (may be left out)], ...].
 ## snr=N mixes in the game's own battle sounds N decibels below the voice. live=1 feeds
 ## the sound at the speed of speech and measures the wait from the end of the phrase.
 ## mic=<sink> plays the clips into that PulseAudio sink instead, and the game listens to the
@@ -47,11 +48,15 @@ func _replay(files: String) -> void:
 		for line in FileAccess.get_file_as_string(path).split("\n", false):
 			var record: Variant = JSON.parse_string(line)
 			if record is Array:
-				_count(count, notes, record[0], Phrases.judge(record[0][2], record[3]))
+				_count(count, notes, record[0], Phrases.judge(record[0][2], record[3], [], _keys(record[0])))
 	print("BENCH " + JSON.stringify(count))
 	for note: Array in notes:
 		print("  ", note)
 	quit(0)
+
+
+static func _keys(clip: Array) -> Array:
+	return clip[5] if clip.size() > 5 else []
 
 
 func _count(count: Dictionary, notes: Array, clip: Array, verdict: Dictionary) -> void:
@@ -144,7 +149,7 @@ func _run() -> void:
 	for index in range(int(part[0]), list.size(), int(part[1])):
 		var clip: Array = list[index]
 		if sink != "":
-			_voice.prepare(clip[2])
+			_voice.prepare(clip[2], _keys(clip))
 			await create_timer(0.4).timeout
 			_answer = {}
 			var player := OS.create_process("paplay", ["--device=" + sink, folder.path_join(str(clip[0]) + ".wav")])
@@ -162,7 +167,7 @@ func _run() -> void:
 		if int(sound[1]) != int(_voice.rate):
 			_voice.rate = sound[1]
 			_voice._kind = ""
-		_voice.prepare(clip[2])
+		_voice.prepare(clip[2], _keys(clip))
 		var lead := int(_voice.rate * 0.25)
 		var frames := PackedVector2Array()
 		frames.resize(lead + samples.size() + int(_voice.rate * 0.05))

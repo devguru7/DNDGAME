@@ -184,7 +184,7 @@ func resources(state: Dictionary, tick: float) -> PackedStringArray:
 		out.append("Стойкость орка: " + ("вернёт долгий отдых" if state["blood"]["used"].get("relentless", 0) > 0 else "спасёт от падения"))
 	if state["blood"]["tremor"] > tick:
 		out.append("Чувство камня: %s%s" % [_clock(state["blood"]["tremor"] - tick), "" if Map.stone(state["pos"].x, state["pos"].z) else " · здесь не камень"])
-	if state["large"] > tick:
+	if state.get("large", 0) > tick:
 		out.append("Великанский рост: %s" % _clock(state["large"] - tick))
 	return out
 

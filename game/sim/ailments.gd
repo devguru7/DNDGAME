@@ -18,6 +18,8 @@ static func afflict(m: Node, actor: Actor, kind: String, source: int, ticks: int
 		return "Выберите, от кого это состояние"
 	if kind in actor.stats.get("condition_immune", []) or (kind == "poisoned" and actor.has("petrified")):
 		return "На эту цель не действует: %s" % Conditions.ALL[kind]["name"]
+	if kind == "frightened" and not m.Grimoire.on(m, actor.id, "heroism").is_empty():
+		return "Героизм не даёт испугаться"
 	if kind == "exhaustion":
 		actor.exhaustion += 1
 		m.emit("afflicted", {"actor": actor.id, "kind": kind, "source": source, "level": actor.exhaustion})

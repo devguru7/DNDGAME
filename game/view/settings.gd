@@ -17,6 +17,7 @@ const ACTIONS := {
 	"forward": ["Вперёд", KEY_W], "back": ["Назад", KEY_S], "left": ["Влево", KEY_A], "right": ["Вправо", KEY_D],
 	"run": ["Бег", KEY_SHIFT], "dodge": ["Уход, встать", KEY_SPACE],
 	"skill1": ["Умение 1", KEY_1], "skill2": ["Умение 2", KEY_2], "skill3": ["Умение 3", KEY_3], "skill4": ["Умение 4", KEY_4],
+	"book": ["Гримуар", KEY_K], "book1": ["Заклинание 1", KEY_7], "book2": ["Заклинание 2", KEY_8], "book3": ["Заклинание 3", KEY_9], "book4": ["Заклинание 4", KEY_0],
 	"magic": ["Книга и голос (держать)", KEY_CTRL],
 	"potion": ["Зелье лечения", KEY_5], "item": ["Предмет под рукой (Shift — другой)", KEY_6], "bag": ["Сумка и снаряжение", KEY_I], "grip": ["Сменить хват (воин)", KEY_B],
 	"use": ["Действие", KEY_E], "gift": ["Дар вида (Shift — другой)", KEY_G], "force": ["Рвануть верёвку", KEY_U], "react": ["Режим реакции", KEY_R],
@@ -25,11 +26,12 @@ const ACTIONS := {
 	"sheet": ["Лист и журнал", KEY_TAB], "outfit": ["Облик (в комнате)", KEY_O], "chat": ["Чат", KEY_T],
 	"release": ["Мастер: вернуть ИИ", KEY_X], "director": ["Мастер: миссия", KEY_M], "tools": ["Мастер: импровизация", KEY_N],
 }
-const SPARE := [KEY_U, KEY_Y, KEY_J, KEY_K, KEY_L, KEY_P, KEY_7, KEY_8, KEY_9, KEY_0]
+const SPARE := [KEY_U, KEY_Y, KEY_J, KEY_L, KEY_P, KEY_K, KEY_7, KEY_8, KEY_9, KEY_0, KEY_F6, KEY_F7, KEY_F8, KEY_F9, KEY_F10]
 const FIXED := [KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_F3]
 
 static var values: Dictionary = DEFAULTS.duplicate()
 static var profile := {"name": "", "cls": 0, "looks": {}, "kin": "human", "lines": {}, "guise": {}, "bio": ""}
+static var pages: Dictionary = {} # class -> {"keys": [ids], "picks": {id: way}} of the grimoire
 static var _keys: Dictionary = {} # action -> physical key, only what differs from the default
 
 
@@ -90,6 +92,11 @@ static func restore() -> void:
 		var saved: Variant = file.get_value("profile", name, profile[name])
 		if typeof(saved) == typeof(profile[name]):
 			profile[name] = saved
+	pages.clear()
+	for kind: String in file.get_section_keys("book") if file.has_section("book") else PackedStringArray():
+		var page: Variant = file.get_value("book", kind)
+		if page is Dictionary and page.get("keys", []) is Array and page.get("picks", {}) is Dictionary:
+			pages[kind] = {"keys": page.get("keys", []).filter(func(id: Variant) -> bool: return id is String), "picks": page.get("picks", {})}
 
 
 ## What the player chose stays. An action the file does not know yet, because it came with a
@@ -130,6 +137,8 @@ static func store() -> void:
 		file.set_value("keys", action, key(action))
 	for name: String in profile:
 		file.set_value("profile", name, profile[name])
+	for kind: String in pages:
+		file.set_value("book", kind, pages[kind])
 	file.save(path)
 
 

@@ -3,6 +3,8 @@ extends VBoxContainer
 ## it has no hero, no target and no way to cast.
 
 const C := preload("res://core/config.gd")
+const Grimoire := preload("res://core/grimoire.gd")
+const Phrases := preload("res://voice/phrases.gd")
 const Abilities := preload("res://core/abilities.gd")
 const Settings := preload("res://view/settings.gd")
 const Voice := preload("res://voice/voice.gd")
@@ -117,7 +119,8 @@ func refresh() -> void:
 ## Listens once and shows the result.
 func trial() -> void:
 	var kind: String = _class.get_selected_metadata()
-	Voice.current.prepare(kind)
+	Voice.current.reserved = true # the hero in the game behind this window may be of another class
+	Voice.current.prepare(kind, Grimoire.ready(kind, Grimoire.FIRST.get(kind, [])).filter(func(id: String) -> bool: return Grimoire.ALL[id]["shape"] != "auto"))
 	_request = Voice.current.listen()
 	_left = TRIAL
 	var some: Array = Abilities.spoken(kind)
@@ -127,6 +130,7 @@ func trial() -> void:
 func leave() -> void:
 	if _request != 0:
 		Voice.current.drop()
+		Voice.current.reserved = false
 	_request = 0
 
 
@@ -144,10 +148,11 @@ func _on_decided(id: int, verdict: Dictionary) -> void:
 	if id != _request:
 		return
 	_request = 0
+	Voice.current.reserved = false
 	var heard := "«%s»" % verdict["text"]
-	verdict_text = {"cast": "Понято: %s" % Abilities.ALL.get(verdict.get("id", ""), {"name": ""})["name"],
+	verdict_text = {"cast": "Понято: %s" % (Phrases.entry(verdict["id"])["name"] if verdict.has("id") else ""),
 		"choose": "%s подходит к двум заклинаниям: в игре будет выбор" % heard, "cancel": "Понято: отмена",
 		"none": {"silence": "Ничего не слышно. Прибавьте чувствительность или смените устройство", "refusal": "%s — похоже на разговор, заклинания не будет" % heard,
-			"unsure": "Неразборчиво: %s. Скажите чётче или ближе к микрофону" % heard, "late": "Компьютер не успевает распознавать"}.get(verdict.get("why", ""),
+			"unsure": "Неразборчиво: %s. Скажите чётче или ближе к микрофону" % heard, "late": "Компьютер не успевает распознавать", "closed": "%s — заклинание гримуара: в игре положите его на быструю клавишу" % heard}.get(verdict.get("why", ""),
 			"%s — не формула" % heard)}[verdict["verdict"]]
 	_answer.text = verdict_text
