@@ -186,6 +186,14 @@ func _tell(sim: Node, who: int) -> void:
 	sim.emit("pearl", {"actor": who, "circle": 3})
 	sim.emit("crumbled", {"actor": who, "kind": "wand_missiles"})
 	sim.emit("evaded", {"actor": who, "left": 1})
+	for by: int in [0, who, 9]:
+		sim.emit("hasted", {"actor": who, "by": by})
+	for yes in [true, false]:
+		sim.emit("slowed_down", {"actor": who, "tired": yes})
+		sim.emit("heels", {"actor": who, "on": yes, "left": 9})
+		sim.emit("scroll_read", {"actor": who, "kind": "scroll_misty", "left": int(yes)})
+		sim.emit("deciphered", {"actor": who, "kind": "scroll_haste", "face": 9, "bonus": 3, "dc": 13, "success": yes})
+	sim.emit("revived", {"actor": who, "by": 9})
 	await _frames(25)
 
 
@@ -195,7 +203,7 @@ func _master(port: int) -> void:
 	sim.add_hero(9, "rogue", "Лев")
 	sim.game_master("start", {"scene": "mission"})
 	sim.brains.clear()
-	t.check(await _until(func() -> bool: return _view._gear._lying.size() == 3), "the master sees what lies by the way: %d" % _view._gear._lying.size())
+	t.check(await _until(func() -> bool: return _view._gear._lying.size() == 4), "the master sees what lies by the way: %d" % _view._gear._lying.size())
 	t.check(_view._gear._lying.values().all(func(node: Node3D) -> bool: return (node.get_meta("label") as Label3D).visible), "with its names")
 	_view._hud.toggle_tools()
 	var tools: Node = _view._hud._tools
@@ -207,7 +215,7 @@ func _master(port: int) -> void:
 	t.check(await _until(func() -> bool: return Gear.of(sim, 9).size() == 1) and Gear.of(sim, 9)[0]["kind"] == "cloak_elvenkind", "a gift from the panel")
 	_view._gm_focus = Vector3(2, 0, 3)
 	(tools._hero_buttons[3] as Button).pressed.emit()
-	t.check(await _until(func() -> bool: return Gear.of(sim, 0).size() == 4) and Gear.of(sim, 0)[-1]["at"] == Vector3(2, 0, 3), "and one under the camera")
+	t.check(await _until(func() -> bool: return Gear.of(sim, 0).size() == 5) and Gear.of(sim, 0)[-1]["at"] == Vector3(2, 0, 3), "and one under the camera")
 	t.check(_client.snap["gm"]["bags"][0][1].size() == 1, "whose bag holds what is known to the master")
 	_view._hud.toggle_tools()
 	sim.game_master("lobby", {})

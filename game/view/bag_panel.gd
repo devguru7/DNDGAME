@@ -6,6 +6,7 @@ extends PanelContainer
 signal order(what: String, thing: Dictionary, more: Dictionary)
 
 const C := preload("res://core/config.gd")
+const Scrolls := preload("res://sim/scrolls.gd")
 const Items := preload("res://core/items.gd")
 const Kin := preload("res://core/kin.gd")
 const Skills := preload("res://core/skills.gd")
@@ -211,13 +212,13 @@ func _choices(thing: Dictionary) -> Array:
 	if thing["id"] == -1:
 		out.append(["Выпить (Enter)", "potion", {}])
 	elif facts.has("use") and not (facts.has("slot") and not thing["worn"] and facts.get("bond", false)):
-		out.append([{"drink": "Выпить (Enter)", "scatter": "Рассыпать перед собой (Enter)", "pearl": "Вернуть ячейку (Enter)"}.get(facts["use"], "Взять под руку (Enter)"), "use" if facts["use"] in ["drink", "scatter", "pearl"] else "quick", {}])
+		out.append([{"drink": "Выпить (Enter)", "scatter": "Рассыпать перед собой (Enter)", "pearl": "Вернуть ячейку (Enter)", "heels": "Щёлкнуть каблуками (Enter)"}.get(facts["use"], "Взять под руку (Enter)"), "use" if facts["use"] in ["drink", "scatter", "pearl", "heels"] else "quick", {}])
 	if facts.has("slot"):
 		var wear: Array = ["Снять", "off", {}] if thing["worn"] else ["Надеть" + (": 10 с покоя" if facts.get("bond", false) else ""), "wear", {}]
 		if out.is_empty():
 			wear[0] += " (Enter)"
 		out.append(wear)
-	if facts.get("use", "") in ["drink", "scatter", "pearl", "throw", "missiles"] and out[0][1] != "quick":
+	if facts.get("use", "") in ["drink", "scatter", "pearl", "heels", "throw", "missiles"] and out[0][1] != "quick":
 		out.append(["Держать под рукой (Q)", "quick", {}])
 	for i in _mates.size():
 		out.append(["Отдать: %s (%d)" % [_mates[i][1], i + 1], "give", {"to": _mates[i][0], "n": _portion(thing)}])
@@ -248,6 +249,12 @@ func _card() -> void:
 		else:
 			_change.text = difference(thing).replace(" -", " −")
 			_change.add_theme_color_override("font_color", Color(1.0, 0.8, 0.5) if thing["worn"] else Color(0.6, 1.0, 0.7))
+	elif facts.has("list"):
+		var circle: int = facts["circle"]
+		var readable: bool = _state["kind"] in facts["list"]
+		_change.text = "Письмена не вашего класса: отдайте тому, кто прочтёт" if not readable \
+			else "Круг выше вашего: проверка СЛ %d, провал стирает свиток" % (10 + circle) if circle > Scrolls.highest(_state["kind"]) else "Прочтёте без проверки"
+		_change.add_theme_color_override("font_color", Color(1.0, 0.8, 0.5) if not readable or circle > Scrolls.highest(_state["kind"]) else Color(0.6, 1.0, 0.7))
 	for choice: Array in _choices(thing):
 		var button := Button.new()
 		button.text = choice[0]

@@ -18,6 +18,7 @@ const Paladin := preload("res://sim/paladin.gd")
 const Ranger := preload("res://sim/ranger.gd")
 const Sorcerer := preload("res://sim/sorcerer.gd")
 const Warlock := preload("res://sim/warlock.gd")
+const Scrolls := preload("res://sim/scrolls.gd")
 const Kindred := preload("res://sim/kindred.gd")
 const Kin := preload("res://core/kin.gd")
 const Sorcery := preload("res://core/sorcery.gd")
@@ -69,7 +70,7 @@ static func save(m: Node, actor: Actor, ability: String, dc: int, cover := 0, fa
 	var bonus := int(actor.stats[ability + "_save"]) + cover + Paladin.aura(m, actor) - Ailments.burden(actor)
 	# Danger Sense helps a barbarian who can act, a rage every barbarian's Strength.
 	var better := actor.kind == "barbarian" and ((ability == "dex" and actor.can_act()) or (ability == "str" and raging(m, actor)))
-	better = better or favoured or against == "poisoned" and actor.brews.has("antitoxin") or ability == "dex" and Monk.evades(m, actor) or Kin.favours(Kindred.of(actor), ability, against)
+	better = better or favoured or against == "poisoned" and actor.brews.has("antitoxin") or ability == "dex" and (Monk.evades(m, actor) or Scrolls.hasted(m, actor)) or Kin.favours(Kindred.of(actor), ability, against)
 	var face := Kindred.d20(m, actor, better, hindered or ability == "dex" and actor.has("restrained") or ability == "str" and Kindred.enfeebled(m, actor))
 	var extra := bless_die(m, actor)
 	var last := rescue(m, actor, face, bonus + extra, dc)
@@ -208,6 +209,8 @@ static func armor(m: Node, actor: Actor) -> int:
 		value += int(actor.stats.get("gear", {}).get("guard", 0))
 	if actor.shield_until > m.tick:
 		value += C.SHIELD_AC
+	if Scrolls.hasted(m, actor):
+		value += C.HASTE_AC
 	for other: Actor in m.actors.values():
 		if other.conc.get("kind", "") == "faith" and actor.id in other.conc["targets"]:
 			return value + C.FAITH_AC
@@ -280,6 +283,8 @@ static func end_concentration(m: Node, caster: Actor, reason: String) -> void:
 	caster.conc = {}
 	for other: Actor in _all(m): # only this caster's own threads, not another's
 		Ailments.lift(m, other, kind, caster.id)
+	if kind == "haste":
+		Scrolls.tire(m, caster.id)
 	m.emit("conc_end", {"actor": caster.id, "spell": kind, "reason": reason})
 
 
@@ -333,6 +338,7 @@ static func upkeep(m: Node, actor: Actor) -> void:
 	Sorcerer.upkeep(m, actor)
 	Warlock.upkeep(m, actor)
 	Kindred.upkeep(m, actor)
+	Scrolls.upkeep(m, actor)
 	if actor.surge_swings > 0 and m.tick >= actor.surge_until:
 		actor.surge_swings = 0
 	actor.slowed = actor.slow_until > m.tick or rough_ground(m, actor)

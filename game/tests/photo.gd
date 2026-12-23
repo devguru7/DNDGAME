@@ -829,6 +829,54 @@ func _run() -> void:
 		await _wait(0.4)
 		await _snap(shot)
 		view._gear.close()
+	for shot: String in shots: # "wonder_ask" (the player), "wonder_card" (the master), "wonder_haste", "wonder_scrolls"
+		if not shot.begins_with("wonder_"):
+			continue
+		var gear := preload("res://sim/gear.gd")
+		var items := preload("res://core/items.gd")
+		var sim: Node = server.sim
+		for id: int in sim.things.keys():
+			sim.things.erase(id)
+		_put(1, Vector3(-3, 0, 4.5), Vector3(4, 0, 3))
+		_put(100, Vector3(1.6, 0, 3.4), Vector3(-3, 0, 4))
+		if sim.actors.has(5):
+			_put(5, Vector3(-1.2, 0, 5.4), Vector3(4, 0, 3))
+		await _wait(0.4)
+		if master:
+			sim.attended = true
+			sim.command(5, "propose", {"about": "", "text": "Стой. Мы пришли помочь", "spell": options.get("spell", "zone_of_truth"), "target": 100})
+			await _wait(0.8)
+			await _snap(shot)
+			continue
+		view._capture(true)
+		await _look_at(sim.actors[100].position + Vector3(0, 1.1, 0))
+		if shot == "wonder_ask":
+			view._hud.open_ask("Предложить своё действие", "Что делает герой? Enter — мастеру, Esc — отмена", view._wonders())
+			for i in 4:
+				view._hud._turn_page(1)
+		elif shot == "wonder_haste":
+			for id: int in [1, 5]:
+				if sim.actors.has(id):
+					preload("res://sim/scrolls.gd").quicken(sim, sim.actors[id], 0)
+			_put(5, Vector3(0.2, 0, 2.0), Vector3(8, 0, 2.0))
+			_put(100, Vector3(9, 0, -6), Vector3(4, 0, 3))
+			await _look_at(Vector3(1.5, 1.0, 2.6))
+			for i in 14:
+				sim.set_input(5, Vector2(0, -1), sim.actors[5].yaw, false)
+				await physics_frame
+		elif shot == "wonder_scrolls":
+			var row := 0
+			for kind: String in items.ALL:
+				if items.ALL[kind].has("list") or kind in ["potion_speed", "boots_speed"]:
+					gear.add(sim, kind, 0, Vector3(-1.6 + 0.7 * (row % 5), 0, 3.0 + 0.9 * (row / 5)))
+					row += 1
+			_put(100, Vector3(9, 0, -6), Vector3(4, 0, 3))
+			_put(5, Vector3(-6, 0, 7), Vector3(2, 0, 3))
+			await _look_at(Vector3(0.2, 0.2, 3.4))
+			await _wait(0.5)
+		await _wait(0.2)
+		await _snap(shot)
+		view._hud.close_ask()
 	if "gallery" in shots:
 		if server.sim.mission.scene != "mission":
 			server.sim.game_master("lobby", {})

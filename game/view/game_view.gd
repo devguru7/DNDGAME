@@ -13,6 +13,8 @@ const Map := preload("res://core/map.gd")
 const Scenery := preload("res://view/scenery.gd")
 const Decor := preload("res://view/decor.gd")
 const Proposals := preload("res://sim/proposals.gd")
+const Wonders := preload("res://core/wonders.gd")
+const WONDER := "wonder:" # concentration on a spell the master rules on
 const Stage := preload("res://view/stage_light.gd")
 const Settings := preload("res://view/settings.gd")
 const Marker := preload("res://view/marker.gd")
@@ -46,7 +48,9 @@ const PAWS := "Лапами не справиться: %s — вернуть с�
 const SHOWN_FIRST := 0.15 # seconds a place is shown before a quick tap spends anything
 const CONC := {"breath": "Дыхание дракона", "dread": "Ужас", "bless": "Благословение", "faith": "Щит веры", "ice": "Ледяная полоса", "hypnotic": "Гипнотический узор",
 	"entangle": "Цепкие корни", "storm": "Призыв молнии", "shining": "Сияющая кара",
-	"mark": "Метка охотника", "ensnare": "Цепкие лозы", "spikes": "Заросли шипов", "trackless": "Тихий шаг", "hex": "Сглаз", "darkness": "Тьма", "suggestion": "Внушение", "hold": "Удержание личности", "faerie": "Волшебный огонь", "enfeeble": "Луч слабости"}
+	"haste": "Ускорение", "mark": "Метка охотника", "ensnare": "Цепкие лозы", "spikes": "Заросли шипов", "trackless": "Тихий шаг", "hex": "Сглаз", "darkness": "Тьма", "suggestion": "Внушение", "hold": "Удержание личности", "faerie": "Волшебный огонь", "enfeeble": "Луч слабости"}
+const WEAVES := {"Ограждение": Color(0.55, 0.75, 1.0), "Вызов": Color(0.6, 0.95, 0.75), "Прорицание": Color(0.85, 0.85, 1.0), "Очарование": Color(1.0, 0.6, 0.85),
+	"Воплощение": Color(1.0, 0.85, 0.5), "Иллюзия": Color(0.75, 0.6, 1.0), "Некромантия": Color(0.55, 0.85, 0.5), "Преобразование": Color(0.95, 0.75, 0.45)} # the light of a school of magic
 const MENDERS := ["priest", "bard", "druid", "paladin", "ranger", "sorcerer"] # they have something for a friend under the crosshair
 const UNHOLY := {"fiend": "исчадие", "undead": "нежить", "celestial": "небожитель"}
 
@@ -87,6 +91,7 @@ var _host_info: Dictionary = {}
 var _body_id := 0 # the monster the master controls
 var _summary: Dictionary = {} # data of the last result event
 var _about := "" # object of the proposal being typed
+var _about_whom := 0 # and the foe under the crosshair
 var _first := false # the camera sits in the hero's eyes
 var _welcomed := false
 var _meter: Label # F3: frame times, for measuring on real hardware
@@ -165,11 +170,12 @@ func _on_welcomed(seat: int) -> void:
 
 func _on_proposed(text: String) -> void:
 	_capture(_controls_body())
-	if text.strip_edges() != "":
+	var spell: String = "" if _chatting else _hud.asked_spell
+	if text.strip_edges() != "" or spell != "":
 		if _chatting:
 			client.send_command("chat", {"text": text})
 		else:
-			client.send_command("propose", {"about": _about, "text": text})
+			client.send_command("propose", {"about": _about, "text": text, "spell": spell, "target": _about_whom})
 	_chatting = false
 
 
@@ -1132,7 +1138,7 @@ func _on_event(event: Dictionary) -> void:
 			_sfx.play("heal")
 		"conc_end":
 			if data["reason"] != "nobody": # nobody was caught: the lines above have said so
-				_hud.add_log("%s: «%s» заканчивается" % [_who(actor), CONC[data["spell"]]])
+				_hud.add_log("%s: «%s» заканчивается" % [_who(actor), conc_name(data["spell"])])
 		"concentration":
 			_hud.add_log("%s держит заклинание: %d + %d против СЛ %d · %s" % [_who(actor), data["face"], data["bonus"], data["dc"], "удержал" if data["kept"] else "сорвалось"])
 		"fall":
@@ -1166,11 +1172,22 @@ func _on_event(event: Dictionary) -> void:
 		"proposal":
 			if figures.has(actor):
 				figures[actor].answer()
-			_hud.add_log("%s предлагает (%s): «%s»" % [_who(actor), Proposals.ABOUT[data["about"]], data["text"]])
+			if data.get("spell", "") != "":
+				_hud.add_log("%s готовит «%s»: «%s»" % [_who(actor), Wonders.ALL[data["spell"]]["name"], data["text"]])
+			else:
+				_hud.add_log("%s предлагает (%s): «%s»" % [_who(actor), Proposals.ABOUT[data["about"]], data["text"]])
 			if master:
 				_sfx.play("bell")
+		"wonder":
+			var spell: Dictionary = Wonders.ALL[data["spell"]]
+			if figures.has(actor):
+				figures[actor].cast()
+				_burst(figures[actor].position + Vector3(0, 1.2, 0), 0.9, WEAVES[spell["school"]])
+			var how: String = "ритуал" if data["ritual"] else "заговор" if data["circle"] == 0 else ["I", "II", "III"][int(data["circle"]) - 1] + " круг"
+			_hud.add_log("%s творит «%s» (%s)" % [_who(actor), spell["name"], how])
+			_sfx.play("heal")
 		"proposal_roll":
-			_hud.add_log("%s · %s %d + %d против СЛ %d · %s%s" % [_who(actor), Skills.title(data["skill"]), data["face"], data["bonus"], data["dc"],
+			_hud.add_log("%s · %s %d + %d против СЛ %d · %s%s" % [_who(data["target"]) if data.get("target", 0) != 0 else _who(actor), "спасбросок" if data["skill"] == "save" else Skills.title(data["skill"]), data["face"], data["bonus"], data["dc"],
 				"успех" if data["success"] else "провал", " (скрыто)" if data["hidden"] else ""])
 		"proposal_done":
 			var verdict: String = {"allowed": "мастер разрешает", "success": "получилось", "failure": "не получилось",
@@ -1419,8 +1436,9 @@ func _key(event: InputEventKey) -> void:
 		"propose":
 			if playing and client.snap.get("phase", "") == "running" and _my_state().get("hp", 0) > 0:
 				_about = _subject()
+				_about_whom = _aim["target"]
 				_capture(false)
-				_hud.open_ask("Предложить своё действие · объект: " + str(Proposals.ABOUT[_about]), "Что делает ваш герой? Enter — отправить мастеру, Esc — отмена")
+				_hud.open_ask("Предложить своё действие · объект: " + str(Proposals.ABOUT[_about]), "Что делает герой? Enter — мастеру, Esc — отмена", _wonders())
 				get_viewport().set_input_as_handled()
 		"magic":
 			_magic_down = true
@@ -2066,6 +2084,30 @@ func _blessed_by(me: Node3D, state: Dictionary, space: PhysicsDirectSpaceState3D
 	return (aimed + [_my_id()] + near).slice(0, 2 + circle)
 
 
+## The spells this hero may cast through the master, with what each of them takes now.
+func _wonders() -> Array:
+	var state := _my_state()
+	var out := []
+	var slots: Array = state.get("slots", [])
+	if state.get("form", "") != "":
+		return out
+	for id: String in Wonders.ALL:
+		var spell: Dictionary = Wonders.ALL[id]
+		var circle: int = spell["circle"]
+		if state["kind"] not in spell["who"] or circle > 0 and not range(circle, slots.size() + 1).any(func(n: int) -> bool: return C.slots_of(state["kind"])[n - 1] > 0):
+			continue
+		var price := "без ячейки" if circle == 0 else "ячейка" if range(circle, slots.size() + 1).any(func(n: int) -> bool: return slots[n - 1] > 0) else "ячеек нет"
+		if spell["ritual"]:
+			price += ", вне боя ритуалом без ячейки"
+		var facts := PackedStringArray(["заговор" if circle == 0 else ["I", "II", "III"][circle - 1] + " круг", price, spell["time"], spell["range"], ("концентрация, " if spell["keep"] else "") + spell["lasts"]])
+		out.append([id, spell["name"], "%s\n%s" % [" · ".join(facts), spell["card"]]])
+	return out
+
+
+static func conc_name(kind: String) -> String:
+	return Wonders.ALL[kind.trim_prefix(WONDER)]["name"] if kind.begins_with(WONDER) else CONC[kind]
+
+
 ## What the player is most likely talking about when proposing an action.
 func _subject() -> String:
 	if _aim["rope"]:
@@ -2677,6 +2719,10 @@ func _resources(state: Dictionary, tick: float) -> String:
 		states.append("%s — в следующий удар%s" % [C.SMITES[state["smite"]]["name"], "" if state["bonus_ready"] <= tick else ", когда вернётся бонусное действие"])
 	if state["snaring"]:
 		states.append("Лозы — в следующее попадание%s" % ("" if state["bonus_ready"] <= tick else ", когда вернётся бонусное действие"))
+	if state["haste"] > tick:
+		states.append("Ускорение: ещё %d с" % ceili((state["haste"] - tick) / C.TPS))
+	if state["heels"] > tick:
+		states.append("Сапоги скорости: ещё %d с" % ceili((state["heels"] - tick) / C.TPS))
 	if state["stride"] > tick:
 		states.append("Скороход: %d:%02d" % [int((state["stride"] - tick) / C.TPS) / 60, int((state["stride"] - tick) / C.TPS) % 60])
 	if state["lamed"] > tick:
@@ -2712,7 +2758,7 @@ func _resources(state: Dictionary, tick: float) -> String:
 	if state["disengage"] > tick:
 		states.append("Отход")
 	if state["conc"] != "":
-		states.append("Держит: %s\n(%s — отпустить)" % [CONC[state["conc"]], Settings.key_name("drop")])
+		states.append("Держит: %s\n(%s — отпустить)" % [conc_name(state["conc"]), Settings.key_name("drop")])
 	if state["bardic"] > 0:
 		states.append("Кость барда d%d (%s: %s)" % [C.BARDIC_DIE, Settings.key_name("reserve"), "спасёт провал" if state["use_inspiration"] else "бережёт"])
 	if state["inspiration"]:

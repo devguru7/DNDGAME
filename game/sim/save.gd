@@ -15,7 +15,7 @@ const MATCH_FIELDS := ["tick", "result", "cargo", "rope_hp", "cargo_hit_at", "se
 	"friendly_fire", "hands_off", "hazards", "_effects", "_next_hazard", "placed", "trails", "toys", "things", "next_thing"]
 # Rebuilt, saved in their own part, or tied to this launch of the server.
 const MATCH_SKIPPED := ["dice", "_legs", "actors", "brains", "hounds", "mission", "proposals", "arena", "events", "epoch",
-	"ctrl_ver", "guard_ver", "phase", "paused", "gm_body", "attended", "_offered", "guard_spawn", "guard_attacks", "_next_event", "_seats", "glooms"]
+	"ctrl_ver", "guard_ver", "phase", "paused", "gm_body", "attended", "_offered", "_chased", "guard_spawn", "guard_attacks", "_next_event", "_seats", "glooms"]
 
 const ACTOR_FIELDS := ["seat", "hp", "max_hp", "yaw", "attack_ready_at", "dodge_ready_at", "dodge_until", "dodge_dir",
 	"windup_until", "windup_target", "channel_until", "channel_kind", "captured", "mercy", "order", "prone", "stands_at",
@@ -28,7 +28,7 @@ const ACTOR_FIELDS := ["seat", "hp", "max_hp", "yaw", "attack_ready_at", "dodge_
 	"shapes", "shape", "form", "form_until", "claw_at", "trip_at", "stray", "lit_until",
 	"poise", "renewed", "style", "stunning", "stun_at", "flurry", "combo", "daggers", "patient_until", "shaken_until",
 	"smite", "smiting", "smite_free", "lay", "portion", "blade_until", "sense_until", "searing",
-	"marks", "prey", "prey_used", "prey_at", "snaring", "nick_at", "offhand", "owner_id", "quarry", "stride_until", "lamed_until", "trodden",
+	"marks", "prey", "prey_used", "prey_at", "snaring", "nick_at", "offhand", "owner_id", "quarry", "stride_until", "haste_until", "haste_by", "haste_next", "heels_until", "died_at", "lamed_until", "trodden",
 	"points", "restored", "innates", "innate_until", "element", "known", "craft", "crafted",
 	"gifts", "pledged", "cunning", "rite", "beams", "repel", "wound", "forged", "hexing", "dooming", "doom_at",
 	"kin_used", "kin_ready", "large_until", "savage_at", "tremor_until", "chilled_until", "mirage", "brews", "ablaze", "pinned_until"]

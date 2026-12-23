@@ -10,6 +10,7 @@ const Rules := preload("res://core/rules.gd")
 const Skills := preload("res://core/skills.gd")
 const Actor := preload("res://sim/actor.gd")
 const Ailments := preload("res://sim/ailments.gd")
+const Scrolls := preload("res://sim/scrolls.gd")
 
 const NOT_YOURS := "Этой вещи у вас нет"
 const PAWS := "В облике зверя вещами не пользуются"
@@ -287,6 +288,10 @@ static func _use(m: Node, actor: Actor, thing: Dictionary, target: Actor, aim: V
 			return _throw(m, actor, thing, target, bool(data.get("rope", false)))
 		"scatter":
 			return _scatter(m, actor, thing)
+		"scroll":
+			return Scrolls.read(m, actor, thing, target, aim)
+		"heels":
+			return _heels(m, actor, thing)
 		"pearl":
 			return _pearl(m, actor, thing)
 		"missiles":
@@ -316,7 +321,7 @@ static func _drink(m: Node, actor: Actor, thing: Dictionary, target: Actor) -> S
 		return "Сейчас это не поможет"
 	elif drinker.form != "":
 		return PAWS
-	elif drinker.brews.has(facts["brew"]) or facts["brew"] == "invisible" and drinker.has("invisible"):
+	elif drinker.brews.has(facts["brew"]) or facts["brew"] == "invisible" and drinker.has("invisible") or facts["brew"] == "haste" and Scrolls.hasted(m, drinker):
 		return "Уже действует"
 	elif facts["brew"] == "giant" and int(drinker.stats["abilities"]["str"]) >= 21:
 		return "Сильнее уже не стать"
@@ -324,6 +329,8 @@ static func _drink(m: Node, actor: Actor, thing: Dictionary, target: Actor) -> S
 		match facts["brew"]:
 			"invisible":
 				Ailments.afflict(m, drinker, "invisible", drinker.id, 0, {"breaks": "attack", "spell": "potion"})
+			"haste":
+				Scrolls.quicken(m, drinker, 0)
 			"heroism":
 				drinker.temp_hp = maxi(drinker.temp_hp, 10)
 				drinker.brews["heroism"] = true
@@ -398,6 +405,23 @@ static func _scatter(m: Node, actor: Actor, thing: Dictionary) -> String:
 	var laid := add(m, "caltrops", 0, spot)
 	laid["spread"] = {actor.id: m.tick + C.ROUND} # not under one's own feet at once
 	m.emit("scattered", {"actor": actor.id, "at": spot})
+	return ""
+
+
+## Boots of Speed: a click starts a minute, another one ends it.
+static func _heels(m: Node, actor: Actor, thing: Dictionary) -> String:
+	if not thing["worn"]:
+		return "Сначала настройтесь: надеть"
+	if m.tick < actor.bonus_ready_at:
+		return "Бонусное действие ещё не восстановилось"
+	var on: bool = actor.heels_until <= m.tick
+	if on and thing["left"] <= 0:
+		return "Сапоги отдали силу до завтра"
+	if on:
+		thing["left"] -= 1
+	actor.heels_until = m.tick + C.HEELS_TICKS if on else 0
+	actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+	m.emit("heels", {"actor": actor.id, "on": on, "left": thing["left"]})
 	return ""
 
 
@@ -552,9 +576,10 @@ const FINDS := {
 	"pier": ["healer_kit", "alchemist_fire", "acid"],
 	"yard": ["caltrops", "acid", "alchemist_fire", "antitoxin"],
 	"arms": ["longsword_1", "greataxe_1", "mace_1", "shortsword_1", "dagger_1", "shortbow_1", "longbow_1", "war_wand", "shield_1"],
+	"scrolls": ["scroll_missiles", "scroll_cure", "scroll_bless", "scroll_misty", "scroll_fireball", "scroll_haste", "scroll_revivify"],
 	"worn": ["cloak_elvenkind", "boots_elvenkind", "bracers_archery", "headband_intellect", "wand_missiles", "luckstone"],
-	"rare": ["cloak_protection", "ring_protection", "amulet_health", "bracers_defense", "pearl_power", "gauntlets_ogre", "ring_evasion", "periapt_closure"],
-	"drinks": ["potion_greater", "potion_heroism", "potion_resistance", "potion_giant", "potion_invisibility"],
+	"rare": ["cloak_protection", "ring_protection", "amulet_health", "bracers_defense", "pearl_power", "gauntlets_ogre", "ring_evasion", "periapt_closure", "boots_speed"],
+	"drinks": ["potion_greater", "potion_heroism", "potion_resistance", "potion_giant", "potion_invisibility", "potion_speed"],
 }
 
 
@@ -563,7 +588,7 @@ static func _choose(m: Node, pool: String) -> String:
 	var kinds: Array = m.actors.values().filter(func(actor: Actor) -> bool: return actor.is_hero()).map(func(actor: Actor) -> String: return actor.kind)
 	var fit: Array = FINDS[pool].filter(func(kind: String) -> bool:
 		return kinds.is_empty() or kinds.any(func(cls: String) -> bool: return Items.fits(kind, cls, C.slots_of(cls) != [0, 0, 0])))
-	return fit[m.dice.pick(fit.size())] if not fit.is_empty() else "potion_greater"
+	return fit[m.dice.pick(fit.size())] if not fit.is_empty() else "potion_speed" if pool == "scrolls" else "potion_greater"
 
 
 ## The free fight and the practice yard: a row of things to try, no luck in it.
@@ -576,6 +601,11 @@ static func rack(m: Node) -> void:
 					row.append(kind)
 					break
 	row = row.slice(0, 3) + ["ring_protection", "alchemist_fire", "acid", "caltrops", "potion_heroism"]
+	for actor: Actor in m.actors.values(): # and a scroll for the first who can read one
+		var scrolls: Array = FINDS["scrolls"].filter(func(kind: String) -> bool: return actor.is_hero() and actor.kind in Items.ALL[kind]["list"])
+		if not scrolls.is_empty():
+			row.append(scrolls[0])
+			break
 	for i in row.size():
 		add(m, row[i], 0, RACK_PLACE + Vector3(0, 0, 0.9 * i))
 
@@ -584,6 +614,7 @@ static func rack(m: Node) -> void:
 static func furnish(m: Node) -> void:
 	add(m, _choose(m, "pier"), 0, PIER_PLACE, 1)
 	add(m, _choose(m, "yard"), 0, YARD_PLACE, 1)
+	add(m, _choose(m, "scrolls"), 0, YARD_PLACE + Vector3(-0.8, 0, 0.5), 1)
 	add(m, "potion_healing", 0, YARD_PLACE + Vector3(0.9, 0, 0.2), 1)
 	equip(m, m.GUARD_ID)
 	equip(m, m.LOOKOUT_ID)

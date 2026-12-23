@@ -8,6 +8,7 @@ const Skills := preload("res://core/skills.gd")
 const BAG := 8 # places for what is not worn; a stack takes one
 const BONDS := 3 # magic things a hero may be attuned to, p. 102
 const LEVEL := 5
+const CASTING := {"wizard": "int", "sorcerer": "cha", "warlock": "cha", "bard": "cha", "paladin": "cha", "priest": "wis", "druid": "wis", "ranger": "wis"}
 const BARE := ["wizard", "sorcerer", "monk", "barbarian"] # wear no armour and carry no shield
 const SHIELDED := ["fighter", "priest", "paladin", "druid"]
 
@@ -64,6 +65,15 @@ const ALL := {
 	"acid": {"name": "Склянка кислоты", "page": 94, "stack": 5, "use": "throw", "dice": [2, 6], "harm": "acid", "text": "бросок до 6 м: 2d6 кислотой, спасбросок ЛОВ спасает"},
 	"alchemist_fire": {"name": "Алхимический огонь", "page": 94, "stack": 5, "use": "throw", "dice": [1, 4], "harm": "fire", "text": "бросок до 6 м: 1d4 и цель горит; спасбросок ЛОВ спасает. Поджигает верёвку"},
 	"caltrops": {"name": "Калтропы", "page": 96, "stack": 5, "use": "scatter", "text": "рассыпать под ноги: наступившему ЛОВ 15 или 1 урона и остановка"},
+	"potion_speed": {"name": "Зелье скорости", "page": 236, "stack": 5, "use": "drink", "brew": "haste", "text": "минута Ускорения: шаг вдвое, +2 к КД, лишняя атака в раунд; без усталости после"},
+	"boots_speed": {"name": "Сапоги скорости", "page": 214, "slot": "feet", "bond": true, "charges": 10, "use": "heels", "text": "щёлкнуть каблуками: минуту шаг вдвое, вдогонку бьют с помехой; 10 минут в день"},
+	"scroll_missiles": {"name": "Свиток волшебной стрелы", "page": 244, "stack": 5, "use": "scroll", "spell": "missiles", "circle": 1, "list": ["wizard", "sorcerer"], "text": "I круг без ячейки: три стрелы по врагу"},
+	"scroll_cure": {"name": "Свиток лечения ран", "page": 244, "stack": 5, "use": "scroll", "spell": "cure", "circle": 1, "list": ["bard", "priest", "druid", "paladin", "ranger"], "text": "I круг без ячейки: касанием 2d8 и ваша характеристика"},
+	"scroll_bless": {"name": "Свиток благословения", "page": 244, "stack": 5, "use": "scroll", "spell": "bless", "circle": 1, "list": ["priest", "paladin"], "text": "I круг без ячейки: троим +1d4 к атакам и спасброскам"},
+	"scroll_misty": {"name": "Свиток туманного шага", "page": 244, "stack": 5, "use": "scroll", "spell": "misty", "circle": 2, "list": ["wizard", "sorcerer", "warlock"], "text": "II круг без ячейки: шаг на 9 м к прицелу"},
+	"scroll_fireball": {"name": "Свиток огненного шара", "page": 244, "stack": 5, "use": "scroll", "spell": "fireball", "circle": 3, "list": ["wizard", "sorcerer"], "text": "III круг без ячейки: 8d6 огнём, спасбросок ЛОВ 15"},
+	"scroll_haste": {"name": "Свиток ускорения", "page": 244, "stack": 5, "use": "scroll", "spell": "haste", "circle": 3, "list": ["wizard", "sorcerer"], "text": "III круг: товарищу или себе минута Ускорения, пока держите концентрацию; потом раунд усталости"},
+	"scroll_revivify": {"name": "Свиток возрождения", "page": 244, "stack": 5, "use": "scroll", "spell": "revivify", "circle": 3, "list": ["priest", "druid", "paladin", "ranger"], "text": "III круг: погибший меньше минуты назад рядом с вами встаёт с 1 HP"},
 	"healer_kit": {"name": "Набор целителя", "page": 97, "charges": 10, "text": "первая помощь (E) стабилизирует без броска"},
 }
 ## What the belt holds goes by these numbers in commands, everything else by its own.
@@ -74,6 +84,8 @@ const BREWS := {
 
 
 static func fits(kind: String, cls: String, casts: bool) -> bool:
+	if ALL[kind].has("list"): # a scroll
+		return cls in ALL[kind]["list"]
 	var who: Variant = ALL[kind].get("who", [])
 	return casts if who is String else (who as Array).is_empty() or cls in who
 
@@ -150,6 +162,8 @@ static func faults() -> PackedStringArray:
 			out.append("%s: нет такого оружия" % kind)
 		if int(facts.has("slot")) + int(facts.has("belt")) + int(facts.has("stack")) + int(kind == "healer_kit") != 1:
 			out.append("%s: непонятно, где лежит" % kind)
-		if facts.has("brew") and not BREWS.has(facts["brew"]) and facts["brew"] != "invisible":
+		if facts.has("brew") and not BREWS.has(facts["brew"]) and facts["brew"] not in ["invisible", "haste"]:
 			out.append("%s: нет такого действия" % kind)
+		if facts.get("use", "") == "scroll" and (not facts.has("spell") or int(facts.get("circle", 0)) not in [1, 2, 3] or facts.get("list", []).is_empty() or not facts["list"].all(func(cls: String) -> bool: return CASTING.has(cls))):
+			out.append("%s: свиток описан не до конца" % kind)
 	return out

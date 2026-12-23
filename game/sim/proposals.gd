@@ -5,6 +5,7 @@ extends RefCounted
 const C := preload("res://core/config.gd")
 const Skills := preload("res://core/skills.gd")
 const Situations := preload("res://sim/situations.gd")
+const Wonders := preload("res://sim/wonders.gd")
 
 const CONSEQUENCES := {
 	"none": "Без изменений",
@@ -66,9 +67,15 @@ func pending() -> Array:
 	return items.values().filter(func(item: Dictionary) -> bool: return item["state"] in ["open", "rolled"])
 
 
-func add(match_node: Node, seat: int, about: String, text: String) -> String:
+func add(match_node: Node, seat: int, about: String, text: String, spell := "", target := 0) -> String:
 	var actor: Node = match_node.actors.get(seat)
 	text = clean(text)
+	if spell != "":
+		var barrier := Wonders.refusal(match_node, actor, spell)
+		if barrier != "":
+			return barrier
+		if text.is_empty():
+			text = Wonders.Book.ALL[spell]["card"]
 	if text.is_empty():
 		return "Опишите, что вы делаете"
 	if not ABOUT.has(about) or about == "deed":
@@ -76,9 +83,14 @@ func add(match_node: Node, seat: int, about: String, text: String) -> String:
 	if not open_of(seat).is_empty():
 		return "Мастер ещё не ответил на прошлое предложение"
 	var item := {"id": _next, "seat": seat, "name": actor.stats["name"], "cls": actor.kind, "about": about, "text": text, "state": "open"}
+	if spell != "":
+		item["spell"] = spell
+	var aimed: Node = match_node.actors.get(target)
+	if aimed != null and aimed.is_foe() and aimed.in_fight(): # the one under the crosshair, not whoever is nearest by then
+		item["target"] = target
 	items[_next] = item
 	_next += 1
-	match_node.emit("proposal", {"pid": item["id"], "actor": seat, "about": about, "text": text}, [seat])
+	match_node.emit("proposal", {"pid": item["id"], "actor": seat, "about": about, "text": text, "spell": spell}, [seat])
 	return ""
 
 
@@ -160,7 +172,11 @@ func judge(match_node: Node, kind: String, data: Dictionary) -> String:
 		"allow":
 			if item["state"] != "open":
 				return "Это предложение уже обработано"
-			var reason := _perform(match_node, item, str(data.get("win", "none")), note)
+			var reason := _able(match_node, item, str(data.get("win", "none")), note)
+			if reason == "" and item.has("spell"):
+				reason = Wonders.cast(match_node, match_node.actors.get(seat), item)
+			if reason == "":
+				reason = _perform(match_node, item, str(data.get("win", "none")), note)
 			if reason != "":
 				return reason
 			item["state"] = "done"
@@ -183,6 +199,8 @@ func judge(match_node: Node, kind: String, data: Dictionary) -> String:
 			if item["state"] not in ["open", "rolled"]:
 				return "Это предложение уже обработано"
 			item["state"] = "cancelled"
+			if item.has("spell"):
+				Wonders.undo(match_node, item)
 			match_node.emit("proposal_done", {"pid": item["id"], "actor": seat, "verdict": "cancelled", "note": note}, [seat])
 	return ""
 
@@ -196,19 +214,53 @@ func _roll(match_node: Node, item: Dictionary, data: Dictionary, note: String) -
 	var mode := int(data.get("mode", 0))
 	var win := str(data.get("win", "none"))
 	var lose := str(data.get("lose", "none"))
-	if not Skills.LIST.has(skill) or dc < 5 or dc > 30 or not CONSEQUENCES.has(win) or not CONSEQUENCES.has(lose):
+	var saves: String = Wonders.Book.ALL[item["spell"]]["save"] if item.has("spell") else ""
+	if not (Skills.LIST.has(skill) or skill == "save" and saves != "") or dc < 5 or dc > 30 or not CONSEQUENCES.has(win) or not CONSEQUENCES.has(lose):
 		return "Проверьте навык, СЛ (5–30) и последствия"
-	var roll: Dictionary = match_node.Powers.check(match_node, actor, skill, dc, mode, match_node.nearest_foe(actor))
+	var target: Node = target_of(match_node, item)
+	if skill == "save" and target == null:
+		return "Врагов рядом нет: спасать некому"
+	if item.has("spell"):
+		var reason := Wonders.cast(match_node, actor, item)
+		if reason != "":
+			return reason
+	var roll: Dictionary
+	if skill == "save": # the foe resists the caster, so the hero succeeds when the save fails
+		dc = Wonders.dc(match_node, actor)
+		roll = match_node.Powers.save(match_node, target, saves, dc, 0, mode < 0, mode > 0)
+		roll["success"] = not roll["saved"]
+		roll["bonus"] = roll["bonus"] + roll["bless"]
+		item["target"] = target.id
+	else:
+		roll = match_node.Powers.check(match_node, actor, skill, dc, mode, target)
 	item.merge({"state": "rolled", "skill": skill, "dc": dc, "mode": mode, "hidden": bool(data.get("hidden", false)),
 		"win": win, "lose": lose, "note": note, "face": roll["face"], "bonus": roll["bonus"], "success": roll["success"]}, true)
 	var audience: Variant = [] if item["hidden"] else null
 	match_node.emit("proposal_roll", {"pid": item["id"], "actor": item["seat"], "skill": skill, "face": roll["face"],
-		"bonus": roll["bonus"], "dc": dc, "success": item["success"], "hidden": item["hidden"]}, audience)
+		"bonus": roll["bonus"], "dc": dc, "success": item["success"], "hidden": item["hidden"], "target": item.get("target", 0) if skill == "save" else 0}, audience)
 	return ""
+
+
+## The foe the proposal is about: the one that was pointed at, else the nearest.
+static func target_of(match_node: Node, item: Dictionary) -> Node:
+	var aimed: Node = match_node.actors.get(int(item.get("target", 0)))
+	return aimed if aimed != null and aimed.is_foe() and aimed.in_fight() else match_node.nearest_foe(match_node.actors.get(int(item["seat"])))
 
 
 ## The object is checked again at the moment of execution.
 func _perform(match_node: Node, item: Dictionary, effect: String, note: String) -> String:
+	var reason := _able(match_node, item, effect, note)
+	if reason != "" or effect == "none":
+		return reason
+	if effect == "plan":
+		Situations.settle(match_node, match_node.actors.get(item["seat"]), item["sit"], item.get("success", true), note)
+		return ""
+	match_node.queue_effect({"effect": effect, "seat": item["seat"], "by": item["name"], "note": note, "about": item["about"], "target": item.get("target", 0)})
+	return ""
+
+
+## Whether the consequence can happen now; changes nothing.
+func _able(match_node: Node, item: Dictionary, effect: String, note: String) -> String:
 	if not CONSEQUENCES.has(effect):
 		return "Неизвестное последствие"
 	if effect == "none":
@@ -219,10 +271,7 @@ func _perform(match_node: Node, item: Dictionary, effect: String, note: String) 
 		var doer: Node = match_node.actors.get(item["seat"])
 		if doer == null or not doer.can_act():
 			return "Герой не может действовать"
-		var barrier := Situations.refusal(match_node, doer, item["sit"])
-		if barrier == "":
-			Situations.settle(match_node, doer, item["sit"], item.get("success", true), note)
-		return barrier
+		return Situations.refusal(match_node, doer, item["sit"])
 	if match_node.phase != "running":
 		return "Сцена не запущена"
 	if effect == "release_cargo" and (match_node.cargo != "intact" or match_node.queued_effect("release_cargo")):
@@ -244,5 +293,4 @@ func _perform(match_node: Node, item: Dictionary, effect: String, note: String) 
 		return "Врагов не осталось"
 	if effect == "move" and match_node.place_near(item["about"], author) == null:
 		return "Некуда перенести: в заявке не выбран объект"
-	match_node.queue_effect({"effect": effect, "seat": item["seat"], "by": item["name"], "note": note, "about": item["about"]})
 	return ""

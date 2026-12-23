@@ -22,6 +22,9 @@ const LOOKS := {
 	"potion_healing": ["bottle", Color(0.9, 0.15, 0.2)], "potion_greater": ["bottle", Color(1.0, 0.25, 0.35)], "potion_heroism": ["bottle", Color(0.3, 0.55, 1.0)],
 	"potion_giant": ["bottle", Color(0.8, 0.7, 0.5)], "potion_invisibility": ["bottle", Color(0.8, 0.9, 1.0, 0.4)], "potion_resistance": ["bottle", Color(1.0, 0.95, 0.6)], "antitoxin": ["bottle", Color(0.5, 0.8, 0.4)],
 	"acid": ["flask", Color(0.6, 1.0, 0.2)], "alchemist_fire": ["flask", Color(1.0, 0.45, 0.1)],
+	"potion_speed": ["bottle", Color(1.0, 0.85, 0.2)], "boots_speed": ["pair", Color(0.75, 0.3, 0.16)],
+	"scroll_missiles": ["scroll", Color(0.55, 0.65, 1.0)], "scroll_cure": ["scroll", Color(0.45, 1.0, 0.55)], "scroll_bless": ["scroll", Color(1.0, 0.9, 0.5)],
+	"scroll_misty": ["scroll", Color(0.7, 0.9, 1.0)], "scroll_fireball": ["scroll", Color(1.0, 0.45, 0.15)], "scroll_haste": ["scroll", Color(1.0, 0.85, 0.2)], "scroll_revivify": ["scroll", Color(1.0, 0.6, 0.75)],
 	"arrows": ["arrows", WOOD], "caltrops": ["sack", Color(0.35, 0.33, 0.3)], "healer_kit": ["satchel", Color(0.75, 0.2, 0.18)],
 }
 
@@ -125,6 +128,14 @@ static func build(kind: String) -> Node3D:
 				_part(out, _tube(0.007, 0.007, 0.6), WOOD.lightened(0.2), Vector3(0.022 * (i - 2), 0.03 + 0.012 * (i % 2), 0), Vector3(flat, 0.03 * (i - 2), 0))
 				_part(out, _box(Vector3(0.03, 0.002, 0.08)), Color(0.8, 0.25, 0.2), Vector3(0.022 * (i - 2), 0.035 + 0.012 * (i % 2), 0.26))
 			_part(out, _box(Vector3(0.14, 0.05, 0.04)), LEATHER, Vector3(0, 0.035, 0))
+		"scroll": # rolled at both ends, the sign of the spell glows between them
+			var paper := Color(0.88, 0.8, 0.62)
+			_part(out, _box(Vector3(0.22, 0.012, 0.2)), paper, Vector3(0, 0.02, 0))
+			for side in [-1.0, 1.0]:
+				_part(out, _tube(0.028, 0.028, 0.24), paper.darkened(0.12), Vector3(0, 0.032, 0.11 * side), Vector3(0, 0, flat))
+				for end in [-1.0, 1.0]:
+					_part(out, _ball(0.022), BRASS, Vector3(0.13 * end, 0.032, 0.11 * side))
+			_part(out, _tube(0.05, 0.05, 0.004), look[1], Vector3(0, 0.03, 0), Vector3.ZERO, 1.5)
 		"satchel":
 			_part(out, _box(Vector3(0.3, 0.18, 0.13)), LEATHER, Vector3(0, 0.09, 0))
 			_part(out, _box(Vector3(0.12, 0.035, 0.005)), look[1], Vector3(0, 0.1, 0.068), Vector3.ZERO, 0.4)

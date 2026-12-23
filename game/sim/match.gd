@@ -31,6 +31,7 @@ const Conditions := preload("res://core/conditions.gd")
 const Powers := preload("res://sim/powers.gd")
 const Save := preload("res://sim/save.gd")
 const Gear := preload("res://sim/gear.gd")
+const Scrolls := preload("res://sim/scrolls.gd")
 const Items := preload("res://core/items.gd")
 
 ## The moment before the finale, the point worth keeping whatever happens next.
@@ -76,6 +77,7 @@ var glooms: Array = [] # balls of magical darkness: [centre, radius]; the bodies
 var trails: Dictionary = {} # foe id -> where it has walked, for whoever reads tracks
 var burn_at := 0 # the next tick the burning rope takes fire damage
 var friendly_fire := true # chosen by the master before the fight
+var _chased := 0 # who runs away in the boots of speed while a blow follows
 var hands_off := false # the master lets the situations go as planned, without a card
 var _offered: Dictionary = {} # hero id -> [when and in what state it was asked, the offers]
 var attended := false # somebody is at the master's place; the server says so
@@ -759,7 +761,7 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 	if kind == "propose": # talking to the master is fine on pause
 		if phase != "running" or not actor.is_hero():
 			return "Сцена не запущена"
-		return proposals.add(self, actor_id, str(data.get("about", "")), str(data.get("text", "")))
+		return proposals.add(self, actor_id, str(data.get("about", "")), str(data.get("text", "")), str(data.get("spell", "")), int(data.get("target", 0)))
 	if kind == "focus" and actor.is_hero(): # only a pose: the others see that a spell is coming
 		actor.focus = bool(data.get("value", false))
 		return ""
@@ -794,7 +796,7 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 		return "Ему внушили уйти: он ни на кого не нападает"
 	match kind:
 		"attack":
-			return _attack_command(actor, data)
+			return _swing(actor, data)
 		"shove":
 			if actor.kind not in ["fighter", "barbarian"]:
 				return "Умение воина и варвара"
@@ -906,6 +908,15 @@ func _dodge(actor: Actor, dir: Variant) -> String:
 	actor.dodge_ready_at = tick + C.DODGE_COOLDOWN
 	actor.channel_until = 0
 	return ""
+
+
+## An attack, and the one more that Haste gives each round.
+func _swing(actor: Actor, data: Dictionary) -> String:
+	var ready := tick >= actor.attack_ready_at
+	var reason := _attack_command(actor, data)
+	if ready and reason == "" and actor.is_hero():
+		Scrolls.again(self, actor)
+	return reason
 
 
 func _attack_command(actor: Actor, data: Dictionary) -> String:
@@ -1175,7 +1186,7 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 		Powers.prolong(self, source)
 	var advantage: bool = states[0] or bool(options.get("adv", false)) or (target.prone and near) or source.hidden > 0 or source.reckless_until > tick or target.reckless_until > tick
 	var disadvantage: bool = states[1] or (target.prone and not near) or (ranged and _hostile_adjacent(source)) \
-		or target.hidden > 0 or bool(options.get("dis", false))
+		or target.hidden > 0 or target.id == _chased or bool(options.get("dis", false))
 	if source.form == "wolf" and _ally_beside(source, target): # Pack Tactics
 		advantage = true
 	if Monk.evades(self, target) and Ailments.sees(target, source):
@@ -1434,6 +1445,7 @@ func _wound(target: Actor, amount: int, critical: bool) -> void:
 func _die(actor: Actor) -> void:
 	Powers.end_concentration(self, actor, "down")
 	actor.set_dead()
+	actor.died_at = tick
 	emit("death", {"actor": actor.id})
 	if actor.form != "":
 		Druid.leave(self, actor, true)
@@ -1924,7 +1936,7 @@ func _apply_effects() -> void:
 	_effects = []
 	for effect in queued:
 		var hero: Actor = actors.get(effect["seat"])
-		var foe: Actor = nearest_foe(hero) if hero != null else null
+		var foe: Actor = Proposals.target_of(self, effect) if hero != null else null
 		match effect["effect"]:
 			"hint":
 				mission.learn(self, str(effect["note"]))
@@ -2045,6 +2057,12 @@ func _opportunity_attacks(before: Dictionary) -> void:
 
 
 func _strike_leaving(attacker: Actor, mover: Actor) -> void:
+	_chased = mover.id if mover.heels_until > tick else 0
+	_chase(attacker, mover)
+	_chased = 0
+
+
+func _chase(attacker: Actor, mover: Actor) -> void:
 	Powers.use_reaction(self, attacker, "бьёт уходящего", mover.id)
 	attacker.face_towards(mover.position)
 	match attacker.kind:
@@ -2135,7 +2153,7 @@ func step() -> void:
 		if not actor.buffered.is_empty() and tick >= actor.attack_ready_at and actor.can_act():
 			var pending := actor.buffered
 			actor.buffered = {}
-			_attack_command(actor, pending)
+			_swing(actor, pending)
 		if not actor.flurry.is_empty():
 			Monk.step(self, actor)
 

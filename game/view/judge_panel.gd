@@ -6,7 +6,9 @@ signal ruling(kind: String, data: Dictionary)
 const Skills := preload("res://core/skills.gd")
 const Proposals := preload("res://sim/proposals.gd")
 const Situations := preload("res://core/situations.gd")
+const Wonders := preload("res://core/wonders.gd")
 const C := preload("res://core/config.gd")
+const SAVES := {"str": "Силы", "dex": "Ловкости", "con": "Телосложения", "int": "Интеллекта", "wis": "Мудрости", "cha": "Харизмы"}
 
 var _title := Label.new()
 var _story := Label.new()
@@ -24,6 +26,7 @@ var _note := LineEdit.new()
 var _shown := 0
 var _pid := 0
 var _sit := "" # the situation the card is about, "" for a free idea
+var _spell := "" # the spell the hero casts through the master
 
 
 func _init() -> void:
@@ -49,6 +52,8 @@ func _init() -> void:
 	for skill: String in Skills.LIST:
 		_skill.add_item(Skills.title(skill))
 		_skill.set_item_metadata(-1, skill)
+	_skill.add_item("Спасбросок врага")
+	_skill.set_item_metadata(-1, "save")
 	_dc.min_value = 5
 	_dc.max_value = 30
 	_dc.value = 14
@@ -121,11 +126,19 @@ func show_queue(proposals: Array, tick := 0.0) -> void:
 		_note.text = ""
 		_note.release_focus()
 		_sit = item.get("sit", "")
+		_spell = item.get("spell", "")
 		_lay_out()
 	var waiting := "" if proposals.size() == 1 else "  (ещё в очереди: %d)" % (proposals.size() - 1)
 	_title.text = "%s · %s%s\n«%s»" % [item["name"], Proposals.ABOUT[item["about"]], waiting, item["text"]]
 	var rolled: bool = item["state"] == "rolled"
-	_story.visible = _sit != ""
+	_story.visible = _sit != "" or _spell != ""
+	if _spell != "":
+		var spell: Dictionary = Wonders.ALL[_spell]
+		_title.text = "%s · заклинание%s\n%s — %s" % [item["name"], waiting, spell["name"], "заговор" if spell["circle"] == 0 else ["I", "II", "III"][int(spell["circle"]) - 1] + " круг" + (", вне боя ритуал" if spell["ritual"] else "")]
+		if item["text"] != spell["card"]:
+			_title.text += "\n«%s»" % item["text"]
+		_story.text = "%s\n%s · %s · %s%s%s\nОтказ ничего не стоит, разрешение и бросок тратят ячейку" % [spell["card"], spell["time"], spell["range"], "концентрация, " if spell["keep"] else "", spell["lasts"],
+			" · материалы на %d зм" % spell["cost"] if spell["cost"] > 0 else ""]
 	_planned.visible = _sit != "" and not rolled
 	if _sit != "":
 		var entry: Dictionary = Situations.ALL[_sit]
@@ -137,7 +150,7 @@ func show_queue(proposals: Array, tick := 0.0) -> void:
 	_form.visible = not rolled
 	_rolled.visible = rolled
 	if rolled:
-		_result.text = "%s: %d + %d против СЛ %d — %s%s\nПрименится: %s" % [Skills.title(item["skill"]), item["face"], item["bonus"], item["dc"],
+		_result.text = "%s: %d + %d против СЛ %d — %s%s\nПрименится: %s" % ["Спасбросок врага" if item["skill"] == "save" else Skills.title(item["skill"]), item["face"], item["bonus"], item["dc"],
 			"УСПЕХ" if item["success"] else "ПРОВАЛ", " (скрыто от игроков)" if item["hidden"] else "",
 			Proposals.CONSEQUENCES[item["win"] if item["success"] else item["lose"]]]
 
@@ -154,5 +167,16 @@ func _lay_out() -> void:
 	if _sit != "":
 		_skill.select(Skills.LIST.keys().find(Situations.ALL[_sit]["skill"]))
 		_dc.value = Situations.ALL[_sit]["dc"]
+	var saves: String = Wonders.ALL[_spell]["save"] if _spell != "" else ""
+	_skill.set_item_disabled(_skill.item_count - 1, saves == "")
+	_skill.set_item_text(_skill.item_count - 1, "Спасбросок врага" + (": " + SAVES[saves] if saves != "" else ""))
+	if saves != "":
+		_skill.select(_skill.item_count - 1)
+	elif _skill.selected == _skill.item_count - 1:
+		_skill.select(0)
+	if _spell != "":
+		for i in _win.item_count:
+			if _win.get_item_metadata(i) == Wonders.ALL[_spell]["win"]:
+				_win.select(i)
 	_mode.select(0)
 	_hidden.button_pressed = false

@@ -49,6 +49,10 @@ var _judge := Judge.new()
 var _ask := PanelContainer.new()
 var _ask_title := Label.new()
 var _ask_text := LineEdit.new()
+var _ask_spell := Label.new()
+var _spells: Array = [] # what may be cast through the master: [id, title, note]
+var _chosen := 0 # 0: no spell
+var asked_spell := "" # what was chosen when the line was sent
 var _status := Label.new()
 var _countdown := Label.new()
 var _objective := Label.new()
@@ -184,15 +188,27 @@ func setup(master: bool) -> void:
 	ask_box.add_child(_ask_title)
 	_ask_text.max_length = 200
 	_ask_text.text_submitted.connect(func(text: String) -> void:
+		asked_spell = _spells[_chosen - 1][0] if _chosen > 0 else ""
 		close_ask()
 		proposed.emit(text))
 	# The field would swallow Escape itself, so it is caught before the field sees it.
 	_ask_text.gui_input.connect(func(event: InputEvent) -> void:
 		if event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE:
 			_ask_text.accept_event()
+			asked_spell = ""
 			close_ask()
-			proposed.emit(""))
+			proposed.emit("")
+		elif event is InputEventKey and event.pressed and event.physical_keycode in [KEY_UP, KEY_DOWN] and not _spells.is_empty():
+			_ask_text.accept_event()
+			_turn_page(1 if event.physical_keycode == KEY_DOWN else -1)
+		elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and not _spells.is_empty():
+			_ask_text.accept_event()
+			_turn_page(1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1))
 	ask_box.add_child(_ask_text)
+	_ask_spell.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_ask_spell.add_theme_font_size_override("font_size", 15)
+	_ask_spell.custom_minimum_size = Vector2(520, 0)
+	ask_box.add_child(_ask_spell)
 	_ask.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 	_ask.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_ask.grow_vertical = Control.GROW_DIRECTION_BOTH
@@ -347,12 +363,25 @@ func show_invite(line: String, code: String, addresses: PackedStringArray, port:
 		place.add_child(copy)
 
 
-func open_ask(title: String, hint: String) -> void:
+## spells: what a caster may also ask for here, chosen with the arrows.
+func open_ask(title: String, hint: String, spells: Array = []) -> void:
+	_spells = spells
+	_chosen = 0
+	asked_spell = ""
+	_ask_spell.visible = not spells.is_empty()
+	_turn_page(0)
 	_ask_title.text = title
 	_ask_text.placeholder_text = hint
 	_ask_text.text = ""
 	_ask.visible = true
 	_ask_text.grab_focus()
+
+
+func _turn_page(step: int) -> void:
+	_chosen = posmod(_chosen + step, _spells.size() + 1)
+	_ask_spell.text = "Стрелки вверх и вниз — заклинание, исход которого решит мастер (%d в книге)" % _spells.size() if _chosen == 0 \
+		else "%s · %d из %d\n%s" % [_spells[_chosen - 1][1], _chosen, _spells.size(), _spells[_chosen - 1][2]]
+	_ask.set_deferred("size", Vector2.ZERO) # shrink back to a shorter note
 
 
 func open_settings() -> void:

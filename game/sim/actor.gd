@@ -135,6 +135,11 @@ var offhand: Dictionary = {} # {"at", "target"}: the second blade on its way
 var owner_id := 0 # hound: whose it is
 var quarry := 0 # hound: whom it was sent at
 var stride_until := 0 # anybody: Longstrider
+var haste_until := 0 # anybody: Haste, of a spell or a potion
+var haste_by := 0 # whose concentration holds it, 0 for a potion
+var haste_next := 0 # when the extra attack comes again
+var heels_until := 0 # hero: the boots of speed
+var died_at := 0 # hero: Revivify asks how long ago
 var lamed_until := 0 # anybody: an arrow in the leg, the mastery of the longbow
 var trodden := 0.0 # anybody: metres walked over thorns since the last prick
 var points := 0 # sorcerer: sorcery points
@@ -445,6 +450,15 @@ func set_dead() -> void:
 	collision_mask = C.LAYER_WORLD
 
 
+## Revivify: back with one hit point, lying where the hero fell.
+func rise() -> void:
+	dead = false
+	hp = 1
+	tally = {"successes": 0, "failures": 0}
+	stands_at = 0
+	solid()
+
+
 func move_tick(tick: int) -> void:
 	moving = false
 	clock = tick
@@ -452,6 +466,8 @@ func move_tick(tick: int) -> void:
 		return
 	var feet := (2 if stride_until > tick else 0) - (2 if lamed_until > tick else 0) - exhaustion # in fives
 	var pace := maxf(0.0, base_speed + C.WALK_SPEED * Conditions.SLOWER * feet)
+	if haste_until > tick or heels_until > tick: # the two do not add up
+		pace *= 2.0
 	var speed := pace * (C.RUN_SPEED / C.WALK_SPEED if running else 1.0)
 	if dash_until > tick:
 		speed = pace * 2.0 # does not add up with running
@@ -547,7 +563,7 @@ func state() -> Dictionary:
 		"shapes": shapes, "shape": shape, "form": "hound" if kind == "hound" else form, "stray": stray, "lit": lit_until,
 		"poise": poise, "renewed": renewed, "style": style, "stunning": stunning, "daggers": daggers, "combo": combo, "patient": patient_until, "shaken": shaken_until,
 		"smite": smite, "smiting": smiting, "smite_free": smite_free, "lay": lay, "portion": portion, "blade": blade_until, "sense": sense_until, "searing": not searing.is_empty(),
-		"marks": marks, "prey": prey, "prey_used": prey_used, "snaring": snaring, "stride": stride_until, "lamed": lamed_until, "pinned": pinned_until, "ablaze": ablaze > 0, "brews": brews.keys(), "owner": owner_id, "order": order if kind == "hound" else "",
+		"marks": marks, "prey": prey, "prey_used": prey_used, "snaring": snaring, "stride": stride_until, "haste": haste_until, "heels": heels_until, "died": died_at if dead else 0, "lamed": lamed_until, "pinned": pinned_until, "ablaze": ablaze > 0, "brews": brews.keys(), "owner": owner_id, "order": order if kind == "hound" else "",
 	}
 	if kin != "":
 		out.merge({"kin": kin, "line": line, "large": large_until, "blood": {"used": kin_used.duplicate(), "ready": kin_ready, "tremor": tremor_until}})

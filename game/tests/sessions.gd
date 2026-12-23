@@ -144,7 +144,7 @@ func _run() -> void:
 		print("GIFTS ", JSON.stringify(given), " ", " ".join(kins))
 	if options["loot"] != "":
 		var used := {}
-		for kind: String in ["took", "gave", "donned", "drank", "flask", "kindled", "scorched", "scattered", "snagged", "pearl", "crumbled", "evaded", "doused", "spilled"]:
+		for kind: String in ["took", "gave", "donned", "drank", "flask", "kindled", "scorched", "scattered", "snagged", "pearl", "crumbled", "evaded", "doused", "spilled", "scroll_read", "deciphered", "hasted", "slowed_down", "revived", "heels"]:
 			if seen.has(kind):
 				used[kind] = seen[kind]
 		print("THINGS ", JSON.stringify(used))
@@ -181,9 +181,10 @@ func _gather(hero: Actor, now: bool) -> bool:
 			return true
 		for thing: Dictionary in Gear.of(sim, hero.id, false):
 			var key := "%d wear %d" % [hero.id, thing["id"]]
-			if now and Items.ALL[thing["kind"]].has("slot") and not asked.has(key):
+			var strange: bool = Items.ALL[thing["kind"]].has("list") and not Items.fits(thing["kind"], hero.kind, false)
+			if now and (Items.ALL[thing["kind"]].has("slot") or strange) and not asked.has(key):
 				asked[key] = true
-				if sim.command(hero.id, "item", {"do": "wear", "id": thing["id"]}) == "":
+				if not strange and sim.command(hero.id, "item", {"do": "wear", "id": thing["id"]}) == "":
 					return true
 				for other: Actor in _standing(): # of no use here: to somebody else
 					if other != hero and Items.fits(thing["kind"], other.kind, C.slots_of(other.kind) != [0, 0, 0]) and sim.command(hero.id, "item", {"do": "give", "id": thing["id"], "to": other.id, "n": 1}) == "":
@@ -197,6 +198,24 @@ func _gather(hero: Actor, now: bool) -> bool:
 					if sim.tick >= hero.attack_ready_at:
 						sim.command(hero.id, "item", {"do": "use", "id": thing["id"], "target": other.id, "aim": other.position})
 					return true
+	for thing: Dictionary in Gear.of(sim, hero.id): # the same with a scroll one can read
+		var facts: Dictionary = Items.ALL[thing["kind"]]
+		if hero.kind not in facts.get("list", []) or asked.has("%d read %d" % [hero.id, thing["id"]]):
+			continue
+		var foe: Actor = null
+		for other: Actor in sim.actors.values():
+			if other.is_foe() and other.can_act() and hero.position.distance_to(other.position) < 12.0 and sim.line_clear(hero.eye(), other.eye()):
+				foe = other
+		if foe == null and facts["spell"] in ["missiles", "fireball", "misty", "haste", "bless"]:
+			continue
+		if facts["spell"] == "revivify" and sim.Scrolls.fresh_dead(sim, hero) == null or facts["spell"] == "cure" and hero.hp > hero.max_hp - 10:
+			continue
+		if sim.tick >= hero.attack_ready_at:
+			var goal := foe.position + Vector3(0, 0.9, 0) if foe != null else hero.position
+			if sim.command(hero.id, "item", {"do": "use", "id": thing["id"], "target": foe.id if foe != null and facts["spell"] == "missiles" else 0, "aim": goal}) != "":
+				asked["%d read %d" % [hero.id, thing["id"]]] = true # not from here
+				continue
+		return true
 	if now and dice.randf() < 0.5:
 		for thing: Dictionary in Gear.of(sim, hero.id):
 			if not Items.ALL[thing["kind"]].has("use"):
@@ -206,7 +225,7 @@ func _gather(hero: Actor, now: bool) -> bool:
 				if other.is_foe() and other.can_act() and hero.position.distance_to(other.position) < C.FLASK_RANGE:
 					foe = other
 			var aim := foe.position if foe != null else hero.position + hero.forward()
-			if sim.command(hero.id, "item", {"do": "use", "id": thing["id"], "target": foe.id if foe != null and Items.ALL[thing["kind"]]["use"] in ["throw", "missiles"] else 0, "aim": aim}) == "":
+			if sim.command(hero.id, "item", {"do": "use", "id": thing["id"], "target": foe.id if foe != null and (Items.ALL[thing["kind"]]["use"] in ["throw", "missiles"] or Items.ALL[thing["kind"]].get("spell", "") == "missiles") else 0, "aim": aim}) == "":
 				return true
 	return false
 

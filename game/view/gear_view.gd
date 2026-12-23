@@ -19,6 +19,8 @@ var quick := "" # the kind kept at hand
 
 var _lying: Dictionary = {} # id -> node
 var _flames: Dictionary = {} # actor -> particles
+var _trails: Dictionary = {} # the same for whoever is hastened
+var _warned := -INF # when the reader was told whom the fire would catch
 var _near: Dictionary = {}
 var _asked := false # the hint of the key was about a thing: only then does the key pick it up
 var _full := "" # why the nearest thing stays where it is
@@ -88,6 +90,7 @@ func refresh(snap: Dictionary) -> void:
 			_lying[id].queue_free()
 			_lying.erase(id)
 	_burning()
+	_hurrying(float(snap["tick"]))
 	if panel.visible:
 		if state.is_empty() or state["hp"] <= 0 or snap.get("phase", "") != "running":
 			close()
@@ -148,6 +151,47 @@ func _burning() -> void:
 		elif not lit and is_instance_valid(_flames.get(id)):
 			_flames[id].queue_free()
 			_flames.erase(id)
+
+
+## Streaks of light fly off the heels of whoever moves twice as fast.
+func _hurrying(tick: float) -> void:
+	for id: int in view.figures:
+		var state: Dictionary = view.figures[id].data
+		var fast: bool = not state["dead"] and maxi(int(state.get("haste", 0)), int(state.get("heels", 0))) > tick
+		if fast and not is_instance_valid(_trails.get(id)):
+			_trails[id] = _trail(view.figures[id])
+		elif not fast and is_instance_valid(_trails.get(id)):
+			_trails[id].queue_free()
+			_trails.erase(id)
+
+
+func _trail(figure: Node3D) -> Node3D:
+	var wake := CPUParticles3D.new()
+	wake.amount = 48
+	wake.lifetime = 0.6
+	wake.local_coords = false # they stay behind where they were shed
+	wake.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	wake.emission_box_extents = Vector3(0.22, 0.5, 0.22)
+	wake.direction = Vector3.UP
+	wake.spread = 20.0
+	wake.gravity = Vector3.ZERO
+	wake.initial_velocity_min = 0.05
+	wake.initial_velocity_max = 0.35
+	var streak := BoxMesh.new()
+	streak.size = Vector3(0.022, 0.3, 0.022)
+	wake.mesh = streak
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.vertex_color_use_as_albedo = true
+	glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	wake.material_override = glow
+	var fade := Gradient.new()
+	fade.offsets = [0.0, 0.3, 1.0]
+	fade.colors = [Color(1.0, 0.95, 0.6, 0.0), Color(1.0, 0.85, 0.35, 0.8), Color(1.0, 0.6, 0.1, 0.0)]
+	wake.color_ramp = fade
+	wake.position.y = 0.65
+	figure.add_child(wake)
+	return wake
 
 
 func _flame(figure: Node3D) -> Node3D:
@@ -239,7 +283,9 @@ func _order(what: String, thing: Dictionary, more: Dictionary) -> void:
 
 ## Things with a use, in the order they are gone through.
 func _ready_to_use() -> Array:
-	return bag().filter(func(thing: Dictionary) -> bool: return Items.ALL[thing["kind"]].has("use") and (thing["worn"] or not Items.ALL[thing["kind"]].get("bond", false)))
+	return bag().filter(func(thing: Dictionary) -> bool:
+		var facts: Dictionary = Items.ALL[thing["kind"]]
+		return facts.has("use") and (thing["worn"] or not facts.get("bond", false)) and (not facts.has("list") or view._my_state().get("kind", "") in facts["list"]))
 
 
 func at_hand() -> Dictionary:
@@ -250,9 +296,39 @@ func at_hand() -> Dictionary:
 	return usable[0] if not usable.is_empty() else {}
 
 
+## A companion who died within a minute at arm's length, when a scroll can bring them back.
+func fallen(state: Dictionary) -> Dictionary:
+	if state["form"] != "" or state["kind"] not in Items.ALL["scroll_revivify"]["list"]:
+		return {}
+	var scroll: Array = bag().filter(func(thing: Dictionary) -> bool: return thing["kind"] == "scroll_revivify")
+	if scroll.is_empty():
+		return {}
+	for id: int in view.figures:
+		var other: Dictionary = view.figures[id].data
+		var left: float = float(other.get("died", 0)) + C.REVIVE_TICKS - float(view.client.snap["tick"])
+		if id != view._my_id() and C.HEROES.has(other["kind"]) and other["dead"] and left > 0 and Vector2(other["pos"].x - state["pos"].x, other["pos"].z - state["pos"].z).length() <= C.REACH \
+				and absf(other["pos"].y - state["pos"].y) < 1.2:
+			return {"id": scroll[0]["id"], "name": other["name"], "left": ceili(left / C.TPS)}
+	return {}
+
+
+## The friends the burst of a scroll would catch, by name.
+func _in_the_fire(at: Vector3) -> PackedStringArray:
+	var out := PackedStringArray()
+	for id: int in view.figures:
+		var other: Dictionary = view.figures[id].data
+		if C.HEROES.has(other["kind"]) and other["hp"] > 0 and (id == view._my_id() or view.client.snap.get("friendly", true)) and (other["pos"] as Vector3 + Vector3(0, 0.9, 0)).distance_to(at) <= C.FIREBALL_RADIUS + 0.4:
+			out.append("вы" if id == view._my_id() else str(other["name"]))
+	return out
+
+
 ## The key of the thing at hand; Shift takes the next one, or three charges of a wand.
 func press(other: bool) -> void:
 	var thing := at_hand()
+	var dead: Dictionary = {} if view.master or other or _me().is_empty() else fallen(_me())
+	if not dead.is_empty(): # nothing at hand is worth more than this minute
+		view.client.send_command("item", {"do": "use", "id": dead["id"], "target": 0, "rope": false, "aim": Vector3.ZERO})
+		return
 	if view.master or thing.is_empty():
 		view._hud.toast("Под рукой ничего нет: сумка — %s" % Settings.key_name("bag"))
 		return
@@ -268,7 +344,14 @@ func press(other: bool) -> void:
 		return
 	var aim: Dictionary = view._aim
 	var use: String = Items.ALL[thing["kind"]]["use"]
-	view.client.send_command("item", {"do": "use", "id": thing["id"], "target": view._thirsty() if use == "drink" else aim["target"], "rope": aim["rope"], "aim": aim["aim"]})
+	var spell: String = Items.ALL[thing["kind"]].get("spell", "")
+	if spell == "fireball" and Time.get_ticks_msec() / 1000.0 - _warned > 2.5:
+		var caught := _in_the_fire(aim["aim"])
+		if not caught.is_empty():
+			_warned = Time.get_ticks_msec() / 1000.0
+			view._hud.toast("В огне окажутся: %s. Ещё раз — всё равно читать" % ", ".join(caught))
+			return
+	view.client.send_command("item", {"do": "use", "id": thing["id"], "target": view._thirsty() if use == "drink" or spell == "cure" else aim["ally"] if spell in ["bless", "haste"] else aim["target"], "rope": aim["rope"], "aim": aim["aim"]})
 
 
 ## Before every hint: a friend in need or a held spell takes the action key away.
@@ -286,6 +369,9 @@ func take() -> bool:
 
 func prompt(state: Dictionary, usual: String) -> String:
 	var use := Settings.key_name("use")
+	var dead := fallen(state)
+	if not dead.is_empty():
+		return "%s — Свиток возрождения: поднять %s, ещё %d с" % [Settings.key_name("item"), dead["name"], dead["left"]]
 	if not _near.is_empty():
 		_asked = true
 		var facts: Dictionary = Items.ALL[_near["kind"]]
@@ -403,7 +489,7 @@ func on_event(event: Dictionary) -> bool:
 			view._sfx.play("gear_wear")
 		"drank":
 			hud.add_log("%s · %s » %s%s" % [who, facts["name"], view._who(data["target"]), ": +%d HP" % data["amount"] if facts.has("heal") else ": " + str(facts["text"])])
-			view._float_text(data["target"], "+%d" % data["amount"] if facts.has("heal") else str(Items.BREWS.get(facts.get("brew", ""), "невидимость")).capitalize(), Color(0.45, 1.0, 0.55) if facts.has("heal") else Color(0.6, 0.85, 1.0))
+			view._float_text(data["target"], "+%d" % data["amount"] if facts.has("heal") else str(Items.BREWS.get(facts.get("brew", ""), "невидимость" if facts.get("brew", "") == "invisible" else "ускорение")).capitalize(), Color(0.45, 1.0, 0.55) if facts.has("heal") else Color(0.6, 0.85, 1.0))
 			view._sfx.play("gear_drink")
 		"flask":
 			_toss(data)
@@ -436,6 +522,35 @@ func on_event(event: Dictionary) -> bool:
 			hud.add_log("%s · Жемчужина силы: ячейка %s круга вернулась" % [who, ["I", "II", "III"][int(data["circle"]) - 1]])
 			view._float_text(actor, "+ячейка", Color(0.9, 0.9, 1.0))
 			view._sfx.play("gear_wear")
+		"heels":
+			hud.add_log("%s щёлкает каблуками: %s" % [who, "минута вдвое быстрее, осталось %d мин" % data["left"] if data["on"] else "снова обычный шаг"])
+			view._sfx.play("gear_wear")
+		"hasted":
+			hud.add_log("%s ускоряется на минуту%s" % [who, "" if data["by"] in [0, actor] else " · " + view._who(data["by"])])
+			view._float_text(actor, "Ускорение", Color(1.0, 0.85, 0.35))
+			if view.figures.has(data["by"]):
+				view.figures[data["by"]].cast()
+			view._sfx.play("heal")
+		"slowed_down":
+			hud.add_log("%s: Ускорение кончилось%s" % [who, ", раунд без сил" if data["tired"] else ""])
+			if mine and data["tired"]:
+				hud.toast("Ускорение кончилось: раунд вы без сил")
+		"revived":
+			hud.add_log("%s возвращает к жизни: %s" % [view._who(data["by"]), who])
+			view._burst(view.figures[actor].position + Vector3(0, 0.6, 0) if view.figures.has(actor) else Vector3.ZERO, 1.2, Color(1.0, 0.75, 0.6))
+			view._float_text(actor, "Снова жив!", Color(1.0, 0.8, 0.7))
+			if mine:
+				hud.toast("Вас вернули к жизни: 1 HP, вы лежите")
+			view._sfx.play("heal")
+		"scroll_read":
+			hud.add_log("%s · %s%s" % [who, facts["name"], ": ещё %d" % data["left"] if data["left"] > 0 else " рассыпается"])
+			if view.figures.has(actor): # the paper burns off in the reader's hand
+				view._burst(view.figures[actor].position + Vector3(0, 1.3, 0), 0.5, Wares.LOOKS[data["kind"]][1])
+			view._sfx.play("gear_wear")
+		"deciphered":
+			hud.add_log("%s читает %s: %d%+d против СЛ %d · %s" % [who, str(facts["name"]).to_lower(), data["face"], data["bonus"], data["dc"], "разобрано" if data["success"] else "письмена погасли"])
+			if mine and not data["success"]:
+				hud.toast("Круг выше вашего: письмена погасли, свиток пуст")
 		"crumbled":
 			hud.add_log("%s: %s рассыпался пеплом" % [who, str(facts["name"]).to_lower()])
 		"evaded":

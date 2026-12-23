@@ -1,7 +1,7 @@
 extends RefCounted
 ## Shared constants. One world unit is one metre; the server runs 30 ticks per second.
 
-const VERSION := "0.7-n"
+const VERSION := "0.7-o"
 const PORT := 7777
 const TPS := 30
 const SNAPSHOT_EVERY := 2
@@ -343,6 +343,13 @@ const TRACKLESS_TICKS := 108000
 const TRACKLESS_RADIUS := 9.0
 const TRACKLESS_BONUS := 10
 const STRIDE_TICKS := 108000
+const HASTE_TICKS := 1800
+const HASTE_RANGE := 9.0
+const HASTE_AC := 2
+const HASTE_GAP := 14 # the extra blow follows the usual one, not together with it
+const HEELS_TICKS := 1800 # one click of the boots of speed
+const REVIVE_TICKS := 1800 # dead for no more than a minute
+const BLOWS := ["fighter", "rogue", "barbarian", "paladin", "monk", "ranger"] # whose left button is the Attack action
 const TRACK_DC := 10
 const TRACK_REACH := 8.0 # how far from the hero a trail may pass to be found
 const TRACK_STEP := 0.9

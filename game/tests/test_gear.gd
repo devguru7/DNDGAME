@@ -518,7 +518,7 @@ func _kept() -> void:
 	var seen := {}
 	for round in 6:
 		var sim := await _new_match(["ranger", "priest"], "mission")
-		t.check(Gear.of(sim, 0).size() == 3 and Gear.of(sim, 100).size() == 1 and Gear.of(sim, 101).size() == 2, "things by the way and on its people")
+		t.check(Gear.of(sim, 0).size() == 4 and Gear.of(sim, 0).any(func(thing: Dictionary) -> bool: return Items.ALL[thing["kind"]].has("list") and ("ranger" in Items.ALL[thing["kind"]]["list"] or "priest" in Items.ALL[thing["kind"]]["list"])) and Gear.of(sim, 100).size() == 1 and Gear.of(sim, 101).size() == 2, "things by the way and on its people")
 		for thing: Dictionary in sim.things.values():
 			seen[thing["kind"]] = true
 			t.check(Items.ALL[thing["kind"]].get("who", []) is String or (Items.ALL[thing["kind"]].get("who", []) as Array).is_empty() or "ranger" in Items.ALL[thing["kind"]]["who"] or "priest" in Items.ALL[thing["kind"]]["who"], "of use to somebody here: " + thing["kind"])
