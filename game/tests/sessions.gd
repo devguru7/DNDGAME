@@ -13,6 +13,8 @@ const Conditions := preload("res://core/conditions.gd")
 const Situations := preload("res://sim/situations.gd")
 const Gear := preload("res://sim/gear.gd")
 const Grimoire := preload("res://core/grimoire.gd")
+const Pets := preload("res://sim/pets.gd")
+const Following := preload("res://core/pets.gd")
 const Charms := preload("res://sim/grimoire.gd")
 const Items := preload("res://core/items.gd")
 
@@ -123,7 +125,7 @@ func _run() -> void:
 			names.append(event["kind"])
 			if event["kind"] == "deed":
 				deeds.get_or_add(event["data"]["id"], [0, 0])[0 if event["data"]["success"] else 1] += 1
-			thrown = thrown or event["kind"] in ["wave", "fall", "recover", "misty", "deed", "grim_touch", "wild_shape"] or event["kind"] == "grimoire" and event["data"]["spell"] == "thunderwave" # grim_touch: thrown by a gust; wild_shape: a larger body steps off the wall; recover: back up the stairs after a fall; misty: a leap through the air
+			thrown = thrown or event["kind"] in ["wave", "fall", "recover", "misty", "deed", "grim_touch", "wild_shape", "saddle", "pet_gift"] or event["kind"] == "grimoire" and event["data"]["spell"] == "thunderwave" # grim_touch: thrown by a gust; wild_shape: a larger body steps off the wall; recover: back up the stairs after a fall; misty: a leap through the air; saddle: onto the horse where it stands
 		for hero: Actor in _heroes():
 			if was.has(hero.id) and hero.can_act() and not thrown:
 				var step := hero.flat_distance(was[hero.id])
@@ -131,6 +133,8 @@ func _run() -> void:
 				var longer := C.WALK_SPEED * Conditions.SLOWER * 2.0 if hero.stride_until >= sim.tick else 0.0 # Longstrider
 				if hero.flying or was_flying.has(hero.id): # Fly doubles it too
 					pace *= 2.0
+				if hero.mount != 0: # a gallop is twice a man's run
+					pace = C.RUN_SPEED / C.WALK_SPEED * 2.0
 				var above := step * 30.0 - (hero.base_speed + longer) * pace
 				if above > 0.35 and fastest < 0.35:
 					print("  9 jump of ", step, " m by ", hero.id, " ", hero.kind, " at tick ", tick, " ", sim.mission.stage, " from ", was[hero.id], " to ", hero.position, " · ", names)
@@ -376,6 +380,10 @@ func _play(hero: Actor) -> void:
 				and (foe == null or hero.flat_distance(other.position) < hero.flat_distance(foe.position)):
 			foe = other
 	if foe != null:
+		if options["book"] != "" and hero.kind == "paladin" and sim.tick % 97 == 0 and hero.channel_until <= sim.tick and Pets.saddle(sim, hero) != "" and dice.randf() < (0.2 if hero.mount != 0 else 0.7): # into the saddle, and out of it some time later
+			if sim.command(hero.id, "use", {}) == "":
+				read["saddle"] = read.get("saddle", 0) + 1
+				return
 		if options["book"] != "" and sim.tick % 5 == hero.id % 5 and (sim.tick >= hero.attack_ready_at or sim.tick >= hero.bonus_ready_at) and _read(hero, foe):
 			return
 		if hero.kin != "" and sim.tick % 45 == hero.id:
@@ -415,6 +423,8 @@ func _play(hero: Actor) -> void:
 		sim.command(hero.id, "gift", {"id": "rite"}) # nobody near: a minute for one slot
 	if now and str(hero.conc.get("kind", "")).begins_with(Grimoire.MARK) and Grimoire.ALL[hero.conc["kind"].trim_prefix(Grimoire.MARK)]["shape"] == "zone":
 		sim.command(hero.id, "drop", {}) # nobody to hold: do not leave it in the way
+	if options["book"] != "" and _summon(hero, now):
+		return
 	match sim.mission.stage:
 		"pier":
 			_go(hero, Vector3(-8, 0, 1.0 * hero.id - 3.0))
@@ -446,6 +456,26 @@ func _read(hero: Actor, foe: Actor) -> bool:
 				"pick": picks[dice.randi() % picks.size()][0] if not picks.is_empty() else ""}) == "":
 			read[id] = read.get(id, 0) + 1
 			return true
+	return false
+
+
+## What takes quiet: a familiar in some shape, a body raised on the way.
+func _summon(hero: Actor, now: bool) -> bool:
+	var known := Grimoire.ready(hero.kind, hero.studied) if Grimoire.ROOM.has(hero.kind) else []
+	if hero.form != "" or sim.mission.stage == "finale":
+		return false
+	if now and "find_familiar" in known and Pets.owned(sim, hero.id, "find_familiar").is_empty():
+		if sim.command(hero.id, "spell", {"id": "find_familiar", "alt": false, "target": 0, "aim": hero.position, "yaw": 0.0, "pick": Following.FORMS.keys()[dice.randi() % 5]}) == "":
+			read["find_familiar"] = read.get("find_familiar", 0) + 1
+	if "animate_dead" not in known or hero.slots[2] <= 0:
+		return false
+	for other: Actor in sim.actors.values():
+		if other.is_foe() and other.dead and not other.risen and other.stats.get("type", "") == "humanoid" and other.falling_until == 0 and hero.flat_distance(other.position) < 14.0 and absf(other.position.y - hero.position.y) < 1.0:
+			if hero.flat_distance(other.position) > 2.0:
+				_go(hero, other.position)
+			elif now and sim.command(hero.id, "spell", {"id": "animate_dead", "alt": false, "target": 0, "aim": other.position, "yaw": 0.0, "pick": ""}) == "":
+				read["animate_dead"] = read.get("animate_dead", 0) + 1
+			return sim.tick % 1800 < 900 # no longer than half a minute: somebody may stand on it
 	return false
 
 

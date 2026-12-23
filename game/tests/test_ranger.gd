@@ -36,7 +36,7 @@ func run(tree: SceneTree) -> void:
 ## The hound is told to stay far away unless a test is about it.
 func _pair(classes: Array = ["ranger"], away := 1.2) -> Match:
 	var sim: Match = await _party(classes)
-	sim.hounds.clear()
+	sim.minds.clear()
 	var hero := _put(sim, HERO, FREE)
 	var guard := _put(sim, GUARD, FREE + Vector3(away, 0, 0), FREE)
 	guard.max_hp = 200
@@ -584,7 +584,7 @@ func _tracks() -> void:
 ## The hound with its own mind back.
 func _kennel(classes: Array = ["ranger"], away := 9.0) -> Match:
 	var sim: Match = await _pair(classes, away)
-	sim.hounds[HOUND] = sim.Hound.new()
+	sim.minds[HOUND] = sim.Hound.new()
 	_put(sim, HOUND, FREE + Vector3(-1, 0, 0))
 	sim.take_events()
 	return sim
@@ -607,12 +607,12 @@ func _hound_words() -> void:
 	t.check(_skill(sim, HERO, 4) == "" and hound.order == "heel", "the same key calls it back")
 	# The same three words said aloud: each means one thing, whatever the hound is doing.
 	for word: String in ["stay", "stay", "heel", "heel"]:
-		t.check(sim.command(HERO, "hound", {"order": word}) == "" and hound.order == word and hero.bonus_ready_at <= sim.tick, "said twice, meant once: %s" % word)
+		t.check(sim.command(HERO, "pet", {"spell": "hound", "order": word}) == "" and hound.order == word and hero.bonus_ready_at <= sim.tick, "said twice, meant once: %s" % word)
 	for case: Array in [["attack", 0], ["attack", HERO], ["attack", 999], ["dance", GUARD], ["", 0]]:
-		t.check(sim.command(HERO, "hound", {"order": case[0], "target": case[1]}) != "" and hound.order == "heel", "no such prey or no such word: %s" % [case])
-	t.check(sim.command(HERO, "hound", {"order": "attack", "target": GUARD}) == "" and hound.quarry == GUARD and hero.bonus_ready_at == sim.tick + C.BONUS_TICKS, "take him, aloud")
-	t.check(sim.command(HERO, "hound", {"order": "attack", "target": GUARD}) != "", "not twice in one breath")
-	t.check(sim.command(HERO, "hound", {"order": "heel", "target": GUARD}) == "" and hound.quarry == 0, "back, and no prey is remembered")
+		t.check(sim.command(HERO, "pet", {"spell": "hound", "order": case[0], "target": case[1]}) != "" and hound.order == "heel", "no such prey or no such word: %s" % [case])
+	t.check(sim.command(HERO, "pet", {"spell": "hound", "order": "attack", "target": GUARD}) == "" and hound.quarry == GUARD and hero.bonus_ready_at == sim.tick + C.BONUS_TICKS, "take him, aloud")
+	t.check(sim.command(HERO, "pet", {"spell": "hound", "order": "attack", "target": GUARD}) != "", "not twice in one breath")
+	t.check(sim.command(HERO, "pet", {"spell": "hound", "order": "heel", "target": GUARD}) == "" and hound.quarry == 0, "back, and no prey is remembered")
 	hero.bonus_ready_at = 0
 	_steps(sim, 90)
 	t.check(hound.position.distance_to(hero.position) < 2.4, "and it comes")
@@ -648,7 +648,7 @@ func _hound_hunts() -> void:
 	sim.take_events()
 	guard.dead = true
 	guard.hp = 0
-	var words := _of(_steps(sim, 2), "hound")
+	var words := _of(_steps(sim, 2), "pet")
 	t.check(words.size() == 1 and words[0]["data"]["target"] == LOOKOUT and words[0]["data"]["alone"] and hound.quarry == LOOKOUT and hound.order == "attack", "the prey is down, the marked one is next")
 	guard.dead = false # somebody is still up, but too far to be scented
 	guard.hp = 200
@@ -657,7 +657,7 @@ func _hound_hunts() -> void:
 	_put(sim, GUARD, FREE + Vector3(9, 0, -12))
 	next.dead = true
 	next.hp = 0
-	words = _of(_steps(sim, 2), "hound")
+	words = _of(_steps(sim, 2), "pet")
 	t.check(words.size() == 1 and words[0]["data"]["order"] == "heel" and hound.order == "heel" and hound.quarry == 0, "nobody left: back to the owner")
 	_steps(sim, 120)
 	t.check(hound.position.distance_to(hero.position) < 2.4, "and there it is")
@@ -701,7 +701,7 @@ func _hound_way() -> void:
 	_put(sim, HERO, Map.ring_point(Map.SAFE_DEGREES))
 	hound.position = Vector3(10, 0, 0)
 	var came := _steps(sim, 400)
-	if not came.any(func(event: Dictionary) -> bool: return event["kind"] == "hound_lost"):
+	if not came.any(func(event: Dictionary) -> bool: return event["kind"] == "pet_lost"):
 		t.check(hound.position.distance_to(hero.position) < 2.6 and hound.position.y > 3.0, "up the stairs: %s" % hound.position)
 	else:
 		t.check(false, "it knows the stairs: %s" % hound.position)
@@ -712,13 +712,13 @@ func _hound_way() -> void:
 	hero.bonus_ready_at = 0
 	_skill(sim, HERO, 4, GUARD)
 	guard.position = Vector3(8, 0, 30) # out in the water
-	var lost := _of(_steps(sim, 400), "hound_lost")
+	var lost := _of(_steps(sim, 400), "pet_lost")
 	t.check(lost.size() == 1 and lost[0]["data"]["target"] == GUARD and hound.order == "heel", "no way: it says so once and gives up: %s" % [lost])
 	_steps(sim, 200)
 	t.check(hound.position.distance_to(hero.position) < 2.4, "and comes back by itself")
 	# The owner is where it cannot come.
 	hero.position = Vector3(-8, 0, 30)
-	lost = _of(_steps(sim, 400), "hound_lost")
+	lost = _of(_steps(sim, 400), "pet_lost")
 	t.check(lost.size() == 1 and lost[0]["data"]["target"] == 0, "it waits at the edge and says so once")
 	_put(sim, HERO, FREE + Vector3(3, 0, -4))
 	_steps(sim, 200)
@@ -792,9 +792,9 @@ func _hound_hurt() -> void:
 	t.check(sim.brains[GUARD].target_id != HOUND, "and then left alone")
 	# The owner leaves the game: the hound goes too, and comes back with him.
 	sim.remove_hero(HERO)
-	t.check(not sim.actors.has(HOUND) and not sim.hounds.has(HOUND), "it leaves with its owner")
+	t.check(not sim.actors.has(HOUND) and not sim.minds.has(HOUND), "it leaves with its owner")
 	sim.add_hero(HERO, "ranger", "", "ice")
-	t.check(sim.actors[HOUND].stats["name"] == "Буран" and sim.hounds.has(HOUND), "every look has its own")
+	t.check(sim.actors[HOUND].stats["name"] == "Буран" and sim.minds.has(HOUND), "every look has its own")
 	_done(sim)
 	t.groups_done += 1
 
@@ -816,7 +816,10 @@ func _together() -> void:
 	sim.command(HERO, "drop", {})
 	t.check(Ranger.hunters(sim, guard) == [2], "one lets go, the other hunts on")
 	sim.actors[51].order = "stay"
-	t.check(_skill(sim, 2, 4) == "" and sim.actors[51].order == "stay" and sim.actors[52].order == "stay", "each hound hears its own master")
+	for dog: int in [51, 52]: # both awake again
+		sim.minds[dog] = sim.Hound.new()
+	var heard := _skill(sim, 2, 4)
+	t.check(heard == "" and sim.actors[51].order == "stay" and sim.actors[52].order == "stay", "each hound hears its own master: %s %s %s" % [heard, sim.actors[51].order, sim.actors[52].order])
 	# A priest's blessing adds to the arrow, a shield of faith covers the dog.
 	_dice(sim, [])
 	_skill(sim, 3, 2, HERO)
@@ -857,7 +860,7 @@ func _ranger_kept() -> void:
 	var twin: Actor = other.actors[HERO]
 	t.check([twin.marks, twin.prey, twin.snaring, twin.arrows, twin.stride_until, Ranger.marked(twin)] == [1, "horde", true, 41, hero.stride_until, GUARD], "a saved ranger is the same ranger")
 	var hound: Actor = other.actors[HOUND]
-	t.check([hound.hp, hound.order, hound.quarry, hound.owner_id] == [3, "attack", GUARD, HERO] and other.hounds.has(HOUND) and not other.brains.has(HOUND), "with the same hound on the same trail")
+	t.check([hound.hp, hound.order, hound.quarry, hound.owner_id] == [3, "attack", GUARD, HERO] and other.minds.has(HOUND) and not other.brains.has(HOUND), "with the same hound on the same trail")
 	t.check(other.trails[GUARD].size() == 2 and other.actors[GUARD].lamed_until > other.tick, "and the same prints on the ground")
 	other.paused = false
 	_steps(other, 30)

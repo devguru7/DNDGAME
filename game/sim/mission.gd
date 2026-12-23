@@ -363,11 +363,16 @@ func _save_checkpoint(match_node: Node) -> void:
 				"points": actor.points, "restored": actor.restored, "innates": actor.innates, "element": actor.element, "known": actor.known.duplicate(), "crafted": actor.crafted,
 				"gifts": actor.gifts.duplicate(), "pledged": actor.pledged, "cunning": actor.cunning, "repel": actor.repel, "wound": actor.wound, "hexing": actor.hexing,
 				"kin_used": actor.kin_used.duplicate(), "kin_ready": actor.kin_ready,
-				"brews": actor.brews.duplicate(), "studied": actor.studied.duplicate(), "sealed": actor.sealed, "prayed": actor.prayed}})
+				"brews": actor.brews.duplicate(), "studied": actor.studied.duplicate(), "sealed": actor.sealed, "prayed": actor.prayed,
+				"steed_free": actor.steed_free, "steed_gift": actor.steed_gift, "pocket": actor.pocket, "pocket_hp": actor.pocket_hp}})
+		if match_node.minds.has(actor.id):
+			bodies[-1].merge({"look": actor.look, "circle": actor.circle, "owner": actor.owner_id})
+		if actor.risen:
+			bodies[-1]["risen"] = true
 	checkpoint = {"bodies": bodies, "braces": braces.duplicate(), "turned": turned.duplicate(), "gate_open": gate_open,
 		"talk": talk, "stance": stance, "clues": clues.duplicate(), "lock_key": lock_key,
 		"deeds": deeds.duplicate(true), "tried": tried.duplicate(true), "notes": notes.duplicate(true),
-		"things": match_node.things.duplicate(true), "next_thing": match_node.next_thing,
+		"things": match_node.things.duplicate(true), "next_thing": match_node.next_thing, "bones": match_node.bones.duplicate(),
 		"cargo": "intact" if match_node.cargo == "intact" else "landed", "rope_hp": match_node.rope_hp}
 
 

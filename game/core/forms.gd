@@ -5,6 +5,7 @@ extends RefCounted
 
 const C := preload("res://core/config.gd")
 const Kin := preload("res://core/kin.gd")
+const Pets := preload("res://core/pets.gd")
 
 const TALL := 1.8 # a standing hero
 const EYES := 1.5
@@ -26,18 +27,23 @@ const ALL := {
 		"text": "пролезет в лаз под калиткой; стража не тронет, если не видела превращения"},
 }
 const ORDER := ["wolf", "bear", "cat"]
-## Four legs without a druid inside: the ranger's hound. Its numbers are in config.gd.
-const HOUND := {"name": "Собака", "radius": C.HOUND["radius"], "height": C.HOUND["height"], "eyes": C.HOUND["eyes"], "harm": "piercing"}
 
 
-## The size and the name of a body on four legs, or {} for one who walks upright.
+## The size and the name of a body on four legs or of anybody who follows a hero, {} for a hero.
 static func body(form: String) -> Dictionary:
-	return HOUND if form == "hound" else ALL.get(form, {})
+	return ALL[form] if ALL.has(form) else Pets.shape(form)
 
 
 ## The size of any body from its snapshot: a beast's, or that of the hero's species.
 static func of(state: Dictionary) -> Dictionary:
-	return body(state["form"]) if state.get("form", "") != "" else Kin.body(state.get("kin", ""), state.get("large", 0) > 0)
+	if Pets.is_pet(state.get("kind", "")):
+		return Pets.body(state["kind"], state.get("look", ""))
+	if state.get("form", "") != "":
+		return body(state["form"])
+	var own: Dictionary = Kin.body(state.get("kin", ""), state.get("large", 0) > 0)
+	if state.get("mount", 0) == 0:
+		return own
+	return own.merged({"radius": Pets.STEED["radius"], "height": own["height"] + Pets.SADDLE, "eyes": own["eyes"] + Pets.SADDLE}, true)
 
 
 static func eyes(state: Dictionary) -> float:

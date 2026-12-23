@@ -45,6 +45,9 @@ func _copy(state: Dictionary) -> void:
 		body.large_until = state.get("large", 0)
 		body.wear(state["form"])
 		body.collision_layer = 0
+	if body.mount != state["mount"]:
+		body.mount = state["mount"]
+		body.measure()
 	body.position = state["pos"]
 	body.hp = state["hp"]
 	body.dead = state["dead"]

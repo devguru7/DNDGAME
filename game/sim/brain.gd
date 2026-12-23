@@ -8,6 +8,9 @@ const Rules := preload("res://core/rules.gd")
 const Actor := preload("res://sim/actor.gd")
 const Ailments := preload("res://sim/ailments.gd")
 
+## A dog is a nuisance, its master is the danger; a bird is hardly worth a blow. In metres.
+const NUISANCE := {"hound": 4.0, "familiar": 9.0, "steed": 2.0, "zombie": 1.0, "skeleton": 1.0}
+
 
 var target_id := 0
 var held_since := 0
@@ -37,13 +40,7 @@ func _score(match_node: Node, body: Actor, actor: Actor) -> float:
 	# In its second phase the keeper goes after whoever works at a mirror.
 	if body.kind == "keeper" and match_node.mission.phase2 and match_node.mission.near_mirror(actor):
 		score += 12.0
-	if body_is_beast(actor):
-		score -= 4.0 # a dog is a nuisance, its master is the danger
-	return score
-
-
-static func body_is_beast(actor: Actor) -> bool:
-	return actor.kind == "hound"
+	return score - float(NUISANCE.get(actor.kind, 0.0))
 
 
 func take_order(match_node: Node, body: Actor, order: String) -> void:
@@ -120,7 +117,7 @@ func choose_target(match_node: Node, body: Actor, tick: int) -> void:
 	var best_score := -INF
 	var current_score := -INF
 	for actor: Actor in match_node.actors.values():
-		if actor.is_foe() or not actor.in_fight() or actor.hidden > 0 or actor.stray or Ailments.charmed_by(body, actor) or _shunned.get(actor.id, 0) > tick:
+		if actor.is_foe() or not actor.in_fight() or actor.hidden > 0 or actor.stray or actor.rider != 0 or Ailments.charmed_by(body, actor) or _shunned.get(actor.id, 0) > tick:
 			continue
 		if body.flat_distance(actor.position) > _senses(body, actor, tick) or not match_node.line_clear(body.eye(), actor.eye()):
 			continue

@@ -560,7 +560,7 @@ static func behind_somebody(m: Node, viewer: Actor, actor: Actor) -> bool:
 		return false
 	var bodies: Array = []
 	for other: Actor in m.actors.values():
-		if other != viewer and other != actor and other.in_fight() and not other.prone and not Kin.small(of(other)) and other.kind != "hound" and other.form in ["", "bear"]:
+		if other != viewer and other != actor and other.in_fight() and not other.prone and not Kin.small(of(other)) and other.kind not in ["hound", "familiar"] and other.form in ["", "bear"]:
 			bodies.append([other.position, other.radius, other.tall])
 	return Cover.between(viewer.eye(), actor.eye(), bodies) and Cover.between(viewer.eye(), actor.at_height(0.8), bodies)
 

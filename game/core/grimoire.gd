@@ -5,14 +5,17 @@ extends RefCounted
 ##
 ## shape: bolt (an attack roll), burst, cone, line, cube (from the hero), mind (saves of
 ## chosen foes), ally, allies, self, zone (stays where it was put), aura (goes with the hero),
-## servant (a thing that is sent), auto (a reaction that comes by itself).
+## servant (a thing that is sent), auto (a reaction that comes by itself), call (somebody
+## comes and then takes orders, see core/pets.gd).
 ## dice, more: the pool and what every circle above the lowest adds. half: a save halves.
 ## aims: how many foes or friends; wider: one more for every circle above. keep: needs
-## concentration. again: what a second press costs while the spell lasts. mute: no words are
+## concentration. calm: only while nobody looks for the party. ritual: takes no slot, and a
+## wizard reads it from the book without preparing. own: the touch cannot be lent. again: what a second press costs while the spell lasts. mute: no words are
 ## said, so silence does not stop it. voice: the name and the short formula.
 
 const C := preload("res://core/config.gd")
 const Skills := preload("res://core/skills.gd")
+const Pets := preload("res://core/pets.gd")
 
 const MARK := "spell:" # how concentration on such a spell is called
 const MINUTE := 1800
@@ -47,7 +50,7 @@ const ALL := {
 		"text": "раненый до своего хода не бьёт вдогонку: можно отойти", "voice": ["Электрошок", "Искра, ударь"]},
 	"spare_the_dying": {"name": "Уход за умирающим", "page": 163, "school": "necromancy", "circle": 0, "who": ["priest", "druid"], "shape": "ally", "range": 9.0, "dying": true,
 		"text": "умирающий больше не бросает спасброски от смерти", "voice": ["Уход за умирающим", "Смерть, отступи"]},
-	"true_strike": {"name": "Меткий удар", "page": 171, "school": "divination", "circle": 0, "who": ["bard", "sorcerer", "warlock", "wizard"], "shape": "bolt", "touch": true, "mute": true, "dice": [1, 6], "harm": "radiant",
+	"true_strike": {"name": "Меткий удар", "page": 171, "school": "divination", "circle": 0, "who": ["bard", "sorcerer", "warlock", "wizard"], "shape": "bolt", "touch": true, "own": true, "mute": true, "dice": [1, 6], "harm": "radiant",
 		"text": "удар своим оружием вашей колдовской силой, +1d6 светом", "voice": ["Меткий удар", "Рука, бей метко"]},
 
 	"bane": {"name": "Порча", "page": 112, "school": "enchantment", "circle": 1, "who": ["bard", "priest", "warlock"], "shape": "mind", "range": 9.0, "aims": 3, "wider": 1, "save": "cha", "lasts": MINUTE, "keep": true,
@@ -62,6 +65,8 @@ const ALL := {
 		"text": "рывок сейчас и ещё раз каждым бонусным действием", "voice": ["Поспешное отступление", "Ноги, бегите"]},
 	"feather_fall": {"name": "Падение пёрышком", "page": 130, "school": "transmutation", "circle": 1, "who": ["bard", "sorcerer", "wizard"], "shape": "auto", "range": 18.0,
 		"text": "реакцией, само: упавший с галереи рядом с вами не ранен и сразу на ногах", "voice": []},
+	"find_familiar": {"name": "Поиск фамильяра", "page": 130, "school": "conjuration", "circle": 1, "who": ["wizard"], "shape": "call", "range": 3.0, "calm": true, "ritual": true, "pick": "familiar",
+		"text": "дух-помощник: мешает врагу под чужой удар, переносит ваши касания, видит за вас", "voice": ["Поиск помощника", "Верный дух, явись"]},
 	"fog_cloud": {"name": "Туманное облако", "page": 133, "school": "conjuration", "circle": 1, "who": ["druid", "ranger", "sorcerer", "wizard"], "shape": "zone", "range": 36.0, "radius": 6.0, "grow": 6.0, "lasts": HOUR, "keep": true, "veil": true,
 		"text": "внутрь и наружу не видит никто", "voice": ["Туманное облако", "Туман, спрячь"]},
 	"goodberry": {"name": "Чудо-ягоды", "page": 137, "school": "conjuration", "circle": 1, "who": ["druid", "ranger"], "shape": "self", "lasts": DAY, "again": "bonus",
@@ -103,6 +108,8 @@ const ALL := {
 		"text": "преимущество на проверки выбранной характеристики", "voice": ["Улучшение характеристики", "Сила, приди"]},
 	"enlarge": {"name": "Увеличение или уменьшение", "page": 127, "school": "transmutation", "circle": 2, "who": ["bard", "druid", "sorcerer", "wizard"], "shape": "any", "range": 9.0, "save": "con", "lasts": MINUTE, "keep": true,
 		"text": "свой растёт: удары +1d4, СИЛ с преимуществом; враг мельчает: удары −1d4, СИЛ с помехой", "voice": ["Увеличение", "Тело, стань иным"]},
+	"find_steed": {"name": "Поиск скакуна", "page": 130, "school": "conjuration", "circle": 2, "who": ["paladin"], "shape": "call", "range": 9.0, "pick": "steed",
+		"text": "скакун вдвое быстрее вас; раз за вылазку без ячейки; E рядом — в седло", "voice": ["Поиск скакуна", "Скакун, явись"]},
 	"flame_blade": {"name": "Горящий клинок", "page": 132, "school": "evocation", "circle": 2, "who": ["druid", "sorcerer"], "shape": "self", "time": "bonus", "lasts": 10 * MINUTE, "keep": true, "again": "main", "dice": [3, 6], "more": 1, "harm": "fire",
 		"text": "ещё раз — удар: 3d6 огнём и ваш модификатор", "voice": ["Горящий клинок", "Клинок, гори"]},
 	"flaming_sphere": {"name": "Пылающий шар", "page": 132, "school": "conjuration", "circle": 2, "who": ["druid", "sorcerer", "wizard"], "shape": "servant", "range": 18.0, "radius": 1.5, "each": true, "save": "dex", "dice": [2, 6], "more": 1, "half": true, "harm": "fire", "lasts": MINUTE, "keep": true, "again": "bonus", "roams": 9.0,
@@ -138,6 +145,8 @@ const ALL := {
 	"web": {"name": "Паутина", "page": 174, "school": "conjuration", "circle": 2, "who": ["sorcerer", "wizard"], "shape": "zone", "range": 18.0, "square": 6.0, "save": "dex", "lasts": HOUR, "keep": true, "each": true, "rough": true, "flat": true, "ail": "restrained",
 		"text": "опутывает; вырваться — Атлетика; горит от огня, 2d4 тем, кто внутри", "voice": ["Паутина", "Нити, свяжите"]},
 
+	"animate_dead": {"name": "Восставший мертвец", "page": 108, "school": "necromancy", "circle": 3, "who": ["priest", "wizard"], "shape": "call", "range": 3.0, "calm": true,
+		"text": "убитый человек встаёт зомби, груда костей — скелетом с луком; послушен сутки, каждый приказ — бонусное действие", "voice": ["Восставший мертвец", "Мёртвые, встаньте"]},
 	"beacon_of_hope": {"name": "Маяк надежды", "page": 112, "school": "abjuration", "circle": 3, "who": ["priest"], "shape": "allies", "range": 9.0, "aims": 6, "lasts": MINUTE, "keep": true,
 		"text": "МУД и спасброски от смерти с преимуществом, лечение по максимуму", "voice": ["Маяк надежды", "Надежда, свети"]},
 	"bestow_curse": {"name": "Проклятие", "page": 112, "school": "necromancy", "circle": 3, "who": ["bard", "priest", "wizard"], "shape": "mind", "touch": true, "aims": 1, "save": "wis", "lasts": MINUTE, "keep": true, "pick": "curse",
@@ -162,7 +171,7 @@ const ALL := {
 		"text": "духи кружат вокруг вас, враги рядом вдвое медленнее", "voice": ["Духовные стражи", "Духи, храните"]},
 	"stinking_cloud": {"name": "Зловонное облако", "page": 165, "school": "conjuration", "circle": 3, "who": ["bard", "sorcerer", "wizard"], "shape": "zone", "range": 27.0, "radius": 6.0, "save": "con", "lasts": MINUTE, "keep": true, "each": true, "veil": true, "ail": "poisoned", "for": C.ROUND,
 		"text": "отравленный раунд не может ни бить, ни колдовать", "voice": ["Зловонное облако", "Смрад, души"]},
-	"vampiric_touch": {"name": "Касание вампира", "page": 171, "school": "necromancy", "circle": 3, "who": ["sorcerer", "warlock", "wizard"], "shape": "bolt", "touch": true, "dice": [3, 6], "more": 1, "harm": "necrotic", "lasts": MINUTE, "keep": true, "again": "main",
+	"vampiric_touch": {"name": "Касание вампира", "page": 171, "school": "necromancy", "circle": 3, "who": ["sorcerer", "warlock", "wizard"], "shape": "bolt", "touch": true, "own": true, "dice": [3, 6], "more": 1, "harm": "necrotic", "lasts": MINUTE, "keep": true, "again": "main",
 		"text": "половина урона лечит вас; ещё раз — новое касание", "voice": ["Касание вампира", "Жизнь, перейди"]},
 	"wind_wall": {"name": "Стена ветров", "page": 174, "school": "evocation", "circle": 3, "who": ["druid", "ranger"], "shape": "zone", "range": 36.0, "wall": 15.0, "save": "str", "dice": [4, 8], "half": true, "harm": "bludgeoning", "lasts": MINUTE, "keep": true, "flat": true,
 		"text": "ранит тех, под кем встала; стрелы сквозь неё не летят", "voice": ["Стена ветров", "Ветер, встань стеной"]},
@@ -171,7 +180,7 @@ const ALL := {
 ## Cantrips and spells of level 5 (SRD tables of the classes) without those on the keys.
 const ROOM := {"bard": [2, 6], "priest": [3, 7], "druid": [2, 6], "paladin": [0, 3], "ranger": [0, 1], "sorcerer": [4, 7], "warlock": [2, 2], "wizard": [3, 4]}
 ## What the subclass keeps prepared whatever is chosen. The druid keeps the polar land.
-const ALWAYS := {"priest": ["aid", "lesser_restoration", "mass_healing_word"], "druid": ["ray_of_frost", "fog_cloud", "sleet_storm"], "paladin": ["aid"], "sorcerer": ["fly"], "warlock": ["burning_hands", "stinking_cloud"]}
+const ALWAYS := {"priest": ["aid", "lesser_restoration", "mass_healing_word"], "druid": ["ray_of_frost", "fog_cloud", "sleet_storm"], "paladin": ["find_steed", "aid"], "sorcerer": ["fly"], "warlock": ["burning_hands", "stinking_cloud"]}
 const FIRST := {
 	"bard": ["true_strike", "thunderwave", "hideous_laughter", "heroism", "shatter", "mirror_image", "mass_healing_word"],
 	"priest": ["guidance", "resistance", "spare_the_dying", "guiding_bolt", "sanctuary", "inflict_wounds", "bane", "spiritual_weapon", "spirit_guardians", "beacon_of_hope"],
@@ -180,7 +189,7 @@ const FIRST := {
 	"ranger": ["goodberry"],
 	"sorcerer": ["ray_of_frost", "shocking_grasp", "acid_splash", "true_strike", "burning_hands", "blur", "mirror_image", "web", "shatter", "lightning_bolt", "slow"],
 	"warlock": ["true_strike", "hideous_laughter", "vampiric_touch"],
-	"wizard": ["ray_of_frost", "shocking_grasp", "acid_splash", "mage_armor", "sleep", "web", "lightning_bolt"],
+	"wizard": ["ray_of_frost", "shocking_grasp", "acid_splash", "mage_armor", "sleep", "web", "lightning_bolt", "find_familiar"],
 }
 const KEYS := 4 # how many of them lie on keys of their own
 
@@ -221,11 +230,18 @@ static func refusal(kind: String, studied: Array, id: String) -> String:
 		return "Этого заклинания нет в списке вашего класса"
 	if id in ALWAYS.get(kind, []):
 		return "Оно у вас всегда наготове"
+	if ritual(kind, id):
+		return ""
 	var simple: bool = ALL[id]["circle"] == 0
-	var taken := studied.filter(func(other: String) -> bool: return (ALL[other]["circle"] == 0) == simple).size()
+	var taken := studied.filter(func(other: String) -> bool: return (ALL[other]["circle"] == 0) == simple and not ritual(kind, other)).size()
 	if taken >= int(ROOM[kind][0 if simple else 1]):
 		return "Мест для %s больше нет: сначала уберите другое" % ("заговоров" if simple else "заклинаний")
 	return ""
+
+
+## Ritual Adept: a wizard reads rituals from the book, so they take no place among the prepared.
+static func ritual(kind: String, id: String) -> bool:
+	return kind == "wizard" and ALL[id].get("ritual", false)
 
 
 ## [[key, words], …] of a spell with a choice, the default first.
@@ -241,6 +257,10 @@ static func picks(id: String) -> Array:
 			return ELEVEN.map(func(harm: String) -> Array: return [harm, HARMS[harm]])
 		"blindness", "curse":
 			return PICKS[ALL[id]["pick"]]
+		"familiar":
+			return Pets.FORMS.keys().map(func(form: String) -> Array: return [form, "%s: %s" % [Pets.FORMS[form]["name"].to_lower(), Pets.FORMS[form]["text"]]])
+		"steed":
+			return Pets.SPIRITS.keys().map(func(spirit: String) -> Array: return [spirit, "%s: %s" % [Pets.SPIRITS[spirit]["name"].to_lower(), Pets.SPIRITS[spirit]["text"]]])
 	return []
 
 
@@ -301,6 +321,10 @@ static func facts(id: String) -> String:
 		out.append("%dd%d %s%s" % [spell["dice"][0], spell["dice"][1], BY[spell["harm"]], ", устоявшему половина" if spell.get("half", false) else ""])
 	if spell.has("heal"):
 		out.append("лечит %dd%d%s" % [spell["heal"][0], spell["heal"][1], " и ваш модификатор" if id == "mass_healing_word" else ""])
+	if spell.get("ritual", false):
+		out.append("ритуал без ячейки")
+	if spell.get("calm", false):
+		out.append("вне боя")
 	if spell.get("keep", false):
 		out.append("концентрация")
 	if spell.has("lasts"):
@@ -328,13 +352,13 @@ static func faults() -> PackedStringArray:
 		for kind: String in spell["who"]:
 			if not ROOM.has(kind):
 				out.append("%s: нет класса %s" % [id, kind])
-		if spell["shape"] not in ["bolt", "burst", "cone", "line", "cube", "mind", "ally", "allies", "any", "metal", "self", "zone", "aura", "servant", "auto"]:
+		if spell["shape"] not in ["bolt", "burst", "cone", "line", "cube", "mind", "ally", "allies", "any", "metal", "self", "zone", "aura", "servant", "auto", "call"]:
 			out.append("%s: неизвестная форма %s" % [id, spell["shape"]])
 		if spell.has("dice") and not HARMS.has(spell.get("harm", "")):
 			out.append("%s: чем ранит" % id)
 		if spell.get("keep", false) and not spell.has("lasts"):
 			out.append("%s: сколько держится" % id)
-		if spell["shape"] in ["bolt", "burst", "mind", "ally", "allies", "zone", "servant"] and not spell.get("touch", false) and not spell.has("range"):
+		if spell["shape"] in ["bolt", "burst", "mind", "ally", "allies", "zone", "servant", "call"] and not spell.get("touch", false) and not spell.has("range"):
 			out.append("%s: как далеко" % id)
 		if spell.has("pick") and picks(id).is_empty():
 			out.append("%s: из чего выбирать" % id)

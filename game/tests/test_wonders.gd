@@ -38,8 +38,9 @@ func _letters(claimed: Dictionary) -> void:
 	# Where the letters differ and the rule does not: what is said in the registry, a reach that
 	# has doubled by the fifth level, a circle nobody has yet, the height of a cylinder.
 	const OWN := {"feather_fall": ["lasts"], "prayer_of_healing": ["time"], "true_strike": ["range"], "vampiric_touch": ["range"], "spare_the_dying": ["range"], "guiding_bolt": ["lasts"],
-		"phantasmal_force": ["area"], "sleet_storm": ["area"], "slow": ["area"], "bestow_curse": ["rises"]}
-	const RISES := ["aid", "magic_weapon"] # their steps are not a die or a head more
+		"phantasmal_force": ["area"], "sleet_storm": ["area"], "slow": ["area"], "bestow_curse": ["rises"],
+		"find_familiar": ["time"], "animate_dead": ["time", "rises"]} # both wait for quiet instead of an hour and a minute
+	const RISES := ["aid", "magic_weapon", "find_steed"] # their steps are not a die or a head more
 	var faults := PackedStringArray()
 	for id: String in Grimoire.ALL:
 		var spell: Dictionary = Grimoire.ALL[id]

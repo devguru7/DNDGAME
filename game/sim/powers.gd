@@ -125,6 +125,7 @@ static func raging(m: Node, actor: Actor) -> bool:
 ## What is left of the damage after resistance, vulnerability and immunity; a saved half
 ## has already been taken. Stone resists everything, rage only weapons and falls.
 static func soak(m: Node, target: Actor, amount: int, type: String) -> int:
+	target.struck_by = type
 	if Grimoire.immune(m, target, type):
 		return 0
 	amount = Grimoire.ease(m, target, amount, type)
@@ -672,9 +673,9 @@ static func rest(m: Node, only: Array = []) -> void:
 		hero.brews.clear() # an hour is an hour for a potion too
 		Ailments.lift(m, hero, "potion")
 		Gear.refit(m, hero)
-		var hound := Ranger.hound_of(m, hero)
-		if hound != null:
-			heal(m, hound, hound.max_hp)
+		for pet: Actor in m.Pets.owned(m, hero.id):
+			if pet.stats.get("type", "") != "undead": # their wounds do not close by themselves
+				heal(m, pet, pet.max_hp)
 		lines.append({"actor": hero.id, "healed": hero.hp - before, "dice": hero.hit_dice})
 	m.emit("rest", {"heroes": lines})
 
@@ -871,6 +872,7 @@ static func _healing_word(m: Node, actor: Actor, target: Actor, highest: bool) -
 	actor.bonus_ready_at = m.tick + C.BONUS_TICKS
 	var circle: int = slot["circle"]
 	var healed := heal(m, ally, mend(m, ally, 2 * circle, 4) + 4)
+	m.Pets.bond(m, ally, healed)
 	m.emit("heal", {"actor": actor.id, "target": ally.id, "amount": healed, "what": "Лечащее слово %s" % ["I", "II", "III"][circle - 1]})
 	return ""
 

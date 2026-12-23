@@ -21,6 +21,9 @@ const Monk := preload("res://sim/monk.gd")
 const Paladin := preload("res://sim/paladin.gd")
 const Ranger := preload("res://sim/ranger.gd")
 const Hound := preload("res://sim/hound.gd")
+const Pets := preload("res://sim/pets.gd")
+const Following := preload("res://core/pets.gd")
+const Wonders := preload("res://sim/wonders.gd")
 const Sorcerer := preload("res://sim/sorcerer.gd")
 const Warlock := preload("res://sim/warlock.gd")
 const Kindred := preload("res://sim/kindred.gd")
@@ -74,7 +77,8 @@ var next_thing := 1
 var toys: Array = [] # clockwork boxes of the rock gnomes: {"at", "by"}
 var gm_body := 0 # the monster the game master controls, 0 for none
 
-var hounds: Dictionary = {} # actor id -> its mind
+var minds: Dictionary = {} # id of a dog, a familiar, a steed or a raised body -> its mind
+var bones: Array = [] # heaps already raised, numbers in Pets.BONES
 var glooms: Array = [] # balls of magical darkness: [centre, radius]; the bodies share this list
 var trails: Dictionary = {} # foe id -> where it has walked, for whoever reads tracks
 var burn_at := 0 # the next tick the burning rope takes fire damage
@@ -181,7 +185,7 @@ func _spawn_point(hero_class: String, place: int, body: Actor = null) -> Vector3
 				continue
 			var space := INF
 			for other: Actor in actors.values():
-				if other != body and not other.dead and not (body != null and hounds.has(other.id)): # those are placed after all the heroes
+				if other != body and not other.dead and not (body != null and minds.has(other.id)): # those are placed after all the heroes
 					space = minf(space, other.position.distance_to(point) - other.radius - C.ACTOR_RADIUS)
 			if space >= 0.0:
 				return point
@@ -223,36 +227,16 @@ func add_hero(seat: int, hero_class: String, hero_name: String = "", look: Strin
 
 ## The hound of a ranger, at its owner's side.
 func _whistle(hero: Actor) -> void:
-	var hound := Actor.new()
-	var data: Dictionary = C.HOUND.duplicate()
-	data["name"] = C.HOUND_NAMES.get(hero.look, C.HOUND["name"])
-	hound.setup(C.HOUND_ID + hero.id, "hound", data, hero.position)
-	hound.owner_id = hero.id
-	hound.look = hero.look
-	hound.order = "heel"
-	hound.yaw = hero.yaw
-	actors[hound.id] = hound
-	hound.gloom = glooms
-	add_child(hound)
-	hounds[hound.id] = Hound.new()
+	Pets.make(self, hero, "hound", hero.look)
 	_beside(hero)
 
 
-## Puts the hound next to its owner, wherever the scene has just moved the owner to.
+## Puts everybody who follows a hero next to him, wherever the scene has just moved him to.
 func _beside(hero: Actor) -> void:
-	var hound := Ranger.hound_of(self, hero)
-	if hound == null:
-		return
-	hound.position = hero.position
-	for step: Array in [[0.75, PI], [0.75, 0.0], [0.75, PI / 2], [0.75, -PI / 2], [1.3, PI], [1.3, 0.0], [1.3, PI / 2], [1.3, -PI / 2], [1.9, PI], [1.9, 0.0]]:
-		var spot: Vector3 = hero.position + hero.forward().rotated(Vector3.UP, step[1]) * float(step[0])
-		spot.y = Map.height_at(spot.x, spot.z)
-		if Map.walkable(spot.x, spot.z) and absf(spot.y - hero.position.y) < 0.6 and line_clear(hero.eye(), spot + Vector3(0, 0.6, 0)) \
-				and Landing.room(get_world_3d().direct_space_state, spot, hound.radius, [], C.LAYER_WORLD) \
-				and not actors.values().any(func(other: Actor) -> bool: return other != hound and not other.dead and other.position.distance_to(spot) < other.radius + hound.radius):
-			hound.position = spot
-			break
-	hound.yaw = hero.yaw
+	for pet: Actor in Pets.owned(self, hero.id):
+		if pet.rider == 0:
+			Pets.settle(self, pet, hero, hero.position)
+			pet.order = "heel"
 
 
 func _remove(actor_id: int) -> void:
@@ -260,7 +244,7 @@ func _remove(actor_id: int) -> void:
 	if actor != null:
 		actors.erase(actor_id)
 		brains.erase(actor_id)
-		hounds.erase(actor_id)
+		minds.erase(actor_id)
 		remove_child(actor)
 		actor.queue_free()
 
@@ -307,8 +291,10 @@ func remove_hero(seat: int) -> void:
 	if actors.has(seat) and phase != "lobby":
 		Gear.spill(self, actors[seat]) # the party keeps what one of them carried
 	_seats.erase(seat)
+	for id: int in minds.keys(): # the fallen too, not only those who still listen
+		if (actors[id] as Actor).owner_id == seat:
+			_remove(id)
 	_remove(seat)
-	_remove(C.HOUND_ID + seat)
 
 
 ## Fresh bodies and an empty slate; no leftover timers, hazards or commands.
@@ -329,6 +315,7 @@ func _clear_world(next_phase: String) -> void:
 	trails.clear()
 	glooms.clear()
 	charms.clear()
+	bones.clear()
 	toys.clear()
 	things.clear()
 	next_thing = 1
@@ -381,7 +368,13 @@ func restore(saved: Dictionary) -> void:
 				at = Map.LOOKOUT_SPAWN
 			_spawn_monster(body["id"], body["kind"], at, C.SPAWN_FIGHTER, {"name": body["name"]})
 	_seat_heroes()
+	bones = saved.get("bones", []).duplicate()
 	for body: Dictionary in bodies:
+		if Following.is_pet(body["kind"]) and not actors.has(body["id"]) and actors.has(body.get("owner", 0)) and not body["dead"]:
+			var owner: Actor = actors[body["owner"]]
+			Pets.settle(self, Pets.make(self, owner, body["kind"], body["look"], body["circle"], body["id"]), owner, owner.position)
+		elif body.get("risen", false) and actors.has(body["id"]):
+			actors[body["id"]].risen = true
 		var actor: Actor = actors.get(body["id"])
 		if actor == null:
 			continue
@@ -424,8 +417,12 @@ func load_state(data: Dictionary) -> void:
 		var actor: Actor
 		if C.HEROES.has(body["kind"]):
 			actor = add_hero(id, body["kind"], body["name"], str(body.get("look", "")), str(body.get("origin", "")), str(body.get("guise", "")), str(body.get("bio", ""))) # an unknown look falls back to the first
-		elif body["kind"] == "hound":
-			actor = actors[id] # came with its owner
+		elif actors.has(id):
+			actor = actors[id] # a dog comes with its owner
+		elif Following.is_pet(body["kind"]):
+			if not actors.has(body["fields"]["owner_id"]):
+				continue
+			actor = Pets.make(self, actors[body["fields"]["owner_id"]], body["kind"], str(body.get("look", "")), int(body["fields"].get("circle", 2)), id)
 		else:
 			actor = _spawn_monster(id, body["kind"], body["pos"], C.SPAWN_FIGHTER,
 				{"name": body["name"], "max_hp": body["fields"]["max_hp"]})
@@ -437,7 +434,7 @@ func load_state(data: Dictionary) -> void:
 			actor.collision_layer = 0
 			actor.collision_mask = C.LAYER_WORLD
 		if body.has("brain"):
-			Save._give(hounds[id] if hounds.has(id) else brains[id], Save.BRAIN_FIELDS, body["brain"])
+			Save._give(minds[id] if minds.has(id) else brains[id], Save.BRAIN_FIELDS, body["brain"])
 	Save._give(self, Save.MATCH_FIELDS, data["match"])
 	Save._give(proposals, Save.PROPOSAL_FIELDS, data["proposals"])
 	_heroes().map(func(actor: Actor) -> void: Gear.refit(self, actor))
@@ -759,7 +756,7 @@ func _bring_in(what: String, place: int, at_point: Variant) -> String:
 		body = _spawn_placed(placed.size() - 1)
 	else:
 		body = _spawn_monster(id, what, at, C.SPAWN_FIGHTER, {"name": "%s %d" % [C.MONSTERS[what]["name"], id - SPAWNED_ID + 2]})
-	emit("spawned", {"actor": body.id})
+	emit("spawned", {"actor": body.id, "name": body.stats["name"]})
 	return ""
 
 
@@ -850,8 +847,10 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 			return Kindred.use(self, actor, str(data.get("id", "")), whom, where if where is Vector3 and (where as Vector3).is_finite() else actor.position)
 		"font": # points into a slot, or back
 			return Sorcerer.font(self, actor, int(data.get("circle", 0)), bool(data.get("undo", false))) if actor.kind == "sorcerer" else "Умение чародея"
-		"hound": # a spoken word to the dog; the key says the same by turns
-			return Ranger.order(self, actor, str(data.get("order", "")), actors.get(int(data.get("target", 0)))) if actor.kind == "ranger" else "Умение следопыта"
+		"pet": # a spoken word to whoever follows this hero; the keys say the same by turns
+			var spot: Variant = data.get("at")
+			return Pets.order(self, actor, Pets.owned(self, actor.id, str(data.get("spell", ""))), str(data.get("order", "")), actors.get(int(data.get("target", 0))),
+				spot if spot is Vector3 and (spot as Vector3).is_finite() else Vector3.INF) if actor.is_hero() else "Это могут герои"
 		"drop":
 			if actor.conc.is_empty():
 				return "Нечего отпускать"
@@ -890,6 +889,8 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 				return Sorcerer.exhale(self, actor)
 			if reason == Mission.NOTHING and Kindred.toy_beside(self, actor) != -1:
 				return Kindred.wind(self, actor, Kindred.toy_beside(self, actor))
+			if reason == Mission.NOTHING and Pets.saddle(self, actor) != "":
+				return Pets.climb(self, actor)
 			return Ranger.read_tracks(self, actor) if reason == Mission.NOTHING and actor.kind == "ranger" else reason
 		"try":
 			return Situations.begin(self, actor, str(data.get("id", ""))) if actor.is_hero() else "Это могут герои"
@@ -1239,6 +1240,10 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 		disadvantage = true
 	if Paladin.shone(self, target):
 		advantage = true
+	if Pets.helped(self, source, target):
+		advantage = true
+	if Pets.wary(target):
+		disadvantage = true
 	if Kindred.outlined(self, target) and Ailments.sees(source, target):
 		advantage = true
 	if not ranged and Kindred.enfeebled(self, source):
@@ -1452,15 +1457,8 @@ func hurt(target: Actor, amount: int, critical: bool) -> void:
 
 
 func _wound(target: Actor, amount: int, critical: bool) -> void:
-	if target.kind == "hound": # it lies hurt until somebody helps it up; nothing here kills a dog
-		if target.hp > 0:
-			target.hp = maxi(0, target.hp - amount)
-			if target.hp == 0:
-				target.stable = true
-				target.order = "heel"
-				target.quarry = 0
-				target.fall_out()
-				emit("down", {"actor": target.id})
+	if Following.is_pet(target.kind):
+		Pets.wounded(self, target, amount, critical)
 		return
 	if target.is_foe():
 		target.hp = maxi(0, target.hp - amount)
@@ -1565,6 +1563,10 @@ func shove(actor: Actor, target_id: int, knock: bool) -> String:
 
 ## Forced movement stops at the first obstacle; off a broken edge there is none.
 func _push(target: Actor, motion: Vector3) -> void:
+	if target.rider != 0:
+		target = actors.get(target.rider, target)
+	if not Pets.jolt(self, target):
+		return
 	var was := target.position.y
 	target.move_and_collide(motion)
 	target.position.y = Map.height_at(target.position.x, target.position.z)
@@ -2103,7 +2105,7 @@ func _opportunity_attacks(before: Dictionary) -> void:
 			continue
 		for mover_id: int in before:
 			var mover: Actor = actors.get(mover_id)
-			if mover == null or mover.is_foe() == attacker.is_foe() or not mover.moving or not mover.in_fight() \
+			if mover == null or mover.rider != 0 or mover.is_foe() == attacker.is_foe() or not mover.moving or not mover.in_fight() \
 					or not Ailments.sees(attacker, mover) or Ailments.charmed_by(attacker, mover) or mover.hidden > 0 or mover.stray or mover.disengage_until > tick:
 				continue
 			var from: Vector3 = before[mover_id]
@@ -2189,6 +2191,7 @@ func step() -> void:
 		if actor.hidden > 0 and actor.running and actor.moving:
 			actor.hidden = 0 # running is louder than a whisper
 			emit("found", {"actor": actor.id, "by": 0})
+	Pets.carry(self)
 	if phase != "running":
 		return
 	_drag(before)
@@ -2239,12 +2242,15 @@ func step() -> void:
 				if actor.channel_kind == "cut":
 					if in_reach(actor, C.ROPE_POINT, 0.2):
 						break_rope(str(actor.stats["name"]))
+				elif actor.channel_kind in ["mount", "dismount"]:
+					Pets.climbed(self, actor)
 				else:
 					mission.finish_channel(self, actor)
 		if actor.dying and tick >= actor.next_death_save:
 			_death_save(actor)
 
 	Gear.step(self)
+	Pets.step(self)
 	mission.step(self)
 	_check_outcome()
 	if phase != "running":
@@ -2255,8 +2261,8 @@ func step() -> void:
 			continue
 		if actor.flee_until > tick: # terror obeys nobody and needs no plans of its own
 			(brains[actor_id] if brains.has(actor_id) else _legs).think(self, actor, tick)
-		elif hounds.has(actor_id):
-			hounds[actor_id].think(self, actor, tick)
+		elif minds.has(actor_id):
+			minds[actor_id].think(self, actor, tick)
 		elif brains.has(actor_id) and actor_id != gm_body:
 			brains[actor_id].think(self, actor, tick)
 
@@ -2396,7 +2402,7 @@ func snapshot(for_master: bool, seat: int = -1, list: Array[Dictionary] = bodies
 	var snap := {
 		"epoch": epoch, "ctl": ctl_for(for_master), "tick": tick, "phase": phase, "paused": paused, "result": result,
 		"cargo": cargo, "cargo_hit_at": cargo_hit_at, "actors": list, "friendly": friendly_fire,
-		"burning": burn_at > 0, "toys": toys, "ground": Gear.ground(self),
+		"burning": burn_at > 0, "toys": toys, "bones": bones, "ground": Gear.ground(self),
 		"charms": charms.map(func(charm: Dictionary) -> Array: return [charm["n"], charm["id"], charm["by"], charm["until"], charm["targets"], charm["at"], charm["dir"], charm["radius"], charm["pick"], charm["left"]]),
 		"mission": {"scene": mission.scene, "stage": mission.stage, "time_left": mission.time_left(tick),
 			"gate": mission.gate_open, "braces": mission.braces.duplicate(), "turned": mission.turned.keys(),

@@ -97,7 +97,7 @@ func _press(code: Key, shift := false) -> void:
 ## Whatever the server reports reaches the player, and one name never means two things.
 func _names() -> void:
 	const QUIET := ["settled"] # for the bots only
-	const SHARED := ["misty", "exhale", "rebuke", "afflicted", "found", "stage", "wall", "check", "blast", "heal", "shot", "tripped", "hound", "stabilised", "surrender", "clue", "deed"] # one story told from two files
+	const SHARED := ["misty", "exhale", "rebuke", "afflicted", "found", "stage", "wall", "check", "blast", "heal", "shot", "tripped", "pet", "pet_lost", "death", "down", "stabilised", "surrender", "clue", "deed"] # one story told from two files
 	var sent := {}
 	var call_of := RegEx.create_from_string("(?:\\bemit\\(|\"event\": )\"(\\w+)\"") # directly or through a shared throw
 	for folder: String in ["res://sim", "res://net"]:
@@ -106,7 +106,7 @@ func _names() -> void:
 				for found: RegExMatch in call_of.search_all(FileAccess.get_file_as_string(folder.path_join(file))):
 					sent.get_or_add(found.get_string(1), {})[file] = true
 	var text := ""
-	for place: Array in [["res://view/game_view.gd", "\nfunc _on_event("], ["res://view/sorcerer_view.gd", "\nfunc on_event("], ["res://view/warlock_view.gd", "\nfunc on_event("], ["res://view/kin_view.gd", "\nfunc on_event("], ["res://view/situations_view.gd", "\nfunc on_event("], ["res://view/gear_view.gd", "\nfunc on_event("], ["res://view/grimoire_view.gd", "\nfunc on_event("]]:
+	for place: Array in [["res://view/game_view.gd", "\nfunc _on_event("], ["res://view/sorcerer_view.gd", "\nfunc on_event("], ["res://view/warlock_view.gd", "\nfunc on_event("], ["res://view/kin_view.gd", "\nfunc on_event("], ["res://view/situations_view.gd", "\nfunc on_event("], ["res://view/gear_view.gd", "\nfunc on_event("], ["res://view/grimoire_view.gd", "\nfunc on_event("], ["res://view/pets_view.gd", "\nfunc on_event("]]:
 		var part := FileAccess.get_file_as_string(place[0])
 		part = part.substr(part.find(place[1]))
 		text += part.left(part.find("\nfunc ", 10))
@@ -120,6 +120,17 @@ func _names() -> void:
 	t.check(sent.size() > 90 and silent.is_empty(), "every event of the server is shown: %s" % [silent])
 	t.check(doubled.is_empty(), "one event name, one meaning: %s" % [doubled])
 	t.check(invented.is_empty(), "the window waits for nothing that never comes: %s" % [invented])
+	# Whatever takes time has words of its own: once a saddle was "a mirror is being turned".
+	var works := {"mount": true, "dismount": true}
+	var start := RegEx.create_from_string("(?m)(?:_channel\\(|channel_kind = )(.*)$")
+	var word_of := RegEx.create_from_string("(?<!\\[)\"(\\w+):?\"|(?<!\\[)\"(\\w+):")
+	for file: String in DirAccess.get_files_at("res://sim"):
+		if file.ends_with(".gd"):
+			for found: RegExMatch in start.search_all(FileAccess.get_file_as_string("res://sim".path_join(file))):
+				for word: RegExMatch in word_of.search_all(found.get_string(1)):
+					works[word.get_string(1) + word.get_string(2)] = true
+	var known: Dictionary = (load("res://view/game_view.gd") as Script).get_script_constant_map()["WORKS"]
+	t.check(works.size() >= 8 and works.keys().all(func(work: String) -> bool: return known.has(work)) and known.keys().all(func(work: String) -> bool: return works.has(work)), "every long action has words: %s" % [works.keys()])
 	t.groups_done += 1
 
 

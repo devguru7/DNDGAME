@@ -356,5 +356,7 @@ static func cure_wounds(m: Node, actor: Actor, target: Actor, highest: bool, wis
 	var circle: int = slot["circle"]
 	m.Powers._spend(m, actor, circle)
 	actor.attack_ready_at = m.tick + interval
-	m.emit("heal", {"actor": actor.id, "target": ally.id, "amount": m.Powers.heal(m, ally, m.Powers.mend(m, ally, 2 * circle, 8) + wisdom), "what": "Лечение ран %s" % ["I", "II", "III"][circle - 1]})
+	var healed: int = m.Powers.heal(m, ally, m.Powers.mend(m, ally, 2 * circle, 8) + wisdom)
+	m.Pets.bond(m, ally, healed)
+	m.emit("heal", {"actor": actor.id, "target": ally.id, "amount": healed, "what": "Лечение ран %s" % ["I", "II", "III"][circle - 1]})
 	return ""

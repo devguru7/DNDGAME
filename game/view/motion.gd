@@ -29,6 +29,8 @@ const REST := {
 	"guard": {"LeftArm": Vector3(0.0, 0, -0.18), "LeftForearm": Vector3(0.45, 0, 0), "RightArm": Vector3(0.0, 0, 0.18), "RightForearm": Vector3(0.5, 0, 0), "RightItem": Vector3(0.1, 0, 0), "Torso": Vector3(-0.08, 0, 0), "Head": Vector3(0.06, 0, 0)},
 	"lookout": {"LeftArm": Vector3(0.2, 0, -0.1), "LeftForearm": Vector3(0.5, 0, 0), "RightArm": Vector3(0.0, 0, 0.12), "RightForearm": Vector3(0.6, 0, 0), "Torso": Vector3(-0.08, 0, 0)},
 	"keeper": {"LeftArm": Vector3(0.05, 0, -0.2), "LeftForearm": Vector3(0.5, 0, 0), "RightArm": Vector3(-0.05, 0, 0.2), "RightForearm": Vector3(0.45, 0, 0), "Torso": Vector3(-0.1, 0, 0), "Head": Vector3(0.08, 0, 0)},
+	"zombie": {"LeftArm": Vector3(0.95, 0, -0.08), "LeftForearm": Vector3(0.3, 0, 0), "RightArm": Vector3(0.5, 0, 0.14), "RightForearm": Vector3(0.65, 0, 0), "Torso": Vector3(-0.2, 0.12, 0.07), "Head": Vector3(0.06, 0, 0.3)},
+	"skeleton": {"LeftArm": Vector3(0.3, 0, -0.14), "LeftForearm": Vector3(0.55, 0, 0), "RightArm": Vector3(0.1, 0, 0.2), "RightForearm": Vector3(0.75, 0, 0), "Torso": Vector3(-0.12, -0.1, 0), "Head": Vector3(-0.05, 0.1, 0.08)},
 	"mechanic": {"LeftArm": Vector3(0.0, 0, -0.1), "LeftForearm": Vector3(0.7, 0.4, 0), "RightArm": Vector3(0.05, 0, 0.1), "RightForearm": Vector3(0.7, -0.2, 0)},
 }
 
@@ -49,6 +51,10 @@ const CLIPS := {
 		[0.1, {"RightArm": Vector3(1.1, 0, -0.1), "RightForearm": Vector3(0.15, 0, 0), "RightItem": Vector3(-1.5, 0, 0), "LeftArm": Vector3(0.9, 0, 0.35), "LeftForearm": Vector3(0.5, 0, 0), "Torso": Vector3(-0.5, 0.2, 0)}],
 		[0.28, {"RightArm": Vector3(0.8, 0, -0.1), "RightForearm": Vector3(0.2, 0, 0), "RightItem": Vector3(-1.3, 0, 0), "LeftArm": Vector3(0.6, 0, 0.3), "LeftForearm": Vector3(0.5, 0, 0), "Torso": Vector3(-0.45, 0.2, 0)}],
 		[0.6, {}]],
+	"slam": [[0.0, {"RightArm": Vector3(2.4, 0, 0.25), "RightForearm": Vector3(0.5, 0, 0), "LeftArm": Vector3(2.5, 0, -0.25), "LeftForearm": Vector3(0.4, 0, 0), "Torso": Vector3(0.22, 0, 0), "Head": Vector3(0.3, 0, 0)}],
+		[0.13, {"RightArm": Vector3(1.0, 0, -0.1), "RightForearm": Vector3(0.1, 0, 0), "LeftArm": Vector3(1.1, 0, 0.1), "LeftForearm": Vector3(0.1, 0, 0), "Torso": Vector3(-0.6, 0, 0), "Head": Vector3(0.35, 0, 0.2)}],
+		[0.32, {"RightArm": Vector3(0.7, 0, -0.1), "RightForearm": Vector3(0.2, 0, 0), "LeftArm": Vector3(0.8, 0, 0.1), "LeftForearm": Vector3(0.2, 0, 0), "Torso": Vector3(-0.55, 0, 0.1), "Head": Vector3(0.1, 0, 0.3)}],
+		[0.8, {}]],
 	"thrust": [[0.0, {"RightArm": Vector3(-0.5, 0, 0.25), "RightForearm": Vector3(1.7, 0, 0), "RightItem": Vector3(-1.1, 0, 0), "Torso": Vector3(-0.1, -0.5, 0)}],
 		[0.09, {"RightArm": Vector3(1.25, 0, -0.1), "RightForearm": Vector3(0.2, 0, 0), "RightItem": Vector3(-1.45, 0, 0), "Torso": Vector3(-0.3, 0.55, 0)}],
 		[0.2, {"RightArm": Vector3(1.15, 0, -0.1), "RightForearm": Vector3(0.3, 0, 0), "RightItem": Vector3(-1.4, 0, 0), "Torso": Vector3(-0.25, 0.45, 0)}],
@@ -301,6 +307,7 @@ var jointed := false # the carved models bend; the plain figure swings its limbs
 var on_map := true # follow the floor of the lighthouse
 var first_person := false
 var dazed := false # stunned: head hanging, swaying
+var riding := false # in a saddle: the legs hold the sides, the back follows the gait
 var angry := false # a rage: heavier breath, head down, shoulders up
 var focus := false # preparing a spell: the wizard's book is raised, the sorcerer's hands close in
 
@@ -309,6 +316,7 @@ var _clip := ""
 var _clip_at := 0.0
 var _flinch_at := 1.0
 var _phase := 0.0
+var _ride := 0.0 # the beat of the horse, in strides
 var _going := 0.0 # 0 standing … 1 moving
 var _speed := 0.0
 var _heading := 0.0 # where the feet go, relative to the chest
@@ -381,7 +389,8 @@ func step(delta: float, at: Vector3, yaw: float, hold: String, scale_up: float) 
 	var lying := hold == "down"
 	var pace := moved.length() / maxf(delta, 0.0001)
 	_speed = lerpf(_speed, minf(pace, 12.0), 1.0 - exp(-delta * 14.0))
-	_going = move_toward(_going, 1.0 if _speed > 0.35 and not lying else 0.0, delta * 7.0)
+	_going = move_toward(_going, 1.0 if _speed > 0.35 and not lying and not riding else 0.0, delta * 7.0)
+	_ride = fposmod(_ride + moved.length() / 2.6, 1.0)
 	if pace > 0.35:
 		var local := moved.rotated(Vector3.UP, -yaw)
 		_heading = lerp_angle(_heading, atan2(-local.x, -local.z), 1.0 - exp(-delta * 14.0))
@@ -405,6 +414,13 @@ func step(delta: float, at: Vector3, yaw: float, hold: String, scale_up: float) 
 	if neck != 0.0:
 		_add(pose, "Torso", Vector3(minf(neck, 0.0), 0, 0))
 		_add(pose, "Head", Vector3(neck if neck > 0.0 else -neck * 0.6, 0, 0))
+	if kind == "zombie": # the weight falls from one leg on the other
+		_add(pose, "Torso", Vector3(0.05 * absf(sway), 0, 0.13 * sway))
+		_add(pose, "Head", Vector3(-0.06 * absf(sway), 0, -0.1 * sway))
+	if riding:
+		var beat := sin(_ride * TAU) * clampf(_speed / 6.0, 0.0, 1.0)
+		_add(pose, "Torso", Vector3(-0.06 - 0.09 * clampf(_speed / 9.0, 0.0, 1.0) + 0.06 * beat, 0, 0))
+		_add(pose, "Head", Vector3(0.05 - 0.05 * beat, 0, 0))
 	if joints.has("Tail"): # it lags behind the hips and never quite rests
 		var wag := 0.16 * sin(_clock * 1.4) - 0.3 * clampf(turned / maxf(delta, 0.0001) * 0.1, 0.0, 1.0)
 		pose["Tail"] = Vector3(0.1 + 0.25 * _going, wag, 0)
@@ -481,6 +497,20 @@ func step(delta: float, at: Vector3, yaw: float, hold: String, scale_up: float) 
 	_legs(delta, at, yaw, hips_yaw, stride, turned / maxf(delta, 0.0001), lying, 0.34 if _clip == "track" and _clip_at < 1.15 else (0.16 if hold in ["sneak", "calm"] else 0.025), scale_up)
 	if _clip != "" and not lying:
 		_lift()
+
+
+## Knees out, shins along the ribs; the hem lies over the thighs.
+func _astride() -> void:
+	joints["Hips"].position.y = 0.8 - (HIP - ANKLE) * (1.0 - long_legs) + 0.035 * sin(_ride * TAU) * clampf(_speed / 5.0, 0.0, 1.0)
+	for side: String in ["Left", "Right"]:
+		var out := -1.0 if side == "Left" else 1.0
+		joints[side + "Leg"].basis = Basis(Vector3.BACK, 0.62 * out) * Basis(Vector3.RIGHT, 0.95)
+		joints[side + "Shin"].rotation.x = -1.0
+		joints[side + "Foot"].rotation.x = 0.2
+	if joints.has("SkirtFront"):
+		joints["SkirtFront"].rotation.x = 0.8
+	if joints.has("SkirtBack"):
+		joints["SkirtBack"].rotation.x = -0.45
 
 
 ## A clip may take the leg that would otherwise be walking.
@@ -566,6 +596,10 @@ func _legs(delta: float, at: Vector3, yaw: float, hips_yaw: float, stride: float
 	var bend := low + 0.05 * _going + 0.03 * _going * absf(sin(_phase * TAU))
 	_sink = lerpf(_sink, bend - lowest if not lying else 0.0, 1.0 - exp(-delta * 16.0))
 	joints["Hips"].position.y = 0.8 - (HIP - ANKLE) * (1.0 - long_legs) - _sink
+	if riding and not lying:
+		_astride()
+		_drape(delta, lying)
+		return
 	var swing_most := 0.0
 	var swing_least := 0.0
 	for side: String in ["Left", "Right"]:
@@ -599,6 +633,10 @@ func _legs(delta: float, at: Vector3, yaw: float, hips_yaw: float, stride: float
 		joints["SkirtFront"].rotation.x = lerpf(joints["SkirtFront"].rotation.x, swing_most * 0.75, 1.0 - exp(-delta * 22.0))
 	if joints.has("SkirtBack"):
 		joints["SkirtBack"].rotation.x = lerpf(joints["SkirtBack"].rotation.x, swing_least * 0.75, 1.0 - exp(-delta * 22.0))
+	_drape(delta, lying)
+
+
+func _drape(delta: float, lying: bool) -> void:
 	if joints.has("Cape"):
 		var drag := 0.0 if lying else clampf(_speed * 0.085, 0.0, 0.62) * (0.15 if absf(_heading) > 1.75 else 1.0)
 		_flap = lerpf(_flap, drag, 1.0 - exp(-delta * 6.0))

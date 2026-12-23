@@ -18,6 +18,8 @@ const Settings := preload("res://view/settings.gd")
 const Spellwork := preload("res://view/spellwork.gd")
 const Surge := preload("res://view/surge.gd")
 const Page := preload("res://view/grimoire_panel.gd")
+const PetsView := preload("res://view/pets_view.gd")
+const Pets := preload("res://core/pets.gd")
 const Rules := preload("res://sim/grimoire.gd") # only for shapes and how far a servant gets
 const Druid := preload("res://sim/druid.gd") # only for where the floor is
 
@@ -27,9 +29,9 @@ const REACH := 14.0 # the badges over the heads are read from this far
 ## What lies on the keys until the player has chosen otherwise.
 const LAID := {
 	"bard": ["thunderwave", "hideous_laughter", "shatter", "mirror_image"], "priest": ["guiding_bolt", "spiritual_weapon", "spirit_guardians", "sanctuary"],
-	"druid": ["thunderwave", "moonbeam", "conjure_animals", "produce_flame"], "paladin": ["heroism", "divine_favor", "magic_weapon", "aid"],
+	"druid": ["thunderwave", "moonbeam", "conjure_animals", "produce_flame"], "paladin": ["heroism", "divine_favor", "find_steed", "aid"],
 	"ranger": ["goodberry"], "sorcerer": ["ray_of_frost", "burning_hands", "mirror_image", "lightning_bolt"],
-	"warlock": ["hideous_laughter", "vampiric_touch", "true_strike", "stinking_cloud"], "wizard": ["ray_of_frost", "sleep", "web", "lightning_bolt"],
+	"warlock": ["hideous_laughter", "vampiric_touch", "true_strike", "stinking_cloud"], "wizard": ["find_familiar", "sleep", "web", "lightning_bolt"],
 }
 ## What a second press does while the spell lasts.
 const AGAIN := {"expeditious_retreat": "Рывок ещё раз", "goodberry": "Съесть ягоду", "produce_flame": "Бросить огонь", "flame_blade": "Удар горящим клинком", "vampiric_touch": "Новое касание",
@@ -258,6 +260,9 @@ func place(shown: Dictionary, number: int, alt: bool, aim: Dictionary, yaw: floa
 	var state: Dictionary = view.hero()
 	var id := at_key(state, number)
 	var spell: Dictionary = G.ALL[id]
+	if PetsView.calls(id):
+		view._pets.place(shown, id, alt, state, aim)
+		return
 	var held := mine(id)
 	var again: bool = not held.is_empty() and spell.has("again")
 	shown["target"] = aim["target"]
@@ -313,6 +318,8 @@ func _foe(me: Node3D, id: int, spell: Dictionary) -> String:
 		return "Наведите на врага"
 	var other: Node3D = view.figures[id]
 	if spell.get("touch", false):
+		if view._pets.hand(me, other, spell) != null and not hides(other):
+			return ""
 		return "" if _touches(me, other, 0.0) and Landing.clear(_space(), _eye(me), _eye(other)) else "Нужно коснуться: подойдите вплотную"
 	if hides(other):
 		return "Цель не видна"
@@ -328,7 +335,7 @@ func _reachable(me: Node3D, id: int, spell: Dictionary) -> bool:
 	if other.data["dead"] or other.data["falling"] or other.data["away"] > view._estimated_tick():
 		return false
 	if spell.get("touch", false):
-		return _touches(me, other, 0.2) and Landing.clear(_space(), _eye(me), view._at(other, 0.5))
+		return view._pets.hand(me, other, spell) != null or _touches(me, other, 0.2) and Landing.clear(_space(), _eye(me), view._at(other, 0.5))
 	return _eye(me).distance_to(_eye(other)) <= float(spell.get("range", 9.0)) and not hides(other) and (Landing.clear(_space(), _eye(me), _eye(other)) or Landing.clear(_space(), _eye(me), view._at(other, 0.3)))
 
 
@@ -355,7 +362,7 @@ func _friend(me: Node3D, id: int, spell: Dictionary, what: String) -> String:
 			if other.data["ac"] >= 17:
 				return "КД и так не ниже 17"
 		"enlarge":
-			if other.data["form"] != "" or other.data.get("large", 0) > 0 or other.data["kind"] == "hound":
+			if other.data["form"] != "" or other.data.get("large", 0) > 0 or Pets.is_pet(other.data["kind"]):
 				return "Сейчас ему не вырасти"
 	return "" if other.data["hp"] > 0 else "Он лежит без сознания"
 
@@ -671,13 +678,17 @@ func _cast(actor: int, id: String, data: Dictionary) -> void:
 	var figure: Node3D = view.figures.get(actor)
 	var chosen: String = data.get("pick", "")
 	var bright := _bright()
-	var from: Vector3 = _hand(actor, data["from"])
+	var from: Vector3 = _hand(actor, data["from"]) if int(data.get("via", 0)) == 0 else data["from"]
 	var own: bool = view._first and actor == view._my_id()
 	if figure != null:
 		if show[2] != "":
 			figure.cast(show[2])
 		var way := Vector3(-sin(figure.rotation.y), 0, -cos(figure.rotation.y))
 		view.add_child(Spellwork.release(figure.position + Vector3(0, 1.25, 0) + way * (1.5 if own else 0.7), way, id, spell["school"], 0.5 if own else 1.25, bright, chosen))
+	if view.figures.has(data.get("via", 0)): # the touch goes through the familiar
+		view.figures[data["via"]].cast()
+		view.add_child(Spellwork.thread(_hand(actor, from), from, id, chosen))
+		view._pets._speak(data["via"])
 	view._sfx.play(show[3], show[4])
 	var spot: Vector3 = data["at"] if (data["at"] as Vector3).is_finite() else (figure.position if figure != null else data["from"])
 	var bodies: Array = data["targets"].filter(func(who: int) -> bool: return view.figures.has(who))
@@ -723,7 +734,7 @@ func _cast(actor: int, id: String, data: Dictionary) -> void:
 func _land(actor: int, id: String, bodies: Array, spot: Vector3, data: Dictionary, chosen: String) -> void:
 	var spell: Dictionary = G.ALL[id]
 	var bright := _bright()
-	var on_place: bool = spell["shape"] in ["burst", "zone", "servant", "aura", "cube"]
+	var on_place: bool = spell["shape"] in ["burst", "zone", "servant", "aura", "cube", "call"]
 	bodies = bodies.filter(func(who: int) -> bool: return view.figures.has(who))
 	for step: Array in Spellwork.SHOWS[id][6]:
 		var places: Array = [spot] if on_place and step[0] != "sign" else bodies.map(func(who: int) -> Vector3: return view.figures[who].position)
@@ -764,6 +775,8 @@ func _tell(actor: int, id: String, data: Dictionary) -> void:
 		line += " · " + pick_name(id, data["pick"])
 	if spell["shape"] in ["ally", "allies", "any"] and not data["targets"].is_empty():
 		line += " · " + ", ".join(PackedStringArray(data["targets"].map(func(who: int) -> String: return view._who(who))))
+	if data.get("via", 0) != 0:
+		line += " · касается: " + str(view._who(data["via"])).to_lower()
 	if data.get("total", 0) > 0:
 		line += " · выпало %d" % data["total"]
 	if not data["rows"].is_empty():
@@ -1394,7 +1407,10 @@ func key_line(state: Dictionary) -> String:
 		var circle: int = G.ALL[id]["circle"]
 		var held := mine(id)
 		var name: String = AGAIN[id] if not held.is_empty() and AGAIN.has(id) else G.ALL[id]["name"]
-		var price: String = "" if circle == 0 or name != G.ALL[id]["name"] else (" " + ["I", "II", "III"][circle - 1] if _circle(state, id, false) > 0 else " (нет ячеек)")
+		var order: String = view._pets.key_name(id, state) if PetsView.calls(id) else ""
+		if order != "":
+			name = order
+		var price: String = "" if circle == 0 or PetsView.calls(id) and PetsView.gratis(id, state) or name != G.ALL[id]["name"] else (" " + ["I", "II", "III"][circle - 1] if _circle(state, id, false) > 0 else " (нет ячеек)")
 		parts.append("%s %s%s" % [Settings.key_name("book%d" % (i + 1)), name, price])
 	parts.append("%s Гримуар" % Settings.key_name("book"))
 	return "    ".join(parts)

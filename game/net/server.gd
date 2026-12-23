@@ -37,7 +37,7 @@ const SCHEMA := {
 	"save": {}, "load": {"slot": TYPE_STRING}, "kin": {"id": TYPE_STRING, "target": TYPE_INT, "aim": TYPE_VECTOR3, "yaw": TYPE_FLOAT},
 	"item": {"do": TYPE_STRING, "id": TYPE_INT, "n": TYPE_INT, "to": TYPE_INT, "target": TYPE_INT, "aim": TYPE_VECTOR3, "rope": TYPE_BOOL, "alt": TYPE_BOOL},
 	"grant": {"what": TYPE_STRING, "seat": TYPE_INT, "at": TYPE_VECTOR3},
-	"use": {}, "wave": {}, "smite": {"kind": TYPE_STRING}, "hound": {"order": TYPE_STRING, "target": TYPE_INT}, "font": {"circle": TYPE_INT, "undo": TYPE_BOOL}, "learn": {"craft": TYPE_STRING}, "gift": {"id": TYPE_STRING}, "way": {"id": TYPE_STRING}, "mercy": {"value": TYPE_BOOL}, "focus": {"value": TYPE_BOOL},
+	"use": {}, "wave": {}, "smite": {"kind": TYPE_STRING}, "pet": {"spell": TYPE_STRING, "order": TYPE_STRING, "target": TYPE_INT, "at": TYPE_VECTOR3}, "font": {"circle": TYPE_INT, "undo": TYPE_BOOL}, "learn": {"craft": TYPE_STRING}, "gift": {"id": TYPE_STRING}, "way": {"id": TYPE_STRING}, "mercy": {"value": TYPE_BOOL}, "focus": {"value": TYPE_BOOL},
 	"shove": {"target": TYPE_INT, "knock": TYPE_BOOL},
 	"dodge": {"dir": TYPE_VECTOR2}, "cut": {}, "break": {}, "stand": {},
 	"propose": {"about": TYPE_STRING, "text": TYPE_STRING, "spell": TYPE_STRING, "target": TYPE_INT},

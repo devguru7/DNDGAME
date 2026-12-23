@@ -427,36 +427,14 @@ static func hound_of(m: Node, actor: Actor) -> Actor:
 	return m.actors.get(C.HOUND_ID + actor.id)
 
 
-## One key: at a foe it is "take him", at nothing "stay" and "heel" by turns.
+## One key: at a foe it is "take him", at nothing "stay" and "heel" by turns. Only sending
+## it at somebody takes the ranger's time.
 static func _send(m: Node, actor: Actor, target: Actor) -> String:
-	if target != null and target.is_foe() and target.in_fight():
-		return order(m, actor, "attack", target)
-	var hound := hound_of(m, actor)
-	return order(m, actor, "stay" if hound != null and hound.order == "heel" else "heel", null)
-
-
-## attack, heel or stay. Only sending it at somebody takes the ranger's time.
-static func order(m: Node, actor: Actor, word: String, target: Actor) -> String:
-	if word not in ["attack", "heel", "stay"]:
-		return "Такой команды собака не знает"
-	var hound := hound_of(m, actor)
-	if hound == null:
-		return "Собаки рядом нет"
-	if hound.hp <= 0:
-		return "%s лежит без сил: подойдите и перевяжите (E)" % hound.stats["name"]
-	if word == "attack":
-		if target == null or not target.is_foe() or not target.in_fight():
-			return "Наведите на врага"
-		var reason: String = m.Powers._bonus_ready(m, actor)
-		if reason != "":
-			return reason
-		if not Ailments.sees(actor, target):
-			return m.Powers.UNSEEN
-		actor.bonus_ready_at = m.tick + C.BONUS_TICKS
-	hound.order = word
-	hound.quarry = target.id if word == "attack" else 0
-	m.emit("hound", {"actor": actor.id, "hound": hound.id, "order": hound.order, "target": hound.quarry})
-	return ""
+	var word := "attack" if target != null and target.is_foe() and target.in_fight() else ""
+	if word == "":
+		var hound := hound_of(m, actor)
+		word = "stay" if hound != null and hound.order == "heel" else "heel"
+	return m.Pets.order(m, actor, m.Pets.owned(m, actor.id, "hound"), word, target, Vector3.INF)
 
 
 ## A hurt hound at arm's length, anybody's.

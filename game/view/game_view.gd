@@ -39,6 +39,7 @@ const SituationsView := preload("res://view/situations_view.gd")
 const GearView := preload("res://view/gear_view.gd")
 const Grimoire := preload("res://core/grimoire.gd")
 const GrimoireView := preload("res://view/grimoire_view.gd")
+const PetsView := preload("res://view/pets_view.gd")
 const Situations := preload("res://core/situations.gd")
 const Warlock := preload("res://core/pact.gd")
 const Sorcery := preload("res://core/sorcery.gd")
@@ -48,6 +49,14 @@ const WEAVE := preload("res://view/weave.gdshader")
 const MOUSE_SPEED := 0.0028
 const PAWS := "Лапами не справиться: %s — вернуть свой облик"
 const SHOWN_FIRST := 0.15 # seconds a place is shown before a quick tap spends anything
+## Work that takes time: what the others read in the log and what the hero reads meanwhile.
+const WORKS := {
+	"cut": ["режет верёвку…", "Режете верёвку…"], "pick": ["возится с замком…", "Возитесь с замком… не двигайтесь"],
+	"key": ["открывает замок ключом…", "Открываете замок ключом… не двигайтесь"], "bolt": ["отодвигает засов…", "Отодвигаете засов… не двигайтесь"],
+	"turn": ["разворачивает зеркало…", "Разворачиваете зеркало… не двигайтесь"], "sit": ["занят делом…", "Заняты делом… не двигайтесь"],
+	"don": ["настраивается на магическую вещь…", "Настраиваетесь на вещь… не двигайтесь"],
+	"mount": ["садится в седло…", "Садитесь в седло… не двигайтесь"], "dismount": ["слезает с седла…", "Слезаете с седла…"],
+}
 const CONC := {"breath": "Дыхание дракона", "dread": "Ужас", "bless": "Благословение", "faith": "Щит веры", "ice": "Ледяная полоса", "hypnotic": "Гипнотический узор",
 	"entangle": "Цепкие корни", "storm": "Призыв молнии", "shining": "Сияющая кара",
 	"haste": "Ускорение", "mark": "Метка охотника", "ensnare": "Цепкие лозы", "spikes": "Заросли шипов", "trackless": "Тихий шаг", "hex": "Сглаз", "darkness": "Тьма", "suggestion": "Внушение", "hold": "Удержание личности", "faerie": "Волшебный огонь", "enfeeble": "Луч слабости"}
@@ -70,6 +79,7 @@ var _blood := KinView.new()
 var _deeds := SituationsView.new()
 var _gear := GearView.new()
 var _tome := GrimoireView.new()
+var _pets := PetsView.new()
 var _scenery := Scenery.new()
 var _arena := Arena.new()
 var _camera := Camera3D.new()
@@ -140,6 +150,8 @@ func setup(main_node: Node, client_node: Node, host_info: Dictionary) -> void:
 	_gear.setup(self)
 	add_child(_tome)
 	_tome.setup(self)
+	add_child(_pets)
+	_pets.setup(self)
 	add_child(_abyss)
 	_abyss.setup(self, _hud)
 	client.welcomed.connect(_on_welcomed)
@@ -280,7 +292,7 @@ func _on_snapshot(snap: Dictionary) -> void:
 		var id: int = state["id"]
 		seen.append(id)
 		var turned := false
-		if figures.has(id) and (figures[id].look != C.look_or_default(state["kind"], state.get("look", "")) or figures[id].form != state.get("form", "") or figures[id].origin != _origin_of(state) or figures[id].guise != _guise_of(state)):
+		if figures.has(id) and (figures[id].look != Figure.look_of(state["kind"], state.get("look", "")) or figures[id].form != state.get("form", "") or figures[id].origin != _origin_of(state) or figures[id].guise != _guise_of(state)):
 			turned = figures[id].form != state.get("form", "")
 			figures[id].queue_free() # other clothes in the waiting room, or another body altogether
 			figures.erase(id)
@@ -409,23 +421,13 @@ func _swing(actor: int, move := "", own_too := false) -> void:
 		figures[actor].swing(move)
 
 
-## The hound has been told something, or has chosen the next prey by itself.
-func _obey(actor: int, data: Dictionary) -> void:
-	var dog := _who(data["hound"])
-	var alone: bool = data.get("alone", false)
-	var bark: bool = data["order"] == "attack"
-	if not alone and figures.has(actor):
-		figures[actor].cast("point" if bark else "whistle")
-	if bark:
-		_hud.add_log("%s %s: %s" % [dog, "берёт следующую добычу" if alone else "берёт след", _who(data["target"])])
-		if figures.has(data["hound"]):
-			figures[data["hound"]].cast()
-	else:
-		_hud.add_log("%s %s" % [dog, "возвращается: добычи больше нет" if alone else {"stay": "ждёт на месте", "heel": "идёт рядом"}[data["order"]]])
-	if not alone:
-		_sfx.play("trail_whistle")
-	if bark:
-		_sfx.play("trail_bark")
+## What somebody is busy with, for the log (0) or for the one who does it (1).
+static func _working(what: String, for_whom: int) -> String:
+	var kind := what.get_slice(":", 0)
+	var deed: Dictionary = Situations.ALL.get(what.get_slice(":", 1), {}) if kind == "sit" else {}
+	if deed.is_empty():
+		return WORKS[kind][for_whom]
+	return deed["doing"] if for_whom == 0 else str(deed["title"]) + "… не двигайтесь"
 
 
 func _typing() -> bool:
@@ -507,7 +509,7 @@ func _jolt(at: Vector3, strength: float) -> void:
 func _on_event(event: Dictionary) -> void:
 	var data: Dictionary = event["data"]
 	var actor: int = data.get("actor", 0)
-	if _magic.on_event(event) or _abyss.on_event(event) or _blood.on_event(event) or _deeds.on_event(event) or _gear.on_event(event) or _tome.on_event(event):
+	if _magic.on_event(event) or _abyss.on_event(event) or _blood.on_event(event) or _deeds.on_event(event) or _gear.on_event(event) or _tome.on_event(event) or _pets.on_event(event):
 		return
 	match event["kind"]:
 		"join":
@@ -527,6 +529,8 @@ func _on_event(event: Dictionary) -> void:
 			var move: String = data.get("move", "")
 			var smite: Dictionary = data.get("smite", {})
 			var extras_first := ""
+			if data["weapon"] == "Короткий лук" and figures.has(actor) and figures[actor].kind == "skeleton":
+				move = "shoot"
 			if move == "" and data["weapon"] in ["Короткий меч", "Скимитар"] and figures.has(actor) and figures[actor].kind == "ranger":
 				move = "curved" # at the rope or a lock
 			if data["weapon"] in Sorcerer.NAMES.values(): # the hands have already moved, see "burst" and "orb"
@@ -663,8 +667,7 @@ func _on_event(event: Dictionary) -> void:
 				_gm_focus = {"pier": Vector3(-18, 0, 0), "yard": Vector3(0, 0, 1)}.get(place, Map.GALLERY)
 			_hud.add_log({"pier": "Причал. Механик ждёт с находкой", "yard": "Двор маяка: дозор не спит"}.get(place, "Галерея маяка"))
 		"working":
-			var what: String = str(data["what"]).get_slice(":", 0)
-			_hud.add_log("%s %s" % [_who(actor), {"pick": "возится с замком…", "sit": Situations.ALL.get(str(data["what"]).get_slice(":", 1), {}).get("doing", "занят делом…")}.get(what, "разворачивает зеркало…")])
+			_hud.add_log("%s %s" % [_who(actor), _working(str(data["what"]), 0)])
 		"brace":
 			var lock_name: String = Map.BRACES[data["id"]]["name"]
 			_hud.add_log("Сорвана %s (%s)" % [lock_name, data["by"]])
@@ -702,7 +705,7 @@ func _on_event(event: Dictionary) -> void:
 						figures[victim["actor"]].flinch()
 		"arrow", "shot":
 			add_child(Trail.arrow(data["from"], data["to"]))
-			_swing(actor)
+			_swing(actor, "shoot" if figures.has(actor) and figures[actor].kind == "skeleton" else "")
 			_sfx.play("trail_bow")
 		"phase2":
 			_hud.add_log("Линза смотрителя треснула. Гремит цепь!")
@@ -1029,14 +1032,6 @@ func _on_event(event: Dictionary) -> void:
 					_hud.add_log("  " + str(found["what"]))
 					add_child(Trail.prints(found["points"], figures[found["id"]].kind if figures.has(found["id"]) else ""))
 				_sfx.play("trail_hush")
-		"hound":
-			_obey(actor, data)
-		"hound_lost":
-			var why: String = "не идёт по шипам" if data["thorns"] else "не находит пути"
-			_hud.add_log("%s %s: %s" % [_who(data["hound"]), why, "ждёт хозяина" if data["target"] == 0 else "цель (%s) не достать, возвращается" % _who(data["target"])])
-			if actor == _my_id():
-				_hud.toast("%s %s" % [_who(data["hound"]), why])
-			_sfx.play("trail_whine")
 		"searing":
 			_hud.add_log("%s горит: -%d" % [_who(actor), data["damage"]])
 			_float_text(actor, "-%d" % data["damage"], Color(1.0, 0.55, 0.2))
@@ -1171,7 +1166,7 @@ func _on_event(event: Dictionary) -> void:
 		"adjust":
 			_hud.add_log("Мастер меняет HP: %s %+d — %s" % [_who(actor), data["delta"], data["reason"]])
 		"spawned":
-			_hud.add_log("Появляется %s" % _who(actor))
+			_hud.add_log("Появляется %s" % data["name"])
 		"harm":
 			_hud.add_log("%s получает %d урона по решению мастера" % [_who(actor), data["damage"]])
 			_float_text(actor, "-%d" % data["damage"], Color(1.0, 0.35, 0.3))
@@ -1749,10 +1744,13 @@ func magic_key_down() -> bool:
 	return _magic_down
 
 
-## The spells that lie on the four keys of the book: they can be said too.
+## The spells that lie on the four keys of the book and the orders to companions: they can be said too.
 func quick_spells() -> Array:
 	var state := hero()
-	return _tome.keys(state).filter(func(id: String) -> bool: return id != "") if GrimoireView.reads(state) else []
+	if not GrimoireView.reads(state):
+		return []
+	return _tome.keys(state).filter(func(id: String) -> bool: return id != "") + Abilities.ALL.keys().filter(func(id: String) -> bool:
+		return Abilities.ALL[id]["class"] == "pet" and not _pets.mine(Abilities.ALL[id]["spell"]).is_empty()) # a companion hears its master
 
 
 func may_cast() -> bool:
@@ -1786,7 +1784,9 @@ func perform(id: String, alt: bool, aim: Dictionary, yaw: float) -> void:
 	if id in ["shield", "sorcerer_shield"]:
 		client.send_command("react", {"mode": "first"})
 	elif id.begins_with("hound_"):
-		client.send_command("hound", {"order": id.trim_prefix("hound_"), "target": aim["target"]})
+		client.send_command("pet", {"spell": "hound", "order": id.trim_prefix("hound_"), "target": aim["target"]})
+	elif Abilities.ALL[id]["class"] == "pet":
+		client.send_command("pet", {"spell": Abilities.ALL[id]["spell"], "order": Abilities.ALL[id]["order"], "target": aim["target"], "at": aim["aim"]})
 	elif Abilities.ALL[id].has("way"): # the blade comes; the book opens and strikes at once
 		client.send_command("way", {"id": Abilities.ALL[id]["way"]})
 		if Abilities.ALL[id]["aim"] == "foe":
@@ -2311,11 +2311,15 @@ func _update_aim() -> void:
 	var closest := INF
 	for id: int in figures:
 		var figure: Node = figures[id]
-		if id == _my_id() or C.MONSTERS.has(figure.data.get("kind", "")) or figure.data["dead"]:
+		if id == _my_id() or C.MONSTERS.has(figure.data.get("kind", "")) or figure.data["dead"] or _pets.underfoot(figure):
 			continue
 		var low: bool = figure.data["prone"]
+		var small: bool = figure.kind == "familiar" # looked straight at, or it is not meant
 		var near := Geometry3D.get_closest_points_between_segments(origin, end, figure.position + Vector3(0, 0.2, 0), figure.position + Vector3(0, 0.4 if low else Forms.height(figure.data), 0))
-		if near[0].distance_to(near[1]) < (1.0 if low else 0.6) and origin.distance_to(near[0]) < closest:
+		if small:
+			var middle: Vector3 = figure.eyes_at(0.2)
+			near = PackedVector3Array([Geometry3D.get_closest_point_to_segment(middle, origin, end), middle])
+		if near[0].distance_to(near[1]) < (0.3 if small else 1.0 if low else 0.6) and origin.distance_to(near[0]) < closest:
 			closest = origin.distance_to(near[0])
 			_aim["ally"] = id
 	var mission: Dictionary = client.snap.get("mission", {})
@@ -2394,7 +2398,7 @@ func _process(delta: float) -> void:
 	if _controls_body():
 		for id: int in figures:
 			var gap: Vector3 = _camera.global_position - figures[id].position
-			figures[id].set_near(id != _my_id() and Vector2(gap.x, gap.z).length() < 1.0 and gap.y > -0.5 and gap.y < 3.0)
+			figures[id].set_near(id != _my_id() and int(figures[id].data.get("rider", 0)) != _my_id() and Vector2(gap.x, gap.z).length() < 1.0 and gap.y > -0.5 and gap.y < 3.0)
 	_update_aim()
 	_show_held(delta)
 	_show_focus(delta)
@@ -2402,6 +2406,7 @@ func _process(delta: float) -> void:
 	_tome.refresh(delta)
 	_abyss.refresh()
 	_blood.refresh()
+	_pets.refresh()
 	_deeds.refresh(delta)
 	_gear.refresh(client.snap)
 	_update_hud(snap, tick)
@@ -2609,9 +2614,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 		elif state["prone"]:
 			prompt = Settings.key_name("dodge") + " — встать"
 		elif state["channel"] > tick:
-			var what: String = str(state["channel_kind"]).get_slice(":", 0)
-			prompt = {"cut": "Режете верёвку…", "pick": "Возитесь с замком… не двигайтесь", "turn": "Разворачиваете зеркало… не двигайтесь",
-				"sit": Situations.ALL.get(str(state["channel_kind"]).get_slice(":", 1), {}).get("title", "") + "… не двигайтесь"}.get(what, "")
+			prompt = _working(str(state["channel_kind"]), 1)
 		elif _held != 0 and not _shown.is_empty():
 			prompt = (str(_shown["reason"]) if _shown["reason"] != "" else str(_shown["note"])) + "\nОтпустите — применить, правая кнопка — отмена"
 		elif not _shown.is_empty():
@@ -2626,6 +2629,8 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 			prompt = "%s — перевязать и поднять: %s" % [Settings.key_name("use"), _hurt_hound(state)]
 		elif _place_prompt(snap, state, mission) != "":
 			prompt = _place_prompt(snap, state, mission)
+		elif _pets.prompt(state) != "" and _aim["target"] == 0:
+			prompt = _pets.prompt(state)
 		elif _aim["blocked"]:
 			prompt = "Преграда на линии удара"
 		elif state.get("breath", "") != "" and state["kind"] != "sorcerer":
@@ -2773,6 +2778,7 @@ func _resources(state: Dictionary, tick: float) -> String:
 		lines.append("Облики  %d из %d · %s%s" % [state["shapes"], C.SHAPES, "" if state["form"] == "" else "сейчас ", str(Forms.ALL[state["shape"] if state["form"] == "" else state["form"]]["name"]).to_lower()])
 	lines.append_array(_blood.resources(state, tick))
 	lines.append_array(_tome.resources(state, tick))
+	lines.append_array(_pets.resources(state, tick))
 	var states := Conditions.words(state, tick, C.TPS)
 	for i in states.size():
 		states[i] = states[i].left(1).to_upper() + states[i].substr(1)

@@ -12,9 +12,9 @@ const READABLE := [1, 2] # 1: before the looks, heroes get the first one of thei
 const MAGIC := "THIRDBELL-SAVE"
 
 const MATCH_FIELDS := ["tick", "result", "cargo", "rope_hp", "cargo_hit_at", "settle_at", "burn_at",
-	"friendly_fire", "hands_off", "hazards", "charms", "next_charm", "_effects", "_next_hazard", "placed", "trails", "toys", "things", "next_thing"]
+	"friendly_fire", "hands_off", "hazards", "charms", "next_charm", "_effects", "_next_hazard", "placed", "trails", "toys", "things", "next_thing", "bones"]
 # Rebuilt, saved in their own part, or tied to this launch of the server.
-const MATCH_SKIPPED := ["dice", "_legs", "actors", "brains", "hounds", "mission", "proposals", "arena", "events", "epoch",
+const MATCH_SKIPPED := ["dice", "_legs", "actors", "brains", "minds", "mission", "proposals", "arena", "events", "epoch",
 	"ctrl_ver", "guard_ver", "phase", "paused", "gm_body", "attended", "_offered", "_chased", "sharing", "guard_spawn", "guard_attacks", "_next_event", "_seats", "glooms"]
 
 const ACTOR_FIELDS := ["seat", "hp", "max_hp", "yaw", "attack_ready_at", "dodge_ready_at", "dodge_until", "dodge_dir",
@@ -28,7 +28,7 @@ const ACTOR_FIELDS := ["seat", "hp", "max_hp", "yaw", "attack_ready_at", "dodge_
 	"shapes", "shape", "form", "form_until", "claw_at", "trip_at", "stray", "lit_until",
 	"poise", "renewed", "style", "stunning", "stun_at", "flurry", "combo", "daggers", "patient_until", "shaken_until",
 	"smite", "smiting", "smite_free", "lay", "portion", "blade_until", "sense_until", "searing",
-	"marks", "prey", "prey_used", "prey_at", "snaring", "nick_at", "offhand", "owner_id", "quarry", "stride_until", "haste_until", "haste_by", "haste_next", "heels_until", "died_at", "lamed_until", "trodden",
+	"marks", "prey", "prey_used", "prey_at", "snaring", "nick_at", "offhand", "owner_id", "quarry", "goal", "circle", "rider", "helping_until", "struck_by", "risen", "mount", "steed_free", "steed_gift", "eyes_until", "pocket", "pocket_hp", "stride_until", "haste_until", "haste_by", "haste_next", "heels_until", "died_at", "lamed_until", "trodden",
 	"points", "restored", "innates", "innate_until", "element", "known", "craft", "crafted",
 	"gifts", "pledged", "cunning", "rite", "beams", "repel", "wound", "forged", "hexing", "dooming", "doom_at",
 	"kin_used", "kin_ready", "large_until", "savage_at", "tremor_until", "chilled_until", "mirage", "brews", "ablaze", "pinned_until",
@@ -84,8 +84,8 @@ static func capture(m: Node) -> Dictionary:
 			"fields": _take(actor, ACTOR_FIELDS)}
 		if m.brains.has(id):
 			body["brain"] = _take(m.brains[id], BRAIN_FIELDS)
-		if m.hounds.has(id):
-			body["brain"] = _take(m.hounds[id], BRAIN_FIELDS)
+		if m.minds.has(id):
+			body["brain"] = _take(m.minds[id], BRAIN_FIELDS)
 		bodies.append(body)
 	return {"match": _take(m, MATCH_FIELDS), "bodies": bodies, "mission": _take(m.mission, MISSION_FIELDS),
 		"proposals": _take(m.proposals, PROPOSAL_FIELDS), "dice": m.dice.save_state()}

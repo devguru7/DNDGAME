@@ -79,6 +79,28 @@ const ALL := {
 	"ranger_healing": {"class": "ranger", "key": 4, "alt": true, "name": "Лечение ран", "aim": "ally", "circle": 1,
 		"voice": ["Лечение ран", "Раны, затянитесь"], "heard": ["раны затяните с", "раны затяните"]},
 
+	# Orders to whoever came at a call; heard only while that companion lives (see game_view.gd).
+	"familiar_attack": {"class": "pet", "key": -4, "spell": "find_familiar", "order": "attack", "name": "Помощник: мешать", "aim": "foe",
+		"voice": ["Помощник, мешай", "Дух, отвлеки"], "heard": []},
+	"familiar_heel": {"class": "pet", "key": -5, "spell": "find_familiar", "order": "heel", "name": "Помощник: ко мне", "aim": "self",
+		"voice": ["Помощник, ко мне", "Дух, ко мне"], "heard": []},
+	"familiar_go": {"class": "pet", "key": -6, "spell": "find_familiar", "order": "go", "name": "Помощник: туда", "aim": "place",
+		"voice": ["Помощник, туда", "Дух, разведай"], "heard": []},
+	"familiar_eyes": {"class": "pet", "key": -7, "spell": "find_familiar", "order": "special", "name": "Помощник: его глазами", "aim": "self",
+		"voice": ["Помощник, покажи", "Дух, покажи"], "heard": []},
+	"steed_attack": {"class": "pet", "key": -8, "spell": "find_steed", "order": "attack", "name": "Скакун: бить", "aim": "foe",
+		"voice": ["Скакун, бей", "Верный друг, бей"], "heard": []},
+	"steed_heel": {"class": "pet", "key": -9, "spell": "find_steed", "order": "heel", "name": "Скакун: ко мне", "aim": "self",
+		"voice": ["Скакун, ко мне", "Верный друг, ко мне"], "heard": []},
+	"steed_stay": {"class": "pet", "key": -10, "spell": "find_steed", "order": "stay", "name": "Скакун: ждать", "aim": "self",
+		"voice": ["Скакун, стой", "Верный друг, жди"], "heard": []},
+	"dead_attack": {"class": "pet", "key": -11, "spell": "animate_dead", "order": "attack", "name": "Мертвецы: взять", "aim": "foe",
+		"voice": ["Мертвецы, взять", "Мёртвые, взять"], "heard": []},
+	"dead_heel": {"class": "pet", "key": -12, "spell": "animate_dead", "order": "heel", "name": "Мертвецы: ко мне", "aim": "self",
+		"voice": ["Мертвецы, ко мне", "Мёртвые, ко мне"], "heard": []},
+	"dead_stay": {"class": "pet", "key": -13, "spell": "animate_dead", "order": "stay", "name": "Мертвецы: ждать", "aim": "self",
+		"voice": ["Мертвецы, место", "Мёртвые, ждать"], "heard": []},
+
 	"fire_bolt": {"class": "wizard", "key": 0, "name": "Огненный снаряд", "aim": "foe", "circle": 0, "word": "снаряд",
 		"voice": ["Огненный снаряд", "Искра, лети"], "heard": []},
 	"fireball": {"class": "wizard", "key": 1, "name": "Огненный шар", "aim": "place", "circle": 3, "word": "шар",
@@ -287,6 +309,18 @@ static func about(id: String) -> String:
 			return "собака возвращается к вам"
 		"hound_stay":
 			return "собака ждёт там, где стоит"
+		"familiar_attack":
+			return "летит или бежит к врагу и мешает ему: следующий удар точнее"
+		"familiar_heel", "steed_heel", "dead_heel":
+			return "возвращается к вам"
+		"familiar_go":
+			return "туда, куда вы смотрите, и ждать"
+		"familiar_eyes":
+			return "6 секунд видите его глазами"
+		"steed_attack", "dead_attack":
+			return "бьёт врага под прицелом"
+		"steed_stay", "dead_stay":
+			return "ждёт там, где стоит"
 		"divine_smite":
 			return "следующее попадание: +2d8 светом; промах ничего не тратит"
 		"searing_smite":
@@ -309,7 +343,10 @@ static func faults(table: Dictionary = ALL) -> PackedStringArray:
 	var phrases := {}
 	for id: String in table:
 		var entry: Dictionary = table[id]
-		if not C.HEROES.has(entry["class"]):
+		if entry["class"] == "pet":
+			if not entry.has("spell") or not entry.has("order") or entry.has("circle"):
+				out.append("%s: кому приказ и какой" % id)
+		elif not C.HEROES.has(entry["class"]):
 			out.append("%s: нет класса %s" % [id, entry["class"]])
 		var place := "%s %d%s" % [entry["class"], entry["key"], " Shift" if entry.has("alt") else ""]
 		if keys.has(place):

@@ -1,7 +1,8 @@
 extends "res://tests/test_gear.gd"
-## The book of magic: sixty-six spells beyond the class keys. Every one is cast by every
+## The book of magic: sixty-nine spells beyond the class keys. Every one is cast by every
 ## class that may prepare it, and then each has its own rules checked at the edges.
 
+const Following := preload("res://core/pets.gd")
 const G := preload("res://core/grimoire.gd")
 const Magic := preload("res://sim/grimoire.gd")
 const Ailments := preload("res://sim/ailments.gd")
@@ -74,7 +75,7 @@ func _face(sim: Match, distance: float) -> void:
 
 func _book() -> void:
 	t.check(G.faults().is_empty(), "the table is sound: %s" % "; ".join(G.faults()))
-	t.check(G.ALL.size() == 66, "sixty-six spells: %d" % G.ALL.size())
+	t.check(G.ALL.size() == 69, "sixty-nine spells: %d" % G.ALL.size())
 	for kind: String in G.ROOM:
 		var list := G.list_of(kind)
 		t.check(list.size() >= 5 and G.FIRST[kind].all(func(id: String) -> bool: return id in list), "%s chooses from %d" % [kind, list.size()])
@@ -110,6 +111,11 @@ func _everybody() -> void:
 					Ailments.afflict(sim, friend, "poisoned", GUARD, 600)
 				"mage_armor", "barkskin":
 					whom = HERO
+				"animate_dead", "find_familiar", "find_steed":
+					whom = 0
+			if id == "animate_dead": # the bones come to the hero for once
+				hero.position = Following.BONES[0] + Vector3(0, 0, 1.4)
+				sim.bones.clear()
 			var before := hero.slots.duplicate()
 			var reason := _cast(sim, id, {"target": whom, "aim": guard.at_height(1.0)})
 			if spell["shape"] == "auto":
@@ -122,9 +128,9 @@ func _everybody() -> void:
 			var spent := 0
 			for i in 3:
 				spent += int(before[i]) - int(hero.slots[i])
-			t.check(spent == (0 if spell["circle"] == 0 else 1), "%s, %s: %d slots spent" % [kind, id, spent])
+			t.check(spent == (0 if spell["circle"] == 0 or id in ["find_familiar", "find_steed"] else 1), "%s, %s: %d slots spent" % [kind, id, spent])
 			t.check((hero.bonus_ready_at if spell.get("time", "main") == "bonus" else hero.attack_ready_at) > sim.tick and hero.sealed, "%s, %s takes its time" % [kind, id])
-			t.check(_of(sim.events, "grimoire").size() == 1, "%s, %s is told once" % [kind, id])
+			t.check(_of(sim.events, "pet_come" if spell["shape"] == "call" else "grimoire").size() == 1, "%s, %s is told once" % [kind, id])
 			_step(sim, 300)
 			for charm: Dictionary in sim.charms.duplicate():
 				Magic._end(sim, charm, "test")

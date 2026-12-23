@@ -459,7 +459,7 @@ func _run() -> void:
 				await _wait(0.15)
 			"whistled":
 				view._aim["target"] = 0
-				view.client.send_command("hound", {"order": "heel", "target": 0})
+				view.client.send_command("pet", {"spell": "hound", "order": "heel", "target": 0})
 				await _wait(0.25)
 			"hush":
 				view._use(3, true, view._aim)

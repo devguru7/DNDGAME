@@ -9,12 +9,15 @@ extends RefCounted
 const Map := preload("res://core/map.gd")
 
 ## reach: how far a planted paw travels from its place each way; stride: metres of one cycle
-## at rest and more for every m/s; lift: height of a step; bound: at this speed it gallops.
+## at rest and more for every m/s; lift: height of a step; bound: at this speed it gallops;
+## knees: the front legs bend forward, and the long hind foot hardly turns.
 const GAIT := {
 	"wolf": {"reach": 0.27, "stride": [0.75, 0.29, 2.6], "lift": 0.13, "bound": 5.0, "bob": 0.05},
 	"bear": {"reach": 0.27, "stride": [0.85, 0.2, 1.9], "lift": 0.13, "bound": 7.0, "bob": 0.045},
 	"hound": {"reach": 0.23, "stride": [0.65, 0.29, 2.3], "lift": 0.12, "bound": 4.6, "bob": 0.045},
 	"cat": {"reach": 0.1, "stride": [0.3, 0.14, 1.15], "lift": 0.05, "bound": 4.6, "bob": 0.025},
+	"rat": {"reach": 0.05, "stride": [0.16, 0.1, 0.6], "lift": 0.025, "bound": 3.4, "bob": 0.02},
+	"steed": {"reach": 0.36, "stride": [1.3, 0.25, 4.0], "lift": 0.2, "bound": 7.4, "bob": 0.05, "knees": true},
 }
 ## When each paw leaves the ground, as shares of a cycle: walking, trotting, galloping.
 const ORDER := {"LeftLeg": [0.0, 0.0, 0.0], "RightLeg": [0.5, 0.5, 0.13], "LeftArm": [0.25, 0.5, 0.48], "RightArm": [0.75, 1.0, 0.62]}
@@ -69,6 +72,7 @@ var first_person := false
 var dazed := false
 var angry := false # no beast rages; the names are shared with motion.gd
 var focus := false
+var bowed := false # its rider looks over its head
 
 var _clip := ""
 var _clip_at := 0.0
@@ -180,6 +184,8 @@ func step(delta: float, at: Vector3, yaw: float, hold: String, scale_up: float) 
 	if hold == "work": # teeth at a rope
 		_add(pose, "Head", Vector3(0.1 * sin(_clock * 9.0), 0.25 * sin(_clock * 13.0), 0.2 * sin(_clock * 7.0)))
 		_add(pose, "Jaw", Vector3(-0.25 - 0.25 * sin(_clock * 11.0), 0, 0))
+	if bowed: # out of the eyes of whoever sits behind the horns
+		_add(pose, "Head", Vector3(-0.55, 0, 0))
 	if dazed and not lying:
 		_add(pose, "Head", Vector3(-0.5 + 0.1 * sin(_clock * 2.0), 0, 0.25 * sin(_clock * 1.3)))
 		_add(pose, "Hips", Vector3(0, 0, 0.06 * sin(_clock * 1.3)))
@@ -262,13 +268,15 @@ func _stand(delta: float, at: Vector3, yaw: float, stride: float, bound: float, 
 			var hand: Vector3 = _turns.get(names[2], Vector3.ZERO) if front else Vector3.ZERO
 			goal += Vector2(hand.x, hand.y) * _tall
 			tilt += hand.z
+			if gait.has("knees") and not front:
+				tilt *= 0.45
 		var way := goal - pivot
 		var long_1 := bone_1.length()
 		var long_2 := bone_2.length()
 		var far := clampf(way.length(), absf(long_1 - long_2) + 0.002, long_1 + long_2 - 0.0005)
 		var open := acos(clampf((long_1 * long_1 + far * far - long_2 * long_2) / (2.0 * long_1 * far), -1.0, 1.0))
 		# The elbow points back, the knee of the hind leg forward.
-		var first := way.angle() + (-open if front else open)
+		var first := way.angle() + (-open if front and not gait.has("knees") else open)
 		var knee := Vector2.from_angle(first) * long_1
 		var second := (Vector2.from_angle(way.angle()) * far - knee).angle()
 		var turn_1 := angle_difference(bone_1.angle(), first)

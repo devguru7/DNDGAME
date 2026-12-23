@@ -6,6 +6,7 @@ const C := preload("res://core/config.gd")
 const Pact := preload("res://core/pact.gd")
 const Abilities := preload("res://core/abilities.gd")
 const Grimoire := preload("res://core/grimoire.gd")
+const PetsView := preload("res://view/pets_view.gd")
 const Phrases := preload("res://voice/phrases.gd")
 const Settings := preload("res://view/settings.gd")
 
@@ -79,7 +80,9 @@ func _write(kind: String, book: Array) -> void:
 
 static func key_of(id: String, book: Array = []) -> String:
 	if Grimoire.ALL.has(id):
-		return Settings.key_name("book%d" % (book.find(id) + 1))
+		return Settings.key_name("book%d" % (book.find(id) + 1)) if id in book else "голос"
+	if Abilities.ALL[id]["class"] == "pet":
+		return key_of(Abilities.ALL[id]["spell"], book)
 	var key: int = Abilities.ALL[id].get("with", Abilities.ALL[id]["key"])
 	return "ЛКМ" if key == 0 else ("Shift+" if Abilities.ALL[id].has("alt") else "") + Settings.key_name("skill%d" % key if key > 0 else "react")
 
@@ -115,6 +118,8 @@ static func can_pay(id: String, state: Dictionary) -> bool:
 		return state.get("form", "") != "" or state.get("shapes", 0) > 0 or Array(state.get("slots", [])).any(func(left: int) -> bool: return left > 0)
 	if state.get("form", "") != "": # no words for spells in a beast's throat; a called storm obeys without them
 		return id == "call_lightning" and state.get("conc", "") == "storm"
+	if PetsView.calls(id) and (PetsView.gratis(id, state) or state.get("pocket", "") != "" and id == "find_familiar"):
+		return true
 	if id == "lands_aid":
 		return state.get("shapes", 0) > 0
 	if id == "call_lightning" and state.get("conc", "") == "storm":

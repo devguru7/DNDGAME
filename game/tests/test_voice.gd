@@ -163,6 +163,14 @@ func _book() -> void:
 			for phrase: String in Phrases._ways(id):
 				twins.get_or_add(Abilities.normal(phrase), []).append(id)
 		t.check(twins.values().all(func(ids: Array) -> bool: return ids.size() == 1), "%s: one phrase, one spell: %s" % [kind, twins.values().filter(func(ids: Array) -> bool: return ids.size() > 1)])
+		able += Abilities.ALL.keys().filter(func(id: String) -> bool: return Abilities.ALL[id]["class"] == "pet" and Abilities.ALL[id]["spell"] in able) # with everybody who may come at a call
+		var one_each := {}
+		for id: String in Phrases.spoken(kind, able):
+			for phrase: String in Phrases._ways(id):
+				one_each.get_or_add(Abilities.normal(phrase), []).append(id)
+				if Abilities.ALL.get(id, {}).get("class", "") == "pet":
+					t.check(Phrases.judge(kind, _said(phrase), [], able).get("id", "") == id and Phrases.judge(kind, _said(phrase))["verdict"] == "none", "%s: «%s» is an order to whoever is here, and nothing without him" % [kind, phrase])
+		t.check(one_each.values().all(func(ids: Array) -> bool: return ids.size() == 1), "%s: one order, one phrase: %s" % [kind, one_each.values().filter(func(ids: Array) -> bool: return ids.size() > 1)])
 		for text: String in FileAccess.get_file_as_string("res://tests/voice_negatives.txt").split("\n", false):
 			t.check(Phrases.judge(kind, _said(text), [], able)["verdict"] == "none", "%s with the whole book: «%s» does nothing" % [kind, text])
 	for id: String in Grimoire.ALL:
@@ -352,6 +360,13 @@ func _yard() -> void:
 			elif lesson[1] in ["call_lightning", "spike_growth", "sorcerer_fireball"]: # at arm's length it would strike the druid too
 				hero.position = yard.HERE
 				await _frames(8)
+			if lesson[1] == "find_steed":
+				hero.position = yard.HERE
+				goal = yard.HERE + Vector3(1.0, 0, 2.2)
+			if lesson[2] == "saddle":
+				await _until(func() -> bool: return _view.figures.has(70 + _client.seat))
+				hero.position = sim.actors[70 + _client.seat].position + Vector3(-1.4, 0, 0)
+				await _frames(8)
 			if lesson[2] == "pattern": # past the guard: the square must not touch Ася
 				goal = Vector3(6.4, 0, 2.0)
 			if lesson[1] == "sorcerer_fireball":
@@ -378,7 +393,7 @@ func _yard() -> void:
 						opener.shift_pressed = true
 						_view._unhandled_input(opener)
 						await _frames(3)
-					var key: Key = {"tracks": KEY_E, "exhale": KEY_2}.get(lesson[2], KEY_1)
+					var key: Key = {"tracks": KEY_E, "saddle": KEY_E, "exhale": KEY_2}.get(lesson[2], KEY_1)
 					_down(key)
 					await _frames(3)
 					_down(key, false)
@@ -394,7 +409,8 @@ func _yard() -> void:
 					_down(KEY_4)
 					_down(KEY_4, false)
 					await _until(func() -> bool: return not hero.craft.is_empty())
-				await _say(Abilities.normal(Abilities.ALL[lesson[1]]["voice"][0]))
+				await _until(func() -> bool: return lesson[1] in Phrases.spoken(kind, _view.quick_spells()), 60)
+				await _say(Abilities.normal(Phrases.entry(lesson[1])["voice"][0]))
 				if lesson[2] == "ask":
 					_mouse(MOUSE_BUTTON_RIGHT)
 				elif lesson[3] == "smite": # words hold it ready, the blow pays for it

@@ -1,8 +1,8 @@
 extends Node
 ## Tiny synthesised sounds, so warnings are heard as well as seen. The bard's phrases, the
 ## voices of the druid's beasts, the monk's blows, the paladin's light, the ranger's hunt,
-## the sorcerer's elements, the warlock's abyss, the gifts of the species, the situations and the
-## spells of the book come from tools/sounds/build.py.
+## the sorcerer's elements, the warlock's abyss, the gifts of the species, the situations, the
+## spells of the book and the companions come from tools/sounds/build.py.
 
 const RATE := 22050
 const SONGS := ["inspire", "mock", "whispers", "pattern", "heal", "retort"]
@@ -15,6 +15,7 @@ const DEED := ["splash", "croak", "bell", "gong"]
 const GEAR := ["take", "drop", "wear", "drink", "glass"]
 const KIN := ["stone", "defy", "luck", "grow", "toy", "voice"]
 const BOOK := ["lead", "wood", "aim", "hex", "colors", "fog", "berry", "grease", "star", "brave", "laugh", "shards", "wound", "spring", "shell", "peace", "sleep", "aid", "dusk", "blur", "roll", "wind", "iron", "glass", "moon", "ghost", "prayer", "crack", "hammer", "bond", "web", "hope", "blink", "pack", "wings", "flash", "storm", "clock", "choir", "stench", "drain", "page"]
+const PETS := ["hoot", "caw", "screech", "squeak", "neigh", "snort", "hoof", "groan", "rattle", "summon", "gallop", "unearth"]
 const MONK := ["fist", "foot", "parry", "stun", "step", "breath"]
 
 var _streams: Dictionary = {}
@@ -52,6 +53,8 @@ func _ready() -> void:
 		_streams["kin_" + sound] = load("res://assets/sounds/kin_%s.wav" % sound)
 	for sound: String in BOOK:
 		_streams["book_" + sound] = load("res://assets/sounds/book_%s.wav" % sound)
+	for sound: String in PETS:
+		_streams["pet_" + sound] = load("res://assets/sounds/pet_%s.wav" % sound)
 	for sound: String in MONK:
 		_streams["monk_" + sound] = load("res://assets/sounds/monk_%s.wav" % sound)
 

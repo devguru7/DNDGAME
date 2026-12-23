@@ -559,10 +559,10 @@ func _one_hunt() -> void:
 	server.sim.actors[friend.seat].position = Vector3(-6, 0, 8)
 	await _wait(0.2)
 	t.check(_body(friend, dog.id).get("kind", "") == "hound" and _body(friend, dog.id).get("owner", 0) == ranger.seat, "the friend sees the hound and whose it is")
-	await _send(friend, "hound", {"order": "attack", "target": 100})
+	await _send(friend, "pet", {"spell": "hound", "order": "attack", "target": 100})
 	t.check(dog.order == "heel" and not _answers[friend].is_empty(), "nobody else commands it: %s" % [_answers[friend]])
-	await _send(ranger, "hound", {"order": "dance", "target": 0})
-	t.check(dog.order == "heel" and _answers[ranger].has("Такой команды собака не знает"), "nor does it know every word")
+	await _send(ranger, "pet", {"spell": "hound", "order": "dance", "target": 0})
+	t.check(dog.order == "heel" and _answers[ranger].has("Такого приказа нет"), "nor does it know every word")
 	var hunt := {"n": 1, "alt": false, "target": 100, "aim": Vector3.ZERO}
 	ranger.send_command("skill", hunt)
 	for i in 5:
@@ -584,7 +584,7 @@ func _one_hunt() -> void:
 	t.check(body.arrows == arrows - 1 and blows.call(friend).size() == 1 and _seen(friend, "shot").size() == 1, "one arrow leaves the string")
 	t.check(story["damage"] == 15 and story.get("mark", []) == [5] and _body(friend, 100).get("lamed", 0) > server.sim.tick, "6+4 and 5 for the mark, and the guard limps: %s" % [story])
 	body.bonus_ready_at = 0
-	await _send(ranger, "hound", {"order": "attack", "target": 100})
+	await _send(ranger, "pet", {"spell": "hound", "order": "attack", "target": 100})
 	t.check(dog.order == "attack" and _body(friend, dog.id).get("order", "") == "attack", "the friend sees it sent")
 	await _send(ranger, "skill", {"n": 2, "alt": false, "target": 0, "aim": Vector3.ZERO})
 	dog.hp = 2

@@ -21,7 +21,8 @@ const BOOM := Color(0.80, 0.84, 0.95)
 const GOLD := Color(1.0, 0.86, 0.48)
 const PALE := Color(0.95, 0.96, 1.0)
 const AIR := Color(0.78, 0.93, 0.96)
-const ELEMENTS := {"cold": ICE, "fire": FIRE, "acid": ACID, "lightning": SPARK, "thunder": BOOM}
+const ELEMENTS := {"cold": ICE, "fire": FIRE, "acid": ACID, "lightning": SPARK, "thunder": BOOM,
+	"celestial": Color(1.0, 0.93, 0.7), "fey": Color(0.55, 0.95, 0.6), "fiend": Color(1.0, 0.36, 0.14)}
 
 ## [tone, shape, gesture, voice, its pitch, steps from the hand, steps where it lands]
 const SHOWS := {
@@ -42,6 +43,7 @@ const SHOWS := {
 	"expeditious_retreat": [Color(0.7, 0.95, 1.0), "needle", "unleash", "monk_step", 1.15, [], [["ring", 1.5], ["sink", 5]]],
 	"feather_fall": [PALE, "feather", "ward", "book_wings", 1.3, [["thread"]], [["rise", 9], ["shell"]]],
 	"fog_cloud": [Color(0.82, 0.87, 0.92), "drop", "smother", "book_fog", 1.0, [["orb", 0.5]], [["ring", 6.0]]],
+	"find_familiar": [Color(0.5, 0.92, 1.0), "star", "bid", "pet_summon", 1.0, [["thread"]], [["splash", 0.8], ["ring", 0.9]]],
 	"goodberry": [Color(0.95, 0.3, 0.42), "drop", "sow", "book_berry", 1.0, [], [["rise", 10]]],
 	"grease": [Color(0.58, 0.48, 0.24), "drop", "fling_left", "book_grease", 1.0, [["orb", 0.6]], [["splash", 1.2]]],
 	"guiding_bolt": [Color(1.0, 0.95, 0.65), "star", "judge", "book_star", 1.0, [["orb", 0.8], ["ray"]], [["splash", 0.9], ["pillar", 0.3]]],
@@ -60,6 +62,7 @@ const SHOWS := {
 	"barkskin": [Color(0.62, 0.47, 0.27), "leaf", "lay", "book_wood", 0.8, [["thread"]], [["rise", 7], ["shell"]]],
 	"blindness": [Color(0.42, 0.34, 0.60), "splinter", "curse", "book_dusk", 1.0, [["ray"]], [["sign", 0.8], ["sink", 5]]],
 	"blur": [Color(0.72, 0.72, 0.92), "ring", "sweep", "book_blur", 1.0, [], [["shell"], ["rise", 3]]],
+	"find_steed": [Color(1.0, 0.86, 0.5), "feather", "summon", "pet_gallop", 1.0, [["thread"]], [["pillar", 0.9], ["ring", 1.6], ["rise", 8]]],
 	"enhance_ability": [Color(0.95, 0.8, 0.45), "leaf", "bid", "book_lead", 0.8, [["thread"]], [["rise", 6], ["sign", 0.8]]],
 	"enlarge": [Color(0.8, 0.6, 1.0), "splinter", "heave", "kin_grow", 1.0, [["ray"]], [["ring", 1.6], ["sign", 0.8]]],
 	"flame_blade": [FIRE, "tongue", "draw_blade", "surge_fire", 1.15, [], [["ring", 0.8], ["rise", 4]]],
@@ -83,6 +86,7 @@ const SHOWS := {
 	"beacon_of_hope": [Color(1.0, 0.92, 0.62), "tongue", "raise", "book_hope", 1.0, [["thread"]], [["pillar", 0.4], ["rise", 5]]],
 	"bestow_curse": [Color(0.62, 0.28, 0.75), "ring", "curse", "book_hex", 0.75, [["arc", 1]], [["sign", 1.1], ["sink", 8]]],
 	"blink": [Color(0.7, 0.6, 1.0), "splinter", "unleash", "book_blink", 1.0, [], [["ring", 1.1], ["splash", 0.9]]],
+	"animate_dead": [Color(0.62, 0.9, 0.5), "splinter", "plant", "pet_unearth", 1.0, [["thread"]], [["cracks", 1.3], ["sink", 12], ["ring", 1.3]]],
 	"conjure_animals": [Color(0.6, 1.0, 0.7), "feather", "summon", "book_pack", 1.0, [["thread"]], [["splash", 2.0], ["ring", 4.5]]],
 	"fly": [PALE, "feather", "raise", "book_wings", 1.0, [["thread"]], [["rise", 8], ["ring", 1.0]]],
 	"lightning_bolt": [SPARK, "jag", "launch", "book_flash", 1.0, [["arc", 5]], []],

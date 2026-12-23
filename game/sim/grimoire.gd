@@ -140,6 +140,8 @@ static func cast(m: Node, actor: Actor, id: String, data: Dictionary) -> String:
 	var given: Variant = data.get("aim", Vector3.ZERO)
 	var aim: Vector3 = given if given is Vector3 and (given as Vector3).is_finite() else actor.position
 	var target: Actor = m.actors.get(int(data.get("target", 0)))
+	if spell["shape"] == "call":
+		return m.Pets.cast(m, actor, id, data, target, aim)
 	var held := mine(m, actor.id, id)
 	if not held.is_empty() and spell.has("again"):
 		return _again(m, actor, held, target, aim, data)
@@ -164,8 +166,19 @@ static func cast(m: Node, actor: Actor, id: String, data: Dictionary) -> String:
 	actor.channel_until = 0
 	_took(m, actor, spell.get("time", "main"))
 	unwarded(m, actor)
+	_lend_hand(m, actor, spell, plan)
 	_conduct(m, actor, id, circle, plan, G.pick_or_first(id, str(data.get("pick", ""))))
 	return ""
+
+
+## Who is out of the caster's reach is touched by the familiar, and that is its reaction.
+static func _lend_hand(m: Node, actor: Actor, spell: Dictionary, plan: Dictionary) -> void:
+	for other: Actor in plan["targets"]:
+		if spell.get("touch", false) and other != actor and not _by_hand(m, actor, other, 0.2):
+			var pet: Actor = m.Pets.hand(m, actor, other, spell)
+			if pet != null:
+				pet.reaction_ready_at = m.tick + C.ROUND
+				plan["via"] = pet
 
 
 static func _took(m: Node, actor: Actor, time: String) -> void:
@@ -262,9 +275,13 @@ static func _foe(m: Node, actor: Actor, target: Actor, spell: Dictionary) -> Str
 		return Warlock._foe(m, actor, target, float(spell.get("range", 18.0)))
 	if Ailments.charmed_by(actor, target):
 		return m.Powers.CHARMED
-	if not m.in_reach(actor, target.position, target.radius) or absf(actor.position.y - target.position.y) > 1.2 or not m.line_clear(actor.eye(), target.eye()):
+	if not _by_hand(m, actor, target, 0.0) and m.Pets.hand(m, actor, target, spell) == null:
 		return "Нужно коснуться: подойдите вплотную"
 	return ""
+
+
+static func _by_hand(m: Node, actor: Actor, other: Actor, spare: float) -> bool:
+	return m.in_reach(actor, other.position, other.radius + spare) and absf(actor.position.y - other.position.y) <= 1.2 and m.line_clear(actor.eye(), other.eye() if spare == 0.0 else other.at_height(0.5))
 
 
 ## The one that was pointed at, then the nearest to it.
@@ -281,7 +298,7 @@ static func _reachable(m: Node, actor: Actor, friend: Actor, spell: Dictionary) 
 	if friend.dead or friend.captured or friend.gone():
 		return false
 	if spell.get("touch", false):
-		return m.in_reach(actor, friend.position, friend.radius + 0.2) and absf(actor.position.y - friend.position.y) <= 1.2 and m.line_clear(actor.eye(), friend.at_height(0.5))
+		return _by_hand(m, actor, friend, 0.2) or m.Pets.hand(m, actor, friend, spell) != null
 	return actor.eye().distance_to(friend.eye()) <= float(spell.get("range", 9.0)) and Ailments.sees(actor, friend) and (m.line_clear(actor.eye(), friend.eye()) or m.line_clear(actor.eye(), friend.at_height(0.3)))
 
 
@@ -306,7 +323,7 @@ static func _friend(m: Node, actor: Actor, friend: Actor, spell: Dictionary, id:
 			if m.Powers.armor(m, friend) >= 17:
 				return "КД и так не ниже 17"
 		"enlarge":
-			if friend.form != "" or friend.large_until > m.tick or friend.kind == "hound":
+			if friend.form != "" or friend.large_until > m.tick or not friend.is_hero():
 				return "Сейчас ему не вырасти"
 			if not _tall_enough(m, friend):
 				return "Здесь не вырасти: мало места"
@@ -386,7 +403,7 @@ static func _caught(m: Node, actor: Actor, id: String, at: Vector3, dir: Vector3
 		var wall: Dictionary = m.ray(at, at + dir * float(spell["length"]))
 		limit = INF if wall.is_empty() else at.distance_to(wall["position"])
 	return m.Powers._all(m).filter(func(other: Actor) -> bool:
-		if other.dead or other.captured or other.gone() or (other.is_hero() or other.kind == "hound") and (spell.get("chosen", false) or not m.friendly_fire and other != actor):
+		if other.dead or other.captured or other.gone() or not other.is_foe() and (spell.get("chosen", false) or not m.friendly_fire and other != actor):
 			return false
 		var middle: Vector3 = other.at_height(0.9)
 		match str(spell["shape"]):
@@ -464,6 +481,9 @@ static func dropped(m: Node, by: int, kind: String) -> void:
 static func _shown(m: Node, actor: Actor, id: String, circle: int, plan: Dictionary, more: Dictionary = {}) -> void:
 	var data := {"actor": actor.id, "spell": id, "circle": circle, "from": actor.eye(), "at": plan["at"], "dir": plan["dir"], "dc": Wonders.dc(m, actor),
 		"targets": plan["targets"].map(func(other: Actor) -> int: return other.id), "rows": []}
+	if plan.has("via"):
+		data["via"] = plan["via"].id
+		data["from"] = plan["via"].eye()
 	data.merge(more, true)
 	m.emit("grimoire", data)
 
@@ -510,6 +530,8 @@ static func _bolt(m: Node, actor: Actor, id: String, circle: int, target: Actor,
 	plan["at"] = target.at_height(1.2)
 	_shown(m, actor, id, circle, plan)
 	var options := _aimed(m, actor, spell["harm"])
+	if plan.has("via"):
+		options.merge({"near": true, "from": plan["via"].eye()})
 	var ranged: bool = not spell.get("touch", false)
 	var hit := false
 	if id == "true_strike":
@@ -548,6 +570,7 @@ static func _drain(m: Node, actor: Actor, hit: bool, options: Dictionary) -> voi
 		var healed: int = m.Powers.heal(m, actor, Rules.half(options["dealt"]))
 		if healed > 0:
 			m.emit("grim_heal", {"actor": actor.id, "spell": "vampiric_touch", "rows": [[actor.id, healed]]})
+			m.Pets.bond(m, actor, healed)
 
 
 ## The knife bursts whether it has hit or not.
@@ -750,6 +773,8 @@ static func _heal(m: Node, actor: Actor, id: String, circle: int, friends: Array
 			friend.prayed = true
 		rows.append([friend.id, m.Powers.heal(m, friend, m.Powers.mend(m, friend, pool[0], pool[1]) + (_skill(actor) if id == "mass_healing_word" else 0))])
 	m.emit("grim_heal", {"actor": actor.id, "spell": id, "rows": rows})
+	for row: Array in rows:
+		m.Pets.bond(m, m.actors[row[0]], row[1])
 
 
 # --- the second press -------------------------------------------------------------------
@@ -1136,7 +1161,7 @@ static func tilt(m: Node, source: Actor, target: Actor) -> Array[bool]:
 
 ## Attacks with a weapon in the hand, a fist or a claw, not with a spell.
 static func _armed(source: Actor, weapon: String, options: Dictionary) -> bool:
-	return not options.get("magic", false) and (not Items.arm_of(weapon).is_empty() or source.form != "" or source.kind == "hound" or source.is_foe())
+	return not options.get("magic", false) and (not Items.arm_of(weapon).is_empty() or source.form != "" or not source.is_hero())
 
 
 ## What a charmed weapon adds to the roll and to the damage. It does not add to a magic one.

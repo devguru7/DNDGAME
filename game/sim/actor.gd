@@ -11,6 +11,7 @@ const Pact := preload("res://core/pact.gd")
 const Kin := preload("res://core/kin.gd")
 const Kindred := preload("res://sim/kindred.gd")
 const Grimoire := preload("res://core/grimoire.gd")
+const Pets := preload("res://core/pets.gd")
 
 var id := 0
 var kind := "fighter"
@@ -133,8 +134,20 @@ var prey_at := 0
 var snaring := false # Ensnaring Strike held ready
 var nick_at := 0
 var offhand: Dictionary = {} # {"at", "target"}: the second blade on its way
-var owner_id := 0 # hound: whose it is
-var quarry := 0 # hound: whom it was sent at
+var owner_id := 0 # whoever follows a hero, see core/pets.gd: whose it is
+var quarry := 0 # whom it was sent at
+var goal := Vector3.ZERO # where it was told to wait
+var circle := 2 # steed: the circle of the spell that called it
+var rider := 0 # steed: who sits on it
+var helping_until := 0 # familiar: it is in its quarry's way
+var struck_by := "" # what kind of harm came last; the raised fear light
+var risen := false # a dead foe: somebody has raised the body
+var mount := 0 # hero: the steed under the saddle
+var steed_free := false # paladin: the steed comes without a slot once
+var steed_gift := false # and has already given its gift
+var eyes_until := 0 # wizard: looks through the eyes of the familiar
+var pocket := "" # the form of a familiar put away between the worlds
+var pocket_hp := 0
 var stride_until := 0 # anybody: Longstrider
 var haste_until := 0 # anybody: Haste, of a spell or a potion
 var haste_by := 0 # whose concentration holds it, 0 for a potion
@@ -204,7 +217,7 @@ func setup(actor_id: int, actor_kind: String, data: Dictionary, at: Vector3) -> 
 	max_hp = int(data["max_hp"])
 	hp = max_hp
 	position = at
-	var body: Dictionary = C.HOUND if kind == "hound" else C.MONSTERS.get(kind, {})
+	var body: Dictionary = data if Pets.is_pet(kind) else C.MONSTERS.get(kind, {})
 	studied.assign(Grimoire.FIRST.get(kind, []))
 	kin = data.get("kin", "")
 	line = data.get("line", "")
@@ -264,6 +277,11 @@ func measure() -> void:
 		eyes = body["eyes"]
 		var feet := Kin.feet(kin, line) + (Kin.LARGE["feet"] as int if large_until > 0 else 0) + (2 if kind in ["barbarian", "monk"] else 0)
 		base_speed = C.WALK_SPEED * (float(body["speed"]) if form != "" else 1.0 + feet / 6.0)
+		if mount != 0:
+			radius = Pets.STEED["radius"]
+			tall += Pets.SADDLE
+			eyes += Pets.SADDLE
+			base_speed = C.WALK_SPEED * float(Pets.STEED["speed"])
 	var capsule := _capsule.shape as CapsuleShape3D
 	capsule.radius = minf(capsule.radius, tall / 2) # the engine keeps the height above two radii
 	capsule.height = tall
@@ -278,7 +296,7 @@ func nimble() -> bool:
 
 ## Who this body stops and who stops it, while it is up and about.
 func solid() -> void:
-	if kind == "hound": # a dog slips past legs and blocks no stairs
+	if Pets.is_pet(kind): # they slip past legs and block no stairs
 		collision_layer = 0
 		collision_mask = C.LAYER_WORLD
 		return
@@ -314,6 +332,8 @@ func refill() -> void:
 			sparks = C.SPARKS
 			lay = C.LAY_POOL
 			smite_free = true
+			steed_free = true
+			steed_gift = false
 		"ranger":
 			arrows = C.ARROWS
 			marks = C.MARKS
@@ -488,6 +508,8 @@ func move_tick(tick: int) -> void:
 	if haste_until > tick or heels_until > tick or flying: # they do not add up
 		pace *= 2.0
 	var speed := pace * (C.RUN_SPEED / C.WALK_SPEED if running else 1.0)
+	if (mount != 0 or kind == "steed") and not running:
+		speed *= Pets.TROT / float(Pets.STEED["speed"])
 	if dash_until > tick:
 		speed = pace * 2.0 # does not add up with running
 	var direction := wish
@@ -581,11 +603,19 @@ func state() -> Dictionary:
 		"exhaustion": exhaustion, "temp_hp": temp_hp, "fears": fears.duplicate(), "sparks": sparks, "potions": potions, "hit_dice": hit_dice,
 		"rages": rages, "rage": rage_until, "reckless": reckless, "reckless_until": reckless_until, "hatchets": hatchets,
 		"verses": verses, "bardic": bardic_until, "flees": flee_until, "sapped": sapped_until,
-		"shapes": shapes, "shape": shape, "form": "hound" if kind == "hound" else form, "stray": stray, "lit": lit_until,
+		"shapes": shapes, "shape": shape, "form": Pets.form(kind, look) if Pets.is_pet(kind) else form, "stray": stray, "lit": lit_until,
 		"poise": poise, "renewed": renewed, "style": style, "stunning": stunning, "daggers": daggers, "combo": combo, "patient": patient_until, "shaken": shaken_until,
 		"smite": smite, "smiting": smiting, "smite_free": smite_free, "lay": lay, "portion": portion, "blade": blade_until, "sense": sense_until, "searing": not searing.is_empty(),
-		"marks": marks, "prey": prey, "prey_used": prey_used, "snaring": snaring, "stride": stride_until, "haste": haste_until, "heels": heels_until, "died": died_at if dead else 0, "lamed": lamed_until, "pinned": pinned_until, "ablaze": ablaze > 0, "brews": brews.keys(), "owner": owner_id, "order": order if kind == "hound" else "",
+		"marks": marks, "prey": prey, "prey_used": prey_used, "snaring": snaring, "stride": stride_until, "haste": haste_until, "heels": heels_until, "died": died_at if dead else 0, "lamed": lamed_until, "pinned": pinned_until, "ablaze": ablaze > 0, "brews": brews.keys(), "owner": owner_id, "order": order if Pets.is_pet(kind) else "", "mount": mount,
 	}
+	if Pets.is_pet(kind):
+		out.merge({"rider": rider, "quarry": quarry, "helping": helping_until})
+	if risen:
+		out["risen"] = true
+	if kind == "wizard":
+		out.merge({"eyes": eyes_until, "pocket": pocket})
+	if kind == "paladin":
+		out.merge({"steed_free": steed_free, "steed_gift": steed_gift})
 	if large_until > 0 or kin != "": # by blood or by a spell
 		out["large"] = large_until
 	if kin != "":

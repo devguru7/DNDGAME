@@ -6,9 +6,9 @@ extends Node
 
 const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
-const Abilities := preload("res://core/abilities.gd")
 const Settings := preload("res://view/settings.gd")
 const SpellPage := preload("res://view/spell_page.gd")
+const Phrases := preload("res://voice/phrases.gd")
 
 const FRIEND := 4
 const HERE := Vector3(-3.0, 0, 3.2) # the dummy, the rope and the friend are all in sight
@@ -23,6 +23,8 @@ const LESSONS := {
 		["Наведите прицел на стража. %s", "fire_bolt", "attack", "guard"],
 		["Смените цель: светящаяся верёвка под краном. %s", "fire_bolt", "attack", "rope"],
 		["Посмотрите на пол в нескольких шагах. %s", "misty_step", "misty", ""],
+		["Позовите помощника: сова сядет на плечо. %s", "find_familiar", "pet_come", ""],
+		["Прицел на стража, и помощник помешает ему: следующий удар точнее. %s", "familiar_attack", "pet", "guard"],
 		["Отмена: зажмите %m, скажите что-нибудь и нажмите Esc", "", "cancel", ""],
 		["Наведите на Асю и огонь спросит согласия: ЛКМ — бросить, ПКМ — отмена. %s", "fireball", "ask", ""]],
 	"priest": [
@@ -42,6 +44,8 @@ const LESSONS := {
 		["Освятите меч. %s", "sacred_weapon", "hallowed", ""],
 		["Прикажите стражу упасть на колени. %s", "command", "command", "guard"],
 		["Прикройте Асю. %s", "vow_faith", "faith", "friend"],
+		["Позовите скакуна: посмотрите на пол в двух шагах. %s", "find_steed", "pet_come", ""],
+		["Подойдите к скакуну и сядьте в седло: %e. В седле %r — галоп, %e — спешиться", "", "saddle", "up"],
 		["Отмена: зажмите %m, скажите что-нибудь и нажмите Esc", "", "cancel", ""]],
 	"monk": [["Подойдите к стражу и ударьте: ЛКМ. Каждый удар другой: кулак, ладонь, нога", "", "attack", "guard"],
 		["Шквал: %1. Очко сосредоточения и бонусное действие дают ещё два удара. Shift+%1 меняет приём, он виден слева", "", "open_hand", ""],
@@ -71,7 +75,7 @@ const LESSONS := {
 		["Засейте пол шипами: посмотрите на пол за стражем, они ранят любого, кто по ним идёт. %s", "spike_growth", "spikes", ""],
 		["Ася ранена: подойдите к ней вплотную и посмотрите на неё. %s", "ranger_healing", "heal", "friend"],
 		["Прочтите следы: %e там, где рядом ходил враг", "", "tracks", ""],
-		["Пошлите собаку на стража. %s", "hound_attack", "hound", "guard"],
+		["Пошлите собаку на стража. %s", "hound_attack", "pet", "guard"],
 		["Отмена: зажмите %m, скажите что-нибудь и нажмите Esc", "", "cancel", ""]],
 	"warlock": [
 		["Наведите прицел на стража: полетят два луча, один за другим. %s", "eldritch_blast", "attack", "guard"],
@@ -130,11 +134,11 @@ func text() -> String:
 		return "Готово! Пробуйте что угодно: силы, груз и цель восстанавливаются. Esc — меню"
 	var lesson: Array = lessons()[step]
 	var line: String = lesson[0]
-	line = line.replace("%m", Settings.key_name("magic")).replace("%1", Settings.key_name("skill1")).replace("%2", Settings.key_name("skill2")).replace("%3", Settings.key_name("skill3")).replace("%4", Settings.key_name("skill4")).replace("%e", Settings.key_name("use"))
+	line = line.replace("%m", Settings.key_name("magic")).replace("%1", Settings.key_name("skill1")).replace("%2", Settings.key_name("skill2")).replace("%3", Settings.key_name("skill3")).replace("%4", Settings.key_name("skill4")).replace("%e", Settings.key_name("use")).replace("%r", Settings.key_name("run"))
 	if lesson[1] != "":
-		var by_key := SpellPage.key_of(lesson[1])
+		var by_key := SpellPage.key_of(lesson[1], view.quick_spells())
 		var ready: bool = view._spoken.voice != null and view._spoken.voice.state == "ready"
-		var phrases: Array = Abilities.ALL[lesson[1]]["voice"]
+		var phrases: Array = Phrases.entry(lesson[1])["voice"]
 		line = line.replace("%s", ("Зажмите %s, скажите «%s» или «%s» и отпустите. Без голоса: %s" % [Settings.key_name("magic"), phrases[0], phrases[1], by_key]) if ready
 			else "Нажмите %s. Чтобы произносить формулы, включите микрофон: Esc, «Настройки», «Голос»" % by_key)
 	return "Тренировка %d из %d. %s" % [step + 1, lessons().size(), line]
@@ -148,7 +152,7 @@ func _did(what: String, data: Dictionary) -> void:
 		return
 	var goal: Variant = data.get("target", 0)
 	if (lesson[3] == "guard" and not (goal is int and goal == 100)) or (lesson[3] == "rope" and not (goal is String and goal == "rope")) or (lesson[3] == "friend" and not (goal is int and goal == FRIEND)) \
-			or (lesson[3] == "smite" and not data.has("smite")):
+			or (lesson[3] == "smite" and not data.has("smite")) or (lesson[3] == "up" and data["what"] != "up"):
 		return
 	step += 1
 
@@ -188,6 +192,10 @@ func _physics_process(delta: float) -> void:
 		_hurt = 0.0
 		sim.actors[100].max_hp = DUMMY
 		sim.actors[100].hp = DUMMY
+	if step < lessons().size(): # somebody has called and mounted before being told to
+		var lesson: Array = lessons()[step]
+		if lesson[2] == "pet_come" and not sim.Pets.owned(sim, hero.id, lesson[1]).is_empty() or lesson[2] == "saddle" and hero.mount != 0:
+			step += 1
 	hero.refill()
 	hero.blade_until = 0 if hero.blade_until > 0 and hero.blade_until < sim.tick + C.BLADE_TICKS - int(REHANG * C.TPS) else hero.blade_until # so that it can be hallowed again
 	_grown = _grown + delta if hero.conc.get("kind", "") == "spikes" else 0.0

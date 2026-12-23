@@ -10,6 +10,7 @@ const G := preload("res://core/grimoire.gd")
 const Glyphs := preload("res://view/glyphs.gd")
 const Spellwork := preload("res://view/spellwork.gd")
 const Settings := preload("res://view/settings.gd")
+const PetsView := preload("res://view/pets_view.gd")
 
 const INK := Color(0.16, 0.11, 0.07)
 const FADED := Color(0.16, 0.11, 0.07, 0.55)
@@ -67,6 +68,7 @@ var _name := Label.new()
 var _sort := Label.new()
 var _sign := Sign.new(Vector2(230, 150))
 var _text := Label.new()
+var _orders := Label.new() # what the same key does later
 var _state_line := Label.new()
 var _actions := VBoxContainer.new()
 var _help := Label.new()
@@ -107,7 +109,7 @@ func _init() -> void:
 	row.add_child(card)
 	_sign.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	card.add_child(_sign)
-	for entry: Array in [[_name, 21, INK], [_sort, 14, FADED], [_text, 15, INK], [_state_line, 15, RED]]:
+	for entry: Array in [[_name, 21, INK], [_sort, 14, FADED], [_text, 15, INK], [_orders, 13, FADED], [_state_line, 15, RED]]:
 		_dress(entry[0], entry[1], entry[2])
 		entry[0].autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		entry[0].custom_minimum_size = Vector2(300, 0)
@@ -203,7 +205,7 @@ func _paint() -> void:
 	var room: Array = G.ROOM[_kind]
 	var counts := [0, 0]
 	for id: String in own:
-		if G.ALL.has(id) and id not in always:
+		if G.ALL.has(id) and id not in always and not G.ALL[id].get("ritual", false): # a ritual is read from the page and takes no place
 			counts[0 if G.ALL[id]["circle"] == 0 else 1] += 1
 	_title.text = "Гримуар · %sзаклинаний %d из %d%s" % ["заговоров %d из %d · " % [counts[0], room[0]] if room[0] > 0 else "", counts[1], room[1], " · выбор закрыт до долгого отдыха" if _sealed else ""]
 	for id: String in _rows:
@@ -215,6 +217,9 @@ func _paint() -> void:
 		label.text = "%s%s" % [G.ALL[id]["name"], " · %s" % Settings.key_name("book%d" % (key + 1)) if key != -1 else ""]
 		label.add_theme_color_override("font_color", INK if known else Color(INK, 0.42))
 	var spell: Dictionary = G.ALL[_chosen]
+	_orders.text = PetsView.ORDERS.get(_chosen, "")
+	_orders.visible = _orders.text != ""
+	_sign.custom_minimum_size.y = 74.0 if _orders.visible else 150.0
 	_sign.show_spell(_chosen, INK)
 	_name.text = spell["name"]
 	_sort.text = "%s · %s" % [G.SCHOOLS[spell["school"]], G.facts(_chosen)]

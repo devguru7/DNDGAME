@@ -11,6 +11,8 @@ const Kin := preload("res://core/kin.gd")
 const Physique := preload("res://view/physique.gd")
 const Motion := preload("res://view/motion.gd")
 const BeastMotion := preload("res://view/beast_motion.gd")
+const BirdMotion := preload("res://view/bird_motion.gd")
+const Pets := preload("res://core/pets.gd")
 const Forms := preload("res://core/forms.gd")
 const Wild := preload("res://view/wild.gd")
 const Wind := preload("res://view/wind.gd")
@@ -22,7 +24,7 @@ const Monk := preload("res://sim/monk.gd") # only for the order of the blows
 
 const PAINT := {"fighter": Color(0.62, 0.20, 0.16), "wizard": Color(0.17, 0.30, 0.62), "guard": Color(0.33, 0.36, 0.34),
 	"rogue": Color(0.28, 0.20, 0.34), "barbarian": Color(0.55, 0.40, 0.28), "bard": Color(0.18, 0.44, 0.37), "priest": Color(0.82, 0.76, 0.60), "druid": Color(0.26, 0.40, 0.24), "monk": Color(0.50, 0.55, 0.57), "sorcerer": Color(0.45, 0.24, 0.34), "warlock": Color(0.22, 0.24, 0.36), "ranger": Color(0.36, 0.40, 0.24), "paladin": Color(0.72, 0.68, 0.58),
-	"lookout": Color(0.24, 0.36, 0.22), "keeper": Color(0.10, 0.27, 0.30), "mechanic": Color(0.45, 0.33, 0.22)}
+	"lookout": Color(0.24, 0.36, 0.22), "keeper": Color(0.10, 0.27, 0.30), "mechanic": Color(0.45, 0.33, 0.22), "zombie": Color(0.42, 0.48, 0.38), "skeleton": Color(0.82, 0.76, 0.6)}
 const SHIELDS: Array[String] = ["fighter", "priest", "druid", "paladin"] # the left arm carries one
 const MUZZLE := {"wolf": Vector3(0, -0.2, -0.12), "bear": Vector3(0, -0.2, -0.16), "cat": Vector3(0, -0.09, -0.12)} # out of the crosshair
 const SIZE := {"guard": 1.12, "keeper": 1.75}
@@ -73,10 +75,17 @@ var _coat := Color(0, 0, 0, 0)
 var coat := Color(0, 0, 0, 0) # what a spell has covered the body with, see grimoire_view.gd
 var ghostly := 0.0 # how much of a phantom it is: a reflection, not a body
 var lift := 0.0 # metres above the floor
+var saddle := 0.0 # and above that, on the back of a steed
+var steed: Node3D # whoever is under the saddle: it goes where this one goes
+var perch := Vector3.INF # a bird: where in the world it is drawn, not where the server has it
+var perch_yaw := 0.0
+var aloft := false # the bird uses its wings
 var shrunk := 1.0 # an enemy made smaller
 var echoes: Array[Node3D] = [] # reflections that repeat every movement
 var _frozen := false
 var _faint := 0.0
+var _air := Vector3.INF # where the bird is drawn now
+var _getting_up := 0.0 # seconds a raised body still needs to stand
 var _back_shield: Node3D # where the shield hangs while both hands hold the sword
 var _die: MeshInstance3D # the bard's gift floats by the shoulder until it is thrown
 var _dream: Node3D # splinters of the hypnotic pattern before the eyes
@@ -106,15 +115,21 @@ func _part(parent: Node3D, size: Vector3, at: Vector3, color: Color, emission :=
 	return node
 
 
+## The outfit a figure really has for what the server says.
+static func look_of(actor_kind: String, outfit: String) -> String:
+	return C.look_or_default("ranger", outfit) if actor_kind == "hound" else outfit if Pets.is_pet(actor_kind) else C.look_or_default(actor_kind, outfit)
+
+
 func build(actor_kind: String, outfit := "", beast := "", blood := "", chosen := "") -> void:
 	kind = actor_kind
 	guise = chosen
 	origin = blood
-	form = "hound" if kind == "hound" else beast if Forms.ALL.has(beast) else ""
+	var follows := Pets.is_pet(kind)
+	look = look_of(kind, outfit)
+	form = Pets.form(kind, look) if follows else beast if Forms.ALL.has(beast) else ""
 	kin = Kin.split(origin)[0] if form == "" else ""
-	var shape: Dictionary = Kin.body(kin) if form == "" else Forms.body(form)
-	look = C.look_or_default("ranger" if kind == "hound" else kind, outfit)
-	if not own and solid and kind != "hound": # everybody walks through a dog
+	var shape: Dictionary = Pets.body(kind, look) if follows else Kin.body(kin) if form == "" else Forms.body(form)
+	if not own and solid and not follows: # everybody walks through a dog
 		# Others block the predicted body here the way they do on the server.
 		var body := StaticBody3D.new()
 		body.collision_layer = C.LAYER_ACTOR | (C.LAYER_SMALL if Kin.small(kin) else 0)
@@ -131,19 +146,21 @@ func build(actor_kind: String, outfit := "", beast := "", blood := "", chosen :=
 	_size = scale_up * (Physique.scale_of(kin) if kin != "" else 1.0)
 	add_child(_body)
 	_body.scale = Vector3.ONE * _size
-	_joints = Look.make(kind if form == "" else form, look)
+	_joints = Look.make(kind if form == "" or follows else form, look)
 	var carved := not _joints.is_empty()
 	if carved:
 		_body.add_child(_joints["root"])
 		_lens = _joints.get("Lens")
 	elif form != "":
-		_plain_beast(shape)
+		_plain_beast(shape if not Pets.winged(kind, look) else Pets.body("familiar", "cat"))
 	else:
 		_plain()
 		if kin != "": # boxes keep the proportions of a human
 			_size = scale_up * float(shape["height"]) / Forms.TALL
 			_body.scale = Vector3.ONE * _size
-	if form != "":
+	if Pets.winged(kind, look) and carved:
+		_motion = BirdMotion.new()
+	elif form != "":
 		_motion = BeastMotion.new()
 	elif carved and C.HEROES.has(kind) and (kin != "" or guise != ""):
 		Physique.fit(_joints, kin, Kin.split(origin)[1], Guise.read(guise), kind + ":" + look)
@@ -160,7 +177,7 @@ func build(actor_kind: String, outfit := "", beast := "", blood := "", chosen :=
 		_joints["Torso"].add_child(_back_shield)
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_label.position = Vector3(0, (float(shape["height"]) + (0.6 if form != "" else 0.35 + 0.25 * _size / scale_up) if kind != "keeper" else 2.3) * scale_up, 0)
-	_label.font_size = 28
+	_label.font_size = 28 if not follows or kind == "hound" else 20 # the names of friends and foes come first
 	_label.outline_size = 10
 	_label.fixed_size = true # readable at any distance
 	_label.pixel_size = 0.0009
@@ -373,11 +390,13 @@ func apply(state: Dictionary) -> void:
 		status = " · " + ", ".join(Array(Conditions.present(state)).slice(0, 2).map(func(ailment: String) -> String: return Conditions.title(state, ailment)))
 	elif state.get("hidden", false):
 		status = " · скрыт"
-	elif form != "":
+	elif form != "" and not Pets.is_pet(kind):
 		status = " · " + str(Forms.body(form)["name"]).to_lower()
 	elif state.get("rage", 0) > 0:
 		status = " · в ярости"
 	_label.text = "" if own else "%s\n%d/%d HP%s" % [state["name"], state["hp"], state["max_hp"], status]
+	if kind == "familiar" and not own and state["hp"] == state["max_hp"] and status == "": # nobody counts the feathers of a whole bird
+		_label.text = state["name"]
 	_label.modulate = Color(1.0, 0.72, 0.5) if C.MONSTERS.has(kind) else Color(0.85, 0.95, 1.0)
 
 
@@ -675,7 +694,7 @@ func cast(clip := "") -> void:
 	for echo in echoes:
 		echo.cast(clip)
 	if form != "":
-		_motion.play("bark" if form == "hound" else "howl")
+		_motion.play("bark" if form == "hound" or _motion is BirdMotion else "howl")
 		return
 	if clip != "":
 		_motion.play(clip)
@@ -718,6 +737,13 @@ func exhale() -> void:
 	_motion.play(("bark" if form == "hound" else "howl") if form != "" else "exhale_wide" if kind == "sorcerer" else "exhale")
 
 
+## The dead do not spring up: first the back, then the head.
+func rise(seconds: float) -> void:
+	_getting_up = seconds
+	_body.rotation.x = PI / 2
+	_body.position.y = 0.27 * _body.scale.x
+
+
 ## A new body shakes itself.
 func arrive() -> void:
 	if form != "":
@@ -753,7 +779,7 @@ func swing(move := "") -> void:
 			_show_leg(true)
 		return
 	if form != "":
-		_motion.play({"wolf": "bite", "cat": "scratch", "hound": "bite"}.get(form, "claw" if _swings % 2 == 1 else "claw_left"))
+		_motion.play({"wolf": "bite", "cat": "scratch", "hound": "bite", "rat": "bite", "owl": "bark", "raven": "bark", "hawk": "bark"}.get(form, "claw" if _swings % 2 == 1 else "claw_left"))
 		return
 	var clip := "slash" if _swings % 2 == 1 else "backslash"
 	match kind:
@@ -767,6 +793,10 @@ func swing(move := "") -> void:
 			clip = "shoot"
 		"guard", "keeper":
 			clip = "smash"
+		"zombie":
+			clip = "slam"
+		"skeleton":
+			clip = "shoot" if move == "shoot" else clip
 		"priest":
 			clip = "smash" if data.get("react", "") == "on" else "raise"
 		"bard":
@@ -822,14 +852,18 @@ func _process(delta: float) -> void:
 			position = target_pos # teleports and new epochs are not interpolated
 		position = position.lerp(target_pos, 1.0 - exp(-delta * 20.0) if not falling else 0.0)
 		rotation.y = lerp_angle(rotation.y, target_yaw, 1.0 - exp(-delta * 20.0))
+	if is_instance_valid(steed):
+		steed.position = position
+		steed.rotation.y = rotation.y
 	var down: bool = data["dead"] or data["prone"] or data.get("captured", false)
 	var lies := down and not _first_person
 	if not is_equal_approx(_body.scale.x, _size * shrunk):
 		_body.scale = Vector3.ONE * lerpf(_body.scale.x, _size * shrunk, 1.0 - exp(-delta * 5.0))
 	if form == "":
-		_body.rotation.x = lerp_angle(_body.rotation.x, PI / 2 if lies else 0.0, 1.0 - exp(-delta * 12.0))
+		_getting_up = maxf(0.0, _getting_up - delta)
+		_body.rotation.x = lerp_angle(_body.rotation.x, PI / 2 if lies or _getting_up > 0.9 else 0.0, 1.0 - exp(-delta * (12.0 if _getting_up <= 0.0 else 2.6)))
 		_body.rotation.z = _body.rotation.z + delta * 6.0 if falling and not _first_person else 0.0
-		_body.position.y = lerpf(_body.position.y, 0.27 * _body.scale.x if down else lift, 1.0 - exp(-delta * (12.0 if down else 5.0)))
+		_body.position.y = lerpf(_body.position.y, 0.27 * _body.scale.x if down or _getting_up > 0.9 else lift + saddle, 1.0 - exp(-delta * (12.0 if down else 5.0)))
 	else: # a beast lies on its side
 		_body.rotation.z = _body.rotation.z + delta * 6.0 if falling and not _first_person else lerp_angle(_body.rotation.z, PI / 2 if lies else 0.0, 1.0 - exp(-delta * 12.0))
 		var height: float = Forms.body(form)["height"]
@@ -893,4 +927,36 @@ func _process(delta: float) -> void:
 		return # not a muscle moves
 	_motion.on_map = on_map and not falling
 	_motion.focus = focus
+	if _motion is BirdMotion:
+		_fly(delta, down)
+		_motion.aloft = aloft and not down
+		_motion.step(delta, _air, _body.global_rotation.y, hold, _body.scale.x)
+		return
+	if _motion is Motion:
+		_motion.riding = saddle > 0.0
 	_motion.step(delta, position, rotation.y, hold, _body.scale.x)
+
+
+func away_from_perch() -> float:
+	return 0.0 if _air == Vector3.INF or perch == Vector3.INF else _air.distance_to(perch)
+
+
+## Where the eyes are drawn: a bird is not where the server counts it.
+func eyes_at(height: float) -> Vector3:
+	return _air + Vector3(0, 0.33, 0) if _motion is BirdMotion and _air != Vector3.INF else position + Vector3(0, height, 0)
+
+
+## A bird is drawn where it sits or circles; its name goes with it.
+func _fly(delta: float, down: bool) -> void:
+	var goal := position if down or perch == Vector3.INF else perch
+	if _air == Vector3.INF or _air.distance_to(goal) > 8.0:
+		_air = goal
+	var before := _air
+	_air = _air.lerp(goal, 1.0 - exp(-delta * 7.0))
+	var way := _air - before
+	var turn := perch_yaw
+	if Vector2(way.x, way.z).length() > delta * 1.2: # it looks where it flies
+		turn = atan2(-way.x, -way.z)
+	_body.global_position = _air
+	_body.rotation.y = lerp_angle(_body.rotation.y, turn - rotation.y, 1.0 - exp(-delta * 9.0))
+	_label.position = _body.position + Vector3(0, 0.62, 0)
