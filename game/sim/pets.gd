@@ -5,6 +5,7 @@ extends RefCounted
 const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
 const Landing := preload("res://core/landing.gd")
+const Forms := preload("res://core/forms.gd")
 const Rules := preload("res://core/rules.gd")
 const Skills := preload("res://core/skills.gd")
 const G := preload("res://core/grimoire.gd")
@@ -20,6 +21,7 @@ const STEED_REACH := 9.0
 const HEEL := 2.5 # pointing this close to one's own feet means "to me"
 const ROT := 150 # ticks a raised body lies before it falls to dust
 const RESTLESS := "Нужен покой: враги ещё ищут вас"
+const DAZED := "Скакун сейчас не может"
 
 
 static func owned(m: Node, owner: int, spell := "") -> Array:
@@ -303,14 +305,13 @@ static func _gift(m: Node, actor: Actor, pet: Actor, target: Actor, at: Vector3)
 	if actor.steed_gift:
 		return "«%s» вернётся после долгого отдыха" % Table.SPIRITS[pet.look]["gift"]
 	if not pet.can_act():
-		return "Скакун сейчас не может"
+		return DAZED
 	match pet.look:
 		"celestial":
-			var friend := target if target != null and not target.is_foe() and target != pet else _worst(m, pet)
-			if friend == null or friend.dead or friend.captured or pet.flat_distance(friend.position) > C.REACH + friend.radius or absf(pet.position.y - friend.position.y) > 1.2:
-				return "Лечить некого: раненый должен стоять рядом со скакуном"
-			if friend.hp >= friend.max_hp:
-				return "%s и так без ран" % friend.stats["name"]
+			var found: Variant = patient(pet.state(), 0 if target == null else target.id, m.actors.values().map(func(other: Actor) -> Dictionary: return other.state()))
+			if found is String:
+				return found
+			var friend: Actor = m.actors[found["id"]]
 			actor.steed_gift = true
 			m.emit("pet_gift", {"actor": actor.id, "pet": pet.id, "look": pet.look, "target": friend.id, "at": friend.at_height(1.0),
 				"healed": m.Powers.heal(m, friend, Rules.total(m.dice.rolls(2, 8)) + pet.circle)})
@@ -336,13 +337,27 @@ static func _gift(m: Node, actor: Actor, pet: Actor, target: Actor, at: Vector3)
 	return ""
 
 
-static func _worst(m: Node, pet: Actor) -> Actor:
-	var best: Actor = null
-	for hero: Actor in m.actors.values():
-		if hero.is_hero() and not hero.dead and hero.hp < hero.max_hp and pet.flat_distance(hero.position) <= C.REACH + hero.radius \
-				and (best == null or hero.max_hp - hero.hp > best.max_hp - best.hp):
-			best = hero
-	return best
+## Whom the healing touch would reach: the friend pointed at (named, 0 for nobody), otherwise the
+## worst hurt hero beside the steed. All bodies are in the words of Actor.state(), so the screen
+## asks the same with its snapshot. A reason when there is nobody to heal.
+static func patient(steed: Dictionary, named: int, bodies: Array) -> Variant:
+	var best := {}
+	var pointed := false
+	for body: Dictionary in bodies:
+		if body["id"] == steed["id"] or C.MONSTERS.has(body["kind"]):
+			continue
+		var chosen: bool = body["id"] == named
+		pointed = pointed or chosen
+		var apart: Vector3 = body["pos"] - steed["pos"]
+		if body["dead"] or body["captured"] or absf(apart.y) > Table.TOUCH_RISE or Vector2(apart.x, apart.z).length() > C.REACH + float(Forms.of(body)["radius"]):
+			continue
+		if chosen:
+			return body if body["hp"] < body["max_hp"] else "%s и так без ран" % body["name"]
+		var wound: int = body["max_hp"] - body["hp"]
+		var worst: int = 0 if best.is_empty() else best["max_hp"] - best["hp"]
+		if C.HEROES.has(body["kind"]) and (wound > worst or wound == worst and wound > 0 and body["id"] < best["id"]):
+			best = body
+	return "Лечить некого: раненый должен стоять рядом со скакуном" if pointed or best.is_empty() else best
 
 
 # --- what a familiar does for a friend ----------------------------------------------------

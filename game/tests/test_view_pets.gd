@@ -222,8 +222,62 @@ func _horse(port: int) -> void:
 	await _settled([me])
 	_alike(_both("find_steed", {"target": FOE}), "бить", true, "without a rider it fights")
 	t.check(sim.actors[id].order == "attack", "at the guard")
+	await _touch(hero, sim.actors[id])
 	await _leave()
 	t.groups_done += 1
+
+
+## The healing touch, whoever stands where: the hint names the one the server heals or says
+## what the server says.
+func _touch(hero: Node, steed: Node) -> void:
+	var sim: Node = _server.sim
+	sim.add_hero(FRIEND, "fighter")
+	sim.add_hero(ROGUE, "rogue")
+	var friend: Node = sim.actors[FRIEND]
+	var rogue: Node = sim.actors[ROGUE]
+	steed.order = "stay"
+	steed.quarry = 0
+	steed.position = CENTRE
+	steed.goal = CENTRE
+	# what it is, where the friend stands, wounds of the friend, the hero and the rogue, pointed at, the answer, who is healed
+	for row: Array in [
+			["nobody is hurt", Vector3(1.4, 0, 0), 0, 0, 0, 0, "Лечить некого", 0],
+			["the one pointed at is whole", Vector3(1.4, 0, 0), 0, 5, 0, FRIEND, "и так без ран", 0],
+			["the hurt one is far", Vector3(4.0, 0, 0), 20, 0, 0, 0, "Лечить некого", 0],
+			["pointed at, but far", Vector3(4.0, 0, 0), 20, 5, 0, FRIEND, "Лечить некого", 0],
+			["too high", Vector3(1.4, 1.3, 0), 20, 0, 0, FRIEND, "Лечить некого", 0],
+			["too high, another is near", Vector3(1.4, 1.3, 0), 20, 5, 0, 0, "лечит", hero.id],
+			["the worst wound of three", Vector3(1.4, 0, 0), 20, 5, 6, 0, "лечит", FRIEND],
+			["the one pointed at, not the worst", Vector3(1.4, 0, 0), 20, 5, 6, ROGUE, "лечит", ROGUE],
+			["the steed is pointed at", Vector3(1.4, 0, 0), 0, 5, 0, steed.id, "лечит", hero.id],
+			["like wounds", Vector3(1.4, 0, 0), 6, 0, 6, 0, "лечит", FRIEND]]:
+		for actor: Node in [hero, friend, rogue]:
+			actor.hp = actor.max_hp
+		friend.hp -= row[2]
+		hero.hp -= row[3]
+		rogue.hp -= row[4]
+		_put(hero.id, CENTRE + Vector3(-1.4, 0, 0), CENTRE)
+		_put(ROGUE, CENTRE + Vector3(0, 0, 1.4), CENTRE)
+		friend.position = CENTRE + row[1]
+		hero.steed_gift = false
+		var before := {}
+		for actor: Node in [hero, friend, rogue]:
+			before[actor.id] = actor.hp
+		await _until(func() -> bool: return not _view.hero()["steed_gift"] and [hero, friend, rogue, steed].all(func(actor: Node) -> bool: return _view.figures.has(actor.id) and _view.figures[actor.id].data["hp"] == actor.hp and _view.figures[actor.id].data["pos"].distance_to(actor.position) < 0.01))
+		var both := _both("find_steed", {"ally": row[5]}, true)
+		_alike(both, row[6], row[7] != 0, "touch, " + row[0])
+		var healed := [hero, friend, rogue].filter(func(actor: Node) -> bool: return actor.hp > before[actor.id]).map(func(actor: Node) -> int: return actor.id)
+		t.check(healed == ([] if row[7] == 0 else [row[7]]) and hero.steed_gift == (row[7] != 0), "touch, %s: healed %s" % [row[0], healed])
+		if row[7] != 0:
+			t.check(both[0]["target"] == row[7] and ("лечит: " + sim.actors[row[7]].stats["name"]) in both[0]["note"], "touch, %s: the hint has named him: %s" % [row[0], both[0]["note"]])
+	# A steed that cannot act says so before the key is let go.
+	hero.steed_gift = false
+	hero.hp = 5
+	sim.game_master("afflict", {"id": steed.id, "kind": "stunned", "seconds": 60})
+	await _until(func() -> bool: return not _view.hero()["steed_gift"] and not _view.figures[steed.id].data["ailments"].is_empty())
+	_alike(_both("find_steed", {}, true), "не может", false, "a stunned steed")
+	sim.remove_hero(FRIEND)
+	sim.remove_hero(ROGUE)
 
 
 func _bones(port: int) -> void:

@@ -43,6 +43,7 @@ const STEED := {"name": "Скакун", "title": "Потусторонний с�
 const SADDLE := 0.7 # how much higher a rider sits
 const TROT := 1.4 # the pace without the run key, in walks of a man; with it the full speed
 const GIFT_RANGE := 18.0
+const TOUCH_RISE := 1.2 # how much higher or lower a steed still reaches with its healing touch
 const FALL_DC := 10
 
 const ZOMBIE := {"name": "Зомби", "title": "Поднятый мертвец", "page": 343, "type": "undead", "max_hp": 15, "ac": 8, "str_save": 1, "dex_save": -2, "con_save": 3, "int_save": -4, "wis_save": 0, "cha_save": -3, "athletics": 1,

@@ -388,7 +388,24 @@ func _gifts() -> void:
 	_ready(sim)
 	t.check(_cast(sim, "find_steed", {"alt": true}).contains("Лечить некого") and not hero.steed_gift, "nobody is hurt, nothing is spent")
 	friend.position = steed.position + Vector3(0, 0, 1.4)
+	t.check(_cast(sim, "find_steed", {"alt": true, "target": FRIEND}).contains("и так без ран") and not hero.steed_gift, "the one pointed at is whole")
+	steed.hp = 3
+	t.check(_cast(sim, "find_steed", {"alt": true, "target": STEED}).contains("Лечить некого") and not hero.steed_gift, "it does not heal itself")
+	steed.hp = steed.max_hp
 	friend.hp = 20
+	friend.position.y = steed.position.y + Following.TOUCH_RISE + 0.1
+	t.check(_cast(sim, "find_steed", {"alt": true, "target": FRIEND}).contains("Лечить некого") and _cast(sim, "find_steed", {"alt": true}).contains("Лечить некого") and not hero.steed_gift, "nor somebody on a ledge above")
+	hero.position = steed.position + Vector3(-1.2, 0, 0)
+	hero.hp = hero.max_hp - 2
+	t.check(Pets.patient(steed.state(), 0, sim.bodies())["id"] == HERO, "who is hurt worse but out of reach does not stand in the way")
+	hero.hp = hero.max_hp
+	friend.position.y = steed.position.y
+	friend.dead = true
+	t.check(_cast(sim, "find_steed", {"alt": true, "target": FRIEND}).contains("Лечить некого") and not hero.steed_gift, "nor the dead")
+	friend.dead = false
+	friend.captured = true
+	t.check(_cast(sim, "find_steed", {"alt": true, "target": FRIEND}).contains("Лечить некого") and not hero.steed_gift, "nor a captive")
+	friend.captured = false
 	_dice(sim, [5, 6])
 	t.check(_cast(sim, "find_steed", {"alt": true}) == "" and friend.hp == 33 and hero.steed_gift and hero.attack_ready_at <= sim.tick, "2d8 and the circle: %d" % friend.hp)
 	t.check(_cast(sim, "find_steed", {"alt": true}).contains("долгого отдыха"), "once a day")

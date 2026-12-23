@@ -9,6 +9,7 @@ const G := preload("res://core/grimoire.gd")
 const Table := preload("res://core/pets.gd")
 const Forms := preload("res://core/forms.gd")
 const Landing := preload("res://core/landing.gd")
+const Conditions := preload("res://core/conditions.gd")
 const Rules := preload("res://sim/pets.gd") # only for places, never for deeds
 const Druid := preload("res://sim/druid.gd") # only for where the floor is
 const Marker := preload("res://view/marker.gd")
@@ -224,11 +225,23 @@ func _special(shown: Dictionary, pet: Node3D, state: Dictionary, aim: Dictionary
 	if state.get("steed_gift", false):
 		shown["reason"] = "«%s» вернётся после долгого отдыха" % gift
 		return line
+	if Conditions.helpless(pet.data) != "":
+		shown["reason"] = Rules.DAZED
+		return line
 	match pet.look:
 		"celestial":
-			shown["target"] = aim["ally"] if aim["ally"] != pet.data["id"] else 0
-			line += ": 2d8 и круг, раненому рядом со скакуном"
-			view._marker.ring(pet.position, C.REACH, Spellwork.light("find_steed", "celestial"))
+			shown["target"] = aim["ally"]
+			line += ": 2d8 и круг"
+			var found: Variant = Rules.patient(pet.data, aim["ally"], view.figures.values().map(func(figure: Node) -> Dictionary: return figure.data))
+			if found is String:
+				shown["reason"] = found
+				view._marker.ring(pet.position, C.REACH, Marker.BAD)
+			else:
+				var tone := Spellwork.light("find_steed", "celestial")
+				shown["target"] = found["id"] # whoever is named here is healed, even if another is hurt worse a moment later
+				line += ", лечит: " + str(found["name"])
+				view._marker.ring(pet.position, C.REACH, tone)
+				view._marker.ring(view.figures[found["id"]].position, 0.6, tone)
 		"fey":
 			shown["aim"] = aim["aim"]
 			var mover: Node3D = view.figures[state["id"]] if int(pet.data.get("rider", 0)) == state["id"] else pet
