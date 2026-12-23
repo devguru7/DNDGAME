@@ -9,7 +9,7 @@ const Map := preload("res://core/map.gd")
 const Match := preload("res://sim/match.gd")
 const Actor := preload("res://sim/actor.gd")
 
-const REACH := {"fighter": 1.5, "barbarian": 1.5, "rogue": 14.0, "wizard": 14.0, "priest": 13.0, "bard": 13.0, "druid": 13.0}
+const REACH := {"fighter": 1.5, "barbarian": 1.5, "monk": 1.5, "rogue": 14.0, "wizard": 14.0, "priest": 13.0, "bard": 13.0, "druid": 13.0}
 const HEALS := {"priest": 1, "bard": 4, "druid": 4} # the key of the healing word or touch
 const FASTER := 20
 const LIMIT := 30 * 60 * 9 # nine minutes of play
@@ -97,7 +97,8 @@ func _run() -> void:
 		for hero: Actor in _heroes():
 			if was.has(hero.id) and hero.can_act() and not thrown:
 				var step := hero.flat_distance(was[hero.id])
-				var above := step * 30.0 - hero.base_speed * C.RUN_SPEED / C.WALK_SPEED
+				var pace := 2.0 if hero.dash_until >= sim.tick else C.RUN_SPEED / C.WALK_SPEED # a dash doubles the walk
+				var above := step * 30.0 - hero.base_speed * pace
 				if above > 0.35 and fastest < 0.35:
 					print("  9 jump of ", step, " m by ", hero.id, " ", hero.kind, " at tick ", tick, " ", sim.mission.stage, " from ", was[hero.id], " to ", hero.position, " · ", names)
 				fastest = maxf(fastest, above)
@@ -209,6 +210,8 @@ func _play(hero: Actor) -> void:
 				sim.command(hero.id, "skill", {"n": 2, "alt": false, "target": 0, "aim": Vector3.ZERO})
 			if not hero.reckless:
 				sim.command(hero.id, "skill", {"n": 3, "alt": false, "target": 0, "aim": Vector3.ZERO})
+		if hero.kind == "monk" and now:
+			_art(hero, foe)
 		if hero.flat_distance(foe.position) <= (REACH[hero.kind] if hero.form == "" else 1.5) + foe.radius * 0.5 and sim.line_clear(hero.eye(), foe.eye()):
 			_face(hero, foe.position)
 			var ready := sim.tick >= hero.attack_ready_at
@@ -232,6 +235,27 @@ func _play(hero: Actor) -> void:
 			_face(hero, hero.position + hero.forward())
 		_:
 			_go(hero, Map.ring_point(145.0 + hero.id * 12.0, 9.8))
+
+
+## Every part of the monk's art in turn: a flurry with a new technique each time, a stunning
+## blow whenever it may be tried, patience when hurt, daggers and a wind step on the way.
+func _art(hero: Actor, foe: Actor) -> void:
+	var press := func(key: int, alt: bool) -> bool:
+		return sim.command(hero.id, "skill", {"n": key, "alt": alt, "target": foe.id, "aim": foe.position + Vector3(0, 1, 0)}) == ""
+	var away := hero.flat_distance(foe.position)
+	if hero.poise == 0 and not hero.renewed:
+		press.call(3, true)
+	if away <= REACH["monk"] + foe.radius * 0.5:
+		if not hero.stunning and hero.poise > 0 and sim.tick >= hero.stun_at:
+			press.call(3, false)
+		if hero.hp * 3 < hero.max_hp and hero.poise > 0 and hero.patient_until <= sim.tick:
+			press.call(2, true)
+		elif press.call(1, false):
+			press.call(1, true)
+	elif away > 9.0:
+		press.call(2, false)
+	elif away < 6.0 and sim.line_clear(hero.eye(), foe.eye()):
+		press.call(4, false)
 
 
 ## A die for a friend without one, the pattern over a group or before a lone bard, whispers

@@ -24,6 +24,7 @@ func run(tree: SceneTree) -> void:
 	await _proposals()
 	await _one_die()
 	await _one_shape()
+	await _one_flurry()
 	await _prediction()
 	await _mission()
 	t.groups_done += 1
@@ -321,6 +322,46 @@ func _one_shape() -> void:
 	await _send(back, "skill", {"n": 1, "alt": false, "target": 0, "aim": Vector3.ZERO})
 	t.check(body.form == "" and body.shapes == C.SHAPES - 1, "who can stand up again")
 	await _close([gm, druid, friend, back])
+
+
+## One focus point and one flurry, however many times the packet arrives; the player who
+## drops out in the middle of it finds the same body and the same count.
+func _one_flurry() -> void:
+	_start()
+	var gm: Node = await _join("master-code")
+	var monk: Node = await _join("hero-code", "monk", "Тисс")
+	var friend: Node = await _join("hero-code", "fighter", "Борис")
+	await _send(gm, "start")
+	server.sim.brains.clear()
+	server.sim.guard_attacks = false
+	var body: Node = server.sim.actors[monk.seat]
+	var guard: Node = server.sim.actors[100]
+	guard.max_hp = 9999
+	guard.hp = 9999
+	body.position = Vector3(-4, 0, 6)
+	guard.position = Vector3(-2.8, 0, 6)
+	await _wait(0.2)
+	var order := {"n": 1, "alt": false, "target": 100, "aim": Vector3.ZERO}
+	var blows := func(who: Node) -> Array: return _seen(who, "attack").filter(func(event: Dictionary) -> bool: return event["data"]["actor"] == monk.seat)
+	monk.send_command("skill", order)
+	for i in 5:
+		monk.repeat_last_command()
+	t.check(await _until(func() -> bool: return blows.call(friend).size() == 2), "the friend sees both blows")
+	await _wait(0.4)
+	t.check(body.poise == C.POISE - 1 and _seen(monk, "flurry").size() == 1 and blows.call(monk).size() == 2 and _answers[monk].is_empty(), "six copies of one command are one flurry for one point")
+	body.bonus_ready_at = 0
+	monk.repeat_last_command()
+	await _wait(0.4)
+	t.check(body.poise == C.POISE - 1 and blows.call(monk).size() == 2, "a stray copy does not start another")
+	t.check(_body(friend, monk.seat).get("poise", -1) == C.POISE - 1 and _body(gm, monk.seat).get("combo", -1) == body.combo, "everyone sees the same count")
+	await _send(monk, "skill", {"n": 3, "alt": false, "target": 100, "aim": Vector3.ZERO})
+	var key: String = monk.resume_key
+	monk.leave()
+	await _wait(0.3)
+	var back: Node = await _join("", "monk", "Тисс", key)
+	var mine := _body(back, back.seat)
+	t.check(back.seat == monk.seat and mine.get("poise", -1) == C.POISE - 1 and mine.get("stunning", false), "a returning monk has the same focus and the blow still ready")
+	await _close([gm, monk, friend, back])
 
 
 func _proposals() -> void:

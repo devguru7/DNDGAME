@@ -1242,7 +1242,7 @@ def monk(style):
         use('Cape') # two long tails of the sash, like folded wings
         for s in (-1,1):
             q=[(s*.03,.2,1.36),(s*.24,.19,1.33),(s*.27,.3,.74),(s*.2,.33,.6),(s*.07,.31,.72)]
-            face(q,c1);face(q,c1,True)
+            face(q,c2);face(q,c2,True)
             r=[(s*.27,.301,.74),(s*.2,.331,.6),(s*.07,.311,.72),(s*.08,.296,.8),(s*.26,.286,.82)]
             r=[add(v,(0,.004,0)) for v in r]; face(r,edge);face(r,edge,True)
 

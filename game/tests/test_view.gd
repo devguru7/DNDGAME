@@ -81,7 +81,7 @@ func _names() -> void:
 	const QUIET := ["settled"] # for the bots only
 	const SHARED := ["afflicted", "found", "stage", "wall", "check", "blast", "heal"] # one story told from two files
 	var sent := {}
-	var call_of := RegEx.create_from_string("\\bemit\\(\"(\\w+)\"")
+	var call_of := RegEx.create_from_string("(?:\\bemit\\(|\"event\": )\"(\\w+)\"") # directly or through a shared throw
 	for folder: String in ["res://sim", "res://net"]:
 		for file: String in DirAccess.get_files_at(folder):
 			if file.ends_with(".gd"):
@@ -139,6 +139,11 @@ func _classes() -> void:
 		await _point_at(guard.position + Vector3(0, 1.1, 0))
 		var eyes: int = _view._aim["target"]
 		t.check(_view._first and shoulder == 100 and eyes == 100, "%s: both cameras aim at the same foe (%d, %d)" % [cls, shoulder, eyes])
+		if cls == "monk": # at arm's length a flurry is paid for whatever the dice say, and nobody falls
+			_put(100, Vector3(0.3, 0, 6), Vector3(-1, 0, 6))
+			_server.sim.actors[seat].style = "addle"
+			await _frames(8)
+			await _point_at(guard.position + Vector3(0, 1.1, 0))
 		# Every key of the class, through the real input path and back as events.
 		for code: Key in [KEY_1, KEY_2, KEY_3, KEY_4, KEY_R, KEY_Z, KEY_H, KEY_TAB]:
 			var actor: Node = _server.sim.actors[seat]
@@ -156,8 +161,24 @@ func _classes() -> void:
 		var bar: Label = _view._hud._abilities
 		await _until(func() -> bool: return bar.text.contains("("), 60)
 		t.check(bar.text.contains("(") and bar.get_combined_minimum_size().x <= 1330, "%s: the ability line fits the smallest window (%d: %s)" % [cls, bar.get_combined_minimum_size().x, bar.text.get_slice("\n", 0)])
+		var widest := 0.0
+		var worst := ""
+		for style: Array in C.STYLES if cls == "monk" else [["", ""]]: # everything recharging, every choice of words
+			for pick in 4:
+				var state: Dictionary = actor.state()
+				var late: int = _server.sim.tick + 176
+				state.merge({"attack_ready": late, "bonus_ready": late, "dodge_ready": late, "style": style[0], "stunning": pick % 2 == 0, "renewed": pick > 1,
+					"reckless": pick % 2 == 0, "grip": ["two", "shield"][pick % 2], "shape": ["wolf", "bear", "cat", "bear"][pick], "conc": "storm" if pick > 1 else "",
+					"weapon": ["bow", "sword"][pick % 2], "trick": C.TRICKS[pick % C.TRICKS.size()][0]}, true)
+				var line: String = _view._abilities(state, _server.sim.tick)
+				var wide := bar.get_theme_font("font").get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, bar.get_theme_font_size("font_size")).x
+				if wide > widest:
+					widest = wide
+					worst = line
+		t.check(widest <= 1330.0, "%s: so does the longest it can be (%d: %s)" % [cls, widest, worst])
 		var spent: int = 9 - int(actor.slots[0]) - int(actor.slots[1]) - int(actor.slots[2])
-		var used: bool = {"fighter": actor.winds < C.SECOND_WINDS, "rogue": actor.weapon == "sword", "barbarian": actor.rages < C.RAGES and actor.hatchets < C.HATCHETS, "druid": actor.shapes < C.SHAPES and actor.form == "wolf"}.get(cls, spent > 0)
+		var used: bool = {"fighter": actor.winds < C.SECOND_WINDS, "rogue": actor.weapon == "sword", "barbarian": actor.rages < C.RAGES and actor.hatchets < C.HATCHETS, "druid": actor.shapes < C.SHAPES and actor.form == "wolf",
+			"monk": actor.poise < C.POISE and actor.daggers < C.DAGGERS}.get(cls, spent > 0)
 		t.check(used and actor.react != C.REACTIONS[cls][0][0], "%s: the class keys change the hero on the server" % cls)
 		actor.attack_ready_at = 0
 		var arrows: int = actor.arrows

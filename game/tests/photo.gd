@@ -254,6 +254,62 @@ func _run() -> void:
 				await _wait(0.4)
 		await _snap(shot)
 	view._drop_held()
+	for shot: String in ["fist", "kick", "kickeyes", "fisteyes", "flurry", "stun", "windstep", "patience", "renew", "toss", "parry"]: # the monk
+		if shot not in shots:
+			continue
+		var sim: Node = server.sim
+		var hero: Node = sim.actors[1]
+		Engine.time_scale = 0.15 # a software renderer is slow; the blow must be caught halfway
+		var near := shot not in ["windstep", "toss", "patience", "renew"]
+		view._first = shot.ends_with("eyes")
+		_put(1, Vector3(1.4, 0, 3.7) if near else Vector3(-3, 0, 4.5), Vector3(4, 0, 3))
+		_put(100, Vector3(2.8, 0, 3.4) if near else Vector3(3.4, 0, 3.4), Vector3(-3, 0, 4))
+		hero.refill()
+		hero.poise = 5 if shot != "renew" else 1
+		hero.attack_ready_at = 0
+		hero.bonus_ready_at = 0
+		hero.patient_until = 0
+		hero.combo = 2 if shot.begins_with("kick") else 0
+		sim.actors[100].prone = false
+		sim.actors[100].ailments.clear()
+		sim.actors[100].reaction_ready_at = 0
+		await _wait(0.3)
+		await _look_at(sim.actors[100].position + Vector3(0, 0.9, 0))
+		sim.dice.script_faces([15, 4, 5, 5, 5, 5])
+		match shot:
+			"fist", "kick", "fisteyes", "kickeyes":
+				view._attack(view._aim)
+				await _wait(0.17)
+			"flurry":
+				view._use(1, false, view._aim)
+				await _wait(0.5)
+			"stun":
+				sim.dice.script_faces([15, 4, 2])
+				view._use(3, false, view._aim)
+				await _wait(0.2)
+				view._attack(view._aim)
+				await _wait(0.6)
+			"windstep":
+				view._use(2, false, view._aim)
+				await _wait(0.22)
+			"patience":
+				view._use(2, true, view._aim)
+				await _wait(0.6)
+			"renew":
+				hero.hp = 21
+				view._use(3, true, view._aim)
+				await _wait(0.5)
+			"toss":
+				view._use(4, false, view._aim)
+				await _wait(0.2)
+			"parry":
+				hero.hp = hero.max_hp
+				sim.dice.script_faces([15, 4, 10, 2, 5, 5])
+				sim.strike(sim.actors[100], hero, "Меч", 1, 8, 3, false)
+				await _wait(0.22)
+		await _snap(shot)
+	Engine.time_scale = 1.0
+	view._first = false
 	for shot: String in ["spell", "spelleyes", "book", "bookback", "run"]: # the open book and the raised page
 		if shot not in shots:
 			continue

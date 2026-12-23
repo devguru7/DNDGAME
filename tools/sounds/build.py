@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Plays the bard's phrases on a plucked string, gives the druid's beasts and spells their
-voices and writes all of it to game/assets/sounds.
+voices, the monk's blows their weight, and writes all of it to game/assets/sounds.
 
     python3 tools/sounds/build.py
 
@@ -88,7 +88,7 @@ def echo(track, late, share):
         track[i] += track[i - shift] * share
 
 
-def write(name, seconds, play, loud=0.6, box=True):
+def write(name, seconds, play, loud=0.6, box=True, family=None):
     track = [0.0] * int(seconds * RATE)
     play(track)
     if box:
@@ -98,7 +98,7 @@ def write(name, seconds, play, loud=0.6, box=True):
     top = max(abs(x) for x in track)
     fade = int(0.12 * RATE)
     data = array.array('h', (int(32767 * loud * x / top * min(1.0, (len(track) - i) / fade)) for i, x in enumerate(track)))
-    path = os.path.join(OUT, ('song_%s.wav' if box else 'wild_%s.wav') % name)
+    path = os.path.join(OUT, '%s_%s.wav' % (family or ('song' if box else 'wild'), name))
     with wave.open(path, 'wb') as out:
         out.setnchannels(1); out.setsampwidth(2); out.setframerate(RATE)
         out.writeframes(data.tobytes())
@@ -225,6 +225,48 @@ def wisp(track):  # a small star that rings on
                 track[i] += loud * share * math.sin(TAU * hz * part * t) * math.exp(-fade * t)
 
 
+# --- the monk ---
+
+def thud(track, at, hz, drop, length, loud, snap):
+    """A body struck: a short falling tone under the slap of cloth."""
+    dice, phase, last = random.Random(int(hz)), 0.0, 0.0
+    for i in range(int(at * RATE), min(len(track), int((at + length) * RATE))):
+        t = i / RATE - at
+        phase += TAU * (hz * math.exp(-t * 22.0) + drop) / RATE
+        last += 0.35 * (dice.uniform(-1, 1) - last)
+        track[i] += loud * (math.sin(phase) * math.exp(-t * 16.0) + snap * last * math.exp(-t * 70.0))
+
+
+def fist(track):
+    thud(track, 0.0, 170.0, 70.0, 0.2, 1.0, 1.6)
+
+
+def foot(track):  # the hem first, then a heavier blow
+    breath(track, [(0.0, 0.0), (0.05, 1.0), (0.09, 0.0), (0.3, 0.0)], 500.0, 2800.0, 1.2)
+    thud(track, 0.07, 120.0, 46.0, 0.26, 1.5, 1.2)
+
+
+def parry(track):  # a palm brushing a blade aside
+    breath(track, [(0.0, 0.0), (0.04, 1.0), (0.2, 0.0)], 1200.0, 6000.0, 1.0)
+    thud(track, 0.03, 420.0, 180.0, 0.12, 0.5, 2.4)
+
+
+def stun(track):  # a bowl struck through a wall of cloth
+    thud(track, 0.0, 130.0, 50.0, 0.25, 0.9, 1.0)
+    for part, share, fade in ((1.0, 1.0, 3.2), (2.71, 0.5, 5.0), (5.15, 0.22, 9.0)):
+        for i in range(int(0.03 * RATE), len(track)):
+            t = i / RATE - 0.03
+            track[i] += 0.55 * share * math.sin(TAU * 311.0 * part * t) * (1.0 + 0.25 * math.sin(TAU * 5.0 * t)) * math.exp(-fade * t)
+
+
+def step(track):
+    breath(track, [(0.0, 0.0), (0.08, 0.7), (0.16, 1.0), (0.5, 0.0)], 350.0, 3200.0, 1.4)
+
+
+def breath_in(track):  # in through the nose, a pause, and out
+    breath(track, [(0.0, 0.0), (0.3, 0.8), (0.42, 0.0), (0.52, 0.0), (0.62, 1.0), (1.2, 0.0)], 300.0, 1700.0, 1.2)
+
+
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     write('inspire', 1.9, inspire)
@@ -240,3 +282,9 @@ if __name__ == '__main__':
     write('roots', 1.1, roots, 0.55, False)
     write('thunder', 2.4, thunder, 0.8, False)
     write('wisp', 0.9, wisp, 0.35, False)
+    write('fist', 0.22, fist, 0.55, False, 'monk')
+    write('foot', 0.36, foot, 0.65, False, 'monk')
+    write('parry', 0.24, parry, 0.4, False, 'monk')
+    write('stun', 1.3, stun, 0.55, False, 'monk')
+    write('step', 0.55, step, 0.4, False, 'monk')
+    write('breath', 1.25, breath_in, 0.4, False, 'monk')

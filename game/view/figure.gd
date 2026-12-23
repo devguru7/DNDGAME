@@ -34,6 +34,7 @@ var form := "" # the beast a druid is now; a change of it needs a new figure
 var on_map := true # false on the turntable of the wardrobe
 var focus := false # aiming or preparing a spell
 var busy := false # hands at a lock, a mirror or a rope
+var _leg_out := false
 var calm := false # Patient Defense: waiting for the blow
 var glowing := false # marked by a starry wisp
 
@@ -406,6 +407,16 @@ func _show(joint: String, on: bool) -> void:
 		(_joints[joint] as Node3D).visible = on
 
 
+## From the eyes a kick would be invisible: the leg appears for as long as it is up.
+func _show_leg(on: bool) -> void:
+	_leg_out = on
+	for name: String in ["RightLeg", "RightShin", "RightFoot"]:
+		if _joints.has(name):
+			for child: Node in _joints[name].get_children():
+				if child is VisualInstance3D or str(child.name).ends_with("Shape"):
+					(child as Node3D).visible = on or not _first_person
+
+
 ## Seen from the eyes: only the forearms and what they hold stay.
 func set_first_person(on: bool) -> void:
 	if on == _first_person:
@@ -489,6 +500,10 @@ func answer() -> void:
 		_motion.play("nod" if kind in ["fighter", "priest"] or form != "" else "answer") # a shield would hide the face
 
 
+func glide() -> void:
+	_motion.play("glide")
+
+
 ## move: the blow the server names, a monk's fist, palm or foot.
 func swing(move := "") -> void:
 	_windup = 0.0
@@ -497,6 +512,8 @@ func swing(move := "") -> void:
 		if move == "": # pressed here, the answer is still on its way
 			move = Monk.MOVES[int(data.get("combo", 0)) % Monk.MOVES.size()][0]
 		_motion.play(move)
+		if move == "kick" and _first_person:
+			_show_leg(true)
 		return
 	if form != "":
 		_motion.play({"wolf": "bite", "cat": "scratch"}.get(form, "claw" if _swings % 2 == 1 else "claw_left"))
@@ -565,6 +582,8 @@ func _process(delta: float) -> void:
 	if _die != null and _die.visible:
 		_die.rotation.y += delta * 2.0
 		_die.position.y = _crown() + 0.03 * sin(Time.get_ticks_msec() * 0.003)
+	if _leg_out and _motion.playing() != "kick":
+		_show_leg(false)
 	if _stars != null and _stars.visible:
 		_stars.rotation.y += delta * 4.0
 	if calm and _calm == null:

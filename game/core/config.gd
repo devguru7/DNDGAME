@@ -250,7 +250,7 @@ const SLOW_FALL := 25
 const DAGGERS := 5
 const DAGGER_RANGE := 6.0
 const DAGGER_LONG := 18.0
-const STYLES := [["topple", "сбить с ног"], ["push", "оттолкнуть на 4,5 м"], ["addle", "сбить с толку"]]
+const STYLES := [["topple", "сбить с ног"], ["push", "оттолкнуть"], ["addle", "сбить с толку"]]
 const MONSTER_LIMIT := 8
 
 ## radius and speed describe the body; dice is [count, sides, bonus] of the weapon.
@@ -282,8 +282,8 @@ const LOOKS := {
 	"priest": [["lantern", "Несущий свет"], ["tide", "Жрец прилива"], ["pilgrim", "Паломник"]],
 	"barbarian": [["whaler", "Китобой"], ["drifter", "Ледовый скиталец"], ["breaker", "Волнолом"]],
 	"bard": [["minstrel", "Портовый менестрель"], ["herald", "Глашатай гильдии"], ["skald", "Морской скальд"]],
-	"monk": [["silence", "Послушник тишины"], ["pier", "Причальный борец"], ["heron", "Белая цапля"]],
 	"druid": [["kelp", "Хранитель водорослей"], ["antler", "Рогатый отшельник"], ["thorn", "Терновый знахарь"]],
+	"monk": [["silence", "Послушник тишины"], ["pier", "Причальный борец"], ["heron", "Белая цапля"]],
 }
 
 

@@ -1795,7 +1795,7 @@ func _strike_leaving(attacker: Actor, mover: Actor) -> void:
 				var beast: Dictionary = Druid.Forms.ALL[attacker.form]
 				_roll_attack(attacker, mover, beast["weapon"] + " вдогонку", beast["dice"][0], beast["dice"][1], beast["dice"][2], false, {"type": beast["harm"]})
 		"monk":
-			if _roll_attack(attacker, mover, "Нога вдогонку", 1, C.FIST_DIE, 4, false, {"move": "kick"}):
+			if _roll_attack(attacker, mover, "Нога вдогонку", 1, C.FIST_DIE, 4, false, {"move": "kick", "series": true}):
 				Monk.landed(self, attacker, mover)
 		_:
 			var dice_set: Array = attacker.stats["dice"]

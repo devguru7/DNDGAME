@@ -136,6 +136,7 @@ func _flurry() -> void:
 	_dice(sim, [2, 15, 4])
 	_skill(sim, HERO, 1, other.id)
 	Ailments.afflict(sim, hero, "stunned", other.id, 60)
+	sim.take_events()
 	t.check(_of(_steps(sim, 20), "attack").is_empty() and hero.poise == 4 and hero.flurry.is_empty(), "a stunned monk does not finish")
 	Ailments.cure(sim, hero, "stunned")
 	# A pause between the blows changes nothing.
