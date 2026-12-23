@@ -1,7 +1,7 @@
 extends RefCounted
 ## Shared constants. One world unit is one metre; the server runs 30 ticks per second.
 
-const VERSION := "0.7-f"
+const VERSION := "0.7-g"
 const PORT := 7777
 const TPS := 30
 const SNAPSHOT_EVERY := 2
@@ -126,6 +126,12 @@ const HEROES := {
 		"abilities": {"str": 10, "dex": 18, "con": 14, "int": 10, "wis": 16, "cha": 8},
 		"hit_die": 8, "skills": ["acrobatics", "stealth", "insight", "religion"], "expertise": [],
 	},
+	"paladin": {
+		"name": "Паладин", "max_hp": 44, "ac": 19, "str_save": 4, "dex_save": 0, "con_save": 2, "int_save": -1, "wis_save": 3, "cha_save": 6,
+		"athletics": 7, "attack": 7,
+		"abilities": {"str": 18, "dex": 10, "con": 14, "int": 8, "wis": 10, "cha": 16},
+		"hit_die": 10, "skills": ["athletics", "persuasion", "insight", "religion"], "expertise": [],
+	},
 }
 const CLASS_HINTS := {
 	"fighter": "держит строй мечом и щитом",
@@ -136,6 +142,7 @@ const CLASS_HINTS := {
 	"bard": "вдохновляет, сбивает врагов с толку, лечит",
 	"druid": "оборачивается зверем, опутывает и зовёт молнию",
 	"monk": "быстрые руки и ноги: оглушает, валит, возвращает удар",
+	"paladin": "карает мечом, лечит касанием, бережёт стоящих рядом",
 }
 
 ## What R offers each class; the first entry is the default.
@@ -148,12 +155,14 @@ const REACTIONS := {
 	"bard": [["save", "острое слово, если отведёт удар"], ["damage", "острое слово против урона"], ["attack", "кинжал: бить уходящих"], ["off", "выключена"]],
 	"druid": [["all", "ударить уходящего посохом или зубами"], ["off", "выключена"]],
 	"monk": [["all", "отвести и вернуть удар или бить уходящего"], ["deflect", "только отводить, сосредоточение беречь"], ["attack", "только бить уходящих"], ["off", "выключена"]],
+	"paladin": [["all", "ударить уходящего"], ["off", "выключена"]],
 }
 
 const SPELL_DC := 15
 const SLOTS := [4, 3, 2] # circles I, II, III
-const BLADES := ["fighter", "rogue", "barbarian", "bard", "druid", "monk"] # who can cut a rope: a sickle, a dagger or teeth count too
-const CASTERS := ["wizard", "priest", "bard", "druid"]
+const HALF_SLOTS := [4, 2, 0] # those who took up magic later
+const BLADES := ["fighter", "rogue", "barbarian", "bard", "druid", "monk", "paladin"] # who can cut a rope: a sickle, a dagger or teeth count too
+const CASTERS := ["wizard", "priest", "bard", "druid", "paladin"]
 const ROUND := 180 # six seconds
 const BONUS_TICKS := 180
 const REACTION_TICKS := 180
@@ -251,22 +260,38 @@ const DAGGERS := 5
 const DAGGER_RANGE := 6.0
 const DAGGER_LONG := 18.0
 const STYLES := [["topple", "сбить с ног"], ["push", "оттолкнуть"], ["addle", "сбить с толку"]]
+const PALADIN_DC := 14 # 8 + Charisma + proficiency
+const SMITES := { # circle: the lowest slot that pays for it
+	"divine": {"name": "Божественная кара", "short": "божественная", "circle": 1, "die": 8, "harm": "radiant"},
+	"searing": {"name": "Жгучая кара", "short": "жгучая", "circle": 1, "die": 6, "harm": "fire"},
+	"shining": {"name": "Сияющая кара", "short": "сияющая", "circle": 2, "die": 6, "harm": "radiant"},
+}
+const SMITE_TICKS := 1800
+const LAY_POOL := 25
+const LAY_CURE := 5
+const PORTIONS := [10, 25, 5] # what one touch gives at most
+const BLADE_BONUS := 3
+const BLADE_TICKS := 18000
+const COMMAND_RANGE := 18.0
+const SENSE_RANGE := 18.0
+const AURA_RADIUS := 3.0
+const AURA_BONUS := 3 # Charisma
 const MONSTER_LIMIT := 8
 
 ## radius and speed describe the body; dice is [count, sides, bonus] of the weapon.
 const MONSTERS := {
 	"guard": {
-		"name": "Страж цепи", "max_hp": 44, "ac": 15, "str_save": 3, "dex_save": 2, "con_save": 1, "int_save": 0, "wis_save": 1, "cha_save": 0, "athletics": 3,
+		"name": "Страж цепи", "type": "humanoid", "max_hp": 44, "ac": 15, "str_save": 3, "dex_save": 2, "con_save": 1, "int_save": 0, "wis_save": 1, "cha_save": 0, "athletics": 3,
 		"perception": 3, "attack": 5, "dice": [1, 8, 3], "windup": GUARD_WINDUP, "interval": GUARD_INTERVAL,
 		"radius": 0.4, "speed": WALK_SPEED, "sight": GUARD_SIGHT,
 	},
 	"lookout": {
-		"name": "Дозорный", "max_hp": 26, "ac": 13, "str_save": 0, "dex_save": 3, "con_save": 1, "int_save": 0, "wis_save": 2, "cha_save": 0, "athletics": 0,
+		"name": "Дозорный", "type": "humanoid", "max_hp": 26, "ac": 13, "str_save": 0, "dex_save": 3, "con_save": 1, "int_save": 0, "wis_save": 2, "cha_save": 0, "athletics": 0,
 		"perception": 4, "attack": 5, "dice": [1, 6, 3], "windup": 27, "interval": 90,
 		"radius": 0.4, "speed": 4.0, "sight": 20.0,
 	},
 	"keeper": {
-		"name": "Смотритель отлива", "max_hp": KEEPER_HP_PER_HERO, "ac": 16, "str_save": 5, "dex_save": 2, "con_save": 4, "int_save": 1, "wis_save": 3, "cha_save": 2,
+		"name": "Смотритель отлива", "type": "construct", "max_hp": KEEPER_HP_PER_HERO, "ac": 16, "str_save": 5, "dex_save": 2, "con_save": 4, "int_save": 1, "wis_save": 3, "cha_save": 2,
 		"athletics": 5, "perception": 5, "attack": 6, "dice": [2, 6, 3], "windup": 33, "interval": 90,
 		"radius": 0.7, "speed": 3.0, "sight": 30.0,
 	},
@@ -284,7 +309,13 @@ const LOOKS := {
 	"bard": [["minstrel", "Портовый менестрель"], ["herald", "Глашатай гильдии"], ["skald", "Морской скальд"]],
 	"druid": [["kelp", "Хранитель водорослей"], ["antler", "Рогатый отшельник"], ["thorn", "Терновый знахарь"]],
 	"monk": [["silence", "Послушник тишины"], ["pier", "Причальный борец"], ["heron", "Белая цапля"]],
+	"paladin": [["dawn", "Рыцарь рассвета"], ["harbor", "Щитоносец гавани"], ["vow", "Молчаливый обет"]],
 }
+
+
+## The slots of a hero of this level: the paladin's come later than a full caster's.
+static func slots_of(kind: String) -> Array:
+	return (HALF_SLOTS if kind == "paladin" else SLOTS).duplicate() if kind in CASTERS else [0, 0, 0]
 
 
 static func has_look(kind: String, look: String) -> bool:

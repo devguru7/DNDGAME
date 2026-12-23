@@ -16,6 +16,7 @@ const Proposals := preload("res://sim/proposals.gd")
 const Bard := preload("res://sim/bard.gd")
 const Druid := preload("res://sim/druid.gd")
 const Monk := preload("res://sim/monk.gd")
+const Paladin := preload("res://sim/paladin.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Conditions := preload("res://core/conditions.gd")
 const Powers := preload("res://sim/powers.gd")
@@ -30,7 +31,8 @@ const KEEPER_ID := 102
 const EXTRA_ID := 103
 const SPAWNED_ID := 110 # monsters the game master brings in
 
-const HARM := {"monk": "bludgeoning", "guard": "bludgeoning", "lookout": "piercing", "keeper": "bludgeoning"} # what their weapons do
+const HARM := {"fighter": "slashing", "rogue": "piercing", "priest": "bludgeoning", "barbarian": "slashing", "bard": "piercing", "monk": "bludgeoning", "paladin": "slashing",
+	"guard": "bludgeoning", "lookout": "piercing", "keeper": "bludgeoning"} # what their weapons do
 
 var dice := Dice.new()
 var actors: Dictionary = {}
@@ -673,6 +675,8 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 				actor.yaw = wrapf(facing, -PI, PI)
 			return Powers.skill(self, actor, int(data.get("n", 0)), bool(data.get("alt", false)), chosen,
 				aim if aim is Vector3 and (aim as Vector3).is_finite() else actor.position)
+		"smite": # a spoken smite names its kind; the key only turns the chosen one on and off
+			return Paladin.ready_smite(self, actor, str(data.get("kind", ""))) if actor.kind == "paladin" else "Умение паладина"
 		"drop":
 			if actor.conc.is_empty():
 				return "Нечего отпускать"
@@ -773,6 +777,8 @@ func _attack_command(actor: Actor, data: Dictionary) -> String:
 			return _sacred_flame(actor, target)
 		"barbarian":
 			return _melee(actor, target, to_rope, brace, "Секира", 12, 4)
+		"paladin":
+			return _melee(actor, target, to_rope, brace, "Меч", 8, 4)
 		"bard": # words for the living, the dagger for a lock
 			return _melee(actor, null, false, brace, "Кинжал", 4, 2) if brace != "" else Bard.mock(self, actor, target)
 		"druid":
@@ -788,14 +794,14 @@ func _attack_command(actor: Actor, data: Dictionary) -> String:
 
 ## The fighter's long sword and the rogue's short one.
 func _melee(actor: Actor, target: Actor, to_rope: bool, brace: String, weapon: String, sides: int, bonus: int) -> String:
-	var interval: int = {"fighter": C.SWORD_INTERVAL, "barbarian": C.AXE_INTERVAL}.get(actor.kind, C.ROGUE_INTERVAL)
+	var interval: int = {"fighter": C.SWORD_INTERVAL, "paladin": C.SWORD_INTERVAL, "barbarian": C.AXE_INTERVAL}.get(actor.kind, C.ROGUE_INTERVAL)
 	if actor.surge_swings > 0:
 		actor.surge_swings -= 1
 		interval = C.SURGE_INTERVAL # separate swings in quick succession, never at once
 	actor.attack_ready_at = tick + interval
 	actor.channel_until = 0
 	# Only a slashing blade cuts hemp by striking it; a short sword pierces.
-	if to_rope and actor.kind in ["fighter", "barbarian"] and cargo == "intact" and in_reach(actor, C.ROPE_POINT, 0.2) and _level(actor, 0.0) and line_clear(actor.eye(), C.ROPE_POINT):
+	if to_rope and actor.kind in ["fighter", "barbarian", "paladin"] and cargo == "intact" and in_reach(actor, C.ROPE_POINT, 0.2) and _level(actor, 0.0) and line_clear(actor.eye(), C.ROPE_POINT):
 		_hit_rope(actor, weapon, 1, sides, bonus)
 		return ""
 	if brace != "":
@@ -806,7 +812,7 @@ func _melee(actor: Actor, target: Actor, to_rope: bool, brace: String, weapon: S
 	if target != null and in_reach(actor, target.position, target.radius) and _level(actor, target.position.y) and _in_front(actor, target.position, 75.0) and line_clear(actor.eye(), target.eye()):
 		var rogue := actor.kind == "rogue"
 		var outcome := _roll_attack(actor, target, weapon, 1, sides, bonus, false, {"sneak": rogue, "vex": rogue})
-		if outcome and actor.kind == "fighter" and target.in_fight():
+		if outcome and actor.kind in ["fighter", "paladin"] and target.in_fight():
 			target.sapped_until = tick + C.SAP_TICKS
 		if outcome and actor.kind == "barbarian" and tick >= actor.cleave_at:
 			_cleave(actor, target)
@@ -1002,6 +1008,8 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 		advantage = true
 	if Monk.evades(self, target) and Ailments.sees(target, source):
 		disadvantage = true
+	if Paladin.shone(self, target):
+		advantage = true
 	if target.shaken_until > tick:
 		advantage = true
 		target.shaken_until = 0
@@ -1016,6 +1024,8 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 	var face := Rules.d20(dice, advantage, disadvantage)
 	var bless := Powers.bless_die(self, source)
 	var to_hit := int(options.get("to_hit", source.stats["attack"])) + bless - Ailments.burden(source)
+	if Paladin.hallowed(self, source) and not ranged:
+		to_hit += C.BLADE_BONUS
 	var cover := cover_of(source, target, ranged)
 	var armor := Powers.armor(self, target) + cover
 	var last := Powers.rescue(self, source, face, to_hit, armor, true)
@@ -1037,6 +1047,7 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 		data["move"] = options["move"]
 		data["series"] = options.get("series", false)
 	var trick := ""
+	var smite := {}
 	var spared := false
 	var total := 0
 	if hit:
@@ -1076,10 +1087,16 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 		if turned > 0:
 			data["deflected"] = turned
 			total -= turned
+		harm = Paladin.harm(self, source, target, total, harm)
 		var left := Powers.soak(self, target, total, harm)
 		if left != total:
 			data["resisted" if left < total else "exposed"] = true
 			total = left
+		if not ranged and not reaction:
+			smite = Paladin.smite(self, source, target, total, critical)
+		if not smite.is_empty():
+			data["smite"] = smite
+			total += smite["damage"]
 		data["damage"] = total
 		if options.get("vex", false) and total > 0:
 			source.vex_target = target.id
@@ -1100,6 +1117,7 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 		hurt(target, total, critical)
 		if data.get("deflected", 0) > 0 and total == 0:
 			Monk.give_back(self, target, source, ranged, options.get("type", HARM.get(source.kind, "")))
+		Paladin.seal(self, source, target, smite)
 		if trick != "":
 			Powers.cunning_strike(self, source, target, trick)
 	return hit
@@ -1306,7 +1324,7 @@ func _hit_thing(actor: Actor, what: Dictionary, armor: int, weapon: String, coun
 		actor.reckless_until = tick + C.RECKLESS_TICKS
 	var face := Rules.d20(dice, actor.reckless_until > tick or actor.has("invisible"),
 		actor.under("clumsy") or Ailments.scared(self, actor) or (_shoots(actor) and _hostile_adjacent(actor)))
-	var to_hit := int(actor.stats["attack"]) + Powers.bless_die(self, actor) - Ailments.burden(actor)
+	var to_hit := int(actor.stats["attack"]) + Powers.bless_die(self, actor) - Ailments.burden(actor) + (C.BLADE_BONUS if Paladin.hallowed(self, actor) else 0)
 	var last := Powers.rescue(self, actor, face, to_hit, armor, true)
 	face = last["face"]
 	to_hit += last["extra"]
@@ -1782,6 +1800,9 @@ func _strike_leaving(attacker: Actor, mover: Actor) -> void:
 				mover.sapped_until = tick + C.SAP_TICKS
 		"rogue":
 			_roll_attack(attacker, mover, "Короткий меч вдогонку", 1, 6, 4, false, {"sneak": true, "vex": true, "reaction": true})
+		"paladin": # a smite is a bonus action, and those belong to one's own turn
+			if _roll_attack(attacker, mover, "Меч вдогонку", 1, 8, 4, false, {"reaction": true}) and mover.in_fight():
+				mover.sapped_until = tick + C.SAP_TICKS
 		"barbarian":
 			_roll_attack(attacker, mover, "Секира вдогонку", 1, 12, 4, false, {"reaction": true})
 		"priest":
@@ -1896,7 +1917,7 @@ func step() -> void:
 func _death_save(actor: Actor) -> void:
 	var face := dice.roll(20)
 	var bless := Powers.bless_die(self, actor)
-	bless -= Ailments.burden(actor)
+	bless += Paladin.aura(self, actor) - Ailments.burden(actor) # it is a saving throw as well
 	if face != 20:
 		var last := Powers.rescue(self, actor, face, bless, 10)
 		face = last["face"]
@@ -1968,6 +1989,10 @@ func snapshot(for_master: bool, seat: int = -1) -> Dictionary:
 		var entry := actor.state()
 		entry["ac"] = Powers.armor(self, actor)
 		entry["blessed"] = Powers.blessed(self, actor)
+		entry["aura"] = Paladin.aura(self, actor)
+		entry["shone"] = Paladin.shone(self, actor)
+		if actor.kind == "paladin":
+			entry["sensed"] = Paladin.sensed(self, actor)
 		list.append(entry)
 	var warnings: Array[Dictionary] = []
 	for hazard: Dictionary in hazards:

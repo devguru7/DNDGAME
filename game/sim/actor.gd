@@ -77,7 +77,7 @@ var escape_at := 0
 var ailments: Array[Dictionary] = [] # {"kind", "source", "until"}, see sim/ailments.gd
 var exhaustion := 0
 var temp_hp := 0 # lost first, never added up
-var sparks := 0 # priest: Channel Divinity
+var sparks := 0 # priest and paladin: Channel Divinity
 var potions := 0
 var hit_dice := 0
 var recovered := false # wizard: Arcane Recovery already used
@@ -109,6 +109,14 @@ var combo := 0 # which limb strikes next
 var daggers := 0
 var patient_until := 0 # Patient Defense: attacks have disadvantage
 var shaken_until := 0 # anybody: the next attack against has advantage
+var smite := "" # paladin: which smite the next blow would carry
+var smiting := false # held ready
+var smite_free := false # the oath's own Divine Smite, without a slot
+var lay := 0 # Lay On Hands: hit points left in the pool
+var portion := 0 # and what one touch gives
+var blade_until := 0 # Sacred Weapon
+var sense_until := 0 # Divine Sense
+var searing: Dictionary = {} # anybody: {"source", "circle", "next", "until"} while a searing smite burns
 var flee_until := 0 # driven off, no will of its own
 var flee_to := Vector3.ZERO
 var clock := 0 # the last tick this body moved, for the timed speed changes
@@ -145,6 +153,9 @@ func setup(actor_id: int, actor_kind: String, data: Dictionary, at: Vector3) -> 
 			shape = Forms.ORDER[0]
 		if kind == "monk":
 			style = C.STYLES[0][0]
+		if kind == "paladin":
+			smite = C.SMITES.keys()[0]
+			portion = C.PORTIONS[0]
 		refill()
 	_capsule.shape = CapsuleShape3D.new()
 	add_child(_capsule)
@@ -175,8 +186,7 @@ func _resize() -> void:
 func refill() -> void:
 	potions = C.POTIONS
 	hit_dice = C.HIT_DICE
-	if kind in C.CASTERS:
-		slots = C.SLOTS.duplicate()
+	slots = C.slots_of(kind)
 	match kind:
 		"priest":
 			sparks = C.SPARKS
@@ -193,6 +203,10 @@ func refill() -> void:
 			poise = C.POISE
 			daggers = C.DAGGERS
 			renewed = false
+		"paladin":
+			sparks = C.SPARKS
+			lay = C.LAY_POOL
+			smite_free = true
 		"barbarian":
 			rages = C.RAGES
 			hatchets = C.HATCHETS
@@ -283,6 +297,7 @@ func fall_out() -> void:
 	hidden = 0
 	if hp <= 0 or captured:
 		patient_until = 0
+		smiting = false
 		rage_until = 0
 		reckless_until = 0
 	buffered = {}
@@ -392,4 +407,5 @@ func state() -> Dictionary:
 		"verses": verses, "bardic": bardic_until, "flees": flee_until, "sapped": sapped_until,
 		"shapes": shapes, "shape": shape, "form": form, "stray": stray, "lit": lit_until,
 		"poise": poise, "renewed": renewed, "style": style, "stunning": stunning, "daggers": daggers, "combo": combo, "patient": patient_until, "shaken": shaken_until,
+		"smite": smite, "smiting": smiting, "smite_free": smite_free, "lay": lay, "portion": portion, "blade": blade_until, "sense": sense_until, "searing": not searing.is_empty(),
 	}

@@ -13,6 +13,7 @@ const Ailments := preload("res://sim/ailments.gd")
 const Bard := preload("res://sim/bard.gd")
 const Druid := preload("res://sim/druid.gd")
 const Monk := preload("res://sim/monk.gd")
+const Paladin := preload("res://sim/paladin.gd")
 
 
 # --- dice ------------------------------------------------------------------
@@ -58,7 +59,7 @@ static func rescue(m: Node, actor: Actor, face: int, bonus: int, goal: int, atta
 static func save(m: Node, actor: Actor, ability: String, dc: int, cover := 0) -> Dictionary:
 	if actor.under("limp") and ability in ["str", "dex"]:
 		return {"face": 0, "bonus": 0, "bless": 0, "saved": false}
-	var bonus := int(actor.stats[ability + "_save"]) + cover - Ailments.burden(actor)
+	var bonus := int(actor.stats[ability + "_save"]) + cover + Paladin.aura(m, actor) - Ailments.burden(actor)
 	# Danger Sense helps a barbarian who can act, a rage every barbarian's Strength.
 	var better := actor.kind == "barbarian" and ((ability == "dex" and actor.can_act()) or (ability == "str" and raging(m, actor)))
 	better = better or ability == "dex" and Monk.evades(m, actor)
@@ -310,6 +311,7 @@ static func upkeep(m: Node, actor: Actor) -> void:
 	if actor.bardic_until <= m.tick:
 		actor.bardic_until = 0
 	Druid.upkeep(m, actor)
+	Paladin.upkeep(m, actor)
 	if actor.surge_swings > 0 and m.tick >= actor.surge_until:
 		actor.surge_swings = 0
 	actor.slowed = actor.slow_until > m.tick or rough_ground(m, actor)
@@ -413,6 +415,8 @@ static func skill(m: Node, actor: Actor, number: int, alt: bool, target: Actor, 
 		return Druid.skill(m, actor, number, alt, target, aim)
 	if actor.kind == "monk" and number >= 1 and number <= 4:
 		return Monk.skill(m, actor, number, alt, target, aim)
+	if actor.kind == "paladin" and number >= 1 and number <= 4:
+		return Paladin.skill(m, actor, number, alt, target)
 	if number == 5:
 		return _potion(m, actor, target) if actor.form == "" else Druid.PAWS
 	return "Такого умения нет"
@@ -593,7 +597,7 @@ static func rest(m: Node) -> void:
 				hero.daggers = C.DAGGERS
 			"druid":
 				hero.shapes = mini(C.SHAPES, hero.shapes + 1)
-			"priest":
+			"priest", "paladin":
 				hero.sparks = mini(C.SPARKS, hero.sparks + 1)
 			"wizard":
 				if not hero.recovered:
@@ -926,7 +930,7 @@ static func guards_reach(m: Node, actor: Actor) -> bool:
 			return actor.react in ["all", "attack"] and actor.weapon == "sword"
 		"priest":
 			return actor.react == "on"
-		"barbarian", "druid":
+		"barbarian", "druid", "paladin":
 			return actor.react == "all"
 		"monk":
 			return actor.react in ["all", "attack"]
