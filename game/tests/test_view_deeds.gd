@@ -86,6 +86,7 @@ func _hero(port: int) -> void:
 	sim.game_master("start", {"scene": "yard"})
 	await _frames(10)
 	t.check(_view._deeds._props.values().all(func(prop: Node3D) -> bool: return not prop.visible), "the free fight has none of it")
+	await _firm(sim, seat)
 	for result: String in ["wreck", "mirrors"]:
 		var lines := Deeds.aftermath({"deeds": {"sailor": "won", "bird": "won"}}, result)
 		t.check(lines.size() == 2 and lines[0].contains("жив") and lines[1].contains("шлюпки") == (result == "wreck"), "the epilogue remembers them: %s" % [lines])
@@ -94,6 +95,29 @@ func _hero(port: int) -> void:
 	sim.remove_hero(seat)
 	await _leave()
 	_server._seats.erase(seat)
+
+
+## Why Shift with the shove would not throw the foe down: the hint and the server say the same.
+func _firm(sim: Node, seat: int) -> void:
+	sim.brains.clear()
+	var guard: Node = sim.actors[100]
+	var line := func() -> String: return _view._firm(_view._my_state(), _view.figures[100].data, _view._estimated_tick())
+	_put(100, Vector3(-6.5, 0, 0.5), Vector3(-8.0, 0, 0.5))
+	_put(seat, Vector3(-8.0, 0, 0.5), guard.position)
+	await _frames(6)
+	t.check(line.call() == "", "nothing is said of a foe who can be thrown down: " + line.call())
+	guard.fall_out()
+	sim.stand_up(guard)
+	t.check(await _until(func() -> bool: return _view.figures[100].data["prone"]) and line.call() == "" and "лежит" in _view._condition(_view.figures[100].data, sim.tick), "one who lies is said to lie")
+	t.check(await _until(func() -> bool: return line.call().contains("Враг крепко стоит: сбить можно через")), "up again, the foe stands firm: " + line.call())
+	var firm: Dictionary = _view.figures[100].data
+	t.check(_view._firm({"kind": "barbarian"}, firm, 0.0) != "" and _view._firm({"kind": "wizard"}, firm, 0.0) == "", "the barbarian is told too, those who do not shove are not")
+	var told: Array = []
+	_client.command_answered.connect(func(ok: bool, reason: String) -> void: told.append([ok, reason]))
+	_press(KEY_1, true)
+	t.check(await _until(func() -> bool: return not told.is_empty()) and not told[0][0] and str(told[0][1]).contains("Враг крепко стоит") and not guard.prone, "and the server answers the key with the same words: %s" % [told])
+	guard.steady_until = sim.tick
+	t.check(await _until(func() -> bool: return line.call() == ""), "when the time is out the line is gone")
 
 
 func _master(port: int) -> void:

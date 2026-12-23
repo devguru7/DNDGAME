@@ -25,6 +25,7 @@ const FIREBOLT_INTERVAL := 48
 const FIREBOLT_RANGE := 36.0
 const CUT_TICKS := 30
 const STAND_UP_TICKS := 23
+const STEADY_TICKS := 180 # after getting up no shove throws a body down again
 const SAP_TICKS := 180
 const DEATH_SAVE_TICKS := 180
 

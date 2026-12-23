@@ -98,8 +98,7 @@ static func _absolve(m: Node, actor: Actor, kind: String) -> String:
 			m.Powers.release(m, holder)
 		actor.grappled_by = 0
 	elif kind == "prone" and actor.prone and actor.in_fight():
-		actor.prone = false
-		actor.stands_at = 0
+		actor.get_up(m.tick)
 	elif cure(m, actor, kind):
 		return ""
 	else:

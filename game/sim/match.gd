@@ -7,6 +7,7 @@ const Map := preload("res://core/map.gd")
 const Rules := preload("res://core/rules.gd")
 const Landing := preload("res://core/landing.gd")
 const Cover := preload("res://core/cover.gd")
+const Footing := preload("res://core/footing.gd")
 const Dice := preload("res://core/dice.gd")
 const Arena := preload("res://sim/arena.gd")
 const Actor := preload("res://sim/actor.gd")
@@ -1510,6 +1511,9 @@ func shove(actor: Actor, target_id: int, knock: bool) -> String:
 		return "Нет цели рядом"
 	if Ailments.charmed_by(actor, target):
 		return Powers.CHARMED
+	var firm := Footing.holds(target.prone, target.steady_until, tick) if knock else ""
+	if firm != "":
+		return firm
 	actor.attack_ready_at = tick + C.SWORD_INTERVAL
 	actor.channel_until = 0
 	actor.face_towards(target.position)
@@ -2162,8 +2166,7 @@ func step() -> void:
 		Powers.upkeep(self, actor)
 		before[actor_id] = actor.position
 		if actor.stands_at > 0 and tick >= actor.stands_at and actor.in_fight() and not actor.under("still"):
-			actor.prone = false
-			actor.stands_at = 0
+			actor.get_up(tick)
 		if actor.input_until < tick and (actor.is_hero() or actor_id == gm_body) and actor.flee_until <= tick:
 			actor.wish = Vector3.ZERO
 		if actor.channel_until > tick and actor.wish.length() > 0.1:

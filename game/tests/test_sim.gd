@@ -15,6 +15,7 @@ func run(tree: SceneTree) -> void:
 	_rules()
 	await _cargo()
 	await _actions()
+	await _footing()
 	await _control_and_pause()
 	await _autonomy()
 	await _zero_hp()
@@ -180,6 +181,50 @@ func _actions() -> void:
 	_steps(sim, C.CUT_TICKS)
 	t.check(sim.cargo != "intact", "one second of cutting breaks the rope")
 	t.check(sim.command(2, "cut", {}) != "", "the wizard has no blade")
+	_done(sim)
+	t.groups_done += 1
+
+
+## A shove throws a foe down once: whoever got up keeps their feet for six seconds.
+func _footing() -> void:
+	var sim: Match = await _new_match()
+	sim.guard_attacks = false
+	sim.game_master("order", {"order": "hold"})
+	sim.game_master("start", {})
+	var fighter: Actor = sim.actors[1]
+	var guard: Actor = sim.actors[100]
+	var shove := func(knock: bool) -> String:
+		sim.dice._queue.clear()
+		sim.dice.script_faces([2]) # the save fails whenever it is rolled
+		fighter.attack_ready_at = 0
+		fighter.position = guard.position + Vector3(1.5, 0, 0)
+		sim.take_events()
+		return sim.command(1, "skill", {"n": 1, "alt": knock, "target": 100})
+	t.check(shove.call(true) == "" and guard.prone, "a failed save throws the guard down")
+	_steps(sim, 5)
+	var rises := guard.stands_at
+	t.check(rises > sim.tick, "the guard is getting up")
+	t.check(shove.call(true) == "Враг уже лежит" and guard.stands_at == rises and fighter.attack_ready_at == 0, "one who lies is not thrown down again, the rise goes on and the shove is not spent")
+	while sim.tick < rises:
+		_steps(sim, 1)
+	t.check(not guard.prone, "the guard is up in time")
+	for wait: int in [0, C.STEADY_TICKS - 1]: # at once and in the last tick of the six seconds
+		while sim.tick < rises + wait:
+			_steps(sim, 1)
+		var reason: String = shove.call(true)
+		t.check(reason.contains("крепко") and reason.contains("%d с" % ceili((C.STEADY_TICKS - wait) / float(C.TPS))), "after %d ticks the guard cannot be thrown down: %s" % [wait, reason])
+		t.check(not guard.prone and sim.dice.queued() == 1 and _of(sim.take_events(), "shove").is_empty() and fighter.attack_ready_at == 0, "no roll is made and the shove is not spent")
+	var stood := guard.position
+	t.check(shove.call(false) == "" and guard.position.distance_to(stood) > 1.0, "but can be pushed away all the same")
+	var other: Match = await _new_match()
+	other.load_state(bytes_to_var(var_to_bytes(preload("res://sim/save.gd").capture(sim))))
+	t.check(other.actors[100].steady_until - other.tick == 1, "a saved game remembers it")
+	_done(other)
+	_steps(sim, 1)
+	t.check(sim.tick == rises + C.STEADY_TICKS and shove.call(true) == "" and guard.prone, "after six seconds the shove throws down again")
+	# Lifted by the master's word, the guard stands as firmly.
+	t.check(sim.game_master("cure", {"id": 100, "kind": "prone"}) == "" and not guard.prone and shove.call(true).contains("крепко"), "the master's help counts as getting up")
+	t.check(sim.game_master("afflict", {"id": 100, "kind": "prone"}) == "" and guard.prone, "the master throws down whenever they like")
 	_done(sim)
 	t.groups_done += 1
 

@@ -46,6 +46,7 @@ var focus := false # a weapon or a book is raised; nothing depends on it
 var order := "" # the game master's standing order to a monster
 var prone := false
 var stands_at := 0
+var steady_until := 0 # just got up: no shove throws this one down, see core/footing.gd
 var sapped_until := 0
 var dying := false
 var stable := false
@@ -441,6 +442,13 @@ func face_towards(point: Vector3) -> void:
 		yaw = atan2(-to.x, -to.z)
 
 
+## On the feet again after lying, and firmly for a while.
+func get_up(tick: int) -> void:
+	prone = false
+	stands_at = 0
+	steady_until = tick + C.STEADY_TICKS
+
+
 func fall_out() -> void:
 	prone = true
 	wish = Vector3.ZERO
@@ -612,6 +620,8 @@ func state() -> Dictionary:
 		out.merge({"rider": rider, "quarry": quarry, "helping": helping_until})
 	if risen:
 		out["risen"] = true
+	if steady_until > 0:
+		out["steady"] = steady_until
 	if kind == "wizard":
 		out.merge({"eyes": eyes_until, "pocket": pocket})
 	if kind == "paladin":

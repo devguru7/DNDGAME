@@ -23,6 +23,7 @@ const Landing := preload("res://core/landing.gd")
 const Abilities := preload("res://core/abilities.gd")
 const Spoken := preload("res://view/spoken.gd")
 const Cover := preload("res://core/cover.gd")
+const Footing := preload("res://core/footing.gd")
 const Bard := preload("res://sim/bard.gd") # only the shape of the pattern: the page and the server must agree
 const Druid := preload("res://sim/druid.gd") # and of the druid's places, for the same reason
 const Ranger := preload("res://sim/ranger.gd") # and of the thorns
@@ -2649,6 +2650,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 			prompt = figures[_aim["target"]].data["name"] + _condition(figures[_aim["target"]].data, tick)
 			if _aim.get("cover", 0) > 0:
 				prompt += "\nза укрытием: КД +%d" % _aim["cover"]
+			prompt += _firm(state, figures[_aim["target"]].data, tick)
 		elif figures.has(_aim["ally"]) and state["kind"] in MENDERS and state["form"] == "":
 			var ally: Dictionary = figures[_aim["ally"]].data
 			prompt = "Союзник: %s %d/%d%s" % [ally["name"], ally["hp"], ally["max_hp"], " · кость барда уже есть" if ally["bardic"] > 0 and state["kind"] == "bard" else ""]
@@ -2684,6 +2686,15 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			_capture(false)
 	_hud.set_result(outcome, mission.get("checkpoint", false))
+
+
+## For those who shove: why Shift with it would not throw this foe down, on a line of its own.
+## That a foe lies is already said beside its name.
+func _firm(mine: Dictionary, foe: Dictionary, tick: float) -> String:
+	if Abilities.by_key(mine["kind"], 1) not in ["shove", "heave"] or foe["prone"]:
+		return ""
+	var reason := Footing.holds(false, foe.get("steady", 0), tick)
+	return "" if reason == "" else "\n" + reason
 
 
 func _condition(state: Dictionary, tick: float) -> String:
