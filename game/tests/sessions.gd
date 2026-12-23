@@ -17,6 +17,7 @@ const Pets := preload("res://sim/pets.gd")
 const Following := preload("res://core/pets.gd")
 const Charms := preload("res://sim/grimoire.gd")
 const Items := preload("res://core/items.gd")
+const Finale := preload("res://core/finale.gd")
 
 const REACH := {"fighter": 1.5, "barbarian": 1.5, "monk": 1.5, "rogue": 14.0, "wizard": 14.0, "priest": 13.0, "bard": 13.0, "druid": 13.0, "paladin": 1.5, "ranger": 16.0, "sorcerer": 14.0, "warlock": 16.0}
 const HEALS := {"priest": 1, "bard": 4, "druid": 4, "paladin": 2, "ranger": 4} # the key of the healing word or touch; the ranger holds Shift
@@ -24,7 +25,7 @@ const FASTER := 20
 const LIMIT := 30 * 60 * 9 # nine minutes of play
 
 var sim: Match
-var options := {"party": "fighter,wizard", "seed": "1", "goal": "mirrors", "kin": "", "curious": "", "loot": "", "book": ""} # goal: or keeper, alive, wait; kin: "any" or a list like elf-wood,dwarf; curious=1: they look into the situations on the way; loot=1: they gather things and use them; book=1: they prepare spells at random and cast them all
+var options := {"party": "fighter,wizard", "seed": "1", "goal": "mirrors", "kin": "", "curious": "", "loot": "", "book": "", "odds": "party"} # goal: or keeper, alive, wait; kin: "any" or a list like elf-wood,dwarf; curious=1: they look into the situations on the way; loot=1: they gather things and use them; book=1: they prepare spells at random and cast them all; odds=before: the finale with its old numbers
 var failures := 0
 var checks := 0
 var paths: Dictionary = {}
@@ -58,6 +59,7 @@ func _run() -> void:
 	
 	for argument in OS.get_cmdline_user_args():
 		options[argument.get_slice("=", 0)] = argument.get_slice("=", 1)
+	Finale.used = options["odds"]
 	await process_frame
 	Engine.physics_ticks_per_second = C.TPS * FASTER # with the time scale a step still lasts 1/30 s
 	Engine.time_scale = FASTER
@@ -160,7 +162,7 @@ func _run() -> void:
 	if failures > 0:
 		for body: Actor in sim.actors.values():
 			print("  ", body.id, " ", body.kind, " hp ", body.hp, " at ", body.position, " path ", paths.get(body.id, {}))
-	print("SESSION party=%s goal=%s seed=%s result=%s time=%d:%02d standing=%d/%d finale=%ds over=%.2fm/s attacks=%d deaths=%d saves=%d checks=%d failures=%d" % [options["party"], options["goal"], options["seed"], result,
+	print("SESSION party=%s goal=%s seed=%s odds=%s result=%s time=%d:%02d standing=%d/%d finale=%ds over=%.2fm/s attacks=%d deaths=%d saves=%d checks=%d failures=%d" % [options["party"], options["goal"], options["seed"], options["odds"], result,
 		tick / 1800, tick / 30 % 60, up, party.size(), (tick - marks.get("finale", tick)) / 30, fastest, seen.get("attack", 0), seen.get("death", 0), seen.get("death_save", 0), checks, failures])
 	if not given.is_empty():
 		print("GIFTS ", JSON.stringify(given), " ", " ".join(kins))

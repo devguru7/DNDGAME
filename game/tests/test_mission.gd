@@ -257,7 +257,7 @@ func _talk_and_locks() -> void:
 func _mirrors() -> void:
 	var sim: Match = await _new_match()
 	var keeper := _finale(sim)
-	t.check(keeper.max_hp == 2 * C.KEEPER_HP_PER_HERO and keeper.hp == keeper.max_hp, "130 HP for each of two heroes")
+	t.check(keeper.max_hp == 260 and keeper.hp == keeper.max_hp, "130 HP for each of two heroes")
 	t.check(sim.mission.time_left(sim.tick) == C.FINALE_TICKS and sim.mission.stage == "finale", "90 seconds from the master's word")
 	var fighter := _at_mirror(sim, FIGHTER, SOUTH)
 	t.check(sim.command(FIGHTER, "use", {}) == "", "the handle can be tried")

@@ -621,6 +621,9 @@ func _pact() -> void:
 		_view._on_event({"kind": "attack", "tick": sim.tick, "data": harm.merged({"target": foe}, true)})
 	var over: Array = _view._floats.shown().filter(func(word: Array) -> bool: return word[1] == "-37").map(func(word: Array) -> Variant: return word[0])
 	t.check(over == [110] and _view._hud._lines[-2].contains("= 37"), "damage to a foe unseen in the dark does not show where they stand: over %s" % [over])
+	# The keeper against one hero: 4 + 4 + 3 is not 7 without a word about it.
+	_view._on_event({"kind": "attack", "tick": sim.tick, "data": harm.merged({"target": 110, "faces": [4, 4], "sides": 6, "damage_bonus": 3, "damage": 7, "might": 70}, true)})
+	t.check(_view._hud._lines[-1].contains("2d6 выпало 4+4 + 3 = 7 · урон ×0,7"), "the journal says why the dice do not add up: %s" % _view._hud._lines[-1])
 	await _point_at(sim.actors[100].position + Vector3(0, 1.2, 0))
 	t.check(_view._aim["target"] == 0, "nobody can be aimed at through it")
 	_put(hero.id, Vector3(1.0, 0, 5), Vector3(5, 0, 5))

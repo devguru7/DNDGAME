@@ -42,7 +42,7 @@ const BRAIN_FIELDS := ["target_id", "held_since", "intent", "last_seen", "search
 const BRAIN_SKIPPED := ["_path", "_path_goal", "_path_index", "_repath_at"] # the route is asked for again
 
 const MISSION_FIELDS := ["scene", "stage", "braces", "turned", "gate_open", "stance", "talk", "clues",
-	"finale_start", "phase2", "reinforced", "lock_key", "checkpoint", "deeds", "tried", "notes", "beam_lead", "jammed_until"]
+	"finale_start", "odds", "phase2", "reinforced", "lock_key", "checkpoint", "deeds", "tried", "notes", "beam_lead", "jammed_until"]
 
 const PROPOSAL_FIELDS := ["items", "_next"]
 

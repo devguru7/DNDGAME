@@ -539,6 +539,8 @@ func _on_event(event: Dictionary) -> void:
 				extras += " · благословение +%d" % data["bless"]
 			if data.has("sneak"):
 				extras += " · скрытая атака"
+			if data.has("might"): # the keeper against a party of this size
+				extras += " · урон ×%s" % String.num(data["might"] / 100.0, 1).replace(".", ",")
 			if data.get("dodged", false):
 				extras += " · уклонение: половина"
 			if data.has("colossus"):

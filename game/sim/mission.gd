@@ -6,6 +6,7 @@ const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
 const Actor := preload("res://sim/actor.gd")
 const Skills := preload("res://core/skills.gd")
+const Finale := preload("res://core/finale.gd")
 const Situations := preload("res://sim/situations.gd")
 
 const HINT := "Механик: «Разверните оба зеркала — смотритель узнает старый сигнал и остановится»."
@@ -24,6 +25,7 @@ var stance := "" # how the mechanic feels, chosen by the master
 var talk := "" # "", "told", "failed"
 var clues: Array[String] = []
 var finale_start := 0
+var odds: Dictionary = {} # the keeper against this party, settled at the start of the attempt
 var phase2 := false
 var reinforced := false
 var lock_key := false # the bunch taken from the guard opens every brace
@@ -47,6 +49,7 @@ func reset() -> void:
 	talk = ""
 	clues = []
 	finale_start = 0
+	odds = {}
 	phase2 = false
 	reinforced = false
 	lock_key = false
@@ -391,6 +394,7 @@ func apply_checkpoint(saved: Dictionary) -> void:
 	jammed_until = 0
 	stage = "gallery"
 	finale_start = 0
+	odds = {}
 	phase2 = false
 	reinforced = false
 
@@ -403,7 +407,8 @@ func _begin_finale(match_node: Node) -> void:
 	for actor: Actor in match_node.actors.values():
 		if actor.is_hero() and not actor.dead:
 			party += 1
-	match_node.spawn_keeper(C.KEEPER_HP_PER_HERO * maxi(1, party))
+	odds = Finale.odds(party)
+	match_node.spawn_keeper()
 	match_node.emit("finale", {"until": finale_start + C.FINALE_TICKS})
 	if not deeds.has("sailor"): # nobody came for him, and the sea is rising
 		deeds["sailor"] = {"state": "lost", "by": 0}

@@ -8,6 +8,7 @@ const Rules := preload("res://core/rules.gd")
 const Landing := preload("res://core/landing.gd")
 const Cover := preload("res://core/cover.gd")
 const Footing := preload("res://core/footing.gd")
+const Finale := preload("res://core/finale.gd")
 const Dice := preload("res://core/dice.gd")
 const Arena := preload("res://sim/arena.gd")
 const Actor := preload("res://sim/actor.gd")
@@ -142,9 +143,9 @@ func _spawn_placed(index: int) -> Actor:
 	return _spawn_monster(SPAWNED_ID + index, kind, placed[index][1], C.SPAWN_FIGHTER, {"name": "%s %d" % [C.MONSTERS[kind]["name"], index + 2]})
 
 
-func spawn_keeper(max_hp: int) -> void:
+func spawn_keeper() -> void:
 	_remove(KEEPER_ID)
-	var keeper := _spawn_monster(KEEPER_ID, "keeper", Map.KEEPER_SPAWN, Map.ring_point(180.0), {"max_hp": max_hp})
+	var keeper := _spawn_monster(KEEPER_ID, "keeper", Map.KEEPER_SPAWN, Map.ring_point(180.0), mission.odds)
 	brains[keeper.id].wave_at = tick + 240
 	Gear.equip(self, KEEPER_ID)
 
@@ -424,8 +425,10 @@ func load_state(data: Dictionary) -> void:
 				continue
 			actor = Pets.make(self, actors[body["fields"]["owner_id"]], body["kind"], str(body.get("look", "")), int(body["fields"].get("circle", 2)), id)
 		else:
-			actor = _spawn_monster(id, body["kind"], body["pos"], C.SPAWN_FIGHTER,
-				{"name": body["name"], "max_hp": body["fields"]["max_hp"]})
+			var stats := {"name": body["name"], "max_hp": body["fields"]["max_hp"]}
+			if id == KEEPER_ID: # a file from before the odds has none: that attempt ends as it began
+				stats.merge(mission.odds)
+			actor = _spawn_monster(id, body["kind"], body["pos"], C.SPAWN_FIGHTER, stats)
 		Save._give(actor, Save.ACTOR_FIELDS, body["fields"])
 		if actor.is_hero():
 			actor.wear(actor.form) # and the size a gift has given
@@ -1287,7 +1290,9 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 		data["faces"] = rolled["faces"]
 		data["damage_bonus"] = bonus
 		data["sides"] = sides
-		total = rolled["total"]
+		total = Finale.blow(source.stats, rolled["total"])
+		if source.stats.get("might", 100) != 100:
+			data["might"] = source.stats["might"]
 		if Powers.raging(self, source):
 			total += C.RAGE_BONUS
 			data["damage_bonus"] += C.RAGE_BONUS
@@ -1863,7 +1868,7 @@ func _break_wave(body: Actor, hazard: Dictionary) -> void:
 		var at := along(from, dir, actor.position)
 		if not actor.dead and at.x >= 0.0 and at.x <= C.WAVE_LENGTH and at.y <= C.WAVE_WIDTH / 2 + actor.radius * 0.5 and absf(actor.position.y - from.y) < 1.2 and line_clear(body.eye(), actor.eye()):
 			caught.append(actor)
-	var total := Kindred.weaken(self, body, Rules.total(dice.rolls(3, 6)))
+	var total := Kindred.weaken(self, body, Finale.blow(body.stats, Rules.total(dice.rolls(3, 6))))
 	if not guard_attacks:
 		caught = []
 	var covers := {}

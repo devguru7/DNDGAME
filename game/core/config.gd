@@ -60,7 +60,6 @@ const SOLID := LAYER_WORLD | LAYER_FLOOR # what stops a ray
 # Finale of the mission, section 9 of the design.
 const BELL_TICKS := 900 # a bell every 30 s; the third one decides the ship
 const FINALE_TICKS := 2700
-const KEEPER_HP_PER_HERO := 130
 const WAVE_EVERY := 360
 const WAVE_WARNING := 45
 const WAVE_LOCK := 24
@@ -433,8 +432,8 @@ const MONSTERS := {
 		"perception": 4, "attack": 5, "dice": [1, 6, 3], "windup": 27, "interval": 90,
 		"radius": 0.4, "speed": 4.0, "sight": 20.0,
 	},
-	"keeper": {
-		"name": "Смотритель отлива", "type": "construct", "max_hp": KEEPER_HP_PER_HERO, "ac": 16, "str_save": 5, "dex_save": 2, "con_save": 4, "int_save": 1, "wis_save": 3, "cha_save": 2,
+	"keeper": { # core/finale.gd puts health, interval and might over this by the size of the party
+		"name": "Смотритель отлива", "type": "construct", "max_hp": 130, "ac": 16, "str_save": 5, "dex_save": 2, "con_save": 4, "int_save": 1, "wis_save": 3, "cha_save": 2,
 		"athletics": 5, "perception": 5, "attack": 6, "dice": [2, 6, 3], "windup": 33, "interval": 90,
 		"radius": 0.7, "speed": 3.0, "sight": 30.0,
 		"resist": ["cold"], "immune": ["poison"], # it has stood in the winter sea for years and does not breathe
