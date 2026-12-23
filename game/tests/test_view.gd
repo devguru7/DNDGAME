@@ -649,7 +649,7 @@ func _hints(kind: String, ways: Array, rounds: int) -> void:
 			hero.element = ["fire", "cold", "thunder"][round_number % 3]
 			if way[0] == 2:
 				hero.conc = {"kind": "breath", "until": sim.tick + 999, "targets": [seat], "circle": 2, "element": hero.element}
-			await _until(func() -> bool: return _view.hero()["sorcery"]["craft"] == way[2] and _view.hero()["sorcery"]["element"] == hero.element and (_view.hero()["conc"] == "breath") == (way[0] == 2))
+			await _until(func() -> bool: return _view.hero().has("sorcery") and _view.hero()["sorcery"]["craft"] == way[2] and _view.hero()["sorcery"]["element"] == hero.element and (_view.hero()["conc"] == "breath") == (way[0] == 2))
 		await _frames(5)
 		var at := Vector3(dice.randf_range(-7, 7) if round_number % 5 else 60.0, dice.randf_range(0.0, 2.5) if round_number % 4 == 0 else 0.05, dice.randf_range(-3, 9))
 		var yaw := dice.randf_range(-PI, PI)
