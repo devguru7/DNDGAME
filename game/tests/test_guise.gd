@@ -483,6 +483,10 @@ func _table() -> void:
 	_server.sim.game_master("start", {"scene": "yard"})
 	await _frames(4)
 	var late: Array = await _enter(port, "herocode", "fighter", "Лев", "dwarf", "beard=braided")
+	for i in 60: # his first snapshot comes to him before the next one comes to the others
+		if _guise_on(one[1], late[0].seat) == "beard=braided" and _guise_on(gm[1], late[0].seat) == "beard=braided":
+			break
+		await _frames(1)
 	t.check(_guise_on(late[1], seat) == "hair=curls;horns=crown;dye=rose" and _guise_on(one[1], late[0].seat) == "beard=braided", "a late arrival sees the others and is seen: %s, %s" % [_guise_on(late[1], seat), _guise_on(one[1], late[0].seat)])
 	t.check("Мирон — бард, тифлинг" in late[1]._party() and "Поёт о море." in late[1]._party() and "Лев — воин, дварф" in gm[1]._party(), "the sheet tells who is at the table: " + late[1]._party().c_escape())
 	# Under a beast's skin nobody has a haircut, and it comes back afterwards.
