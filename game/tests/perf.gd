@@ -22,7 +22,7 @@ func _run() -> void:
 	var port := 27000 + randi() % 2000
 	server.start(port, {"gm": "perf-master", "hero": "perf-hero"})
 	var clients: Array[Client] = []
-	var classes := ["paladin", "wizard", "druid", "monk", "paladin"] # two auras to ask about at every save
+	var classes := ["ranger", "wizard", "druid", "ranger", "paladin"] # two hounds looking for a way, an aura to ask about at every save
 	for i in 6:
 		var client := Client.new()
 		root.add_child(client)
@@ -42,9 +42,9 @@ func _run() -> void:
 		sim.actors[i + 1].position = Map.ring_point(120.0 + i * 28.0, 10.0)
 	sim.game_master("countdown", {})
 	for place in [4, 5, 6, 0, 1, 2]:
-		if sim.actors.values().filter(func(a: Node) -> bool: return not a.is_hero()).size() < 8:
+		if sim.actors.values().filter(func(a: Node) -> bool: return a.is_foe()).size() < 8:
 			sim.game_master("spawn", {"what": "guard" if place % 2 == 0 else "lookout", "place": place})
-	var monsters: int = sim.actors.values().filter(func(a: Node) -> bool: return not a.is_hero()).size()
+	var monsters: int = sim.actors.values().filter(func(a: Node) -> bool: return a.is_foe()).size()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	var times: Array[float] = []

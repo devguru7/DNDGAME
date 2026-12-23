@@ -26,6 +26,7 @@ func run(tree: SceneTree) -> void:
 	await _one_shape()
 	await _one_flurry()
 	await _one_smite()
+	await _one_hunt()
 	await _prediction()
 	await _mission()
 	t.groups_done += 1
@@ -419,6 +420,69 @@ func _one_smite() -> void:
 	var mine := _body(back, back.seat)
 	t.check(back.seat == paladin.seat and mine.get("smite", "") == "shining" and mine.get("smiting", false) and mine.get("lay", 0) == 12 and mine.get("slots", []) == [3, 2, 0], "a returning paladin has the same smite, hands and slots")
 	await _close([gm, paladin, friend, back])
+
+
+## One mark, one arrow and one hound through a real connection: copies of a command spend
+## nothing more, the friend sees the same hunt, and a hunter who drops out comes back to it.
+func _one_hunt() -> void:
+	_start()
+	var gm: Node = await _join("master-code")
+	var ranger: Node = await _join("hero-code", "ranger", "Мирон")
+	var friend: Node = await _join("hero-code", "wizard", "Аня")
+	await _send(gm, "start")
+	server.sim.brains.clear()
+	server.sim.guard_attacks = false
+	var body: Node = server.sim.actors[ranger.seat]
+	var guard: Node = server.sim.actors[100]
+	var dog: Node = server.sim.actors[C.HOUND_ID + ranger.seat]
+	guard.max_hp = 9999
+	guard.hp = 9999
+	guard.wish = Vector3.ZERO
+	body.position = Vector3(-6, 0, 6)
+	body.prey_at = 99999 # the hunter's other die stays out of the sums
+	guard.position = Vector3(2, 0, 6)
+	body.face_towards(guard.position)
+	server.sim.actors[friend.seat].position = Vector3(-6, 0, 8)
+	await _wait(0.2)
+	t.check(_body(friend, dog.id).get("kind", "") == "hound" and _body(friend, dog.id).get("owner", 0) == ranger.seat, "the friend sees the hound and whose it is")
+	await _send(friend, "hound", {"order": "attack", "target": 100})
+	t.check(dog.order == "heel" and not _answers[friend].is_empty(), "nobody else commands it: %s" % [_answers[friend]])
+	await _send(ranger, "hound", {"order": "dance", "target": 0})
+	t.check(dog.order == "heel" and _answers[ranger].has("Такой команды собака не знает"), "nor does it know every word")
+	var hunt := {"n": 1, "alt": false, "target": 100, "aim": Vector3.ZERO}
+	ranger.send_command("skill", hunt)
+	for i in 5:
+		ranger.repeat_last_command()
+	await _until(func() -> bool: return _seen(friend, "mark").size() == 1)
+	await _wait(0.4)
+	t.check(body.marks == C.MARKS - 1 and _seen(friend, "mark").size() == 1 and _body(friend, 100).get("marked", []) == [ranger.seat], "six copies of the command are one mark, and the friend sees whose")
+	body.attack_ready_at = 0
+	var arrows: int = body.arrows
+	server.sim.dice._queue.clear()
+	server.sim.dice.script_faces([15, 6, 5])
+	ranger.send_command("attack", {"target": 100, "rope": false, "brace": "", "aim": Vector3.ZERO})
+	for i in 5:
+		ranger.repeat_last_command()
+	var blows := func(who: Node) -> Array: return _seen(who, "attack").filter(func(event: Dictionary) -> bool: return event["data"]["actor"] == ranger.seat)
+	await _until(func() -> bool: return blows.call(friend).size() == 1)
+	await _wait(0.4)
+	var story: Dictionary = blows.call(friend)[0]["data"]
+	t.check(body.arrows == arrows - 1 and blows.call(friend).size() == 1 and _seen(friend, "shot").size() == 1, "one arrow leaves the string")
+	t.check(story["damage"] == 15 and story.get("mark", []) == [5] and _body(friend, 100).get("lamed", 0) > server.sim.tick, "6+4 and 5 for the mark, and the guard limps: %s" % [story])
+	body.bonus_ready_at = 0
+	await _send(ranger, "hound", {"order": "attack", "target": 100})
+	t.check(dog.order == "attack" and _body(friend, dog.id).get("order", "") == "attack", "the friend sees it sent")
+	await _send(ranger, "skill", {"n": 2, "alt": false, "target": 0, "aim": Vector3.ZERO})
+	dog.hp = 2
+	var key: String = ranger.resume_key
+	ranger.leave()
+	await _wait(0.3)
+	t.check(_body(friend, dog.id).get("hp", 0) == 2, "the hound stays with the body of its owner")
+	var back: Node = await _join("", "ranger", "Мирон", key)
+	var mine := _body(back, back.seat)
+	t.check(back.seat == ranger.seat and mine.get("marks", -1) == C.MARKS - 1 and mine.get("snaring", false) and mine.get("arrows", 0) == arrows - 1 and _body(back, 100).get("marked", []) == [back.seat]
+		and _body(back, dog.id).get("order", "") == "attack" and _body(back, dog.id).get("hp", 0) == 2, "a returning ranger finds the mark, the vines, the arrows and the hound as they were")
+	await _close([gm, ranger, friend, back])
 
 
 func _proposals() -> void:

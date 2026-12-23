@@ -26,6 +26,7 @@ for _name,_s in (("Left",-1),("Right",1)):
     JOINTS[_name+"Foot"]=(_name+"Shin",(.14*_s,0,.11))
 # The wizard's open book: the left cover lies on the palm, the right one ("Leaf") closes over
 # it, a loose page turns between them and carries the rune of the spell being prepared.
+JOINTS["OffItem"]=("LeftForearm",(-.41,-.126,.887)) # the second blade of a ranger; the bow shares the hand
 JOINTS["Leaf"]=("LeftItem",(-.41,-.18,.965))
 JOINTS["Page"]=("LeftItem",(-.41,-.18,.967))
 JOINTS["Rune"]=("Page",(-.325,-.18,.974))
@@ -414,12 +415,12 @@ def robe(c1,c2,edge):
 def cape(c1,lining,low=.36):
     use('Cape')
     shell(0,-.01,[(low,.36,.33),(low+.03,.362,.332),(.8,.335,.285),(1.15,.345,.25),(1.37,.25,.2),(1.43,.17,.155)],[122,122,116,104,90,80],c1,12,.02,lining)
-def bow(center,u,v,wood,grip=HIDE):
+def bow(center,u,v,wood,grip=HIDE,size=1.0):
     """u runs along the limbs, v points from the target to the archer."""
     pts=[]
     for i in range(-6,7):
         t=i/6
-        pts.append(add(add(center,mul(u,t*.56)),mul(v,.19*t*t-.05*abs(t)**6)))
+        pts.append(add(add(center,mul(u,t*.56*size)),mul(v,(.19*t*t-.05*abs(t)**6)*(.6+.4*size))))
     for i,(a,b) in enumerate(zip(pts,pts[1:])):
         k=abs(i-5.5)/6
         rod(a,b,.021-.011*k,wood,6)
@@ -1414,6 +1415,172 @@ def paladin(style):
     strip([at(-.1,.05,-.02),at(-.05,.05,-.17),at(.05,.05,-.17),at(.1,.05,-.02)],.022,HIDE)
     use('RightItem'); oathblade(style)
 
+# --- the ranger and the hound -------------------------------------------------------
+
+def scimitar(grip,axis,length,hilt=BRASS,wrap=HIDE):
+    """A light curved blade: the edge below, the point rising."""
+    at=frame(grip,axis)
+    rod(at(-.08),at(.075),.02,wrap)
+    rod(at(-.11),at(-.08),.028,hilt,8,.02)
+    strip([at(.08,0,-.07),at(.09),at(.08,0,.06)],.014,hilt,6)
+    strip([at(.08,0,-.07),at(.02,0,-.075),at(-.06,0,-.045)],.009,hilt,5)
+    rows=[]
+    for i in range(7):
+        t=i/6; d=.09+(length-.09)*t; lift=.17*t*t; w=.03+.022*sin(pi*min(1,t*1.25))
+        if i==6:w=.002
+        rows.append([at(d,.009*(1-t*.6),lift),at(d,0,lift+w*.55),at(d,-.009*(1-t*.6),lift),at(d,0,lift-w)])
+    for j in range(6):
+        for i in range(4):
+            k=(i+1)%4
+            face([rows[j][i],rows[j][k],rows[j+1][k],rows[j+1][i]],[STEEL,BLUE,LIGHT,LIGHT][i])
+def quill(a,b,w,c,tip=None,out=(0,-1,0)):
+    """One long feather lying from a to b; out is where its face looks."""
+    along=sub(b,a); across=unit(cross(along,out))
+    p=[lerp(a,b,t) for t in (0,.3,.72,1)]
+    l=[add(p[0],mul(across,w*.35)),add(p[1],mul(across,w)),add(p[2],mul(across,w*.9)),p[3]]
+    r=[add(p[0],mul(across,-w*.35)),add(p[1],mul(across,-w)),add(p[2],mul(across,-w*.9)),p[3]]
+    lift=mul(unit(out),w*.28)
+    for i in range(3):
+        shade=tip if tip and i==2 else c
+        m0,m1=add(p[i],lift),add(p[i+1],lift if i<2 else (0,0,0))
+        for q in ([l[i],l[i+1],m1,m0],[m0,m1,r[i+1],r[i]]):
+            face(q,shade);face(q,shade,True)
+def ranger(style):
+    skin=[SKIN,'b97f58','e6bf9c'][style]
+    c1,c2,edge,deep=[('4a5b3c','77623d','b9974f','202b22'),('d1b684','94754a','f3e7c6','57422b'),('dfe7e6','7c97a6','f8f4e9','31424e')][style]
+    dash=['a8512f','2f7f83','c0793a'][style]
+    trunk(c1,c1,deep)
+    for s in (-1,1):
+        legs(s,deep,HIDE if style!=2 else 'b9a88c',SHOE,c2 if style!=2 else edge,HIDE if style==0 else None)
+        sleeves(s,c1,HIDE if style!=2 else c2,False,HIDE if style!=1 else skin,(edge,c2) if s<0 and style==0 else None)
+        side(s,'Forearm') # bracers laced over the sleeve
+        for j in range(3):strip([(.358*s+.045*s+.092*sin(a),-.05-.09*cos(a)-.012*j,.985+.03*j) for a in (-1.1,-.4,.4,1.1)],.006,edge,4)
+    # a coat split in front, long behind: it streams on the run
+    skirt([(.36 if style==0 else .47,.325,.28),(.4 if style==0 else .5,.33,.285),(.68,.28,.222),(.88,.247,.18)],[edge,c1,c1])
+    use('SkirtFront'); front([(-.035,.84),(.035,.84),(.075,.5),(0,.43),(-.075,.5)],deep,-.312,.05)
+    use('Torso')
+    stack(0,0,[(.95,.247,.181),(1.1,.266,.196),(1.27,.322,.212),(1.36,.305,.194)],[HIDE if style!=2 else c2,c2 if style!=2 else c1,c2 if style!=2 else c1],12)
+    # the strap of the quiver and the knots that count the days on the trail
+    strip([(.28,-.09,1.37),(.13,-.215,1.24),(-.07,-.222,1.08),(-.22,-.15,.96)],.03,HIDE,6)
+    for i in range(4):
+        p=lerp((.13,-.238,1.24),(-.18,-.2,.99),.1+.26*i); gem(p[0],p[1],p[2],.018,.018,dash if i%2 else edge)
+    belt(HIDE,edge)
+    use('Hips')
+    for x,y,w in ((-.235,-.09,.075),(.16,.18,.12)):
+        box(x,y,.8,w,.075,.1,c2 if style!=2 else 'b9a88c'); box(x,y-.004,.84,w+.01,.08,.03,HIDE)
+    human(skin,['4a2f1c','2a2019','d8c49a'][style],"short" if style==0 else None)
+    if style==0: # a deep hood, a scarf over the mouth, a cloak on one shoulder
+        hood(c1,deep,.08)
+        use('Head')
+        stack(0,-.012,[(1.40,.16,.16,0,-.02),(1.47,.15,.155,0,-.018),(1.545,.152,.168,0,-.008),(1.56,.15,.166,0,-.006)],[dash,dash,'8a3f24'],14)
+        front([(-.12,1.79),(0,1.75),(.12,1.79),(.0,1.86)],c2,-.215,.05)
+        cape(c1,deep,.34)
+        use('Torso')
+        for j,(z,w,d) in enumerate(((1.24,.37,.262),(1.33,.352,.248),(1.41,.27,.21))): # leaves of oiled leather, row over row
+            n=16-2*j
+            for i in range(n):
+                a=TAU*(i+.5*(j%2))/n
+                if cos(a)>.93 and j<2:continue
+                p=(w*sin(a)*.93,-d*cos(a)*.93,z+.055); q=(w*1.05*sin(a),-d*1.05*cos(a),z-.07)
+                quill(p,q,.052,[c1,c2,'5f7046'][(i+j)%3],None,(sin(a),-cos(a),.25))
+    elif style==1: # a mantle of heron feathers, a wound cloth and eye-glasses against the sand
+        use('Head')
+        stack(0,0,[(1.665,.178,.186,0,.004),(1.7,.196,.204,0,.004),(1.78,.198,.206,0,.008),(1.86,.14,.15,0,.014),(1.9,.05,.06,0,.02)],[dash,edge,edge,c1],14)
+        strip([(-.17,-.07,1.74),(0,-.215,1.79),(.18,-.04,1.72)],.026,c1,6)
+        strip([(.19,-.02,1.76),(0,-.19,1.7),(-.19,0,1.72)],.022,c1,6)
+        for s in (-1,1):
+            rod((s*.066,-.2,1.735),(s*.066,-.236,1.742),.05,BRASS,10,.046); rod((s*.066,-.236,1.742),(s*.066,-.242,1.743),.036,FROST,10)
+            strip([(s*.11,-.2,1.735),(s*.17,-.08,1.73),(s*.19,.03,1.73)],.012,HIDE,4)
+        strip([(.1,.17,1.74),(.14,.25,1.6),(.12,.27,1.42),(.16,.27,1.26)],.038,dash,6)
+        stack(0,.005,[(1.385,.175,.155),(1.44,.195,.18),(1.505,.165,.16)],[dash,dash],12)
+        use('Torso')
+        for j,(z,w,d,long) in enumerate(((1.36,.3,.215,.34),(1.4,.27,.195,.24),(1.44,.2,.16,.16))):
+            n=18-2*j
+            for i in range(n):
+                a=TAU*(i+.5*(j%2))/n
+                if cos(a)>.8 and j==0:continue
+                p=(w*sin(a),-d*cos(a),z); q=((w+.13)*sin(a),-(d+.09)*cos(a)+.02,z-long*(.85+.15*(i%2)))
+                quill(p,q,.045,[('8f9aa2','2f3a44'),('c3c9c8','5a6670'),('f3efe4',None)][j][0],[('8f9aa2','2f3a44'),('c3c9c8','5a6670'),('f3efe4',None)][j][1],(sin(a),-cos(a),.4))
+        use('Cape')
+        for i in range(7): # the tail feathers down the back
+            x=(i-3)*.075; quill((x*.7,.2,1.3),(x*1.35,.33,.62+.045*abs(i-3)),.055,'8f9aa2' if i%2 else 'c3c9c8','2f3a44',(0,1,.1))
+    else: # a parka with a ruff of fur and slit glasses carved of bone
+        hood(c1,deep,.0)
+        use('Head')
+        for i in range(17):
+            a=-2.45+4.9*i/16
+            p=(.19*sin(a),-.185,1.655+.2*cos(a)); q=(.275*sin(a),-.215-.03*(i%2),1.655+.285*cos(a))
+            quill(p,q,.045,edge if i%2 else 'cfc4ae',None,(0,-1,.1))
+        strip([(-.16,-.13,1.65),(0,-.2,1.65),(.16,-.13,1.65)],.034,BONE,6)
+        for s in (-1,1):box(s*.062,-.224,1.65,.07,.02,.012,INK)
+        strip([(-.15,-.12,1.655),(-.19,.03,1.67),(0,.2,1.69),(.19,.03,1.67),(.15,-.12,1.655)],.01,HIDE,4)
+        use('Torso')
+        stack(0,.01,[(1.36,.3,.215),(1.43,.24,.195),(1.49,.18,.17)],[edge,'cfc4ae'],14)
+        tuft(0,.0,1.41,.27,.2,.09,edge,17,.03)
+        for z in (1.02,1.12,1.22):rod((-.03,-.215-.01*(z>1.1),z),(.05,-.215-.01*(z>1.1),z+.004),.014,BONE,6,.008)
+        use('SkirtFront'); tuft(0,0,.485,.327,.282,.075,edge,15,.012)
+        use('SkirtBack'); tuft(0,0,.485,.327,.282,.075,edge,15,.012)
+        for s in (-1,1):
+            side(s,'Shin'); tuft(s*.14,-.004,.385,.114,.118,.09,edge,9)
+            side(s,'Forearm'); tuft(.358*s+.045*s,-.055,1.09,.1,.107,.05,edge,9,.01)
+        use('Hips')
+        for i in range(3):rod((.2+.03*i,-.17,.86),(.21+.035*i,-.2,.72+.02*(i%2)),.012,BONE,5,.004) # hooks of walrus ivory
+    wood=['6a4426','b08a54','8a6f5a'][style]
+    use('Torso')
+    quiver((-.15,.29,.93),(.17,.25,1.47),HIDE if style!=2 else c2,[dash,WHITE,'8fb4c4'][style])
+    use('LeftItem'); bow(HAND_L,(0,1,0),(0,0,1),wood,dash,1.42)
+    use('BackItem'); bow((.03,.36,1.16),unit((.55,0,.83)),(0,-.55,0),wood,dash,1.42)
+    use('RightItem'); scimitar(HAND,(.1,-1,.06),.7,edge)
+    use('OffItem'); blade(HAND_L,(-.12,-1,.1),.56,.032,edge)
+    use('Stowed')
+    for s,l in ((-1,.46),(1,.54)):
+        rod((s*.262,-.05,.9),(s*.315,.05+l*.74,.9-l*.62),.036,HIDE if style!=2 else c2,8,.018)
+        rod((s*.262,-.05,.9),(s*.258,-.085,.93),.043,edge,8)
+        rod((s*.258,-.085,.93),(s*.246,-.19,1.0),.02,WOOD,8)
+        rod((s*.246,-.19,1.0),(s*.243,-.215,1.017),.029,edge,8)
+def hound(style):
+    """A mastiff in its owner's colours: short coat, hanging ears, a broad jaw."""
+    top,mid,low=[('8a5a32','b27a45','e6c48c'),('c39a5e','e0c08a','f6ead0'),('59636b','a9b6ba','f2f2ec')][style]
+    dash=['a8512f','2f7f83','c0793a'][style]
+    mask=['3a261c','7a5836','2b333a'][style]
+    use('Torso')
+    limb([(0,-.27,.55,.05,.07),(0,-.215,.535,.12,.15),(0,-.07,.5,.142,.175),(0,.07,.52,.126,.145),(0,.12,.53,.108,.125)],top,mid,low,12)
+    use('Hips')
+    limb([(0,.03,.525,.112,.128),(0,.18,.55,.112,.118),(0,.3,.55,.115,.125),(0,.375,.54,.075,.09),(0,.41,.54,.03,.035)],top,mid,low,12)
+    use('Head')
+    limb([(0,-.15,.57,.105,.13),(0,-.25,.645,.092,.112),(0,-.33,.7,.085,.09)],top,mid,low,12)
+    limb([(0,-.27,.72,.055,.045),(0,-.32,.735,.096,.086),(0,-.395,.735,.1,.085),(0,-.455,.715,.074,.066)],top,mid,low,12)
+    for s in (-1,1): # ears folded over: that is a dog and not a wolf
+        a=(s*.07,-.335,.805); b=(s*.125,-.35,.79); c=(s*.142,-.375,.69); d=(s*.108,-.4,.655); e=(s*.092,-.33,.72)
+        for q in ([a,b,c,e],[e,c,d]):
+            face(q,mask);face(q,mask,True)
+        strip([a,b,c,d],.013,mask,5)
+    eyes_(.05,-.462,.752,.014,.012,INK)
+    for s in (-1,1):rod((s*.05,-.455,.778),(s*.052,-.468,.78),.012,low if style!=1 else mask,5)
+    use('Snout')
+    limb([(0,-.42,.7,.066,.056),(0,-.52,.688,.055,.046),(0,-.58,.686,.05,.043),(0,-.6,.688,.034,.03)],mask,mask,mask,10)
+    limb([(0,-.575,.722,.026,.016),(0,-.612,.712,.024,.018)],INK,n=8)
+    for s in (-1,1):limb([(s*.034,-.5,.672,.018,.026),(s*.036,-.565,.652,.018,.026),(s*.03,-.59,.66,.01,.014)],mask,n=6) # the heavy lips
+    use('Jaw'); limb([(0,-.4,.668,.045,.024),(0,-.52,.65,.034,.016),(0,-.57,.65,.022,.01)],'b0565a',low,low,8)
+    use('Tail'); limb([(0,.36,.565,.03,.03),(0,.44,.58,.024,.024),(0,.52,.63,.02,.02)],top,mid,low,8)
+    use('TailTip'); limb([(0,.5,.615,.02,.02),(0,.57,.69,.016,.016),(0,.6,.78,.012,.012),(0,.595,.81,.003,.003)],top,mid,low,8)
+    paws('hound',((.058,.038,.028,.042),(.07,.044,.028,.04)),mid,low,.3)
+    # the owner's scarf and a bell, so that it is never taken for a wolf
+    axis=unit((0,.78,-.62)); v=cross((1,0,0),axis); n=16
+    use('Head')
+    def at(a,r=0,along=0):return ((.108+r)*sin(a),-.2+v[1]*(.128+r)*cos(a)+axis[1]*along,.6+v[2]*(.128+r)*cos(a)+axis[2]*along)
+    strip([at(TAU*i/n) for i in range(n+1)],.026,dash,6)
+    strip([at(TAU*i/n,.004,.03) for i in range(n+1)],.018,dash,6)
+    c=at(pi,.02,.02)
+    if style==1:
+        for i in range(3):quill(at(pi+.25*(i-1),.01,0),add(at(pi+.35*(i-1),.045,0),(0,.0,-.13)),.022,'c3c9c8','2f3a44',(0,-1,0))
+    elif style==2:
+        for i in range(-2,3):
+            p=at(pi+.35*i,.012); rod(p,add(p,(.006*i,-.004,-.06)),.011,BONE,5,.003)
+    else:
+        for s in (-1,1):quill(at(pi,.01,0),add(c,(s*.05,-.012,-.12)),.028,dash,None,(0,-1,0))
+    stack(c[0],c[1]-.012,[(c[2]-.045,.01,.01),(c[2]-.035,.03,.03),(c[2]-.005,.026,.026),(c[2]+.008,.01,.01)],BRASS,8)
+
 # --- the druid and the beasts a druid turns into ---------------------------------
 
 def limb(points,top,side_=None,belly=None,n=10):
@@ -1589,7 +1756,8 @@ def druid(style):
 BEASTS={
     "wolf":{"x":(.105,.095),"front":[(-.17,.57),(-.115,.36),(-.17,.13)],"hind":[(.31,.6),(.23,.39),(.39,.2)],"head":(-.22,.68),"jaw":(-.5,.79),"tail":(.43,.64),"tip":(.6,.52),"mid":(.07,.6)},
     "bear":{"x":(.165,.165),"front":[(-.26,.72),(-.21,.42),(-.27,.13)],"hind":[(.36,.7),(.27,.43),(.4,.16)],"head":(-.32,.84),"jaw":(-.6,.92),"tail":(.55,.76),"tip":(.6,.72),"mid":(.05,.74)},
-    "cat":{"x":(.038,.036),"front":[(-.095,.185),(-.08,.11),(-.1,.035)],"hind":[(.115,.195),(.082,.125),(.142,.065)],"head":(-.12,.22),"jaw":(-.205,.275),"tail":(.17,.21),"tip":(.25,.27),"mid":(.0,.2)}}
+    "cat":{"x":(.038,.036),"front":[(-.095,.185),(-.08,.11),(-.1,.035)],"hind":[(.115,.195),(.082,.125),(.142,.065)],"head":(-.12,.22),"jaw":(-.205,.275),"tail":(.17,.21),"tip":(.25,.27),"mid":(.0,.2)},
+    "hound":{"x":(.098,.088),"front":[(-.16,.48),(-.11,.3),(-.155,.11)],"hind":[(.275,.51),(.2,.33),(.335,.165)],"head":(-.2,.58),"jaw":(-.42,.68),"tail":(.375,.555),"tip":(.51,.62),"mid":(.06,.52)}}
 def beast_joints(kind):
     b=BEASTS[kind]
     out={"Hips":(None,(0,)+b["mid"]),"Torso":("Hips",(0,)+b["mid"]),"Head":("Torso",(0,)+b["head"]),"Snout":("Head",(0,)+b["head"]),"Jaw":("Snout",(0,)+b["jaw"]),"Tail":("Hips",(0,)+b["tail"]),"TailTip":("Tail",(0,)+b["tip"])}
@@ -1727,6 +1895,8 @@ CAST={"fighter_channel":(warrior,0),"fighter_veteran":(warrior,1),"fighter_beaco
     "bard_minstrel":(bard,0),"bard_herald":(bard,1),"bard_skald":(bard,2),
     "monk_silence":(monk,0),"monk_pier":(monk,1),"monk_heron":(monk,2),
     "paladin_dawn":(paladin,0),"paladin_harbor":(paladin,1),"paladin_vow":(paladin,2),
+    "ranger_trail":(ranger,0),"ranger_heron":(ranger,1),"ranger_ice":(ranger,2),
+    "hound_trail":(hound,0),"hound_heron":(hound,1),"hound_ice":(hound,2),
     "druid_kelp":(druid,0),"druid_antler":(druid,1),"druid_thorn":(druid,2),
     "wolf_kelp":(wolf,0),"wolf_antler":(wolf,1),"wolf_thorn":(wolf,2),
     "bear_kelp":(bear,0),"bear_antler":(bear,1),"bear_thorn":(bear,2),

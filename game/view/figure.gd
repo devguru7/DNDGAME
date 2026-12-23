@@ -11,11 +11,12 @@ const BeastMotion := preload("res://view/beast_motion.gd")
 const Forms := preload("res://core/forms.gd")
 const Wild := preload("res://view/wild.gd")
 const Wind := preload("res://view/wind.gd")
+const Trail := preload("res://view/trail.gd")
 const Oath := preload("res://view/oath.gd")
 const Monk := preload("res://sim/monk.gd") # only for the order of the blows
 
 const PAINT := {"fighter": Color(0.62, 0.20, 0.16), "wizard": Color(0.17, 0.30, 0.62), "guard": Color(0.33, 0.36, 0.34),
-	"rogue": Color(0.28, 0.20, 0.34), "barbarian": Color(0.55, 0.40, 0.28), "bard": Color(0.18, 0.44, 0.37), "priest": Color(0.82, 0.76, 0.60), "druid": Color(0.26, 0.40, 0.24), "monk": Color(0.50, 0.55, 0.57), "paladin": Color(0.72, 0.68, 0.58),
+	"rogue": Color(0.28, 0.20, 0.34), "barbarian": Color(0.55, 0.40, 0.28), "bard": Color(0.18, 0.44, 0.37), "priest": Color(0.82, 0.76, 0.60), "druid": Color(0.26, 0.40, 0.24), "monk": Color(0.50, 0.55, 0.57), "ranger": Color(0.36, 0.40, 0.24), "paladin": Color(0.72, 0.68, 0.58),
 	"lookout": Color(0.24, 0.36, 0.22), "keeper": Color(0.10, 0.27, 0.30), "mechanic": Color(0.45, 0.33, 0.22)}
 const SHIELDS: Array[String] = ["fighter", "priest", "druid", "paladin"] # the left arm carries one
 const MUZZLE := {"wolf": Vector3(0, -0.2, -0.12), "bear": Vector3(0, -0.2, -0.16), "cat": Vector3(0, -0.09, -0.12)} # out of the crosshair
@@ -39,6 +40,7 @@ var busy := false # hands at a lock, a mirror or a rope
 var _leg_out := false
 var calm := false # Patient Defense: waiting for the blow
 var glowing := false # marked by a starry wisp
+var hunted := false # carries the player's own mark, not just somebody's
 
 var _collider: CollisionShape3D
 
@@ -60,6 +62,9 @@ var _back_shield: Node3D # where the shield hangs while both hands hold the swor
 var _die: MeshInstance3D # the bard's gift floats by the shoulder until it is thrown
 var _dream: Node3D # splinters of the hypnotic pattern before the eyes
 var _fetters: Node3D # roots around the shins
+var _vines: Node3D # an ensnaring strike still holding
+var _sign: Node3D # a hunter's mark over the head
+var _sign_own := false
 var _calm: Node3D # two slow arcs around one who only defends
 var _stars: Node3D # they circle over a stunned head
 var _glow: Node3D # the light that lies on a hallowed blade
@@ -76,10 +81,10 @@ func _part(parent: Node3D, size: Vector3, at: Vector3, color: Color, emission :=
 
 func build(actor_kind: String, outfit := "", beast := "") -> void:
 	kind = actor_kind
-	form = beast if Forms.ALL.has(beast) else ""
-	var shape: Dictionary = Forms.ALL.get(form, {"height": Forms.TALL, "radius": C.ACTOR_RADIUS})
-	look = C.look_or_default(kind, outfit)
-	if not own and solid:
+	form = "hound" if kind == "hound" else beast if Forms.ALL.has(beast) else ""
+	var shape: Dictionary = {"height": Forms.TALL, "radius": C.ACTOR_RADIUS} if form == "" else Forms.body(form)
+	look = C.look_or_default("ranger" if kind == "hound" else kind, outfit)
+	if not own and solid and kind != "hound": # everybody walks through a dog
 		# Others block the predicted body here the way they do on the server.
 		var body := StaticBody3D.new()
 		body.collision_layer = C.LAYER_ACTOR
@@ -199,6 +204,17 @@ func _plain() -> void:
 			_part(arm_right, Vector3(0.75, 0.12, 0.12), Vector3(0, -0.56, -1.12), STEEL.darkened(0.3))
 			for side: float in [-0.33, 0.33]:
 				_part(arm_right, Vector3(0.12, 0.12, 0.3), Vector3(side, -0.56, -0.98), STEEL.darkened(0.3))
+		"ranger":
+			_part(trunk, Vector3(0.38, 0.22, 0.4), Vector3(0, 1.76, 0.03), paint.darkened(0.25))
+			_part(trunk, Vector3(0.6, 0.1, 0.4), Vector3(0, 1.4, 0), Arena.WOOD)
+			_part(trunk, Vector3(0.14, 0.62, 0.14), Vector3(0, 1.25, 0.25), Arena.WOOD.darkened(0.25)).rotation.z = 0.5
+			var longbow := _joint("LeftItem", arm_left, Vector3.ZERO)
+			for limb: Array in [[0.38, 0.22], [-0.38, -0.22]]:
+				_part(longbow, Vector3(0.05, 0.8, 0.05), Vector3(0, -0.56 + limb[0], -0.24), Arena.WOOD).rotation.x = limb[1]
+			for hand: Array in [["RightItem", arm_right, 0.62], ["OffItem", arm_left, 0.5]]:
+				var edge := _joint(hand[0], hand[1], Vector3.ZERO)
+				_part(edge, Vector3(0.05, 0.07, hand[2]), Vector3(0, -0.56, -float(hand[2]) / 2 - 0.05), STEEL)
+				_part(edge, Vector3(0.18, 0.06, 0.05), Vector3(0, -0.56, -0.05), Arena.BRASS)
 		"rogue":
 			_part(trunk, Vector3(0.36, 0.2, 0.38), Vector3(0, 1.76, 0.03), paint.darkened(0.3))
 			# The quiver across the back is how a rogue is told apart.
@@ -259,7 +275,14 @@ func apply(state: Dictionary) -> void:
 	target_yaw = state["yaw"]
 	if _collider != null:
 		_collider.disabled = state["dead"] or state.get("captured", false) or predicted or state.get("falling", false)
-	if kind == "rogue":
+	if kind == "ranger":
+		var bow: bool = state.get("weapon", "bow") == "bow"
+		_show("LeftItem", bow)
+		_show("Stowed", bow)
+		_show("RightItem", not bow)
+		_show("OffItem", not bow)
+		_show("BackItem", not bow)
+	elif kind == "rogue":
 		var archer: bool = state.get("weapon", "bow") == "bow"
 		_show("LeftItem", archer)
 		_show("Stowed", archer)
@@ -294,7 +317,7 @@ func apply(state: Dictionary) -> void:
 	elif state.get("hidden", false):
 		status = " · скрыт"
 	elif form != "":
-		status = " · " + str(Forms.ALL[form]["name"]).to_lower()
+		status = " · " + str(Forms.body(form)["name"]).to_lower()
 	elif state.get("rage", 0) > 0:
 		status = " · в ярости"
 	_label.text = "" if own else "%s\n%d/%d HP%s" % [state["name"], state["hp"], state["max_hp"], status]
@@ -333,7 +356,7 @@ static func _gem(size: float, color: Color) -> MeshInstance3D:
 
 ## Where the things that float around a head are.
 func _crown() -> float:
-	return 1.72 if form == "" else float(Forms.ALL[form]["height"]) + 0.12
+	return 1.72 if form == "" else float(Forms.body(form)["height"]) + 0.12
 
 
 func dreaming() -> bool:
@@ -361,10 +384,25 @@ func _show_gifts(state: Dictionary) -> void:
 		_dream.visible = dreams
 	var held: bool = Conditions.spellbound(state, "entangle") and not state["dead"]
 	if held and _fetters == null:
-		_fetters = Wild.fetters(float(C.MONSTERS.get(kind, Forms.ALL.get(form, {})).get("radius", C.ACTOR_RADIUS)))
+		_fetters = Wild.fetters(float(C.MONSTERS.get(kind, Forms.body(form)).get("radius", C.ACTOR_RADIUS)))
 		add_child(_fetters)
 	if _fetters != null:
 		_fetters.visible = held
+	var bound: bool = Conditions.spellbound(state, "ensnare") and not state["dead"]
+	if bound and _vines == null:
+		_vines = Trail.bonds(float(C.MONSTERS.get(kind, Forms.body(form)).get("radius", C.ACTOR_RADIUS)), 1.8 * _body.scale.y if form == "" else float(Forms.body(form)["height"]))
+		add_child(_vines)
+	if _vines != null:
+		_vines.visible = bound
+	var marked: bool = not state.get("marked", []).is_empty() and not state["dead"] and not state.get("captured", false)
+	if marked and (_sign == null or _sign_own != hunted):
+		if _sign != null:
+			_sign.queue_free()
+		_sign = Trail.sign(hunted)
+		_sign_own = hunted
+		add_child(_sign)
+	if _sign != null:
+		_sign.visible = marked
 	var stunned: bool = state["hp"] > 0 and "stunned" in Conditions.present(state)
 	if stunned and _stars == null:
 		_stars = Node3D.new()
@@ -384,7 +422,7 @@ func _show_gifts(state: Dictionary) -> void:
 		_glow.visible = hallowed
 	var burns: bool = state.get("searing", false) and state["hp"] > 0
 	if burns and _flames == null:
-		_flames = Oath.flames(float(C.MONSTERS.get(kind, Forms.ALL.get(form, {})).get("radius", C.ACTOR_RADIUS)))
+		_flames = Oath.flames(float(C.MONSTERS.get(kind, Forms.body(form)).get("radius", C.ACTOR_RADIUS)))
 		add_child(_flames)
 	if _flames != null:
 		_flames.visible = burns and not _first_person
@@ -480,12 +518,12 @@ func set_first_person(on: bool) -> void:
 ## Both hands come forward to shape a spell; a priest lifts the open hand.
 func cast(clip := "") -> void:
 	if form != "":
-		_motion.play("howl")
+		_motion.play("bark" if form == "hound" else "howl")
 		return
 	if clip != "":
 		_motion.play(clip)
 		return
-	_motion.play({"priest": "raise", "bard": "sweep", "monk": "breathe", "paladin": "raise"}.get(kind, "cast"))
+	_motion.play({"priest": "raise", "bard": "sweep", "monk": "breathe", "paladin": "raise", "ranger": "point"}.get(kind, "cast"))
 
 
 ## A short tune: for a friend, or under a whispered word.
@@ -540,7 +578,7 @@ func swing(move := "") -> void:
 			_show_leg(true)
 		return
 	if form != "":
-		_motion.play({"wolf": "bite", "cat": "scratch"}.get(form, "claw" if _swings % 2 == 1 else "claw_left"))
+		_motion.play({"wolf": "bite", "cat": "scratch", "hound": "bite"}.get(form, "claw" if _swings % 2 == 1 else "claw_left"))
 		return
 	var clip := "slash" if _swings % 2 == 1 else "backslash"
 	match kind:
@@ -556,6 +594,8 @@ func swing(move := "") -> void:
 			clip = "smash" if data.get("react", "") == "on" else "raise"
 		"bard":
 			clip = "jeer"
+		"ranger": # the server names the blade; the bow has nothing to name
+			clip = {"straight": "stab", "curved": "reap"}.get(move, "loose")
 		"barbarian":
 			clip = "chop" if _swings % 2 == 1 else "mow"
 	_motion.play(clip)
@@ -611,7 +651,7 @@ func _process(delta: float) -> void:
 		_body.position.y = lerpf(_body.position.y, 0.27 * _body.scale.x if down else 0.0, 1.0 - exp(-delta * 12.0))
 	else: # a beast lies on its side
 		_body.rotation.z = _body.rotation.z + delta * 6.0 if falling and not _first_person else lerp_angle(_body.rotation.z, PI / 2 if lies else 0.0, 1.0 - exp(-delta * 12.0))
-		var height: float = Forms.ALL[form]["height"]
+		var height: float = Forms.body(form)["height"]
 		_body.position.x = lerpf(_body.position.x, height * 0.6 if lies else 0.0, 1.0 - exp(-delta * 12.0))
 		_body.position.y = lerpf(_body.position.y, height * 0.19 if lies else 0.0, 1.0 - exp(-delta * 12.0))
 	if _die != null and _die.visible:
@@ -619,6 +659,9 @@ func _process(delta: float) -> void:
 		_die.position.y = _crown() + 0.03 * sin(Time.get_ticks_msec() * 0.003)
 	if _leg_out and _motion.playing() != "kick":
 		_show_leg(false)
+	if _sign != null and _sign.visible: # it hangs above the name and slowly turns
+		_sign.position = Vector3(0, (_label.position.y if not lies else 1.0) + 0.42 + 0.05 * sin(Time.get_ticks_msec() * 0.004), 0)
+		_sign.rotation.y += delta * 1.5
 	if _stars != null and _stars.visible:
 		_stars.rotation.y += delta * 4.0
 	if calm and _calm == null:
@@ -653,7 +696,7 @@ func _process(delta: float) -> void:
 		hold = "haft"
 	elif calm:
 		hold = "calm"
-	elif data.get("hidden", false) and (kind == "rogue" or form != ""):
+	elif data.get("hidden", false) and (kind in ["rogue", "ranger"] or form != ""):
 		hold = "sneak"
 	if _frozen and not down:
 		return # not a muscle moves

@@ -11,9 +11,9 @@ const READABLE := [1, 2] # 1: before the looks, heroes get the first one of thei
 const MAGIC := "THIRDBELL-SAVE"
 
 const MATCH_FIELDS := ["tick", "result", "cargo", "rope_hp", "cargo_hit_at", "settle_at", "burn_at",
-	"friendly_fire", "hazards", "_effects", "_next_hazard", "placed"]
+	"friendly_fire", "hazards", "_effects", "_next_hazard", "placed", "trails"]
 # Rebuilt, saved in their own part, or tied to this launch of the server.
-const MATCH_SKIPPED := ["dice", "_legs", "actors", "brains", "mission", "proposals", "arena", "events", "epoch",
+const MATCH_SKIPPED := ["dice", "_legs", "actors", "brains", "hounds", "mission", "proposals", "arena", "events", "epoch",
 	"ctrl_ver", "guard_ver", "phase", "paused", "gm_body", "guard_spawn", "guard_attacks", "_next_event", "_seats"]
 
 const ACTOR_FIELDS := ["seat", "hp", "max_hp", "yaw", "attack_ready_at", "dodge_ready_at", "dodge_until", "dodge_dir",
@@ -26,7 +26,8 @@ const ACTOR_FIELDS := ["seat", "hp", "max_hp", "yaw", "attack_ready_at", "dodge_
 	"rages", "rage_until", "rage_ends", "reckless", "reckless_until", "frenzy_at", "cleave_at", "hatchets", "verses", "bardic_until", "flee_until", "flee_to",
 	"shapes", "shape", "form", "form_until", "claw_at", "trip_at", "stray", "lit_until",
 	"poise", "renewed", "style", "stunning", "stun_at", "flurry", "combo", "daggers", "patient_until", "shaken_until",
-	"smite", "smiting", "smite_free", "lay", "portion", "blade_until", "sense_until", "searing"]
+	"smite", "smiting", "smite_free", "lay", "portion", "blade_until", "sense_until", "searing",
+	"marks", "prey", "prey_used", "prey_at", "snaring", "nick_at", "offhand", "owner_id", "quarry", "stride_until", "lamed_until", "trodden"]
 # Identity, data rebuilt from the config, and whatever keys were held before the pause.
 const ACTOR_SKIPPED := ["id", "focus", "kind", "look", "stats", "moving", "radius", "base_speed", "tall", "_capsule", "buffered", "slowed", "fears",
 	"wish", "running", "input_until"]
@@ -78,6 +79,8 @@ static func capture(m: Node) -> Dictionary:
 			"fields": _take(actor, ACTOR_FIELDS)}
 		if m.brains.has(id):
 			body["brain"] = _take(m.brains[id], BRAIN_FIELDS)
+		if m.hounds.has(id):
+			body["brain"] = _take(m.hounds[id], BRAIN_FIELDS)
 		bodies.append(body)
 	return {"match": _take(m, MATCH_FIELDS), "bodies": bodies, "mission": _take(m.mission, MISSION_FIELDS),
 		"proposals": _take(m.proposals, PROPOSAL_FIELDS), "dice": m.dice.save_state()}

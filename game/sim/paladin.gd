@@ -174,7 +174,7 @@ static func _lay(m: Node, actor: Actor, target: Actor) -> String:
 		return reason
 	if actor.lay <= 0:
 		return EMPTY_HANDS
-	var ally := target if target != null and target.is_hero() else actor
+	var ally := target if target != null and not target.is_foe() else actor
 	if ally.dead or ally.captured or ally.falling_until > 0:
 		return "Эту цель уже не вылечить"
 	if ally != actor and (actor.flat_distance(ally.position) > C.REACH + 0.3 or absf(actor.position.y - ally.position.y) > 1.2):
@@ -198,7 +198,7 @@ static func _command(m: Node, actor: Actor, target: Actor) -> String:
 	var reason: String = m.Powers._main_ready(m, actor)
 	if reason != "":
 		return reason
-	if target == null or target.is_hero() or not target.in_fight():
+	if target == null or not target.is_foe() or not target.in_fight():
 		return "Наведите на врага"
 	if Ailments.charmed_by(actor, target):
 		return m.Powers.CHARMED
@@ -253,7 +253,7 @@ static func sensed(m: Node, actor: Actor) -> Array:
 ## every throw: nobody has to notice who came, left, fell or was loaded from a file.
 static func aura(m: Node, actor: Actor) -> int:
 	var best := 0
-	if actor.is_hero():
+	if not actor.is_foe():
 		for other: Actor in m.actors.values():
 			if other.kind == "paladin" and other.can_act() and (other == actor or _inside(m, other, actor)):
 				best = maxi(best, C.AURA_BONUS)

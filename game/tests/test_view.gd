@@ -9,6 +9,7 @@ const Client := preload("res://net/client.gd")
 const View := preload("res://view/game_view.gd")
 const Main := preload("res://main.gd")
 const Forms := preload("res://core/forms.gd")
+const Ranger := preload("res://sim/ranger.gd")
 const SpellPage := preload("res://view/spell_page.gd")
 
 var t: SceneTree
@@ -79,7 +80,7 @@ func _press(code: Key) -> void:
 ## Whatever the server reports reaches the player, and one name never means two things.
 func _names() -> void:
 	const QUIET := ["settled"] # for the bots only
-	const SHARED := ["afflicted", "found", "stage", "wall", "check", "blast", "heal"] # one story told from two files
+	const SHARED := ["afflicted", "found", "stage", "wall", "check", "blast", "heal", "shot", "tripped", "hound"] # one story told from two files
 	var sent := {}
 	var call_of := RegEx.create_from_string("(?:\\bemit\\(|\"event\": )\"(\\w+)\"") # directly or through a shared throw
 	for folder: String in ["res://sim", "res://net"]:
@@ -194,7 +195,7 @@ func _classes() -> void:
 				var late: int = _server.sim.tick + 176
 				state.merge({"attack_ready": late, "bonus_ready": late, "dodge_ready": late, "style": style[0], "stunning": pick % 2 == 0, "renewed": pick > 1,
 					"reckless": pick % 2 == 0, "smite": ["divine", "searing", "shining"][pick % 3], "smiting": pick > 1, "portion": 25, "grip": ["two", "shield"][pick % 2], "shape": ["wolf", "bear", "cat", "bear"][pick], "conc": "storm" if pick > 1 else "",
-					"weapon": ["bow", "sword"][pick % 2], "trick": C.TRICKS[pick % C.TRICKS.size()][0]}, true)
+					"weapon": ["bow", "sword"][pick % 2], "trick": C.TRICKS[pick % C.TRICKS.size()][0], "snaring": pick % 2 == 0}, true)
 				var line: String = _view._abilities(state, _server.sim.tick)
 				var wide := bar.get_theme_font("font").get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, bar.get_theme_font_size("font_size")).x
 				if wide > widest:
@@ -203,7 +204,8 @@ func _classes() -> void:
 		t.check(widest <= 1330.0, "%s: so does the longest it can be (%d: %s)" % [cls, widest, worst])
 		var spent: int = 9 - int(actor.slots[0]) - int(actor.slots[1]) - int(actor.slots[2])
 		var used: bool = {"fighter": actor.winds < C.SECOND_WINDS, "rogue": actor.weapon == "sword", "barbarian": actor.rages < C.RAGES and actor.hatchets < C.HATCHETS, "druid": actor.shapes < C.SHAPES and actor.form == "wolf",
-			"monk": actor.poise < C.POISE and actor.daggers < C.DAGGERS, "paladin": actor.smiting and actor.lay < C.LAY_POOL and actor.sparks < C.SPARKS and actor.slots[0] < 4}.get(cls, spent > 0)
+			"monk": actor.poise < C.POISE and actor.daggers < C.DAGGERS, "paladin": actor.smiting and actor.lay < C.LAY_POOL and actor.sparks < C.SPARKS and actor.slots[0] < 4,
+			"ranger": actor.marks < C.MARKS and actor.snaring and _server.sim.actors[C.HOUND_ID + seat].order != "heel" and actor.slots[1] < 2}.get(cls, spent > 0)
 		t.check(used and actor.react != C.REACTIONS[cls][0][0], "%s: the class keys change the hero on the server" % cls)
 		actor.attack_ready_at = 0
 		var arrows: int = actor.arrows
@@ -214,9 +216,9 @@ func _classes() -> void:
 		_client.send_command("attack", {"target": 100, "rope": false, "brace": "", "aim": _view._aim["aim"]})
 		await _frames(8)
 		t.check(actor.attack_ready_at > 0, "%s: the attack is accepted from the eyes view" % cls)
-		if cls == "rogue" and actor.weapon == "bow":
+		if cls in ["rogue", "ranger"] and actor.weapon == "bow":
 			t.check(actor.arrows == arrows - 1, "one arrow per shot in either view")
-		if cls in ["druid", "paladin"]:
+		if cls in ["druid", "paladin", "ranger"]:
 			await _healing_touch(actor)
 		_server.sim.remove_hero(seat)
 		await _leave()
@@ -311,7 +313,7 @@ func _beast() -> void:
 		t.check(over == 100 and _view._aim["target"] == 100, "%s: both cameras still aim at the foe" % form)
 		t.check(absf(_view._camera.global_position.y - hero.position.y - Forms.eyes(hero.state()) - 0.05) < 0.03, "%s: the eyes are at the beast's height" % form)
 		t.check(behind < 1.75 and behind >= 1.0, "%s: the camera behind sinks with the body (%.2f)" % [form, behind])
-		t.check(not _view._placed_ability("druid", 2) and not _view._placed_ability("druid", 3), "%s: no places for spells a beast cannot cast" % form)
+		t.check(not _view._placed_ability("druid", 2, false) and not _view._placed_ability("druid", 3, false), "%s: no places for spells a beast cannot cast" % form)
 		hero.attack_ready_at = 0
 		var before: int = hero.attack_ready_at
 		_view._attack(_view._aim)
@@ -332,7 +334,7 @@ func _beast() -> void:
 	sim.remove_hero(seat)
 	await _leave()
 	_server._seats.erase(seat)
-	for way: Array in [["wizard", 1], ["bard", 3]]:
+	for way: Array in [["wizard", 1], ["bard", 3], ["ranger", 3]]:
 		await _join(way[0], "herocode", port)
 		await _hints(way[0], [[way[1], false]], 30)
 		sim.remove_hero(_client.seat)
@@ -388,6 +390,10 @@ func _hints(kind: String, ways: Array, rounds: int) -> void:
 					touched_now.append(victim["actor"])
 			elif event["kind"] == "heal":
 				touched_now.append(event["data"]["target"])
+			elif event["kind"] == "spikes": # nobody is hurt yet: whoever stands in them is named
+				for other: Node in sim.actors.values():
+					if other.hp > 0 and Ranger.thorny(event["data"]["at"], other.position):
+						touched_now.append(other.id)
 		touched_now.sort()
 		var ids: Array = shown["ids"].duplicate()
 		ids.sort()

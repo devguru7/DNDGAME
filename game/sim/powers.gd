@@ -14,6 +14,7 @@ const Bard := preload("res://sim/bard.gd")
 const Druid := preload("res://sim/druid.gd")
 const Monk := preload("res://sim/monk.gd")
 const Paladin := preload("res://sim/paladin.gd")
+const Ranger := preload("res://sim/ranger.gd")
 
 
 # --- dice ------------------------------------------------------------------
@@ -56,13 +57,13 @@ static func rescue(m: Node, actor: Actor, face: int, bonus: int, goal: int, atta
 
 
 ## One saving throw. The helpless fail Strength and Dexterity automatically.
-static func save(m: Node, actor: Actor, ability: String, dc: int, cover := 0) -> Dictionary:
+static func save(m: Node, actor: Actor, ability: String, dc: int, cover := 0, favoured := false) -> Dictionary:
 	if actor.under("limp") and ability in ["str", "dex"]:
 		return {"face": 0, "bonus": 0, "bless": 0, "saved": false}
 	var bonus := int(actor.stats[ability + "_save"]) + cover + Paladin.aura(m, actor) - Ailments.burden(actor)
 	# Danger Sense helps a barbarian who can act, a rage every barbarian's Strength.
 	var better := actor.kind == "barbarian" and ((ability == "dex" and actor.can_act()) or (ability == "str" and raging(m, actor)))
-	better = better or ability == "dex" and Monk.evades(m, actor)
+	better = better or favoured or ability == "dex" and Monk.evades(m, actor)
 	var face := Rules.d20(m.dice, better, ability == "dex" and actor.has("restrained"))
 	var extra := bless_die(m, actor)
 	var last := rescue(m, actor, face, bonus + extra, dc)
@@ -74,7 +75,7 @@ static func save(m: Node, actor: Actor, ability: String, dc: int, cover := 0) ->
 ## the situation gives: 1 advantage, -1 disadvantage; the conditions add their own, a
 ## listener charmed by the hero is easier to talk to, and a bard performs by playing.
 static func check(m: Node, actor: Actor, skill: String, dc: int, mode := 0, listener: Actor = null) -> Dictionary:
-	var bonus := Skills.bonus(actor.stats, skill) - Ailments.burden(actor)
+	var bonus := Skills.bonus(actor.stats, skill) - Ailments.burden(actor) + (Ranger.hush(m, actor) if skill == "stealth" else 0)
 	var strong: bool = Skills.LIST[skill][0] == "str"
 	if raging(m, actor) and skill in PRIMAL: # Primal Knowledge: these become Strength checks
 		bonus += Skills.modifier(int(actor.stats["abilities"]["str"])) - Skills.modifier(int(actor.stats["abilities"][Skills.LIST[skill][0]]))
@@ -166,7 +167,7 @@ static func throw_blade(m: Node, actor: Actor, target: Actor, aim: Vector3, what
 		return reason
 	if int(actor.get(what["field"])) <= 0:
 		return what["none"]
-	if target != null and (target.is_hero() or not target.in_fight()):
+	if target != null and (not target.is_foe() or not target.in_fight()):
 		target = null
 	if target != null and Ailments.charmed_by(actor, target):
 		return CHARMED
@@ -292,6 +293,8 @@ static func rough_ground(m: Node, actor: Actor) -> bool:
 	for caster: Actor in m.actors.values():
 		if caster.conc.get("kind", "") == "entangle" and Druid.rooted_ground(caster.conc["zone"]["at"], caster.conc["zone"]["dir"], actor.position):
 			return true
+		if caster.conc.get("kind", "") == "spikes" and Ranger.thorny(caster.conc["zone"]["at"], actor.position):
+			return true
 		if caster.conc.get("kind", "") != "ice":
 			continue
 		var zone: Dictionary = caster.conc["zone"]
@@ -312,6 +315,7 @@ static func upkeep(m: Node, actor: Actor) -> void:
 		actor.bardic_until = 0
 	Druid.upkeep(m, actor)
 	Paladin.upkeep(m, actor)
+	Ranger.upkeep(m, actor)
 	if actor.surge_swings > 0 and m.tick >= actor.surge_until:
 		actor.surge_swings = 0
 	actor.slowed = actor.slow_until > m.tick or rough_ground(m, actor)
@@ -417,6 +421,8 @@ static func skill(m: Node, actor: Actor, number: int, alt: bool, target: Actor, 
 		return Monk.skill(m, actor, number, alt, target, aim)
 	if actor.kind == "paladin" and number >= 1 and number <= 4:
 		return Paladin.skill(m, actor, number, alt, target)
+	if actor.kind == "ranger" and number >= 1 and number <= 4:
+		return Ranger.skill(m, actor, number, alt, target, aim)
 	if number == 5:
 		return _potion(m, actor, target) if actor.form == "" else Druid.PAWS
 	return "Такого умения нет"
@@ -445,7 +451,7 @@ static func _grapple(m: Node, actor: Actor, target: Actor) -> String:
 		return reason
 	if target != null and Ailments.charmed_by(actor, target):
 		return CHARMED
-	if target == null or target.is_hero() or not target.in_fight() or not m.in_reach(actor, target.position, target.radius) \
+	if target == null or not target.is_foe() or not target.in_fight() or not m.in_reach(actor, target.position, target.radius) \
 			or absf(actor.position.y - target.position.y) > 1.2 or not m.line_clear(actor.eye(), target.eye()):
 		return "Нет цели рядом"
 	if target.grappled_by != 0:
@@ -469,7 +475,7 @@ static func _missiles(m: Node, actor: Actor, target: Actor, highest: bool) -> St
 	var reason := _main_ready(m, actor)
 	if reason != "":
 		return reason
-	if target == null or target.is_hero() or not target.in_fight():
+	if target == null or not target.is_foe() or not target.in_fight():
 		return "Наведите на врага"
 	if Ailments.charmed_by(actor, target):
 		return CHARMED
@@ -530,9 +536,9 @@ static func _divine_spark(m: Node, actor: Actor, target: Actor) -> String:
 		return "Эту цель не достать"
 	if goal != actor and (actor.eye().distance_to(goal.eye()) > C.SPARK_RANGE or not (m.line_clear(actor.eye(), goal.eye()) or m.line_clear(actor.eye(), goal.position + Vector3(0, 0.3, 0)))):
 		return "Цели не видно или она дальше 9 м"
-	if goal.is_hero() and goal.hp >= goal.max_hp:
+	if not goal.is_foe() and goal.hp >= goal.max_hp:
 		return "%s и так цел" % goal.stats["name"]
-	if not goal.is_hero() and Ailments.charmed_by(actor, goal):
+	if goal.is_foe() and Ailments.charmed_by(actor, goal):
 		return CHARMED
 	if goal != actor and not Ailments.sees(actor, goal):
 		return UNSEEN
@@ -541,7 +547,7 @@ static func _divine_spark(m: Node, actor: Actor, target: Actor) -> String:
 	actor.channel_until = 0
 	actor.hidden = 0
 	var amount: int = m.dice.roll(8) + 4
-	if goal.is_hero():
+	if not goal.is_foe():
 		m.emit("heal", {"actor": actor.id, "target": goal.id, "amount": heal(m, goal, amount), "what": "Божественная искра"})
 		return ""
 	var roll := save(m, goal, "con", C.SPELL_DC)
@@ -561,7 +567,7 @@ static func _potion(m: Node, actor: Actor, target: Actor) -> String:
 	if actor.potions <= 0:
 		return "Зелья кончились"
 	var drinker := actor
-	if target != null and target != actor and target.is_hero() and not target.dead and target.falling_until == 0 \
+	if target != null and target != actor and not target.is_foe() and not target.dead and target.falling_until == 0 \
 			and actor.flat_distance(target.position) <= C.REACH + 0.3 and absf(actor.position.y - target.position.y) < 1.2:
 		drinker = target
 	if drinker.hp >= drinker.max_hp:
@@ -597,6 +603,9 @@ static func rest(m: Node) -> void:
 				hero.daggers = C.DAGGERS
 			"druid":
 				hero.shapes = mini(C.SHAPES, hero.shapes + 1)
+			"ranger":
+				hero.prey_used = false
+				hero.prey_at = 0
 			"priest", "paladin":
 				hero.sparks = mini(C.SPARKS, hero.sparks + 1)
 			"wizard":
@@ -607,6 +616,9 @@ static func rest(m: Node) -> void:
 							hero.slots[circle - 1] += 1
 							left -= circle
 							hero.recovered = true
+		var hound := Ranger.hound_of(m, hero)
+		if hound != null:
+			heal(m, hound, hound.max_hp)
 		lines.append({"actor": hero.id, "healed": hero.hp - before, "dice": hero.hit_dice})
 	m.emit("rest", {"heroes": lines})
 
@@ -657,7 +669,7 @@ static func _fireball(m: Node, actor: Actor, aim: Vector3) -> String:
 	var total: int = Rules.total(m.dice.rolls(8, 6))
 	var caught: Array = []
 	for other: Actor in _all(m):
-		if other.dead or other.falling_until > 0 or (other.is_hero() and other != actor and not m.friendly_fire):
+		if other.dead or other.falling_until > 0 or (not other.is_foe() and other != actor and not m.friendly_fire):
 			continue
 		var middle: Vector3 = other.at_height(0.9)
 		if center.distance_to(middle) > C.FIREBALL_RADIUS + other.radius:
@@ -746,7 +758,7 @@ static func _cunning(m: Node, actor: Actor, dash: bool) -> String:
 
 static func seen_by_foe(m: Node, actor: Actor) -> bool:
 	for other: Actor in m.actors.values():
-		if other.is_hero() or not other.can_act() or not Ailments.sees(other, actor):
+		if not other.is_foe() or not other.can_act() or not Ailments.sees(other, actor):
 			continue
 		if m.line_clear(other.eye(), actor.eye()) or m.line_clear(other.eye(), actor.at_height(0.8)):
 			return true
@@ -777,7 +789,7 @@ static func _healing_word(m: Node, actor: Actor, target: Actor, highest: bool) -
 	var reason := _bonus_ready(m, actor)
 	if reason != "":
 		return reason
-	var ally := target if target != null and target.is_hero() else actor
+	var ally := target if target != null and not target.is_foe() else actor
 	if ally.dead or ally.falling_until > 0:
 		return "Эту цель уже не вылечить"
 	if actor.eye().distance_to(ally.eye()) > C.HEAL_RANGE or not (ally == actor or m.line_clear(actor.eye(), ally.eye()) or m.line_clear(actor.eye(), ally.position + Vector3(0, 0.3, 0))):
@@ -827,7 +839,7 @@ static func _shield_of_faith(m: Node, actor: Actor, target: Actor) -> String:
 	var reason := _bonus_ready(m, actor)
 	if reason != "":
 		return reason
-	var ally := target if target != null and target.is_hero() and not target.dead else actor
+	var ally := target if target != null and not target.is_foe() and not target.dead else actor
 	if actor.eye().distance_to(ally.eye()) > C.HEAL_RANGE or not (ally == actor or m.line_clear(actor.eye(), ally.eye())):
 		return "Союзника не видно или он дальше 18 м"
 	var slot := _slot(m, actor, 1, false)
@@ -926,7 +938,7 @@ static func guards_reach(m: Node, actor: Actor) -> bool:
 	match actor.kind:
 		"fighter":
 			return actor.react in ["all", "attack"]
-		"rogue":
+		"rogue", "ranger":
 			return actor.react in ["all", "attack"] and actor.weapon == "sword"
 		"priest":
 			return actor.react == "on"

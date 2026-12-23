@@ -17,6 +17,8 @@ const Bard := preload("res://sim/bard.gd")
 const Druid := preload("res://sim/druid.gd")
 const Monk := preload("res://sim/monk.gd")
 const Paladin := preload("res://sim/paladin.gd")
+const Ranger := preload("res://sim/ranger.gd")
+const Hound := preload("res://sim/hound.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Conditions := preload("res://core/conditions.gd")
 const Powers := preload("res://sim/powers.gd")
@@ -31,7 +33,7 @@ const KEEPER_ID := 102
 const EXTRA_ID := 103
 const SPAWNED_ID := 110 # monsters the game master brings in
 
-const HARM := {"fighter": "slashing", "rogue": "piercing", "priest": "bludgeoning", "barbarian": "slashing", "bard": "piercing", "monk": "bludgeoning", "paladin": "slashing",
+const HARM := {"fighter": "slashing", "rogue": "piercing", "priest": "bludgeoning", "barbarian": "slashing", "bard": "piercing", "monk": "bludgeoning", "paladin": "slashing", "ranger": "piercing", "hound": "piercing",
 	"guard": "bludgeoning", "lookout": "piercing", "keeper": "bludgeoning"} # what their weapons do
 
 var dice := Dice.new()
@@ -57,6 +59,8 @@ var cargo_hit_at := 0
 var settle_at := 0
 var gm_body := 0 # the monster the game master controls, 0 for none
 
+var hounds: Dictionary = {} # actor id -> its mind
+var trails: Dictionary = {} # foe id -> where it has walked, for whoever reads tracks
 var burn_at := 0 # the next tick the burning rope takes fire damage
 var friendly_fire := true # chosen by the master before the fight
 var placed: Array = [] # extra foes of the free fight: [kind, place]
@@ -151,7 +155,7 @@ func _spawn_point(hero_class: String, place: int, body: Actor = null) -> Vector3
 				continue
 			var space := INF
 			for other: Actor in actors.values():
-				if other != body and not other.dead:
+				if other != body and not other.dead and not (body != null and hounds.has(other.id)): # those are placed after all the heroes
 					space = minf(space, other.position.distance_to(point) - other.radius - C.ACTOR_RADIUS)
 			if space >= 0.0:
 				return point
@@ -176,7 +180,42 @@ func add_hero(seat: int, hero_class: String, hero_name: String = "", look: Strin
 	actors[seat] = hero
 	add_child(hero)
 	emit("join", {"actor": seat, "name": hero.stats["name"]})
+	if hero_class == "ranger":
+		_whistle(hero)
 	return hero
+
+
+## The hound of a ranger, at its owner's side.
+func _whistle(hero: Actor) -> void:
+	var hound := Actor.new()
+	var data: Dictionary = C.HOUND.duplicate()
+	data["name"] = C.HOUND_NAMES.get(hero.look, C.HOUND["name"])
+	hound.setup(C.HOUND_ID + hero.id, "hound", data, hero.position)
+	hound.owner_id = hero.id
+	hound.look = hero.look
+	hound.order = "heel"
+	hound.yaw = hero.yaw
+	actors[hound.id] = hound
+	add_child(hound)
+	hounds[hound.id] = Hound.new()
+	_beside(hero)
+
+
+## Puts the hound next to its owner, wherever the scene has just moved the owner to.
+func _beside(hero: Actor) -> void:
+	var hound := Ranger.hound_of(self, hero)
+	if hound == null:
+		return
+	hound.position = hero.position
+	for step: Array in [[0.75, PI], [0.75, 0.0], [0.75, PI / 2], [0.75, -PI / 2], [1.3, PI], [1.3, 0.0], [1.3, PI / 2], [1.3, -PI / 2], [1.9, PI], [1.9, 0.0]]:
+		var spot: Vector3 = hero.position + hero.forward().rotated(Vector3.UP, step[1]) * float(step[0])
+		spot.y = Map.height_at(spot.x, spot.z)
+		if Map.walkable(spot.x, spot.z) and absf(spot.y - hero.position.y) < 0.6 and line_clear(hero.eye(), spot + Vector3(0, 0.6, 0)) \
+				and Landing.room(get_world_3d().direct_space_state, spot, hound.radius, [], C.LAYER_WORLD) \
+				and not actors.values().any(func(other: Actor) -> bool: return other != hound and not other.dead and other.position.distance_to(spot) < other.radius + hound.radius):
+			hound.position = spot
+			break
+	hound.yaw = hero.yaw
 
 
 func _remove(actor_id: int) -> void:
@@ -184,6 +223,7 @@ func _remove(actor_id: int) -> void:
 	if actor != null:
 		actors.erase(actor_id)
 		brains.erase(actor_id)
+		hounds.erase(actor_id)
 		remove_child(actor)
 		actor.queue_free()
 
@@ -205,12 +245,17 @@ func set_look(seat: int, look: String) -> String:
 		return "Облик меняют в комнате ожидания"
 	actors[seat].look = look
 	_seats[seat]["look"] = look
+	var hound := Ranger.hound_of(self, actors[seat])
+	if hound != null:
+		hound.look = look
+		hound.stats["name"] = C.HOUND_NAMES[look]
 	return ""
 
 
 func remove_hero(seat: int) -> void:
 	_seats.erase(seat)
 	_remove(seat)
+	_remove(C.HOUND_ID + seat)
 
 
 ## Fresh bodies and an empty slate; no leftover timers, hazards or commands.
@@ -228,6 +273,7 @@ func _clear_world(next_phase: String) -> void:
 	cargo_hit_at = 0
 	settle_at = 0
 	burn_at = 0
+	trails.clear()
 	gm_body = 0
 	hazards.clear()
 	proposals.clear()
@@ -306,6 +352,8 @@ func load_state(data: Dictionary) -> void:
 		var actor: Actor
 		if C.HEROES.has(body["kind"]):
 			actor = add_hero(id, body["kind"], body["name"], str(body.get("look", ""))) # an unknown look falls back to the first
+		elif body["kind"] == "hound":
+			actor = actors[id] # came with its owner
 		else:
 			actor = _spawn_monster(id, body["kind"], body["pos"], C.SPAWN_FIGHTER,
 				{"name": body["name"], "max_hp": body["fields"]["max_hp"]})
@@ -317,7 +365,7 @@ func load_state(data: Dictionary) -> void:
 			actor.collision_layer = 0
 			actor.collision_mask = C.LAYER_WORLD
 		if body.has("brain"):
-			Save._give(brains[id], Save.BRAIN_FIELDS, body["brain"])
+			Save._give(hounds[id] if hounds.has(id) else brains[id], Save.BRAIN_FIELDS, body["brain"])
 	Save._give(self, Save.MATCH_FIELDS, data["match"])
 	Save._give(proposals, Save.PROPOSAL_FIELDS, data["proposals"])
 	dice.load_state(data["dice"])
@@ -333,6 +381,7 @@ func enter_courtyard() -> void:
 		actor.position = Vector3(Map.YARD_LINE + 1.5, 0, (place - 2) * 1.0)
 		actor.face_towards(Vector3.ZERO)
 		place += 1
+	_heroes().map(_beside)
 	ctrl_ver += 1
 	mission.stage = "yard"
 	emit("stage", {"stage": mission.stage})
@@ -354,6 +403,7 @@ func _start_scene(scene: String) -> String:
 			if actor.is_hero():
 				actor.position = _spawn_point(actor.kind, actor.id, actor)
 				actor.face_towards(Map.MECHANIC)
+		_heroes().map(_beside)
 		ctrl_ver += 1
 	phase = "running"
 	emit("phase", {"phase": phase})
@@ -413,6 +463,11 @@ func along(from: Vector3, dir: Vector3, point: Vector3) -> Vector2:
 	return Vector2(along, (to - dir * along).length())
 
 
+## Everyone the foes fight against: the heroes and their beasts.
+func _party() -> Array:
+	return Powers._all(self).filter(func(actor: Actor) -> bool: return not actor.is_foe())
+
+
 func _heroes() -> Array:
 	var out: Array = []
 	var ids := actors.keys()
@@ -467,7 +522,7 @@ func game_master(kind: String, data: Dictionary) -> String:
 		"take":
 			var id := int(data.get("id", GUARD_ID))
 			var body: Actor = actors.get(id)
-			if body == null or body.is_hero() or not body.in_fight():
+			if body == null or not body.is_foe() or not body.in_fight():
 				return "Этот враг выбыл"
 			if gm_body == id:
 				return "Вы уже управляете"
@@ -486,7 +541,7 @@ func game_master(kind: String, data: Dictionary) -> String:
 			if order not in ["", "hold", "guard", "retreat"]:
 				return "Неизвестный приказ"
 			var body: Actor = actors.get(int(data.get("id", gm_body if gm_body != 0 else GUARD_ID)))
-			if body == null or body.is_hero():
+			if body == null or not body.is_foe():
 				return "Выберите врага"
 			body.order = order
 			if brains.has(body.id):
@@ -597,7 +652,7 @@ func _bring_in(what: String, place: int, at_point: Variant) -> String:
 		return "Сцена завершена"
 	var active := 0
 	for actor: Actor in actors.values():
-		if not actor.is_hero() and actor.in_fight():
+		if actor.is_foe() and actor.in_fight():
 			active += 1
 	if active >= C.MONSTER_LIMIT:
 		return "Больше %d врагов сразу нельзя" % C.MONSTER_LIMIT
@@ -677,6 +732,8 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 				aim if aim is Vector3 and (aim as Vector3).is_finite() else actor.position)
 		"smite": # a spoken smite names its kind; the key only turns the chosen one on and off
 			return Paladin.ready_smite(self, actor, str(data.get("kind", ""))) if actor.kind == "paladin" else "Умение паладина"
+		"hound": # a spoken word to the dog; the key says the same by turns
+			return Ranger.order(self, actor, str(data.get("order", "")), actors.get(int(data.get("target", 0)))) if actor.kind == "ranger" else "Умение следопыта"
 		"drop":
 			if actor.conc.is_empty():
 				return "Нечего отпускать"
@@ -687,7 +744,7 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 		"cut":
 			return _start_cut(actor)
 		"use":
-			if Ailments.spellbound(actor, "entangle"):
+			if Druid.bonds(actor) != "":
 				return Druid.struggle(self, actor)
 			if not actor.is_hero():
 				return "Это могут герои"
@@ -698,9 +755,13 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 			var dreamer := Bard.dreamer_beside(self, actor)
 			if dreamer != null:
 				return Bard.shake(self, actor, dreamer)
+			var hound: Actor = Ranger.hurt_hound(self, actor)
+			if hound != null:
+				return Ranger.tend(self, actor, hound)
 			if actor.kind in C.BLADES and cargo == "intact" and in_reach(actor, C.ROPE_POINT, 0.2) and _level(actor, 0.0):
 				return _start_cut(actor)
-			return mission.use(self, actor)
+			var reason: String = mission.use(self, actor)
+			return Ranger.read_tracks(self, actor) if reason == Mission.NOTHING and actor.kind == "ranger" else reason
 		"break":
 			return _break_by_force(actor)
 		"stand":
@@ -762,7 +823,7 @@ func _attack_command(actor: Actor, data: Dictionary) -> String:
 	if mission.braces.get(brace, 0) <= 0:
 		brace = ""
 	var target: Actor = actors.get(int(data.get("target", 0)))
-	if target != null and (target.is_hero() or not target.in_fight()):
+	if target != null and (not target.is_foe() or not target.in_fight()):
 		target = null
 	if target != null and Ailments.charmed_by(actor, target):
 		return Powers.CHARMED
@@ -787,6 +848,8 @@ func _attack_command(actor: Actor, data: Dictionary) -> String:
 			actor.attack_ready_at = tick + C.MONK_INTERVAL
 			Monk.blow(self, actor, target, brace)
 			return ""
+		"ranger":
+			return Ranger.attack(self, actor, target, to_rope, brace, aim_point)
 	if actor.weapon == "sword":
 		return _melee(actor, target, false, brace, "Короткий меч", 6, 4)
 	return _bow(actor, target, to_rope, brace, aim_point)
@@ -842,7 +905,7 @@ func beast_blow(actor: Actor, target: Actor, to_rope: bool, brace: String, weapo
 func _cleave(actor: Actor, first: Actor) -> void:
 	for id: int in actors:
 		var other: Actor = actors[id]
-		if other == first or other.is_hero() or not other.in_fight() or Ailments.charmed_by(actor, other) or not in_reach(actor, other.position, other.radius) \
+		if other == first or not other.is_foe() or not other.in_fight() or Ailments.charmed_by(actor, other) or not in_reach(actor, other.position, other.radius) \
 				or other.flat_distance(first.position) > C.REACH + other.radius + first.radius or not _level(actor, other.position.y) \
 				or not line_clear(actor.eye(), other.eye()):
 			continue
@@ -978,7 +1041,7 @@ func dice_array(faces: Array) -> Array[int]:
 
 func _hostile_adjacent(actor: Actor) -> bool:
 	for other: Actor in actors.values():
-		if other.is_hero() == actor.is_hero() or not other.can_act():
+		if other.is_foe() == actor.is_foe() or not other.can_act():
 			continue
 		if actor.flat_distance(other.position) <= C.REACH + other.radius and _level(actor, other.position.y) \
 				and Ailments.sees(other, actor) and line_clear(other.eye(), actor.eye()):
@@ -988,7 +1051,7 @@ func _hostile_adjacent(actor: Actor) -> bool:
 
 func _ally_beside(source: Actor, target: Actor) -> bool:
 	for other: Actor in actors.values():
-		if other != source and other.is_hero() == source.is_hero() and other.can_act() 				and other.flat_distance(target.position) <= C.REACH + target.radius and absf(other.position.y - target.position.y) < 1.2:
+		if other != source and other.is_foe() == source.is_foe() and other.can_act() and other.flat_distance(target.position) <= C.REACH + target.radius and absf(other.position.y - target.position.y) < 1.2:
 			return true
 	return false
 
@@ -1019,7 +1082,7 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 	if source.vex_until > tick and source.vex_target == target.id:
 		advantage = true
 		source.vex_until = 0
-	if not source.is_hero() and target.is_hero() and Powers.protect(self, source, target):
+	if source.is_foe() and not target.is_foe() and Powers.protect(self, source, target):
 		disadvantage = true
 	var face := Rules.d20(dice, advantage, disadvantage)
 	var bless := Powers.bless_die(self, source)
@@ -1035,7 +1098,7 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 	if hit and target.is_hero() and Powers.shield(self, target, face, face + to_hit, armor):
 		armor = Powers.armor(self, target) + cover
 		hit = Rules.attack_hits(face, to_hit, armor)
-	if hit and target.is_hero() and face != 20:
+	if hit and not target.is_foe() and face != 20:
 		to_hit -= Bard.cut(self, source, face + to_hit - armor)
 		hit = Rules.attack_hits(face, to_hit, armor)
 	var critical := hit and (face == 20 or (near and target.under("felled")))
@@ -1077,7 +1140,7 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 			var extra := dice.rolls(pool * 2 if critical else pool, 6)
 			data["sneak"] = extra
 			total += Rules.total(extra)
-		if target.is_hero():
+		if not target.is_foe():
 			total = maxi(0, total - Bard.cut(self, source, 0, "damage"))
 		if target.is_hero() and Powers.dodges(self, source, target):
 			total = Rules.half(total)
@@ -1088,6 +1151,10 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 			data["deflected"] = turned
 			total -= turned
 		harm = Paladin.harm(self, source, target, total, harm)
+		var hunt := Ranger.extra(self, source, target, critical)
+		if hunt.has("colossus"):
+			data["colossus"] = hunt["colossus"]
+			total += Rules.total(hunt["colossus"])
 		var left := Powers.soak(self, target, total, harm)
 		if left != total:
 			data["resisted" if left < total else "exposed"] = true
@@ -1097,12 +1164,15 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 		if not smite.is_empty():
 			data["smite"] = smite
 			total += smite["damage"]
+		if hunt.has("mark"):
+			data["mark"] = hunt["mark"]
+			total += Powers.soak(self, target, Rules.total(hunt["mark"]), "force")
 		data["damage"] = total
 		if options.get("vex", false) and total > 0:
 			source.vex_target = target.id
 			source.vex_until = tick + C.VEX_TICKS
 		# A melee blow chosen in advance can take a monster alive.
-		spared = source.mercy and not ranged and not target.is_hero() and total >= target.hp
+		spared = source.mercy and not ranged and target.is_foe() and total >= target.hp
 		if spared:
 			target.channel_until = 0
 			Powers.end_concentration(self, target, "down")
@@ -1118,6 +1188,8 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 		if data.get("deflected", 0) > 0 and total == 0:
 			Monk.give_back(self, target, source, ranged, options.get("type", HARM.get(source.kind, "")))
 		Paladin.seal(self, source, target, smite)
+		if not options.get("reaction", false):
+			Ranger.bind(self, source, target)
 		if trick != "":
 			Powers.cunning_strike(self, source, target, trick)
 	return hit
@@ -1154,7 +1226,17 @@ func hurt(target: Actor, amount: int, critical: bool) -> void:
 
 
 func _wound(target: Actor, amount: int, critical: bool) -> void:
-	if not target.is_hero():
+	if target.kind == "hound": # it lies hurt until somebody helps it up; nothing here kills a dog
+		if target.hp > 0:
+			target.hp = maxi(0, target.hp - amount)
+			if target.hp == 0:
+				target.stable = true
+				target.order = "heel"
+				target.quarry = 0
+				target.fall_out()
+				emit("down", {"actor": target.id})
+		return
+	if target.is_foe():
 		target.hp = maxi(0, target.hp - amount)
 		if target.hp == 0:
 			target.set_dead()
@@ -1222,7 +1304,7 @@ func shove(actor: Actor, target_id: int, knock: bool) -> String:
 	if tick < actor.attack_ready_at:
 		return "Атака ещё не восстановилась"
 	var target: Actor = actors.get(target_id)
-	if target == null or target.is_hero() or not target.in_fight() or not in_reach(actor, target.position, target.radius) or not _level(actor, target.position.y) or not line_clear(actor.eye(), target.eye()):
+	if target == null or not target.is_foe() or not target.in_fight() or not in_reach(actor, target.position, target.radius) or not _level(actor, target.position.y) or not line_clear(actor.eye(), target.eye()):
 		return "Нет цели рядом"
 	if Ailments.charmed_by(actor, target):
 		return Powers.CHARMED
@@ -1324,7 +1406,7 @@ func _hit_thing(actor: Actor, what: Dictionary, armor: int, weapon: String, coun
 		actor.reckless_until = tick + C.RECKLESS_TICKS
 	var face := Rules.d20(dice, actor.reckless_until > tick or actor.has("invisible"),
 		actor.under("clumsy") or Ailments.scared(self, actor) or (_shoots(actor) and _hostile_adjacent(actor)))
-	var to_hit := int(actor.stats["attack"]) + Powers.bless_die(self, actor) - Ailments.burden(actor) + (C.BLADE_BONUS if Paladin.hallowed(self, actor) else 0)
+	var to_hit := int(actor.stats["attack"]) + Powers.bless_die(self, actor) - Ailments.burden(actor) + (C.BLADE_BONUS if Paladin.hallowed(self, actor) else 0) + (C.ARCHERY if weapon == "Длинный лук" else 0)
 	var last := Powers.rescue(self, actor, face, to_hit, armor, true)
 	face = last["face"]
 	to_hit += last["extra"]
@@ -1350,7 +1432,7 @@ func _hit_rope(actor: Actor, weapon: String, count: int, sides: int, bonus: int)
 
 
 func _shoots(actor: Actor) -> bool:
-	return actor.kind == "wizard" or (actor.kind == "rogue" and actor.weapon == "bow") or (actor.kind == "druid" and actor.form == "")
+	return actor.kind == "wizard" or (actor.kind in ["rogue", "ranger"] and actor.weapon == "bow") or (actor.kind == "druid" and actor.form == "")
 
 
 ## Fire takes hold of the rope; it then loses 1d4 every few seconds.
@@ -1414,7 +1496,7 @@ func _cargo_impact() -> void:
 
 func _hero_ahead(body: Actor, reach: float, degrees: float) -> Actor:
 	var best: Actor = null
-	for actor: Actor in _heroes():
+	for actor: Actor in _party():
 		if actor.in_fight() and actor.hidden == 0 and not actor.stray and body.flat_distance(actor.position) <= reach and _in_front(body, actor.position, degrees):
 			if best == null or body.flat_distance(actor.position) < body.flat_distance(best.position):
 				best = actor
@@ -1471,7 +1553,7 @@ func _resolve_swing(body: Actor) -> void:
 	var dice_set: Array = body.stats["dice"]
 	var victims: Array = []
 	if body.kind == "keeper":
-		for actor: Actor in _heroes():
+		for actor: Actor in _party():
 			if not actor.dead and not Ailments.charmed_by(body, actor) and body.flat_distance(actor.position) <= 2.6 + actor.radius and _level(body, actor.position.y) and _in_front(body, actor.position, 50.0) and line_clear(body.eye(), actor.eye()):
 				victims.append(actor)
 	else:
@@ -1510,7 +1592,7 @@ func _loose(body: Actor, hazard: Dictionary) -> void:
 	var dir: Vector3 = hazard["dir"]
 	var victim: Actor = null
 	var nearest := 30.0
-	for actor: Actor in _heroes():
+	for actor: Actor in _party():
 		var at := along(from, dir, actor.position)
 		if actor.in_fight() and at.x > 0.0 and at.x < nearest and at.y <= 0.7 and line_clear(body.eye(), actor.eye()):
 			victim = actor
@@ -1550,7 +1632,7 @@ func _break_wave(body: Actor, hazard: Dictionary) -> void:
 	var from: Vector3 = hazard["from"]
 	var dir: Vector3 = hazard["dir"]
 	var caught: Array = []
-	for actor: Actor in _heroes():
+	for actor: Actor in _party():
 		var at := along(from, dir, actor.position)
 		if not actor.dead and at.x >= 0.0 and at.x <= C.WAVE_LENGTH and at.y <= C.WAVE_WIDTH / 2 + actor.radius * 0.5 and absf(actor.position.y - from.y) < 1.2 and line_clear(body.eye(), actor.eye()):
 			caught.append(actor)
@@ -1585,7 +1667,7 @@ func start_beam(number: int) -> void:
 func _flash(hazard: Dictionary) -> void:
 	var from: Vector3 = hazard["from"]
 	var caught: Array = []
-	for actor: Actor in _heroes():
+	for actor: Actor in _party():
 		var at := along(from, hazard["dir"], actor.position)
 		if not actor.dead and at.x >= -0.5 and at.x <= float(hazard["length"]) + 0.5 and at.y <= C.BEAM_WIDTH / 2 and absf(actor.position.y - from.y) < 1.2:
 			caught.append(actor)
@@ -1644,7 +1726,7 @@ func queued_effect(kind: String) -> bool:
 func nearest_foe(hero: Actor) -> Actor:
 	var best: Actor = null
 	for actor: Actor in actors.values():
-		if actor.is_hero() or not actor.in_fight():
+		if not actor.is_foe() or not actor.in_fight():
 			continue
 		if best == null or hero.position.distance_to(actor.position) < hero.position.distance_to(best.position):
 			best = actor
@@ -1773,7 +1855,7 @@ func _opportunity_attacks(before: Dictionary) -> void:
 			continue
 		for mover_id: int in before:
 			var mover: Actor = actors.get(mover_id)
-			if mover == null or mover.is_hero() == attacker.is_hero() or not mover.moving or not mover.in_fight() \
+			if mover == null or mover.is_foe() == attacker.is_foe() or not mover.moving or not mover.in_fight() \
 					or not Ailments.sees(attacker, mover) or Ailments.charmed_by(attacker, mover) or mover.hidden > 0 or mover.stray or mover.disengage_until > tick:
 				continue
 			var from: Vector3 = before[mover_id]
@@ -1803,6 +1885,8 @@ func _strike_leaving(attacker: Actor, mover: Actor) -> void:
 		"paladin": # a smite is a bonus action, and those belong to one's own turn
 			if _roll_attack(attacker, mover, "Меч вдогонку", 1, 8, 4, false, {"reaction": true}) and mover.in_fight():
 				mover.sapped_until = tick + C.SAP_TICKS
+		"ranger":
+			_roll_attack(attacker, mover, "Скимитар вдогонку", 1, 6, 4, false, {"reaction": true, "type": "slashing"})
 		"barbarian":
 			_roll_attack(attacker, mover, "Секира вдогонку", 1, 12, 4, false, {"reaction": true})
 		"priest":
@@ -1851,6 +1935,8 @@ func step() -> void:
 		return
 	_drag(before)
 	_opportunity_attacks(before)
+	Ranger.tread(self, before)
+	Ranger.leave_tracks(self)
 	for actor_id: int in ids:
 		var actor: Actor = actors.get(actor_id)
 		if actor == null:
@@ -1910,6 +1996,8 @@ func step() -> void:
 			continue
 		if actor.flee_until > tick: # terror obeys nobody and needs no plans of its own
 			(brains[actor_id] if brains.has(actor_id) else _legs).think(self, actor, tick)
+		elif hounds.has(actor_id):
+			hounds[actor_id].think(self, actor, tick)
 		elif brains.has(actor_id) and actor_id != gm_body:
 			brains[actor_id].think(self, actor, tick)
 
@@ -1992,6 +2080,7 @@ func bodies() -> Array[Dictionary]:
 		entry["blessed"] = Powers.blessed(self, actor)
 		entry["aura"] = Paladin.aura(self, actor)
 		entry["shone"] = Paladin.shone(self, actor)
+		entry["marked"] = Ranger.hunters(self, actor)
 		list.append(entry)
 	return list
 
@@ -2014,6 +2103,9 @@ func snapshot(for_master: bool, seat: int = -1, list: Array[Dictionary] = bodies
 			var zone: Dictionary = caster.conc["zone"]
 			warnings.append({"id": -actor_id, "kind": "roots", "from": zone["at"] - zone["dir"] * C.ENTANGLE_SIZE / 2, "dir": zone["dir"], "length": C.ENTANGLE_SIZE,
 				"width": C.ENTANGLE_SIZE, "until": caster.conc["until"], "rise": 0.0, "locked": true})
+		elif caster.conc.get("kind", "") == "spikes":
+			warnings.append({"id": -actor_id, "kind": "thorns", "from": caster.conc["zone"]["at"], "dir": Vector3.FORWARD, "length": C.SPIKE_RADIUS,
+				"width": C.SPIKE_RADIUS, "until": caster.conc["until"], "rise": 0.0, "locked": true})
 		elif caster.conc.get("kind", "") == "storm":
 			warnings.append({"id": -actor_id, "kind": "cloud", "from": caster.conc["zone"]["at"], "dir": Vector3.FORWARD, "length": C.STORM_RADIUS,
 				"width": C.STORM_RADIUS, "until": caster.conc["until"], "rise": 0.0, "locked": true})

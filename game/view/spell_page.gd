@@ -84,7 +84,7 @@ func refresh(state: Dictionary, spoken: Node) -> void:
 		return
 	if kind != _kind:
 		_write(kind)
-	_title.text = {"priest": "Молитвенник", "bard": "Песенник", "druid": "Травник", "paladin": "Обеты"}.get(kind, "Книга заклинаний")
+	_title.text = {"priest": "Молитвенник", "bard": "Песенник", "druid": "Травник", "paladin": "Обеты", "ranger": "Приметы и наговоры"}.get(kind, "Книга заклинаний")
 	var offered: Array = spoken.ids if spoken.stage == "choose" else []
 	for id: String in _names:
 		var entry: Dictionary = Abilities.ALL[id]
@@ -116,6 +116,10 @@ static func can_pay(id: String, state: Dictionary) -> bool:
 		return true
 	if id == "lay_on_hands":
 		return state.get("lay", 0) > 0
+	if id == "hunters_mark" and (state.get("marks", 0) > 0 or state.get("conc", "") == "mark"): # a fallen prey's mark moves for nothing
+		return true
+	if id == "trackless" and state.get("conc", "") == "trackless": # said again, it hides the hunter
+		return true
 	if id in ["divine_spark", "sacred_weapon"]:
 		return state.get("sparks", 0) > 0
 	if id == "bardic_inspiration":

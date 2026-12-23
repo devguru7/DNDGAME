@@ -25,10 +25,17 @@ const ALL := {
 		"text": "пролезет в лаз под калиткой; стража не тронет, если не видела превращения"},
 }
 const ORDER := ["wolf", "bear", "cat"]
+## Four legs without a druid inside: the ranger's hound. Its numbers are in config.gd.
+const HOUND := {"name": "Собака", "radius": C.HOUND["radius"], "height": C.HOUND["height"], "eyes": C.HOUND["eyes"], "harm": "piercing"}
+
+
+## The size and the name of a body on four legs, or {} for one who walks upright.
+static func body(form: String) -> Dictionary:
+	return HOUND if form == "hound" else ALL.get(form, {})
 
 
 static func of(state: Dictionary) -> Dictionary:
-	return ALL.get(state.get("form", ""), {})
+	return body(state.get("form", ""))
 
 
 static func eyes(state: Dictionary) -> float:

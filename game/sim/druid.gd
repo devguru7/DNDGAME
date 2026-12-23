@@ -34,7 +34,7 @@ static func skill(m: Node, actor: Actor, number: int, alt: bool, target: Actor, 
 		3:
 			return _bolt(m, actor, aim) if actor.conc.get("kind", "") == "storm" and not alt else _storm(m, actor, aim)
 		4:
-			return _cure_wounds(m, actor, target, alt)
+			return cure_wounds(m, actor, target, alt)
 	return "Такого умения нет"
 
 
@@ -158,7 +158,7 @@ static func _entangle(m: Node, actor: Actor, aim: Vector3) -> String:
 	var victims: Array[Dictionary] = []
 	var caught: Array[Actor] = []
 	for other: Actor in m.Powers._all(m):
-		if other == actor or not other.in_fight() or (other.is_hero() and not m.friendly_fire) or not rooted_ground(center, dir, other.position) \
+		if other == actor or not other.in_fight() or (not other.is_foe() and not m.friendly_fire) or not rooted_ground(center, dir, other.position) \
 				or not m.line_clear(center + Vector3(0, 0.6, 0), other.at_height(1.5)):
 			continue
 		var roll: Dictionary = m.Powers.save(m, other, "str", C.SPELL_DC)
@@ -184,10 +184,23 @@ static func rooted_ground(center: Vector3, dir: Vector3, point: Vector3) -> bool
 	return Bard.in_square(center, dir, point, C.ENTANGLE_SIZE)
 
 
+## Plants that hold a body in place, and how hard it is to tear them.
+const BONDS := {"entangle": C.SPELL_DC, "ensnare": C.RANGER_DC}
+
+
+static func bonds(actor: Actor) -> String:
+	for spell: String in BONDS:
+		if Ailments.spellbound(actor, spell):
+			return spell
+	return ""
+
+
 ## An action against the roots: Athletics for a hero, the same check for a monster.
 static func struggle(m: Node, actor: Actor) -> String:
-	if not Ailments.spellbound(actor, "entangle"):
+	var spell := bonds(actor)
+	if spell == "":
 		return "Вас ничто не держит"
+	var dc: int = BONDS[spell]
 	var reason: String = m.Powers._main_ready(m, actor)
 	if reason != "":
 		return reason
@@ -198,16 +211,16 @@ static func struggle(m: Node, actor: Actor) -> String:
 	actor.channel_until = 0
 	var roll := {}
 	if actor.is_hero():
-		roll = m.Powers.check(m, actor, "athletics", C.SPELL_DC)
+		roll = m.Powers.check(m, actor, "athletics", dc)
 	else:
 		var face := Rules.d20(m.dice, false, Ailments.weak(m, actor))
 		var bonus := int(actor.stats["athletics"]) - Ailments.burden(actor)
-		if face + bonus >= C.SPELL_DC:
-			bonus -= Bard.cut(m, actor, face + bonus - C.SPELL_DC)
-		roll = {"face": face, "bonus": bonus, "success": face + bonus >= C.SPELL_DC}
-	m.emit("struggle", {"actor": actor.id, "face": roll["face"], "bonus": roll["bonus"], "dc": C.SPELL_DC, "success": roll["success"]})
+		if face + bonus >= dc:
+			bonus -= Bard.cut(m, actor, face + bonus - dc)
+		roll = {"face": face, "bonus": bonus, "success": face + bonus >= dc}
+	m.emit("struggle", {"actor": actor.id, "spell": spell, "face": roll["face"], "bonus": roll["bonus"], "dc": dc, "success": roll["success"]})
 	if roll["success"]:
-		Ailments.lift(m, actor, "entangle")
+		Ailments.lift(m, actor, spell)
 	return ""
 
 
@@ -258,7 +271,7 @@ static func _strike(m: Node, actor: Actor, point: Vector3) -> void:
 	m.emit("lightning", {"actor": actor.id, "at": point, "total": total})
 	var victims: Array[Dictionary] = []
 	for other: Actor in m.Powers._all(m):
-		if other.dead or other.captured or other.falling_until > 0 or (other.is_hero() and other != actor and not m.friendly_fire) \
+		if other.dead or other.captured or other.falling_until > 0 or (not other.is_foe() and other != actor and not m.friendly_fire) \
 				or not in_bolt(point, other.position, other.radius):
 			continue
 		var roll: Dictionary = m.Powers.save(m, other, "dex", C.SPELL_DC)
@@ -290,7 +303,7 @@ static func _lands_aid(m: Node, actor: Actor, aim: Vector3) -> String:
 	for other: Actor in m.Powers._all(m):
 		if other.dead or other.captured or other.falling_until > 0 or not in_gift(center, other.at_height(0.9), other.radius) or not m.line_clear(center, other.at_height(0.9)):
 			continue
-		if not other.is_hero():
+		if other.is_foe():
 			if other.in_fight() and not Ailments.charmed_by(actor, other):
 				foes.append(other)
 		elif other.hp < other.max_hp and (friend == null or other.max_hp - other.hp > friend.max_hp - friend.hp):
@@ -321,12 +334,12 @@ static func in_gift(center: Vector3, middle: Vector3, radius: float) -> bool:
 	return center.distance_to(middle) <= C.LAND_RADIUS + radius
 
 
-## Cure Wounds: an action and a touch, 2d8 for every circle of the slot.
-static func _cure_wounds(m: Node, actor: Actor, target: Actor, highest: bool) -> String:
+## Cure Wounds: an action and a touch, 2d8 for every circle of the slot. A ranger knows it too.
+static func cure_wounds(m: Node, actor: Actor, target: Actor, highest: bool, wisdom := 4, interval := C.DRUID_INTERVAL) -> String:
 	var reason: String = m.Powers._main_ready(m, actor)
 	if reason != "":
 		return reason
-	var ally := target if target != null and target.is_hero() else actor
+	var ally := target if target != null and not target.is_foe() else actor
 	if ally.dead or ally.falling_until > 0:
 		return "Эту цель уже не вылечить"
 	if ally != actor and (not m.in_reach(actor, ally.position, ally.radius) or absf(actor.position.y - ally.position.y) > 1.2 or not m.line_clear(actor.eye(), ally.at_height(0.3))):
@@ -338,6 +351,6 @@ static func _cure_wounds(m: Node, actor: Actor, target: Actor, highest: bool) ->
 		return slot["reason"]
 	var circle: int = slot["circle"]
 	m.Powers._spend(m, actor, circle)
-	actor.attack_ready_at = m.tick + C.DRUID_INTERVAL
-	m.emit("heal", {"actor": actor.id, "target": ally.id, "amount": m.Powers.heal(m, ally, Rules.total(m.dice.rolls(2 * circle, 8)) + 4), "what": "Лечение ран %s" % ["I", "II", "III"][circle - 1]})
+	actor.attack_ready_at = m.tick + interval
+	m.emit("heal", {"actor": actor.id, "target": ally.id, "amount": m.Powers.heal(m, ally, Rules.total(m.dice.rolls(2 * circle, 8)) + wisdom), "what": "Лечение ран %s" % ["I", "II", "III"][circle - 1]})
 	return ""

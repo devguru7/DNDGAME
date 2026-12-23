@@ -13,6 +13,7 @@ const Map := preload("res://core/map.gd")
 const GAIT := {
 	"wolf": {"reach": 0.27, "stride": [0.75, 0.29, 2.6], "lift": 0.13, "bound": 5.0, "bob": 0.05},
 	"bear": {"reach": 0.27, "stride": [0.85, 0.2, 1.9], "lift": 0.13, "bound": 7.0, "bob": 0.045},
+	"hound": {"reach": 0.23, "stride": [0.65, 0.29, 2.3], "lift": 0.12, "bound": 4.6, "bob": 0.045},
 	"cat": {"reach": 0.1, "stride": [0.3, 0.14, 1.15], "lift": 0.05, "bound": 4.6, "bob": 0.025},
 }
 ## When each paw leaves the ground, as shares of a cycle: walking, trotting, galloping.
@@ -44,6 +45,8 @@ const CLIPS := {
 	"howl": [[0.0, {}], [0.16, {"Hips": Vector3(0.14, 0, 0), "Head": Vector3(0.75, 0, 0), "Jaw": Vector3(-0.4, 0, 0), "Tail": Vector3(-0.3, 0, 0)}],
 		[0.65, {"Hips": Vector3(0.16, 0, 0), "Head": Vector3(0.85, 0, 0), "Jaw": Vector3(-0.45, 0, 0), "Tail": Vector3(-0.35, 0, 0)}],
 		[1.0, {}]],
+	"bark": [[0.0, {}], [0.07, {"At": Vector3(0, 0.05, 0.06), "Head": Vector3(0.35, 0, 0), "Jaw": Vector3(-0.6, 0, 0)}], [0.14, {"Head": Vector3(0.12, 0, 0), "Jaw": Vector3(-0.05, 0, 0)}],
+		[0.26, {"At": Vector3(0, 0.05, 0.06), "Head": Vector3(0.38, 0, 0), "Jaw": Vector3(-0.65, 0, 0)}], [0.34, {"Head": Vector3(0.12, 0, 0), "Jaw": Vector3(-0.05, 0, 0)}], [0.55, {}]],
 	"arrive": [[0.0, {"At": Vector3(0, -0.22, 0), "Head": Vector3(-0.6, 0, 0), "Torso": Vector3(-0.15, 0, 0)}],
 		[0.14, {"At": Vector3(0, -0.02, 0), "Hips": Vector3(0, 0, 0.22), "Head": Vector3(-0.1, 0.35, -0.3), "Tail": Vector3(0.2, 0.7, 0)}],
 		[0.24, {"Hips": Vector3(0, 0, -0.22), "Head": Vector3(-0.05, -0.35, 0.3), "Tail": Vector3(0.2, -0.7, 0)}],
@@ -169,7 +172,7 @@ func step(delta: float, at: Vector3, yaw: float, hold: String, scale_up: float) 
 	_add(pose, "Head", Vector3(0.014 * breath + 0.1 * bound * beat - 0.12 * bound - (0.16 if kind == "bear" else 0.05) * _going, -aside * 0.75, 0))
 	if _going < 0.1 and not lying:
 		_add(pose, "Head", Vector3(0.05 * sin(_clock * 0.7), 0.3 * sin(_clock * 0.45) * maxf(0.0, sin(_clock * 0.21)), 0))
-	_add(pose, "Tail", Vector3((-0.55 if kind == "wolf" else -0.2) * bound, 0.2 * sin(_clock * (1.7 if _going < 0.5 else 6.0)), 0))
+	_add(pose, "Tail", Vector3((-0.55 if kind == "wolf" else -0.2) * bound, 0.2 * sin(_clock * (1.7 if _going < 0.5 else 6.0)) if kind != "hound" else 0.5 * sin(_clock * 9.0) * (1.0 - bound), 0)) # a dog wags its tail
 	_add(pose, "TailTip", Vector3(-0.25 * bound + 0.1 * breath, 0.3 * sin(_clock * (1.7 if _going < 0.5 else 6.0) - 0.8), 0))
 	_add(pose, "At", Vector3(0, float(gait["bob"]) * _going * (absf(sin(_phase * TAU)) if bound < 0.5 else cos(_phase * TAU) + 0.4), 0))
 	for name: String in HOLD.get(hold, {}):

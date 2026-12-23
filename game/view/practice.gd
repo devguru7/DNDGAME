@@ -63,6 +63,15 @@ const LESSONS := {
 		["Подбегите к стражу и ударьте: ЛКМ", "", "attack", "guard"],
 		["Вернитесь в свой облик: %1", "", "wild_end", ""],
 		["Позовите молнию на стража, потом ещё раз — уже без ячейки. %s", "call_lightning", "lightning", ""]],
+	"ranger": [
+		["Наведите прицел на стража: ЛКМ. Издали это лук, вплотную — клинки", "", "attack", "guard"],
+		["Пометьте добычу: каждое попадание сильнее на 1d6, а с павшего врага метка переходит даром. %s", "hunters_mark", "mark", "guard"],
+		["Держите лозы наготове и попадите в стража. %s", "ensnare", "snare", "guard"],
+		["Засейте пол шипами: посмотрите на пол за стражем, они ранят любого, кто по ним идёт. %s", "spike_growth", "spikes", ""],
+		["Ася ранена: подойдите к ней вплотную и посмотрите на неё. %s", "ranger_healing", "heal", "friend"],
+		["Прочтите следы: %e там, где рядом ходил враг", "", "tracks", ""],
+		["Пошлите собаку на стража. %s", "hound_attack", "hound", "guard"],
+		["Отмена: зажмите %m, скажите что-нибудь и нажмите Esc", "", "cancel", ""]],
 	"rogue": [["Наведите прицел на стража и выстрелите: ЛКМ", "", "attack", "guard"], ["Смените оружие: %1", "", "swap", ""],
 		["Попадите в светящуюся верёвку или перережьте её: %e", "", "rope_cut", ""]],
 }
@@ -77,6 +86,7 @@ var _lying := 0.0
 var _hurt := 0.0
 var _astray := 0.0
 var _held := 0.0
+var _grown := 0.0
 var _set := false
 
 
@@ -158,6 +168,9 @@ func _physics_process(delta: float) -> void:
 		_hurt = 0.0
 	hero.refill()
 	hero.blade_until = 0 if hero.blade_until > 0 and hero.blade_until < sim.tick + C.BLADE_TICKS - int(REHANG * C.TPS) else hero.blade_until # so that it can be hallowed again
+	_grown = _grown + delta if hero.conc.get("kind", "") == "spikes" else 0.0
+	if _grown > AWAY: # the next lessons walk over the same floor
+		sim.Powers.end_concentration(sim, hero, "")
 	if hero.hp <= hero.max_hp / 2:
 		hero.hp = hero.max_hp
 	var guard: Node = sim.actors.get(100)

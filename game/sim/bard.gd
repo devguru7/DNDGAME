@@ -69,7 +69,7 @@ static func lift(m: Node, actor: Actor, missing: int) -> int:
 
 ## Takes a die off a foe's successful roll. margin: by how much it succeeded.
 static func cut(m: Node, foe: Actor, margin: int, mode := "save") -> int:
-	if foe.is_hero() or (mode == "save" and margin >= C.BARDIC_DIE):
+	if not foe.is_foe() or (mode == "save" and margin >= C.BARDIC_DIE):
 		return 0 # not even the best die would turn it
 	for bard: Actor in m.Powers._all(m):
 		if bard.kind != "bard" or bard.react != mode or bard.verses <= 0 or not m.Powers.can_react(m, bard) \
@@ -87,7 +87,7 @@ static func cut(m: Node, foe: Actor, margin: int, mode := "save") -> int:
 # --- spells ----------------------------------------------------------------
 
 static func _reach(m: Node, actor: Actor, target: Actor, needs_sight: bool) -> String:
-	if target == null or target.is_hero() or not target.in_fight():
+	if target == null or not target.is_foe() or not target.in_fight():
 		return "Наведите на врага"
 	if Ailments.charmed_by(actor, target):
 		return m.Powers.CHARMED
@@ -193,7 +193,7 @@ static func pattern(m: Node, actor: Actor, aim: Vector3) -> String:
 	var victims: Array[Dictionary] = []
 	var caught: Array[Actor] = []
 	for other: Actor in m.Powers._all(m):
-		if other == actor or not other.in_fight() or other.falling_until > 0 or (other.is_hero() and not m.friendly_fire) \
+		if other == actor or not other.in_fight() or other.falling_until > 0 or (not other.is_foe() and not m.friendly_fire) \
 				or not in_square(center, dir, other.position) or other.has("blinded") or not m.line_clear(center + Vector3(0, 0.6, 0), other.eye()):
 			continue
 		var roll: Dictionary = m.Powers.save(m, other, "wis", C.SPELL_DC)
@@ -225,7 +225,7 @@ static func in_square(center: Vector3, dir: Vector3, point: Vector3, size := C.P
 static func dreamer_beside(m: Node, actor: Actor, reach := C.REACH) -> Actor:
 	var best: Actor = null
 	for other: Actor in m.Powers._all(m):
-		if other != actor and other.is_hero() == actor.is_hero() and Ailments.spellbound(other, "hypnotic") and actor.flat_distance(other.position) <= reach + other.radius \
+		if other != actor and other.is_foe() == actor.is_foe() and Ailments.spellbound(other, "hypnotic") and actor.flat_distance(other.position) <= reach + other.radius \
 				and absf(actor.position.y - other.position.y) < 1.2 and (best == null or actor.flat_distance(other.position) < actor.flat_distance(best.position)):
 			best = other
 	return best

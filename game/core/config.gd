@@ -1,7 +1,7 @@
 extends RefCounted
 ## Shared constants. One world unit is one metre; the server runs 30 ticks per second.
 
-const VERSION := "0.7-g"
+const VERSION := "0.7-h"
 const PORT := 7777
 const TPS := 30
 const SNAPSHOT_EVERY := 2
@@ -132,6 +132,12 @@ const HEROES := {
 		"abilities": {"str": 18, "dex": 10, "con": 14, "int": 8, "wis": 10, "cha": 16},
 		"hit_die": 10, "skills": ["athletics", "persuasion", "insight", "religion"], "expertise": [],
 	},
+	"ranger": {
+		"name": "Следопыт", "max_hp": 44, "ac": 16, "str_save": 3, "dex_save": 7, "con_save": 2, "int_save": 0, "wis_save": 3, "cha_save": -1,
+		"athletics": 3, "attack": 7,
+		"abilities": {"str": 10, "dex": 18, "con": 14, "int": 10, "wis": 16, "cha": 8},
+		"hit_die": 10, "skills": ["athletics", "perception", "stealth", "animals"], "expertise": ["survival"],
+	},
 }
 const CLASS_HINTS := {
 	"fighter": "держит строй мечом и щитом",
@@ -143,6 +149,7 @@ const CLASS_HINTS := {
 	"druid": "оборачивается зверем, опутывает и зовёт молнию",
 	"monk": "быстрые руки и ноги: оглушает, валит, возвращает удар",
 	"paladin": "карает мечом, лечит касанием, бережёт стоящих рядом",
+	"ranger": "метит добычу, бьёт из длинного лука, читает следы, ходит с собакой",
 }
 
 ## What R offers each class; the first entry is the default.
@@ -156,13 +163,14 @@ const REACTIONS := {
 	"druid": [["all", "ударить уходящего посохом или зубами"], ["off", "выключена"]],
 	"monk": [["all", "отвести и вернуть удар или бить уходящего"], ["deflect", "только отводить, сосредоточение беречь"], ["attack", "только бить уходящих"], ["off", "выключена"]],
 	"paladin": [["all", "ударить уходящего"], ["off", "выключена"]],
+	"ranger": [["all", "ударить уходящего, пока в руках клинки"], ["off", "выключена"]],
 }
 
 const SPELL_DC := 15
 const SLOTS := [4, 3, 2] # circles I, II, III
 const HALF_SLOTS := [4, 2, 0] # those who took up magic later
-const BLADES := ["fighter", "rogue", "barbarian", "bard", "druid", "monk", "paladin"] # who can cut a rope: a sickle, a dagger or teeth count too
-const CASTERS := ["wizard", "priest", "bard", "druid", "paladin"]
+const BLADES := ["fighter", "rogue", "barbarian", "bard", "druid", "monk", "paladin", "ranger"] # who can cut a rope: a sickle, a dagger or teeth count too
+const CASTERS := ["wizard", "priest", "bard", "druid", "paladin", "ranger"]
 const ROUND := 180 # six seconds
 const BONUS_TICKS := 180
 const REACTION_TICKS := 180
@@ -276,6 +284,40 @@ const COMMAND_RANGE := 18.0
 const SENSE_RANGE := 18.0
 const AURA_RADIUS := 3.0
 const AURA_BONUS := 3 # Charisma
+
+const RANGER_DC := 14 # 8 + Wisdom + proficiency
+const RANGER_INTERVAL := 40
+const ARCHERY := 2 # the fighting style: every shot is truer
+const LONGBOW_RANGE := 45.0
+const LONGBOW_LONG := 180.0
+const NICK_GAP := 10 # the light blade in the other hand follows, once a round
+const MARKS := 2 # Hunter's Mark without a slot, until a long rest
+const MARK_RANGE := 27.0
+const MARK_TICKS := 108000 # an hour
+const PREY := [["colossus", "Убийца колоссов", "раз в раунд +1d8 по раненому врагу"], ["horde", "Сокрушитель орды", "раз в раунд ещё удар по врагу рядом с целью"]]
+const PREY_NEAR := 1.5
+const SNARE_TICKS := 1800
+const SPIKE_RANGE := 45.0
+const SPIKE_RADIUS := 6.0
+const SPIKE_TICKS := 18000
+const SPIKE_STEP := 1.5 # every five feet cost 2d4
+const TRACKLESS_TICKS := 108000
+const TRACKLESS_RADIUS := 9.0
+const TRACKLESS_BONUS := 10
+const STRIDE_TICKS := 108000
+const TRACK_DC := 10
+const TRACK_REACH := 8.0 # how far from the hero a trail may pass to be found
+const TRACK_STEP := 0.9
+const TRACK_KEEP := 90
+
+const HOUND_ID := 50 # the hound of seat 3 is actor 53
+const HOUND := { # SRD 5.2.1, page 357: Mastiff
+	"name": "Собака", "title": "Сторожевая собака", "type": "beast", "max_hp": 5, "ac": 12, "str_save": 1, "dex_save": 2, "con_save": 1, "int_save": -4, "wis_save": 3, "cha_save": -2,
+	"athletics": 1, "attack": 3, "dice": [1, 6, 1], "interval": 150, "sight": 18.0,
+	"abilities": {"str": 13, "dex": 14, "con": 12, "int": 3, "wis": 12, "cha": 7}, "hit_die": 8, "skills": [], "expertise": [],
+	"radius": 0.32, "height": 0.8, "eyes": 0.65, "speed": WALK_SPEED * 4.0 / 3.0,
+}
+const HOUND_NAMES := {"trail": "Искра", "heron": "Рыжик", "ice": "Буран"}
 const MONSTER_LIMIT := 8
 
 ## radius and speed describe the body; dice is [count, sides, bonus] of the weapon.
@@ -310,12 +352,13 @@ const LOOKS := {
 	"druid": [["kelp", "Хранитель водорослей"], ["antler", "Рогатый отшельник"], ["thorn", "Терновый знахарь"]],
 	"monk": [["silence", "Послушник тишины"], ["pier", "Причальный борец"], ["heron", "Белая цапля"]],
 	"paladin": [["dawn", "Рыцарь рассвета"], ["harbor", "Щитоносец гавани"], ["vow", "Молчаливый обет"]],
+	"ranger": [["trail", "Смотритель троп"], ["heron", "Птицелов дюн"], ["ice", "Охотник льдов"]],
 }
 
 
 ## The slots of a hero of this level: the paladin's come later than a full caster's.
 static func slots_of(kind: String) -> Array:
-	return (HALF_SLOTS if kind == "paladin" else SLOTS).duplicate() if kind in CASTERS else [0, 0, 0]
+	return (HALF_SLOTS if kind in ["paladin", "ranger"] else SLOTS).duplicate() if kind in CASTERS else [0, 0, 0]
 
 
 static func has_look(kind: String, look: String) -> bool:

@@ -13,6 +13,7 @@ const TRUTH := "Я поставил стекло точно по чертежу.
 const TALK_SKILLS := ["persuasion", "deception", "intimidation", "insight", "performance"]
 const SPEAKERS := ["Ведущий", "Механик", "Страж", "Дозорный", "Смотритель"]
 
+const NOTHING := "Здесь нечего использовать"
 var scene := "yard"
 var stage := "" # pier → yard → gallery → finale
 var braces: Dictionary = {} # id -> hit points left
@@ -143,7 +144,7 @@ func _rest(match_node: Node) -> String:
 	if stage == "finale":
 		return "Во время отсчёта не отдохнуть"
 	for foe: Actor in match_node.actors.values():
-		if foe.is_hero() or not foe.in_fight():
+		if not foe.is_foe() or not foe.in_fight():
 			continue
 		for hero: Actor in match_node.actors.values():
 			if hero.is_hero() and not hero.dead and foe.position.distance_to(hero.position) < 25.0 and match_node.line_clear(foe.eye(), hero.eye()):
@@ -220,7 +221,7 @@ func use(match_node: Node, actor: Actor) -> String:
 		lock_key = true
 		match_node.emit("key", {"actor": actor.id})
 		return ""
-	return "Здесь нечего использовать"
+	return NOTHING
 
 
 ## The guard of the courtyard carries the keys; they can be taken once it is out.
@@ -294,7 +295,8 @@ func _save_checkpoint(match_node: Node) -> void:
 				"potions": actor.potions, "hit_dice": actor.hit_dice, "recovered": actor.recovered, "rages": actor.rages, "exhaustion": actor.exhaustion,
 				"hatchets": actor.hatchets, "reckless": actor.reckless, "verses": actor.verses, "bardic_until": actor.bardic_until,
 				"shapes": actor.shapes, "shape": actor.shape, "poise": actor.poise, "renewed": actor.renewed, "style": actor.style, "daggers": actor.daggers,
-				"smite": actor.smite, "smite_free": actor.smite_free, "lay": actor.lay, "portion": actor.portion}})
+				"smite": actor.smite, "smite_free": actor.smite_free, "lay": actor.lay, "portion": actor.portion,
+				"marks": actor.marks, "prey": actor.prey, "prey_used": actor.prey_used}})
 	checkpoint = {"bodies": bodies, "braces": braces.duplicate(), "turned": turned.duplicate(), "gate_open": gate_open,
 		"talk": talk, "stance": stance, "clues": clues.duplicate(), "lock_key": lock_key,
 		"cargo": "intact" if match_node.cargo == "intact" else "landed", "rope_hp": match_node.rope_hp}

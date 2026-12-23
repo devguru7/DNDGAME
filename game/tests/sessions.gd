@@ -9,8 +9,8 @@ const Map := preload("res://core/map.gd")
 const Match := preload("res://sim/match.gd")
 const Actor := preload("res://sim/actor.gd")
 
-const REACH := {"fighter": 1.5, "barbarian": 1.5, "monk": 1.5, "rogue": 14.0, "wizard": 14.0, "priest": 13.0, "bard": 13.0, "druid": 13.0, "paladin": 1.5}
-const HEALS := {"priest": 1, "bard": 4, "druid": 4, "paladin": 2} # the key of the healing word or touch
+const REACH := {"fighter": 1.5, "barbarian": 1.5, "monk": 1.5, "rogue": 14.0, "wizard": 14.0, "priest": 13.0, "bard": 13.0, "druid": 13.0, "paladin": 1.5, "ranger": 16.0}
+const HEALS := {"priest": 1, "bard": 4, "druid": 4, "paladin": 2, "ranger": 4} # the key of the healing word or touch; the ranger holds Shift
 const FASTER := 20
 const LIMIT := 30 * 60 * 9 # nine minutes of play
 
@@ -179,7 +179,7 @@ func _play(hero: Actor) -> void:
 	var now := sim.tick % 15 == hero.id
 	# Someone on the floor: words from afar, hands when close.
 	for other: Actor in _heroes():
-		if other.dying and (hero.kind == "druid" and hero.slots.max() > 0 or hero.kind == "paladin" and hero.lay > 0) and hero.flat_distance(other.position) < 9.0: # a touch: come up, on two feet
+		if other.dying and (hero.kind in ["druid", "ranger"] and hero.slots.max() > 0 or hero.kind == "paladin" and hero.lay > 0) and hero.flat_distance(other.position) < 9.0: # a touch: come up, on two feet
 			if hero.form != "":
 				if now:
 					sim.command(hero.id, "skill", {"n": 1, "alt": false, "target": 0, "aim": Vector3.ZERO})
@@ -187,7 +187,7 @@ func _play(hero: Actor) -> void:
 				_go(hero, other.position)
 				return
 		if other.dying and now:
-			if HEALS.has(hero.kind) and sim.command(hero.id, "skill", {"n": HEALS[hero.kind], "alt": false, "target": other.id, "aim": other.position}) == "":
+			if HEALS.has(hero.kind) and sim.command(hero.id, "skill", {"n": HEALS[hero.kind], "alt": hero.kind == "ranger", "target": other.id, "aim": other.position}) == "":
 				return
 			if hero.position.distance_to(other.position) < C.REACH and sim.command(hero.id, "skill", {"n": 5, "alt": false, "target": other.id, "aim": Vector3.ZERO}) == "":
 				return
@@ -201,7 +201,7 @@ func _play(hero: Actor) -> void:
 		return
 	var foe: Actor = null
 	for other: Actor in sim.actors.values():
-		if not other.is_hero() and other.can_act() and absf(other.position.y - hero.position.y) < 3.0 and sim.mission.stage != "pier" \
+		if other.is_foe() and other.can_act() and absf(other.position.y - hero.position.y) < 3.0 and sim.mission.stage != "pier" \
 				and (foe == null or hero.flat_distance(other.position) < hero.flat_distance(foe.position)):
 			foe = other
 	if foe != null:
@@ -214,6 +214,8 @@ func _play(hero: Actor) -> void:
 			_art(hero, foe)
 		if hero.kind == "paladin" and now:
 			_oath(hero, foe)
+		if hero.kind == "ranger" and now:
+			_hunt(hero, foe)
 		if hero.flat_distance(foe.position) <= (REACH[hero.kind] if hero.form == "" else 1.5) + foe.radius * 0.5 and sim.line_clear(hero.eye(), foe.eye()):
 			_face(hero, foe.position)
 			var ready := sim.tick >= hero.attack_ready_at
@@ -281,13 +283,32 @@ func _oath(hero: Actor, foe: Actor) -> void:
 		press.call(4, true, _standing().filter(func(one: Actor) -> bool: return one != hero)[0].id)
 
 
+## The hound goes first, the mark follows the prey, vines wait on the string when nothing
+## else is held; thorns under a foe still far from everybody, a bandage for the hound.
+func _hunt(hero: Actor, foe: Actor) -> void:
+	var press := func(key: int, alt: bool, target := 0) -> bool:
+		return sim.command(hero.id, "skill", {"n": key, "alt": alt, "target": target, "aim": foe.position + Vector3(0, 0.05, 0)}) == ""
+	var dog: Actor = sim.actors.get(C.HOUND_ID + hero.id)
+	if dog != null and dog.hp <= 0 and not dog.dead and hero.flat_distance(dog.position) < C.REACH and sim.command(hero.id, "use", {}) == "":
+		return
+	if hero.hp * 2 < hero.max_hp and press.call(4, true, hero.id):
+		return
+	if hero.conc.is_empty() and hero.slots[1] > 0 and _standing().all(func(one: Actor) -> bool: return one.flat_distance(foe.position) > C.SPIKE_RADIUS + 1.0):
+		press.call(3, false)
+	elif hero.conc.is_empty() or hero.conc["kind"] == "mark" and foe.id not in hero.conc["targets"]:
+		if not press.call(1, false, foe.id) and hero.conc.is_empty() and not hero.snaring:
+			press.call(2, false)
+	elif dog != null and dog.hp > 0 and dog.quarry != foe.id:
+		press.call(4, false, foe.id)
+
+
 ## A die for a friend without one, the pattern over a group or before a lone bard, whispers
 ## to whoever comes near. Dreamers cannot act, so _play leaves them alone.
 func _sing(hero: Actor, foe: Actor) -> void:
 	for other: Actor in _standing():
 		if other != hero and other.bardic_until <= sim.tick and sim.command(hero.id, "skill", {"n": 1, "alt": false, "target": other.id, "aim": Vector3.ZERO}) == "":
 			break
-	var crowd: Array = sim.actors.values().filter(func(one: Actor) -> bool: return not one.is_hero() and one.can_act() and one.flat_distance(foe.position) < 4.0)
+	var crowd: Array = sim.actors.values().filter(func(one: Actor) -> bool: return one.is_foe() and one.can_act() and one.flat_distance(foe.position) < 4.0)
 	if (crowd.size() > 1 or _standing().size() == 1) and foe.id not in hero.conc.get("targets", []) and _standing().all(func(one: Actor) -> bool: return one.flat_distance(foe.position) > 5.5):
 		sim.command(hero.id, "skill", {"n": 3, "alt": false, "target": 0, "aim": foe.position})
 	elif hero.flat_distance(foe.position) < 5.0:

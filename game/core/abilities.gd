@@ -57,6 +57,28 @@ const ALL := {
 	"vow_faith": {"class": "paladin", "key": 4, "alt": true, "name": "Щит веры", "aim": "ally", "circle": 1,
 		"voice": ["Щит веры", "Вера, храни"], "heard": ["веры храни"]},
 
+	"ranger_weapons": {"class": "ranger", "key": 0, "name": "Лук и клинки", "aim": "foe"},
+	"hunters_mark": {"class": "ranger", "key": 1, "name": "Метка охотника", "aim": "foe", "circle": 1,
+		"voice": ["Метка охотника", "Добыча, беги"], "heard": []},
+	"hunters_prey": {"class": "ranger", "key": 1, "alt": true, "name": "Приём охотника", "aim": "self"},
+	"ensnare": {"class": "ranger", "key": 2, "name": "Цепкие лозы", "aim": "self", "circle": 1,
+		"voice": ["Цепкие лозы", "Лозы, держите"], "heard": []},
+	"longstrider": {"class": "ranger", "key": 2, "alt": true, "name": "Скороход", "aim": "ally", "circle": 1,
+		"voice": ["Скороход", "Попутный ветер"], "heard": []},
+	"spike_growth": {"class": "ranger", "key": 3, "name": "Заросли шипов", "aim": "place", "circle": 2,
+		"voice": ["Заросли шипов", "Шипы, растите"], "heard": []},
+	"trackless": {"class": "ranger", "key": 3, "alt": true, "name": "Тихий шаг", "aim": "self", "circle": 2,
+		"voice": ["Тихий шаг", "Шаги, тише"], "heard": []},
+	"hound": {"class": "ranger", "key": 4, "name": "Команда собаке", "aim": "foe"},
+	"hound_attack": {"class": "ranger", "key": -1, "with": 4, "name": "Собака: взять", "aim": "foe",
+		"voice": ["Пёс, взять", "Взять его"], "heard": []},
+	"hound_heel": {"class": "ranger", "key": -2, "with": 4, "name": "Собака: рядом", "aim": "self",
+		"voice": ["Пёс, рядом", "Пёс, ко мне"], "heard": []},
+	"hound_stay": {"class": "ranger", "key": -3, "with": 4, "name": "Собака: место", "aim": "self",
+		"voice": ["Пёс, место", "Пёс, сидеть"], "heard": []},
+	"ranger_healing": {"class": "ranger", "key": 4, "alt": true, "name": "Лечение ран", "aim": "ally", "circle": 1,
+		"voice": ["Лечение ран", "Раны, затянитесь"], "heard": ["раны затяните с", "раны затяните"]},
+
 	"fire_bolt": {"class": "wizard", "key": 0, "name": "Огненный снаряд", "aim": "foe", "circle": 0, "word": "снаряд",
 		"voice": ["Огненный снаряд", "Искра, лети"], "heard": []},
 	"fireball": {"class": "wizard", "key": 1, "name": "Огненный шар", "aim": "place", "circle": 3, "word": "шар",
@@ -170,6 +192,24 @@ static func about(id: String) -> String:
 			return "3d10, до %d м; пока держите тучу, ячейка нужна только на первую" % C.STORM_RANGE
 		"cure_wounds":
 			return "касанием: союзник или вы, 2d8+4"
+		"ranger_healing":
+			return "касанием: союзник или вы, 2d8+3"
+		"hunters_mark":
+			return "враг, до %d м: каждое ваше попадание +1d6; с павшего переходит даром" % C.MARK_RANGE
+		"ensnare":
+			return "следующее попадание: спасбросок СИЛ или лозы держат и ранят, 1d6 каждые 6 с"
+		"longstrider":
+			return "касанием: союзник или вы, на треть быстрее целый час"
+		"spike_growth":
+			return "круг %d м, до %d м: 2d4 за каждые полтора метра пути, и своим тоже" % [C.SPIKE_RADIUS, C.SPIKE_RANGE]
+		"trackless":
+			return "вы и ближние, %d м: Скрытность +%d; ещё раз — спрятаться" % [C.TRACKLESS_RADIUS, C.TRACKLESS_BONUS]
+		"hound_attack":
+			return "собака бежит к врагу и кусает; павшего меняет на следующего"
+		"hound_heel":
+			return "собака возвращается к вам"
+		"hound_stay":
+			return "собака ждёт там, где стоит"
 		"divine_smite":
 			return "следующее попадание: +2d8 светом; промах ничего не тратит"
 		"searing_smite":

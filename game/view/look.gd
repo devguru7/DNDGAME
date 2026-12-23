@@ -16,6 +16,8 @@ static var _scenes: Dictionary = {} # path -> PackedScene, or null after a failu
 
 
 static func path_of(kind: String, look: String) -> String:
+	if kind == "hound": # the scarf of the owner
+		return folder + "hound_" + C.look_or_default("ranger", look) + ".glb"
 	if Forms.ALL.has(kind): # a beast wears the colours of the druid inside
 		return folder + kind + "_" + C.look_or_default("druid", look) + ".glb"
 	return folder + (kind if not C.LOOKS.has(kind) else kind + "_" + C.look_or_default(kind, look)) + ".glb"

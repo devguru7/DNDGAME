@@ -296,17 +296,19 @@ func _yard() -> void:
 				goal = hero.position + Vector3(2, 0, 1)
 			if lesson[2] == "ask":
 				goal = sim.actors[4].position + Vector3(0, 1.1, 0)
-			if lesson[1] in ["cure_wounds", "lay_on_hands"]: # a touch: the hero has to walk up
+			if lesson[1] in ["cure_wounds", "lay_on_hands", "ranger_healing"]: # a touch: the hero has to walk up
 				hero.position = sim.actors[4].position + Vector3(-1.2, 0, 0)
 				await _frames(8)
 			elif lesson[2] == "attack" and lesson[1] in ["", "divine_smite"]:
 				hero.position = sim.actors[100].position + Vector3(-1.2, 0, 0)
 				await _frames(8)
-			elif lesson[1] == "call_lightning": # at arm's length it would strike the druid too
+			elif lesson[1] in ["call_lightning", "spike_growth"]: # at arm's length it would strike the druid too
 				hero.position = yard.HERE
 				await _frames(8)
 			if lesson[2] == "pattern": # past the guard: the square must not touch Ася
 				goal = Vector3(6.4, 0, 2.0)
+			if lesson[1] == "spike_growth": # behind the guard, for the same reason
+				goal = Vector3(7.2, 0, 1.2)
 			await _until(func() -> bool: return _view.figures[_client.seat].position.distance_to(hero.position) < 0.05) # the camera has to come along
 			await _frames(3)
 			await _point_at(goal)
@@ -320,14 +322,18 @@ func _yard() -> void:
 				if lesson[2] == "attack":
 					_view._strike() # a window without a mouse cannot capture it
 				else:
-					_down(KEY_1)
-					_down(KEY_1, false)
+					var key := KEY_E if lesson[2] == "tracks" else KEY_1
+					_down(key)
+					_down(key, false)
 			else:
 				await _say(Abilities.normal(Abilities.ALL[lesson[1]]["voice"][0]))
 				if lesson[2] == "ask":
 					_mouse(MOUSE_BUTTON_RIGHT)
 				elif lesson[3] == "smite": # words hold it ready, the blow pays for it
 					t.check(await _until(func() -> bool: return hero.smiting, 60) and hero.smite == "divine", "a spoken smite is held")
+					_view._strike()
+				elif lesson[2] == "snare": # so do vines
+					t.check(await _until(func() -> bool: return hero.snaring, 60), "spoken vines are held")
 					_view._strike()
 			if not await _until(func() -> bool: return yard.step > index, 60):
 				print("LESSON %s %d: said «%s», hero %s, friend %s hp %d, aim %s goal %s, log %s" % [kind, index + 1, _view._hud._toast.text, hero.position, sim.actors[4].position, sim.actors[4].hp, _view._aim, goal, _view._hud._log.text.right(200)])

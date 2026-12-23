@@ -116,6 +116,18 @@ var lay := 0 # Lay On Hands: hit points left in the pool
 var portion := 0 # and what one touch gives
 var blade_until := 0 # Sacred Weapon
 var sense_until := 0 # Divine Sense
+var marks := 0 # ranger: castings of Hunter's Mark without a slot
+var prey := "" # which of Hunter's Prey was chosen at the last rest
+var prey_used := false # and whether it has already served, so it stays until the next one
+var prey_at := 0
+var snaring := false # Ensnaring Strike held ready
+var nick_at := 0
+var offhand: Dictionary = {} # {"at", "target"}: the second blade on its way
+var owner_id := 0 # hound: whose it is
+var quarry := 0 # hound: whom it was sent at
+var stride_until := 0 # anybody: Longstrider
+var lamed_until := 0 # anybody: an arrow in the leg, the mastery of the longbow
+var trodden := 0.0 # anybody: metres walked over thorns since the last prick
 var searing: Dictionary = {} # anybody: {"source", "circle", "next", "until"} while a searing smite burns
 var flee_until := 0 # driven off, no will of its own
 var flee_to := Vector3.ZERO
@@ -137,13 +149,14 @@ func setup(actor_id: int, actor_kind: String, data: Dictionary, at: Vector3) -> 
 	max_hp = int(data["max_hp"])
 	hp = max_hp
 	position = at
-	var body: Dictionary = C.MONSTERS.get(kind, {})
+	var body: Dictionary = C.HOUND if kind == "hound" else C.MONSTERS.get(kind, {})
 	radius = float(body.get("radius", C.ACTOR_RADIUS))
 	base_speed = float(body.get("speed", C.WALK_SPEED))
 	if kind in ["barbarian", "monk"]:
 		base_speed *= C.LIGHT_FEET
-	collision_layer = C.LAYER_ACTOR
-	collision_mask = C.LAYER_WORLD | C.LAYER_ACTOR
+	tall = float(body.get("height", Forms.TALL))
+	collision_layer = C.LAYER_ACTOR if kind != "hound" else 0 # a dog slips past legs and blocks no stairs
+	collision_mask = C.LAYER_WORLD | (C.LAYER_ACTOR if kind != "hound" else 0)
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 	if is_hero():
 		react = C.REACTIONS[kind][0][0]
@@ -156,6 +169,9 @@ func setup(actor_id: int, actor_kind: String, data: Dictionary, at: Vector3) -> 
 		if kind == "paladin":
 			smite = C.SMITES.keys()[0]
 			portion = C.PORTIONS[0]
+		if kind == "ranger":
+			weapon = "bow"
+			prey = C.PREY[0][0]
 		refill()
 	_capsule.shape = CapsuleShape3D.new()
 	add_child(_capsule)
@@ -207,6 +223,10 @@ func refill() -> void:
 			sparks = C.SPARKS
 			lay = C.LAY_POOL
 			smite_free = true
+		"ranger":
+			arrows = C.ARROWS
+			marks = C.MARKS
+			prey_used = false
 		"barbarian":
 			rages = C.RAGES
 			hatchets = C.HATCHETS
@@ -214,6 +234,11 @@ func refill() -> void:
 
 func is_hero() -> bool:
 	return C.HEROES.has(kind)
+
+
+## Three kinds of bodies: heroes, their foes, and beasts that follow a hero.
+func is_foe() -> bool:
+	return C.MONSTERS.has(kind)
 
 
 ## Still a party to the fight: may be struck, helped and counted, even when helpless.
@@ -261,7 +286,7 @@ func under(rule: String) -> bool:
 
 
 func eye() -> Vector3:
-	return position + Vector3(0, Forms.EYES if form == "" else float(Forms.ALL[form]["eyes"]), 0)
+	return position + Vector3(0, float(Forms.body("hound" if kind == "hound" else form).get("eyes", Forms.EYES)), 0)
 
 
 ## A point of the body given by its height on a standing hero.
@@ -294,10 +319,12 @@ func fall_out() -> void:
 	disengage_until = 0
 	surge_swings = 0
 	flurry = {}
+	offhand = {}
 	hidden = 0
 	if hp <= 0 or captured:
 		patient_until = 0
 		smiting = false
+		snaring = false
 		rage_until = 0
 		reckless_until = 0
 	buffered = {}
@@ -330,7 +357,8 @@ func move_tick(tick: int) -> void:
 	clock = tick
 	if not can_act():
 		return
-	var pace := maxf(0.0, base_speed - C.WALK_SPEED * Conditions.SLOWER * exhaustion)
+	var feet := (2 if stride_until > tick else 0) - (2 if lamed_until > tick else 0) - exhaustion # in fives
+	var pace := maxf(0.0, base_speed + C.WALK_SPEED * Conditions.SLOWER * feet)
 	var speed := pace * (C.RUN_SPEED / C.WALK_SPEED if running else 1.0)
 	if dash_until > tick:
 		speed = pace * 2.0 # does not add up with running
@@ -405,7 +433,8 @@ func state() -> Dictionary:
 		"exhaustion": exhaustion, "temp_hp": temp_hp, "fears": fears.duplicate(), "sparks": sparks, "potions": potions, "hit_dice": hit_dice,
 		"rages": rages, "rage": rage_until, "reckless": reckless, "reckless_until": reckless_until, "hatchets": hatchets,
 		"verses": verses, "bardic": bardic_until, "flees": flee_until, "sapped": sapped_until,
-		"shapes": shapes, "shape": shape, "form": form, "stray": stray, "lit": lit_until,
+		"shapes": shapes, "shape": shape, "form": "hound" if kind == "hound" else form, "stray": stray, "lit": lit_until,
 		"poise": poise, "renewed": renewed, "style": style, "stunning": stunning, "daggers": daggers, "combo": combo, "patient": patient_until, "shaken": shaken_until,
 		"smite": smite, "smiting": smiting, "smite_free": smite_free, "lay": lay, "portion": portion, "blade": blade_until, "sense": sense_until, "searing": not searing.is_empty(),
+		"marks": marks, "prey": prey, "prey_used": prey_used, "snaring": snaring, "stride": stride_until, "lamed": lamed_until, "owner": owner_id, "order": order if kind == "hound" else "",
 	}

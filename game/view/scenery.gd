@@ -7,6 +7,7 @@ const Map := preload("res://core/map.gd")
 const Arena := preload("res://sim/arena.gd")
 const Figure := preload("res://view/figure.gd")
 const Wild := preload("res://view/wild.gd")
+const Trail := preload("res://view/trail.gd")
 
 const SHIP_FAR := Vector3(52, -0.8, 52)
 const SHIP_ROCKS := Vector3(52, -0.8, 27)
@@ -153,9 +154,9 @@ func _draw_hazards(list: Array) -> void:
 		seen.append(id)
 		var from: Vector3 = hazard["from"]
 		var dir: Vector3 = hazard["dir"]
-		if kind in ["roots", "cloud"]:
+		if kind in ["roots", "cloud", "thorns"]:
 			if not _hazards.has(id):
-				_hazards[id] = Wild.roots(from + dir * float(hazard["length"]) / 2, dir) if kind == "roots" else Wild.cloud(from)
+				_hazards[id] = Wild.roots(from + dir * float(hazard["length"]) / 2, dir) if kind == "roots" else Trail.thorns(from) if kind == "thorns" else Wild.cloud(from)
 				add_child(_hazards[id])
 			continue
 		if not _hazards.has(id):

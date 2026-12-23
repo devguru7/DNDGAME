@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Plays the bard's phrases on a plucked string, gives the druid's beasts and spells their
-voices, the monk's blows their weight and the paladin's light its ring, and writes all of it to game/assets/sounds.
+voices, the monk's blows their weight, the paladin's light its ring, the ranger's bow and
+hound theirs, and writes all of it to game/assets/sounds.
 
     python3 tools/sounds/build.py
 
@@ -313,6 +314,63 @@ def command(track):  # one low horn call over a drum: nobody mistakes it for a r
     tone(track, 0.16, pitch('A2'), 0.6, 3.0, ((1.0, 1.0), (2.0, 0.6), (3.0, 0.4), (4.0, 0.2)), 0.05)
 
 
+# --- the ranger and the hound ---
+
+def bow(track):  # the string lets go and hums, the arrow is already gone
+    thud(track, 0.0, 240.0, 95.0, 0.1, 1.0, 1.6)
+    tone(track, 0.005, 92.0, 0.7, 16.0, ((1.0, 1.0), (2.0, 0.6), (3.0, 0.35), (4.0, 0.2)), 0.002)
+    breath(track, [(0.0, 0.0), (0.03, 1.0), (0.2, 0.0), (0.5, 0.0)], 1800.0, 6000.0, 0.8)
+
+
+def sword(track):  # a light blade: the air first, then a short ring
+    breath(track, [(0.0, 0.0), (0.05, 1.0), (0.13, 0.0), (0.4, 0.0)], 1500.0, 5200.0, 1.1)
+    tone(track, 0.06, 1720.0, 0.3, 14.0, STEEL, 0.002)
+    thud(track, 0.07, 300.0, 120.0, 0.08, 0.6, 0.8)
+
+
+def mark(track):  # a hunting horn far away: a fourth up, held
+    horn = ((1.0, 1.0), (2.0, 0.55), (3.0, 0.3), (4.0, 0.15))
+    tone(track, 0.0, pitch('A3'), 0.45, 5.0, horn, 0.03)
+    tone(track, 0.17, pitch('D4'), 0.6, 2.4, horn, 0.04, 0.1)
+
+
+def vines(track):  # leaves rustle and a green stem is pulled tight
+    breath(track, [(0.0, 0.0), (0.05, 0.9), (0.15, 0.3), (0.22, 1.0), (0.42, 0.0), (0.7, 0.0)], 900.0, 4200.0, 1.1)
+    throat(track, [(0.0, 95.0), (0.35, 190.0)], [(0.0, 0.0), (0.12, 0.6), (0.33, 0.8), (0.38, 0.0)], [(420.0, 90.0, 1.0), (1150.0, 160.0, 0.5)], 0.5, 0.1)
+    thud(track, 0.45, 210.0, 80.0, 0.12, 0.8, 0.7)
+
+
+def spikes(track):  # one crack after another, running outwards
+    dice = random.Random(23)
+    at = 0.0
+    for i in range(22):
+        thud(track, at, dice.uniform(420.0, 980.0) * (1.0 - 0.02 * i), 160.0, 0.06, 0.75 - 0.02 * i, 1.6)
+        at += dice.uniform(0.012, 0.045)
+    breath(track, [(0.0, 0.0), (0.1, 0.8), (0.6, 0.0), (0.9, 0.0)], 300.0, 1600.0, 0.8)
+
+
+def hush(track):  # the world goes quiet: a falling breath
+    breath(track, [(0.0, 0.0), (0.15, 1.0), (0.5, 0.5), (1.2, 0.0)], 250.0, 1300.0, 1.2)
+    tone(track, 0.1, pitch('D3'), 0.35, 2.4, ((1.0, 1.0), (2.0, 0.2)), 0.2)
+
+
+def whistle(track):  # two fingers: up, and up again
+    throat(track, [(0.0, 1500.0), (0.1, 2300.0), (0.16, 2250.0), (0.2, 1800.0), (0.34, 2700.0), (0.45, 2650.0)],
+           [(0.0, 0.0), (0.03, 1.0), (0.15, 0.9), (0.17, 0.0), (0.2, 0.0), (0.22, 1.0), (0.42, 0.8), (0.47, 0.0)], [(2300.0, 700.0, 1.0)])
+
+
+def bark(track):  # twice, the second time lower
+    for at, top in ((0.0, 430.0), (0.23, 390.0)):
+        throat(track, [(0.0, top * 0.62), (0.04, top), (0.13, top * 0.5)], [(0.0, 0.0), (0.015, 1.0), (0.07, 0.7), (0.14, 0.0)],
+               [(720.0, 160.0, 1.0), (1500.0, 260.0, 0.7), (2600.0, 420.0, 0.3)], 0.45, at)
+        thud(track, at, 260.0, 120.0, 0.06, 0.5, 1.2)
+
+
+def whine(track):  # hurt, or lost
+    throat(track, [(0.0, 620.0), (0.25, 900.0), (0.6, 640.0), (0.8, 560.0)], [(0.0, 0.0), (0.08, 0.7), (0.35, 0.9), (0.8, 0.0)],
+           [(900.0, 180.0, 1.0), (1800.0, 260.0, 0.4)], 0.12)
+
+
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     write('inspire', 1.9, inspire)
@@ -339,3 +397,12 @@ if __name__ == '__main__':
     write('hallow', 1.9, hallow, 0.5, False, 'oath')
     write('lay', 1.6, lay, 0.45, False, 'oath')
     write('command', 1.1, command, 0.6, False, 'oath')
+    write('bow', 0.5, bow, 0.6, False, 'trail')
+    write('blade', 0.4, sword, 0.5, False, 'trail')
+    write('mark', 1.0, mark, 0.5, False, 'trail')
+    write('vines', 0.7, vines, 0.55, False, 'trail')
+    write('spikes', 0.9, spikes, 0.6, False, 'trail')
+    write('hush', 1.25, hush, 0.45, False, 'trail')
+    write('whistle', 0.5, whistle, 0.35, False, 'trail')
+    write('bark', 0.45, bark, 0.55, False, 'trail')
+    write('whine', 0.85, whine, 0.35, False, 'trail')

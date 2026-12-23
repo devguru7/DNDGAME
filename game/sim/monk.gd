@@ -57,7 +57,7 @@ static func blow(m: Node, actor: Actor, target: Actor, brace: String, prefix := 
 
 ## Stunning Strike: once a round, and only a blow that lands costs anything.
 static func landed(m: Node, actor: Actor, target: Actor) -> void:
-	if not actor.stunning or actor.poise <= 0 or m.tick < actor.stun_at or not target.in_fight() or target.is_hero():
+	if not actor.stunning or actor.poise <= 0 or m.tick < actor.stun_at or not target.in_fight() or not target.is_foe():
 		return
 	actor.poise -= 1
 	actor.stunning = false
@@ -82,7 +82,7 @@ static func _aim_stun(actor: Actor) -> String:
 static func _in_reach(m: Node, actor: Actor, wanted: Actor) -> Actor:
 	var best: Actor = null
 	for other: Actor in m.Powers._all(m):
-		if other.is_hero() or not other.in_fight() or Ailments.charmed_by(actor, other) or not m.in_reach(actor, other.position, other.radius) \
+		if not other.is_foe() or not other.in_fight() or Ailments.charmed_by(actor, other) or not m.in_reach(actor, other.position, other.radius) \
 				or absf(other.position.y - actor.position.y) > 1.2 or not m.line_clear(actor.eye(), other.eye()):
 			continue
 		if other == wanted:
@@ -246,7 +246,7 @@ static func give_back(m: Node, actor: Actor, source: Actor, ranged: bool, type: 
 	if actor.react != "all" or actor.poise <= 0 or not actor.can_act():
 		return
 	var far := C.RETURN_RANGE if ranged else C.REACH + source.radius
-	if not source.in_fight() or source.is_hero() or Ailments.charmed_by(actor, source) or not Ailments.sees(actor, source) \
+	if not source.in_fight() or not source.is_foe() or Ailments.charmed_by(actor, source) or not Ailments.sees(actor, source) \
 			or actor.position.distance_to(source.position) > far or not m.line_clear(actor.eye(), source.eye()):
 		return
 	actor.poise -= 1

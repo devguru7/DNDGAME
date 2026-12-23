@@ -103,7 +103,7 @@ func _seats_refilled() -> void:
 				sim.add_hero(seat, _kinds[(_kinds.find(kind) + seat) % _kinds.size()])
 				good = good and _apart(sim)
 				for id: int in before:
-					good = good and (id == seat or sim.actors[id].position == before[id])
+					good = good and (id in [seat, C.HOUND_ID + seat] or sim.actors[id].position == before[id])
 			t.check(good, "seats of %s refilled one by one %s" % [kind, scene])
 			sim.get_parent().free()
 		await t.process_frame

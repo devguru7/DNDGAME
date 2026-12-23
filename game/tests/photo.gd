@@ -369,6 +369,80 @@ func _run() -> void:
 				view._use(4, false, view._aim)
 				await _wait(0.4)
 		await _snap(shot)
+	for shot: String in ["marked", "markedeyes", "arrow", "blades", "vines", "thornhint", "thorns", "thornseyes", "prints", "printseyes", "senteyes", "sent", "bite", "hurthound", "whistled", "hush"]: # the ranger
+		if shot not in shots:
+			continue
+		var sim: Node = server.sim
+		var hero: Node = sim.actors[1]
+		var guard: Node = sim.actors[100]
+		var dog: Node = sim.actors[C.HOUND_ID + 1]
+		Engine.time_scale = 0.15
+		view._first = shot.ends_with("eyes")
+		var close := shot in ["blades", "vines"] or shot.begins_with("prints")
+		_put(1, Vector3(1.4, 0, 3.7) if close else Vector3(-3.2, 0, 4.6), Vector3(4, 0, 3))
+		_put(100, Vector3(2.8, 0, 3.4) if close else Vector3(4.6, 0, 3.0), Vector3(-3, 0, 4))
+		_put(C.HOUND_ID + 1, Vector3(3.5, 0, 3.9) if shot == "bite" else Vector3(-1.4, 0, 3.9), Vector3(4.6, 0, 3))
+		hero.refill()
+		hero.conc = {}
+		hero.snaring = false
+		hero.attack_ready_at = 0
+		hero.bonus_ready_at = 0
+		dog.hp = 0 if shot == "hurthound" else dog.max_hp
+		dog.order = "stay"
+		dog.quarry = 0
+		guard.prone = false
+		guard.hp = guard.max_hp
+		guard.ailments.clear()
+		sim.brains.clear()
+		await _wait(0.35)
+		await _look_at(guard.position + Vector3(0, 0.05 if shot.begins_with("thorn") else 1.0, 0))
+		await _wait(0.1)
+		sim.dice._queue.clear()
+		sim.dice.script_faces([15, 4, 3, 5, 5, 5])
+		match shot:
+			"marked", "markedeyes":
+				view._use(1, false, view._aim)
+				await _wait(0.45)
+			"arrow":
+				view._attack(view._aim)
+				await _wait(0.12)
+			"blades":
+				view._attack(view._aim)
+				await _wait(0.2)
+			"vines":
+				view._use(2, false, view._aim)
+				await _wait(0.1)
+				view._attack(view._aim)
+				await _wait(0.6)
+			"thornhint":
+				view._ability(3, false)
+				await _wait(0.2)
+			"thorns", "thornseyes":
+				view._held = 0
+				view.client.send_command("skill", {"n": 3, "alt": false, "target": 0, "aim": guard.position + Vector3(0, 0.05, 0), "yaw": 0.0})
+				await _wait(0.8)
+			"prints", "printseyes":
+				view.client.send_command("use", {})
+				await _wait(1.3)
+			"sent", "senteyes":
+				view._use(4, false, view._aim)
+				await _wait(0.3)
+			"bite":
+				view._use(4, false, view._aim)
+				await _wait(0.1)
+				sim.strike(dog, guard, "Укус", 1, 6, 3, false, {"type": "piercing"})
+				await _wait(0.15)
+			"whistled":
+				view._aim["target"] = 0
+				view.client.send_command("hound", {"order": "heel", "target": 0})
+				await _wait(0.25)
+			"hush":
+				view._use(3, true, view._aim)
+				await _wait(0.45)
+			"hurthound":
+				_put(1, Vector3(-2.2, 0, 4.4), Vector3(4, 0, 3))
+				await _wait(0.4)
+		await _snap(shot)
 	Engine.time_scale = 1.0
 	view._first = false
 	for shot: String in ["spell", "spelleyes", "book", "bookback", "run"]: # the open book and the raised page
