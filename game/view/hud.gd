@@ -319,7 +319,7 @@ func setup(master: bool) -> void:
 	for mode: String in Combat.ALL:
 		_combat.add_item(Combat.ALL[mode]["name"])
 		_combat.set_item_metadata(-1, mode)
-		_combat.set_item_tooltip(-1, Combat.title(mode))
+		_combat.set_item_tooltip(-1, Settings.spelled(Combat.title(mode)))
 	_combat.focus_mode = Control.FOCUS_NONE
 	_combat.item_selected.connect(func(index: int) -> void: ruling.emit("combat", {"value": _combat.get_item_metadata(index)}))
 	column.add_child(_combat)
@@ -646,7 +646,7 @@ func show_tools(snap: Dictionary, heroes: Array, monsters: Array) -> void:
 ## Only in the room: in a fight the panel has no line to spare, and the heading names the new way.
 func show_combat(mode: String, open: bool) -> void:
 	_combat.select(Combat.ALL.keys().find(mode))
-	_combat.tooltip_text = Combat.title(mode)
+	_combat.tooltip_text = Settings.spelled(Combat.title(mode))
 	_combat.visible = open
 
 

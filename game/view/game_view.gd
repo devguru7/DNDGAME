@@ -747,7 +747,7 @@ func _on_event(event: Dictionary) -> void:
 				_hud.toast("Сохранено")
 				_sfx.play("chain")
 		"combat":
-			_hud.add_log("Мастер выбрал. " + Combat.title(data["value"]))
+			_hud.add_log("Мастер выбрал. " + Settings.spelled(Combat.title(data["value"])))
 		"link":
 			_hud.add_log("%s: связь потеряна, герой остаётся в мире" % _who(actor) if data["lost"] else "%s снова в игре" % _who(actor))
 		"reaction":
@@ -2107,7 +2107,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 	if phase == "running" and mission.get("stage", "") == "finale":
 		var left := int(ceil(float(mission.get("time_left", 0)) / C.TPS))
 		countdown = "До третьего звона %d:%02d" % [left / 60, left % 60]
-	_hud.set_mission(practice.text() if practice != null else {"running": _objective(mission), "lobby": "Сцену начинает мастер\n" + Combat.title(snap["combat"])}.get(phase, ""), countdown)
+	_hud.set_mission(practice.text() if practice != null else {"running": _objective(mission), "lobby": "Сцену начинает мастер\n" + Settings.spelled(Combat.title(snap["combat"]))}.get(phase, ""), countdown)
 	var group := PackedStringArray()
 	var ready := 0
 	var heroes := 0

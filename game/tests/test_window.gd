@@ -449,8 +449,9 @@ func _condition_buttons(port: int) -> void:
 
 ## The master's list of the two ways of fighting, and the words every player reads.
 func _way_of_fighting(port: int) -> void:
-	var warning: String = Combat.ALL[Combat.NEW]["note"]
-	t.check(warning != "" and Combat.title(Combat.NEW).contains(warning), "the unfinished way says so itself")
+	var warning := Settings.spelled(Combat.ALL[Combat.NEW]["note"])
+	var whole := Settings.spelled(Combat.title(Combat.NEW))
+	t.check(warning != "" and not warning.contains("{") and whole.contains(warning), "the unfinished way says so itself, with the keys of the player: " + warning)
 	await _join("fighter", "mastercode", port)
 	var hud: Node = _view._hud
 	var list: OptionButton = hud._combat
@@ -458,7 +459,10 @@ func _way_of_fighting(port: int) -> void:
 	t.check(list.is_visible_in_tree() and list.item_count == 2 and list.get_selected_metadata() == Combat.OLD, "the room offers both ways, the old one is chosen")
 	t.check(hud._goal.contains(Combat.title(Combat.OLD)), "the room says which: %s" % hud._goal)
 	_pick(list, 1)
-	t.check(await _until(func() -> bool: return _server.sim.combat == Combat.NEW and hud._goal.contains(Combat.title(Combat.NEW))), "the list changes it on the server, the warning is on the screen: %s" % hud._goal)
+	t.check(await _until(func() -> bool: return _server.sim.combat == Combat.NEW and hud._goal.contains(whole)), "the list changes it on the server, the warning is on the screen: %s" % hud._goal)
+	hud._arrange()
+	var lines: int = hud._objective.get_line_count() - 1 # the first says who begins
+	t.check(lines <= 4 and hud._objective.get_theme_font_size("font_size") == 16, "four lines are enough for it in the room, the rest is in docs/WINDOWS.txt: %d at %s" % [lines, hud._root.size])
 	t.check("\n".join(hud._lines).contains(warning), "and in the journal")
 	_server.sim.game_master("start", {"scene": "yard"})
 	t.check(await _until(func() -> bool: return not list.is_visible_in_tree()), "after the start the list is gone")
