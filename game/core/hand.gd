@@ -61,7 +61,24 @@ const BLOCK_SIDE := 60.0
 ## The press is judged by the moment the player saw, not older than so many ticks.
 const BLOCK_LATE := 6
 ## Why a block would not help; the screen says it beforehand.
-const BLOCK_NOT := {"turn": "повернитесь к врагу", "prone": "лёжа не закрыться", "unseen": "врага не видно", "arrow": "стрелу держит только щит: уйдите с полосы"}
+const BLOCK_NOT := {"turn": "повернитесь к врагу", "prone": "лёжа не закрыться", "unseen": "врага не видно", "arrow": "стрелу держит только щит: уйдите с полосы", "wave": "этого не отбить: уйдите с полосы"}
+
+# --- a roll and a dash ---------------------------------------------------------
+
+## A roll is the step aside of the old way, as far and as long. For so many seconds from the press whatever a foe does goes
+## past the hero: a blow, an arrow, a wave, the light of the lantern.
+const ROLL_SAFE := 0.2
+## Breath comes back by itself, evenly, from nothing in so many ticks. A roll and a dash take a half of it each: two rolls
+## in a row, and then a wait of nearly three seconds.
+const BREATH := C.ROUND
+const ROLL_BREATH := BREATH / 2
+const DASH_BREATH := BREATH / 2
+## The key held as long as the roll goes on turns it into a dash, and the roll has paid its breath. It is an action of the
+## rules, the whole of a turn, and lasts as long as any other dash (C.CUNNING_TICKS).
+const DASH_AFTER := float(C.DODGE_TICKS) / C.TPS
+const DASH_PAUSE := C.ROUND
+## The server waits so many ticks after a roll for the dash that grows out of it: the way of the command.
+const DASH_LATE := 10
 
 # --- a reaction is asked for ----------------------------------------------------
 
@@ -237,6 +254,26 @@ static func block_window(bonus: float) -> float:
 ## Whether a block raised at this moment meets a blow that comes at that one. Both in ticks, wide in seconds.
 static func meets(pressed: float, comes: float, wide: float) -> bool:
 	return pressed <= comes and comes - pressed <= wide * C.TPS + 0.001
+
+
+## The breath of a hero, from 1 to 0. fresh: the tick it is whole again at.
+static func breath(fresh: float, tick: float) -> float:
+	return clampf(1.0 - (fresh - tick) / BREATH, 0.0, 1.0)
+
+
+## For how many ticks there is not enough of it for this, 0 when there is.
+static func breathless(fresh: float, tick: float, cost: int) -> float:
+	return maxf(fresh - tick + cost - BREATH, 0.0)
+
+
+## Ticks as the player waits for them: never less than is left.
+static func seconds(ticks: float) -> String:
+	return "%.1f с" % (ceilf(ticks * 10.0 / C.TPS) / 10.0)
+
+
+## When it will be whole again after this.
+static func spent(fresh: int, tick: int, cost: int) -> int:
+	return maxi(fresh, tick) + cost
 
 
 ## "×0,8" for the screen.

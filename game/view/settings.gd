@@ -15,7 +15,7 @@ const LIMITS := {"fov": [55.0, 100.0, 1.0], "mouse": [0.2, 3.0, 0.05], "volume":
 ## mouse buttons are fixed.
 const ACTIONS := {
 	"forward": ["Вперёд", KEY_W], "back": ["Назад", KEY_S], "left": ["Влево", KEY_A], "right": ["Вправо", KEY_D],
-	"run": ["Бег", KEY_SHIFT], "dodge": ["Уход, встать", KEY_SPACE],
+	"run": ["Бег", KEY_SHIFT], "dodge": ["Уход (перекат), встать", KEY_SPACE],
 	"skill1": ["Умение 1", KEY_1], "skill2": ["Умение 2", KEY_2], "skill3": ["Умение 3", KEY_3], "skill4": ["Умение 4", KEY_4],
 	"book": ["Гримуар", KEY_K], "book1": ["Заклинание 1", KEY_7], "book2": ["Заклинание 2", KEY_8], "book3": ["Заклинание 3", KEY_9], "book4": ["Заклинание 4", KEY_0],
 	"magic": ["Книга и голос (держать)", KEY_CTRL],
@@ -29,7 +29,7 @@ const ACTIONS := {
 ## What the same keys do in the new way of fighting (core/combat.gd) when they are held down: [the name, the action
 ## whose key it lies on until the player moves it]. A short press of that key is still its action. One key has
 ## at most one of each, see bind().
-const HOLDS := {"swap": ["Другое плечо", "eyes"], "rule": ["Реакция: следующая настройка", "react"]}
+const HOLDS := {"dash": ["Рывок", "dodge"], "swap": ["Другое плечо", "eyes"], "rule": ["Реакция: следующая настройка", "react"]}
 ## These need the going down and the letting go of their key for themselves: nothing else can be held on it.
 const WHOLE := ["forward", "back", "left", "right", "run", "skill1", "skill2", "skill3", "skill4", "book1", "book2", "book3", "book4", "gift", "item", "magic"]
 const OLD_ONLY := ["shoulder"] # in the new way it is held on another key

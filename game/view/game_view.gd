@@ -600,6 +600,12 @@ func _on_event(event: Dictionary) -> void:
 				_sfx.play("block")
 			else:
 				_hud.toast(HandView.blocked(data))
+		"slipped":
+			_hud.add_log("%s » %s · перекат: мимо" % ["Луч фонаря" if data["source"] == 0 else _who(data["source"]), _who(actor)])
+			_float_text(actor, "УВОРОТ", Color(0.45, 0.95, 0.6), Vector3.ZERO, 84)
+			_sfx.play("swing")
+		"sprint":
+			_hud.add_log("%s: рывок на %s" % [_who(actor), Clock.HALF_ROUND])
 		"bolt":
 			_bolt(data["from"], data["to"])
 			_swing(actor)
@@ -2228,6 +2234,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 	_hud.set_crosshair(sights, color)
 	_hud.zone.follow(self, _aim if sights and not _shown.has("shot") else {})
 	_hud.shot_zone.follow(self, sights)
+	_hud.breath_bar.follow(tick, _controls.fresh(), sights and _aiming.new_way() and phase == "running" and not state.is_empty() and state["hp"] > 0)
 	_hud.block_bar.follow(self, sights)
 	_hud.answer_bar.follow(self)
 	var outcome := ""
@@ -2449,7 +2456,7 @@ func _abilities(state: Dictionary, tick: float) -> String:
 	var main: String = wait.call(state["attack_ready"])
 	var bonus: String = wait.call(state["bonus_ready"])
 	var k := func(number: int) -> String: return Settings.key_name("skill%d" % number)
-	var dodge: String = "%s Уход%s" % [Settings.key_name("dodge"), wait.call(state["dodge_ready"])]
+	var dodge: String = _roll_line(state, tick) if _aiming.new_way() else "%s Уход%s" % [Settings.key_name("dodge"), wait.call(state["dodge_ready"])]
 	match str(state["kind"]):
 		"fighter":
 			var two: bool = state["grip"] == "two"
@@ -2494,6 +2501,14 @@ func _abilities(state: Dictionary, tick: float) -> String:
 					trick = entry[1]
 			return "ЛКМ %s%s    %s Сменить оружие    %s Отход (Shift — рывок)%s    %s Спрятаться    %s Скрытый удар: %s    %s" % [weapon, main, k.call(1), k.call(2), bonus, k.call(3), k.call(4), trick, dodge]
 	return "ЛКМ Священное пламя%s    %s Лечащее слово (Shift — сильнее)%s    %s Благословение    %s Щит веры    %s Искра ×%d    %s" % [main, k.call(1), bonus, k.call(2), k.call(3), k.call(4), state["sparks"], dodge]
+
+
+## How many rolls there is breath for, else how long until one, and where the dash is.
+func _roll_line(state: Dictionary, tick: float) -> String:
+	var wait := Hand.breathless(_controls.fresh(), tick, Hand.ROLL_BREATH)
+	var same: bool = Settings.key("dash") == Settings.key("dodge")
+	return "%s Перекат%s%s%s — рывок" % [Settings.key_name("dodge"), " ×%d" % int(Hand.breath(_controls.fresh(), tick) * Hand.BREATH / Hand.ROLL_BREATH) if wait == 0.0 else " (%s)" % Hand.seconds(wait),
+		", " if same else "    ", "держать" if same else Settings.key_name("dash")]
 
 
 ## What the E key would do where the hero stands.

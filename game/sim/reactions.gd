@@ -125,7 +125,10 @@ static func step(m: Node, before: Dictionary) -> void:
 			continue
 		var after := mover.position
 		mover.position = before[mover.id]
-		if attacker.is_foe():
+		if attacker.is_foe() and m.guard_attacks and m.Roll.slips(m, mover): # it has struck, and spent what it costs
+			spend(m, attacker, "бьёт уходящего", mover.id)
+			m.Roll.tell(m, attacker, mover)
+		elif attacker.is_foe():
 			m.Answers.come(m, attacker, CHASE, [mover], [])
 		else:
 			strike_leaving(m, attacker, mover)

@@ -1,8 +1,8 @@
 extends RefCounted
 ## The attacks of the monsters and of the lantern. Each is begun, shown for as long as C.MONSTERS says,
 ## and then comes true; what is shown on the floor lies in the match, in `hazards`. Coming true is two
-## questions, one after the other: whom it finds (`found`) and what it does to them (`land`). A block that
-## is already up meets it between the two, in `come_true`, and there sim/answers.gd may hold the blow until
+## questions, one after the other: whom it finds (`found`) and what it does to them (`land`). It goes past
+## whoever rolls just then, a block that is already up meets it between the two, both in `come_true`, and there sim/answers.gd may hold the blow until
 ## a reaction is answered for. When a monster attacks is the business of sim/brain.gd, the blow itself of
 ## sim/blows.gd. Every function takes the match.
 
@@ -21,6 +21,7 @@ const Powers := preload("res://sim/powers.gd")
 const Flight := preload("res://sim/flight.gd")
 const Hand := preload("res://sim/hand.gd")
 const Block := preload("res://sim/block.gd")
+const Roll := preload("res://sim/roll.gd")
 const Gear := preload("res://sim/gear.gd")
 const Kindred := preload("res://sim/kindred.gd")
 const Warlock := preload("res://sim/warlock.gd")
@@ -216,7 +217,12 @@ static func advance(m: Node) -> void:
 
 ## body: null for the lantern, which is nobody's.
 static func come_true(m: Node, body: Actor, threat: Dictionary) -> void:
-	var victims := found(m, body, threat)
+	var rolling := Roll.rolling(m)
+	var victims := found(m, body, threat, rolling)
+	if not rolling.is_empty():
+		for hero: Actor in found(m, body, threat):
+			if hero in rolling:
+				Roll.tell(m, body, hero)
 	var met := Block.met(m, body, threat, victims)
 	m.Answers.come(m, body, threat, victims.filter(func(actor: Actor) -> bool: return actor not in met), met)
 
@@ -234,16 +240,30 @@ static func on_their_way(m: Node) -> Array[Array]:
 	return out
 
 
-## Whom it finds, where everybody stands now. Throws no dice and changes nothing.
-static func found(m: Node, body: Actor, threat: Dictionary) -> Array[Actor]:
+## The waves and the lights, in the same way. Nobody blocks them. body: null for the lantern.
+static func sweeps(m: Node) -> Array[Array]:
+	var out: Array[Array] = []
+	for hazard: Dictionary in m.hazards:
+		var body: Actor = m.actors.get(hazard["owner"])
+		if hazard["kind"] == "beam" or hazard["kind"] == "wave" and body != null and body.can_act() and body.windup_until > 0:
+			out.append([body, hazard, hazard["until"]])
+	return out
+
+
+## Whom it finds, where everybody stands now. Throws no dice and changes nothing. rolling: those it goes past; an arrow
+## flies on to whoever is behind them.
+static func found(m: Node, body: Actor, threat: Dictionary, rolling := []) -> Array[Actor]:
+	var out: Array[Actor] = []
 	match threat["kind"]:
 		"swing":
-			return _in_arc(m, body)
+			out = _in_arc(m, body)
 		"aim":
-			return _in_line(m, body, threat)
+			return _in_line(m, body, threat, rolling)
 		"wave":
-			return _in_strip(m, body, threat)
-	return _in_light(m, threat)
+			out = _in_strip(m, body, threat)
+		_:
+			out = _in_light(m, threat)
+	return out if rolling.is_empty() else out.filter(func(actor: Actor) -> bool: return actor not in rolling)
 
 
 ## What it does to those it has found, whether there is anybody or not. met: who has turned it aside.
@@ -274,11 +294,11 @@ static func _in_arc(m: Node, body: Actor) -> Array[Actor]:
 ## The first one on the line. In the old way it has no height, and whoever has charmed the shooter stops the arrow
 ## too, unhurt. In the new way the arrow flies: whoever stands above it or below it is not met, nor anybody behind a
 ## wall of wind.
-static func _in_line(m: Node, body: Actor, threat: Dictionary) -> Array[Actor]:
+static func _in_line(m: Node, body: Actor, threat: Dictionary, rolling: Array) -> Array[Actor]:
 	var move := body.move("attack")
 	var out: Array[Actor] = []
 	if m.combat == Combat.NEW:
-		var seen: Array = m._party().filter(func(actor: Actor) -> bool: return m.line_clear(body.eye(), actor.eye()))
+		var seen: Array = m._party().filter(func(actor: Actor) -> bool: return actor not in rolling and m.line_clear(body.eye(), actor.eye()))
 		var met: Variant = Flight.arrow(m, body, threat["flies"], move["length"], seen, move["width"] / 2)["by"]
 		if met != null:
 			out.append(m.actors[met])

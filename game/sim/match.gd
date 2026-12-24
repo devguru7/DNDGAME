@@ -16,6 +16,7 @@ const Hand := preload("res://sim/hand.gd")
 const Flight := preload("res://sim/flight.gd")
 const Threats := preload("res://sim/threats.gd")
 const Block := preload("res://sim/block.gd")
+const Roll := preload("res://sim/roll.gd")
 const Answers := preload("res://sim/answers.gd")
 const Unaimed := preload("res://sim/unaimed.gd")
 const Reactions := preload("res://sim/reactions.gd")
@@ -867,7 +868,9 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 		"block":
 			return Block.raise(self, actor, data)
 		"dodge":
-			return _dodge(actor, data.get("dir", Vector2.ZERO))
+			return Roll.begin(self, actor, data) if combat == Combat.NEW and actor.is_hero() else _dodge(actor, data.get("dir", Vector2.ZERO))
+		"dash":
+			return Roll.dash(self, actor)
 		"cut":
 			return _start_cut(actor)
 		"item":
@@ -951,6 +954,7 @@ func _dodge(actor: Actor, dir: Variant) -> String:
 		emit("grim_leap", {"actor": actor.id, "from": actor.position})
 	actor.dodge_until = tick + (C.LEAP_TICKS if actor.leaping else C.DODGE_TICKS)
 	actor.dodge_ready_at = tick + C.DODGE_COOLDOWN
+	actor.rolls += 1
 	actor.channel_until = 0
 	return ""
 
@@ -1637,6 +1641,7 @@ func snapshot(for_master: bool, seat: int = -1, list: Array[Dictionary] = bodies
 				snap["shot"] = Flight.foretells(self, actors[seat])
 				snap["shots"] = Flight.foretells_keys(self, actors[seat])
 				snap["block"] = Block.foretells(self, actors[seat])
+				snap["roll"] = Roll.foretells(self, actors[seat])
 				snap["ask"] = Answers.foretells(self, actors[seat])
 			if Grimoire.G.ROOM.has(actors[seat].kind):
 				snap["book"] = {"studied": actors[seat].studied, "sealed": actors[seat].sealed, "calm": Grimoire.calm(self),

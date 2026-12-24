@@ -1,11 +1,14 @@
 extends Control
 ## The strip over the crosshair in the new way of fighting, while a blow that would find the player is on its way:
-## it fills until the blow comes, and the bright end of it is the time to press the right button. What comes, how long
+## it fills until the blow comes, and the bright end of it is the time to press the right button; the last bit, marked with
+## the key of the roll, is the time for that. A wave and the lantern's light are there too: only a roll is against them,
+## and to walk away. What comes, how long
 ## a block stands and why it would not help the server says beforehand (Block.foretells), so the strip never promises
 ## what the server will not do.
 
 const C := preload("res://core/config.gd")
 const Hand := preload("res://core/hand.gd")
+const Settings := preload("res://view/settings.gd")
 
 const ABOVE := 36.0 # pixels over the crosshair: the lines of the middle start higher still
 const LONG := 220.0 # of the whole strip
@@ -17,12 +20,14 @@ const WAIT := Color(0.62, 0.68, 0.76)
 const PRESS := Color(1.0, 0.8, 0.2)
 const SHUT := Color(0.45, 0.95, 0.6)
 const VAIN := Color(0.85, 0.42, 0.36)
+const ROLL := Color(0.55, 0.9, 1.0)
 const DARK := Color(0, 0, 0, 0.65)
 
 var left := 0.0 # seconds until the blow comes
 var wide := 0.0 # seconds a block stands
 var word := ""
 var color := WAIT
+var rolls := false # there is breath for one
 var _raised := -INF # the tick of the last press, as it was sent
 var _last := -INF # when the last blow that could be met has come
 
@@ -41,15 +46,24 @@ func press(tick: float) -> bool:
 func follow(view: Node, on: bool) -> void:
 	var told: Dictionary = view.client.snap.get("block", {})
 	var tick: float = view._estimated_tick()
-	var coming: Array = told.get("blows", []).filter(func(blow: Array) -> bool: return blow[1] >= tick)
+	var coming: Array = told.get("blows", []) + view.client.snap.get("roll", []).map(func(sweep: Array) -> Array: return [sweep[0], sweep[1], "wave"])
+	coming = coming.filter(func(blow: Array) -> bool: return blow[1] >= tick)
+	coming.sort_custom(func(a: Array, b: Array) -> bool: return a[1] < b[1])
 	visible = on and not coming.is_empty() and (coming[0][1] - tick) / C.TPS <= SPAN
 	if not coming.is_empty():
 		var blow: Array = coming[0]
 		left = (blow[1] - tick) / C.TPS
-		wide = told["wide"]
+		wide = told["wide"] if blow[2] != "wave" else 0.0
 		if blow[2] == "":
 			_last = blow[1]
-		if blow[2] != "":
+		rolls = not view._my_state()["prone"] and Hand.breathless(view._controls.fresh(), tick, Hand.ROLL_BREATH) == 0.0
+		if view._hud.breath_bar.slips(blow[1]):
+			word = "увернулись"
+			color = SHUT
+		elif blow[2] != "" and rolls and Hand.meets(tick, blow[1], Hand.ROLL_SAFE):
+			word = Settings.key_name("dodge") + "!"
+			color = PRESS
+		elif blow[2] != "":
 			word = Hand.BLOCK_NOT[blow[2]]
 			color = VAIN
 		elif Hand.meets(_raised, blow[1], wide):
@@ -74,6 +88,11 @@ func _draw() -> void:
 	draw_rect(Rect2(at + Vector2(open, -3), Vector2(LONG - open, TALL + 6)), Color(PRESS, 0.4))
 	draw_rect(Rect2(at, Vector2(LONG * clampf(1.0 - left / SPAN, 0.0, 1.0), TALL)), color)
 	var font := get_theme_default_font()
+	var tone := ROLL if rolls else Color(WAIT, 0.5)
+	var last := at + Vector2(LONG * (1.0 - Hand.ROLL_SAFE / SPAN), TALL + 4)
+	draw_rect(Rect2(last, Vector2(LONG * Hand.ROLL_SAFE / SPAN, 3)), tone)
+	draw_string_outline(font, last + Vector2(0, 15), Settings.key_name("dodge"), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 5, DARK)
+	draw_string(font, last + Vector2(0, 15), Settings.key_name("dodge"), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, tone)
 	var line := font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, LETTERS)
 	var start := Vector2(get_viewport_rect().size.x / 2 - line.x / 2, at.y - 8)
 	draw_string_outline(font, start, word, HORIZONTAL_ALIGNMENT_LEFT, -1, LETTERS, 6, DARK)

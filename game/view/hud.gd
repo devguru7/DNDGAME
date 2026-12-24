@@ -22,6 +22,7 @@ const Fit := preload("res://view/fit.gd")
 const HandZone := preload("res://view/hand_zone.gd")
 const ShotZone := preload("res://view/shot_zone.gd")
 const BlockBar := preload("res://view/block_bar.gd")
+const BreathBar := preload("res://view/breath_bar.gd")
 const AnswerBar := preload("res://view/answer_bar.gd")
 
 var _root := Control.new()
@@ -58,6 +59,7 @@ var _crosshair := Label.new()
 var zone := HandZone.new() # of a blow, under the crosshair; only in the new way of fighting
 var shot_zone := ShotZone.new() # of a shot, around whom it is for; the same
 var block_bar := BlockBar.new() # when to press against a blow; the same
+var breath_bar := BreathBar.new() # what is left for rolls and dashes; the same
 var answer_bar := AnswerBar.new() # what R would answer right now; the same
 var _invite := VBoxContainer.new()
 var _dark := ColorRect.new() # a blinded hero sees no more than this
@@ -296,6 +298,8 @@ func setup(master: bool) -> void:
 	shot_zone.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(block_bar)
 	block_bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(breath_bar)
+	breath_bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(answer_bar)
 	answer_bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_label(_crosshair, Control.PRESET_CENTER, 24)
@@ -537,6 +541,7 @@ func set_texts(top: String, group: String, mine: String, abilities: String, prom
 			_abilities.text = Fit.broken(_abilities, abilities, "    ", _asked_room - 48.0)
 			if _abilities.text.count("\n") <= maxi(1, abilities.count("\n")):
 				break
+		_abilities.reset_size() # else the backdrop stays that of the letters tried first
 	_abilities.visible = abilities != ""
 
 

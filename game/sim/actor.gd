@@ -49,6 +49,9 @@ var prone := false
 var stands_at := 0
 var block_at := 0.0 # a block was raised, in ticks as the player saw them, and when the next one may be: sim/block.gd
 var block_ready_at := 0
+var rolled_at := 0.0 # the moment the last roll was asked for, see sim/roll.gd
+var fresh_at := 0 # the tick the breath is whole again at
+var rolls := 0 # so many steps aside so far: the player's screen knows by it which of its own have begun
 var open_until := 0 # has just struck: a perfect blow is critical, see core/hand.gd
 var hand_at := Vector3.ZERO # where the player points the blow, over the floor
 var stroke := "thrust" # where it comes from, a key of STROKES in core/hand.gd
@@ -613,7 +616,7 @@ func state() -> Dictionary:
 		"hp": hp, "max_hp": max_hp, "moving": moving, "prone": prone, "dying": dying,
 		"stable": stable, "dead": dead, "windup": windup_until, "attack_ready": attack_ready_at,
 		"dodge_ready": dodge_ready_at, "channel": channel_until, "title": stats.get("title", stats["name"]),
-		"dodge_until": dodge_until, "dodge_dir": dodge_dir, "stands_at": stands_at,
+		"dodge_until": dodge_until, "dodge_dir": dodge_dir, "rolls": rolls, "fresh": fresh_at, "stands_at": stands_at,
 		"captured": captured, "channel_kind": channel_kind if channel_until > 0 else "", "mercy": mercy, "focus": focus,
 		"react": react, "asks": asks, "slots": slots.duplicate(), "winds": winds, "surges": surges, "surge_swings": surge_swings,
 		"arrows": arrows, "weapon": weapon, "bonus_ready": bonus_ready_at, "reaction_ready": reaction_ready_at,

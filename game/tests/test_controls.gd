@@ -32,8 +32,9 @@ const PRESSES := [
 	["wizard", "book", false, "book"], ["wizard", "drop", false, ["drop", {}]],
 	["master", "release", false, ["release", {}]], ["master", "skill1", false, ["wave", {}]], ["master", "director", false, "director"], ["master", "tools", false, "tools"],
 ]
-## What is held down in the new way of fighting: [the action, as above, the key it is on, how long it takes].
-const HOLDS := [["rule", ["react", {}], KEY_R, Hand.RULE_AFTER], ["swap", "shoulder", KEY_V, Hand.HOLD_AFTER]]
+## What is held down in the new way of fighting: [the action, as above, the key it is on, how long it takes,
+## what the short press of that key has sent by then, without waiting].
+const HOLDS := [["rule", ["react", {}], KEY_R, Hand.RULE_AFTER, []], ["swap", "shoulder", KEY_V, Hand.HOLD_AFTER, []], ["dash", ["dash", {}], KEY_SPACE, Hand.DASH_AFTER, ["dodge"]]]
 ## What waits until the menu is closed, and what waits for the start.
 const UNDER_MENU_NOT := ["skill1", "skill2", "skill3", "skill4", "book1", "book2", "book3", "book4", "gift", "item", "potion", "grip", "dodge", "use", "force", "mercy", "react", "reserve", "drop",
 	"propose", "chat", "magic", "bag", "book", "outfit"]
@@ -78,6 +79,7 @@ func run(tree: SceneTree) -> void:
 		_presses(who)
 		if who == "fighter":
 			_holds()
+			_roll()
 		_sim.combat = Combat.OLD
 		_show()
 		if who == "fighter":
@@ -397,7 +399,7 @@ func _holds() -> void:
 			if own:
 				Settings.bind(row[0], KEY_F9)
 				var old := _screen()
-				t.check(_hold(row[2], 1.0).is_empty() and (_screen() == old) == (row[0] == "rule") and _view._shoulder == old["shoulder"], "%s: nothing is held on the old key, it acts at once: %s" % [row[0], _screen()])
+				t.check(_names(_hold(row[2], 1.0)) == row[4] and (_screen() == old) == (row[0] != "swap") and _view._shoulder == old["shoulder"], "%s: nothing is held on the old key, it acts at once: %s" % [row[0], _screen()])
 				_tidy()
 			var code := Settings.key(row[0])
 			for enough: bool in [false, true]:
@@ -406,12 +408,13 @@ func _holds() -> void:
 				var after := _screen()
 				var changed := after.keys().filter(func(what: String) -> bool: return after[what] != before[what])
 				var what := "%s, own key %s, %s: sent %s, changed %s" % [row[0], own, "held" if enough else "let go early", said, changed]
+				var at_once: Array = [] if own else row[4]
 				if not enough: # its short neighbour, if there is one
-					t.check(said.is_empty() and changed == (["eyes"] if row[0] == "swap" and not own else []), what)
+					t.check(_names(said) == at_once and changed == (["eyes"] if row[0] == "swap" and not own else []), what)
 				elif row[1] is String:
 					t.check(said.is_empty() and changed == [row[1]], what)
 				else:
-					t.check(said.size() == 1 and said[0][0] == row[1][0], what)
+					t.check(_names(said) == at_once + [row[1][0]] and changed.is_empty(), what)
 				_tidy()
 		Settings.reset_keys()
 	# How it goes on, and what stops it.
@@ -450,6 +453,65 @@ func _holds() -> void:
 	_client.command_answered.emit(false, "подойдите и режьте ({use})")
 	t.check(_view._hud._toast_text == "подойдите и режьте (F9)", "a refusal: " + _view._hud._toast_text)
 	Settings.reset_keys()
+	t.groups_done += 1
+
+
+func _names(said: Array) -> Array:
+	return said.map(func(one: Array) -> String: return one[0])
+
+
+## A roll does not wait for the key to be let go, and only one held longer than the roll goes on asks for a dash.
+func _roll() -> void:
+	_sim.phase = "running"
+	var hero: Node = _sim.actors[1]
+	_show()
+	_client.said = []
+	_key(KEY_SPACE, true)
+	t.check(_names(_client.said) == ["dodge"] and _client.said[0][1].keys() == ["dir", "moment"], "it leaves as the key goes down, with its moment: %s" % [_client.said])
+	for i in 5:
+		_view._process(Hand.DASH_AFTER - 0.01 if i == 0 else 0.5)
+		t.check(_names(_client.said) == (["dodge"] if i == 0 else ["dodge", "dash"]), "held on and on, one dash: %s" % [_client.said])
+	_key(KEY_SPACE, false)
+	t.check(_client.said.size() == 2, "and nothing when it is let go")
+	for stop: String in ["ask", "focus", "menu"]:
+		_client.said = []
+		_key(KEY_SPACE, true)
+		match stop:
+			"ask":
+				_view._hud.open_ask("?", "?")
+			"focus":
+				_view._notification(MainLoop.NOTIFICATION_APPLICATION_FOCUS_OUT)
+			"menu":
+				_view._hud.set_menu(true)
+		_view._process(1.0)
+		_view._hud.close_ask()
+		_view._hud.set_menu(false)
+		_key(KEY_SPACE, false)
+		t.check(_names(_client.said) == ["dodge"], "%s: no dash comes of it: %s" % [stop, _client.said])
+	hero.prone = true
+	_show()
+	t.check(_names(_hold(KEY_SPACE, 1.0)) == ["stand"], "lying it is the key to get up, and no more")
+	hero.prone = false
+	_view._predictor.clear() # nobody here answers what it has begun
+	# The line of the keys says how many there is breath for, or how long to wait, and where the dash is.
+	for case: Array in [[0, "×2"], [90, "×1"], [91, "(0.1 с)"], [180, "(3.0 с)"]]:
+		hero.fresh_at = _sim.tick + case[0]
+		_show()
+		var line: String = _view._roll_line(hero.state(), _sim.tick)
+		t.check(line == "Пробел Перекат %s, держать — рывок" % case[1], "%d ticks short of the whole: %s" % [case[0], line])
+	hero.fresh_at = 0
+	_show()
+	Settings.bind("dash", KEY_F9)
+	t.check(_view._roll_line(hero.state(), _sim.tick) == "Пробел Перекат ×2    F9 — рывок", "on a key of its own")
+	Settings.reset_keys()
+	_show()
+	# Whoever plays a foe steps aside as in the old way, and there is no dash.
+	_view.master = true
+	_view._body_id = GUARD
+	var sent := _hold(KEY_SPACE, 1.0)
+	t.check(_names(sent) == ["dodge"] and sent[0][1].keys() == ["dir"], "a foe in the master's hands: %s" % [sent])
+	_view.master = false
+	_view._body_id = 0
 	t.groups_done += 1
 
 

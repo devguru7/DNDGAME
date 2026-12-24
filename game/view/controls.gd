@@ -24,7 +24,8 @@ const SHOWN_FIRST := 0.15 # seconds a place is shown before a quick tap spends a
 ## go, whatever is open by then, "n": the number both of them get, "shift": "down" also gets
 ## whether Shift is held}. The keys that are asked every frame instead are in STEERING.
 ## A key with something held on it (Settings.HOLDS) waits to be let go before its short press acts, unless "first", asked
-## as it goes down, has already found what to do. "after": how long the key is held, "again": it goes on every so long.
+## as it goes down, has already found what to do; with "at_once" the short press acts as it goes down whatever comes of it
+## later: a step aside that waits for the key to be let go comes too late. "after": how long the key is held, "again": it goes on every so long.
 const DEEDS := {
 	"skill1": {"when": "free", "down": "ability", "up": "let_go", "n": 1, "shift": true},
 	"skill2": {"when": "free", "down": "ability", "up": "let_go", "n": 2, "shift": true},
@@ -38,7 +39,7 @@ const DEEDS := {
 	"item": {"when": "fight", "down": "item", "up": "let_go", "n": GearView.HAND, "shift": true},
 	"magic": {"when": "any", "down": "speak", "up": "fall_silent"},
 	"potion": {"when": "hero", "down": "potion"}, "grip": {"when": "hero", "down": "grip"},
-	"dodge": {"when": "free", "down": "dodge"}, "use": {"when": "play", "down": "hand", "shift": true},
+	"dodge": {"when": "free", "down": "dodge", "at_once": true}, "dash": {"when": "fight", "down": "dash", "after": Hand.DASH_AFTER}, "use": {"when": "play", "down": "hand", "shift": true},
 	"force": {"when": "play", "down": "tear"}, "mercy": {"when": "play", "down": "mercy"},
 	"react": {"when": "hero", "first": "answer", "down": "reaction"}, "rule": {"when": "hero", "down": "next_rule", "after": Hand.RULE_AFTER, "again": true}, "reserve": {"when": "hero", "down": "reserve"},
 	"drop": {"when": "hero", "down": "let_spell_go"}, "propose": {"when": "fight", "down": "propose"},
@@ -96,6 +97,9 @@ func _press(event: InputEventKey) -> void:
 		call(FIXED[code])
 	elif hold_too == "":
 		_act(action, event.shift_pressed)
+	elif DEEDS.get(action, {}).get("at_once", false):
+		_act(action, event.shift_pressed)
+		waiting[code] = {"tap": "", "hold": hold_too, "for": 0.0, "shift": event.shift_pressed}
 	elif not (DEEDS.has(action) and DEEDS[action].has("first") and _may(DEEDS[action]["when"]) and call(DEEDS[action]["first"])):
 		waiting[code] = {"tap": action, "hold": hold_too, "for": 0.0, "shift": event.shift_pressed}
 
@@ -422,10 +426,35 @@ func dodge() -> void:
 		view.client.send_command("stand")
 		return
 	var move := move_vector()
-	view.client.send_command("dodge", {"dir": move})
-	if view._predictor.active() and view._my_state().get("dodge_ready", 0) <= view._estimated_tick():
+	var tick: float = view._estimated_tick()
+	var ready: bool = view._my_state().get("dodge_ready", 0) <= tick
+	if view._aiming.new_way() and not view.master: # a roll: the server is told the moment the player saw, as with a block
+		view.client.send_command("dodge", {"dir": move, "moment": tick})
+		ready = ready and Hand.breathless(fresh(), tick, Hand.ROLL_BREATH) == 0.0 and _may("fight")
+		if ready:
+			view._hud.breath_bar.press(tick)
+	else:
+		view.client.send_command("dodge", {"dir": move})
+	if view._predictor.active() and ready:
 		var direction := Vector3(move.x, 0, move.y).normalized() if move.length() > 0.1 else Vector3(sin(view._yaw), 0, cos(view._yaw))
 		view._predictor.start_dodge(view.client.next_input(), direction)
+
+
+## When the breath will be whole again, with the rolls the server has not told of yet.
+func fresh() -> float:
+	return view._my_state().get("fresh", 0) + view._predictor.pending() * Hand.ROLL_BREATH
+
+
+## The key of the roll is still down when the roll is over. Whether it comes to anything the server says.
+func dash() -> void:
+	var state: Dictionary = view._my_state()
+	if state["prone"]: # the press was to get up
+		return
+	view.client.send_command("dash")
+	var tick: float = view._estimated_tick()
+	if view._predictor.active() and move_vector().length() > 0.1 and state["attack_ready"] <= tick and state["dash"] <= tick \
+			and (state["dodge_until"] > tick - Hand.DASH_LATE or Hand.breathless(fresh(), tick, Hand.DASH_BREATH) == 0.0):
+		view._predictor.start_dash(view.client.next_input())
 
 
 func hand(other: bool) -> void:

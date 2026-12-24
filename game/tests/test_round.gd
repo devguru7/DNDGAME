@@ -22,7 +22,7 @@ const SPANS := {
 	"BARDIC_LASTS": 108000, "MARK_TICKS": 108000, "TRACKLESS_TICKS": 108000, "STRIDE_TICKS": 108000, "SHAPE_LASTS": 216000, "HEX_TICKS": 864000,
 }
 ## Where else in the tables of core/ a span of the rules lies: file and the end of the path to it.
-const ELSEWHERE := {"grimoire": ["MINUTE", "HOUR", "DAY", "lasts", "for"], "pets": ["interval"]}
+const ELSEWHERE := {"grimoire": ["MINUTE", "HOUR", "DAY", "lasts", "for"], "pets": ["interval"], "hand": ["BREATH", "ROLL_BREATH", "DASH_BREATH", "DASH_PAUSE"]}
 ## Seconds and minutes written out on the screen that do not hang on the round: file -> what they are.
 const OWN_SECONDS := {
 	"res://core/situations.gd": 3, # the scene of the lighthouse: the second lookout is late, the guard is away, the watch looks at the sea

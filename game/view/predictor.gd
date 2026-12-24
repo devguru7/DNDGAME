@@ -13,7 +13,9 @@ var _previous := Vector3.ZERO
 var _current := Vector3.ZERO
 var _offset := Vector3.ZERO
 var _tick := 0
-var _dodge: Dictionary = {}
+var _rolls: Array[Dictionary] = [] # steps aside the server has not told of yet: "from" which input, "dir", "ticks", "nth" of this body
+var _told := 0 # and how many it has told of
+var _dash_from := 0 # the input a dash begins with, until the server tells of it; 0 for none
 
 
 func active() -> bool:
@@ -26,7 +28,8 @@ func clear() -> void:
 		body.queue_free()
 		body = null
 	_history.clear()
-	_dodge = {}
+	_rolls.clear()
+	_dash_from = 0
 	_offset = Vector3.ZERO
 
 
@@ -85,10 +88,13 @@ func _apply(input: Dictionary, tick: int) -> void:
 	var move: Vector2 = input["move"]
 	body.wish = Vector3(move.x, 0, move.y)
 	body.running = input["run"]
-	if not _dodge.is_empty() and input["seq"] >= _dodge["from"] and input["seq"] < _dodge["from"] + _dodge["ticks"]:
-		body.dodge_until = tick
-		body.dodge_dir = _dodge["dir"]
-		body.leaping = _dodge["ticks"] == C.LEAP_TICKS
+	for roll in _rolls: # the later one is over the earlier
+		if input["seq"] >= roll["from"] and input["seq"] < roll["from"] + roll["ticks"]:
+			body.dodge_until = tick
+			body.dodge_dir = roll["dir"]
+			body.leaping = roll["ticks"] == C.LEAP_TICKS
+	if _dash_from > 0 and input["seq"] >= _dash_from:
+		body.dash_until = maxi(body.dash_until, tick + 1)
 	body.move_tick(tick)
 
 
@@ -107,7 +113,16 @@ func push(seq: int, move: Vector2, yaw: float, running: bool) -> void:
 
 
 func start_dodge(next_seq: int, direction: Vector3) -> void:
-	_dodge = {"from": next_seq, "dir": direction, "ticks": C.LEAP_TICKS if body != null and body.springy else C.DODGE_TICKS}
+	_rolls.append({"from": next_seq, "dir": direction, "ticks": C.LEAP_TICKS if body != null and body.springy else C.DODGE_TICKS, "nth": _told + _rolls.size() + 1})
+
+
+func start_dash(next_seq: int) -> void:
+	_dash_from = next_seq
+
+
+## The steps aside begun here that the server has not told of yet.
+func pending() -> int:
+	return _rolls.size()
 
 
 ## state: own actor from the snapshot; acknowledged: last input the server has applied.
@@ -118,8 +133,10 @@ func reconcile(state: Dictionary, snapshot_tick: int, acknowledged: int) -> void
 	while not _history.is_empty() and _history[0]["seq"] <= acknowledged:
 		_history.pop_front()
 	_copy(state)
-	if not _dodge.is_empty() and (state["dodge_until"] > snapshot_tick or acknowledged >= _dodge["from"] + _dodge["ticks"]):
-		_dodge = {}
+	_told = state["rolls"]
+	_rolls = _rolls.filter(func(roll: Dictionary) -> bool: return roll["nth"] > _told and acknowledged < roll["from"] + roll["ticks"])
+	if state["dash"] > snapshot_tick or acknowledged >= _dash_from + C.DODGE_TICKS: # it runs, or was refused
+		_dash_from = 0
 	_tick = snapshot_tick
 	for input in _history:
 		_tick += 1
