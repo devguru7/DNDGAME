@@ -123,6 +123,7 @@ func _familiar_helps() -> void:
 	t.check(bird.helping_until > sim.tick and guard.hp == guard.max_hp and _of(sim.events, "attack").is_empty(), "it is in his face and does not strike")
 	t.check(_of(sim.events, "pet_help").size() >= 1, "and one can see it")
 	friend.position = guard.position + Vector3(0, 0, 1.4)
+	t.check(sim.Blows.foreseen(sim, friend, guard, {}).advantage and bird.helping_until > sim.tick, "a look at the blow to come does not spend it")
 	_dice(sim, [3, 18, 4])
 	sim.Blows.strike(sim, friend, guard, "Меч", 1, 8, 0, false)
 	t.check(_told(sim)["adv"], "the next blow of a friend is truer")

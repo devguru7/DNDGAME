@@ -1910,6 +1910,7 @@ func _process(delta: float) -> void:
 	_scenery.apply(snap.get("mission", {}), snap["phase"], snap["result"], delta)
 	for id: int in figures:
 		figures[id].set_first_person(_first and _controls_body() and id == _my_id() and not figures[id].data.get("dead", false))
+		figures[id].set_open(HandView.opened(figures[id].data, tick))
 	_measure(delta)
 	_update_camera(delta)
 	if _controls_body():
@@ -2159,12 +2160,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 		elif _aim["brace"] != "":
 			prompt = "%s · КД %d, %d HP" % [str(Map.BRACES[_aim["brace"]]["name"]).capitalize(), C.BRACE_AC, mission["braces"][_aim["brace"]]]
 		elif figures.has(_aim["target"]):
-			prompt = figures[_aim["target"]].data["name"] + _condition(figures[_aim["target"]].data, tick)
-			if _aim.get("cover", 0) > 0:
-				prompt += "\nза укрытием: КД +%d" % _aim["cover"]
-			if _aim.has("clean"):
-				prompt += "\n" + ("" if _aim["struck"] == _aim["target"] else str(figures[_aim["struck"]].data["name"]) + ": ") + HandView.promise(_aim["clean"], figures[_aim["struck"]].data, tick)
-			prompt += _firm(state, figures[_aim["target"]].data, tick)
+			prompt = _about_foe(state, tick)
 		elif figures.has(_aim["ally"]) and state["kind"] in MENDERS and state["form"] == "":
 			var ally: Dictionary = figures[_aim["ally"]].data
 			prompt = "Союзник: %s %d/%d%s" % [ally["name"], ally["hp"], ally["max_hp"], " · кость барда уже есть" if ally["bardic"] > 0 and state["kind"] == "bard" else ""]
@@ -2189,9 +2185,11 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 	_hud.set_status(status)
 	_hud.show_page(state if not master and phase == "running" else {}, _spoken)
 	_hud.set_texts(top, "\n".join(group), mine, abilities, prompt)
-	var marked: bool = _aim["ally"] != 0 and state.get("kind", "") in MENDERS and state.get("form", "") == "" or _aim["target"] != 0 and _aim.get("clean", "clean") != "" or _aim["rope"] or _aim["brace"] != ""
+	var marked: bool = _aim["ally"] != 0 and state.get("kind", "") in MENDERS and state.get("form", "") == "" or _aim["target"] != 0 and _aim.get("clean", "" if _aim.has("struck") else "clean") != "" or _aim["rope"] or _aim["brace"] != ""
 	var color := Color(1.0, 0.3, 0.2) if _aim["blocked"] else (Color(1.0, 0.75, 0.35) if marked else Color.WHITE)
-	_hud.set_crosshair(not master and not _gear.panel.visible and not _tome.open(), color)
+	var sights: bool = not master and not _gear.panel.visible and not _tome.open()
+	_hud.set_crosshair(sights, color)
+	_hud.zone.follow(self, sights)
 	var outcome := ""
 	if phase == "ended":
 		outcome = _epilogue(snap)
@@ -2200,6 +2198,17 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			_capture(false)
 	_hud.set_result(outcome, mission.get("checkpoint", false))
+
+
+## The foe under the crosshair, and what the left button would do now.
+func _about_foe(mine: Dictionary, tick: float) -> String:
+	var foe: Dictionary = figures[_aim["target"]].data
+	var text: String = foe["name"] + _condition(foe, tick)
+	if _aim.get("cover", 0) > 0:
+		text += "\nза укрытием: КД +%d" % _aim["cover"]
+	if _aim.has("struck"):
+		text += "\n" + ("" if _aim["struck"] == _aim["target"] else str(figures[_aim["struck"]].data["name"]) + ": ") + HandView.promise(_aim, figures[_aim["struck"]].data, tick)
+	return text + _firm(mine, foe, tick)
 
 
 ## For those who shove: why Shift with it would not throw this foe down, on a line of its own.

@@ -363,16 +363,15 @@ static func patient(steed: Dictionary, named: int, bodies: Array) -> Variant:
 
 # --- what a familiar does for a friend ----------------------------------------------------
 
-## It gets in the foe's way: the next blow at him is truer. Asked by the attack roll itself.
-static func helped(m: Node, source: Actor, target: Actor) -> bool:
+## Who gets in the foe's way: the next blow at him is truer, and whoever deals it spends that help.
+static func helper(m: Node, source: Actor, target: Actor) -> Actor:
 	if source.is_foe():
-		return false
+		return null
 	for id: int in m.minds:
 		var pet: Actor = m.actors[id]
 		if pet != source and pet.helping_until > m.tick and pet.quarry == target.id and pet.can_act():
-			pet.helping_until = 0
-			return true
-	return false
+			return pet
+	return null
 
 
 ## A familiar that can carry the touch of its master to somebody out of arm's reach.

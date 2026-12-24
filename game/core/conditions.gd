@@ -103,6 +103,14 @@ static func spellbound(state: Dictionary, spell: String) -> bool:
 	return state.get("ailments", []).any(func(entry: Array) -> bool: return entry.size() > 3 and entry[3] == spell)
 
 
+## Whether anything on this body brings this rule, as Actor.under() answers on the server.
+static func under(state: Dictionary, rule: String) -> bool:
+	for kind in present(state):
+		if brings(kind, rule) or rule in _source_of(state, kind).get("rules", []):
+			return true
+	return false
+
+
 ## Why this one cannot act, or "" when it can.
 static func helpless(state: Dictionary) -> String:
 	for kind in present(state):

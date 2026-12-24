@@ -134,10 +134,15 @@ static func attack(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: S
 	return _shoot(m, actor, target, to_rope, brace, aim)
 
 
-## The short sword and the scimitar take turns; hemp is always for the curved one.
+## The short sword and the scimitar take turns.
+static func blade(actor: Actor) -> String:
+	return "scimitar" if actor.combo % 2 == 1 else "shortsword"
+
+
+## Hemp is always for the curved one.
 static func _slash(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String) -> String:
 	Tempo.spend_main(m, actor, int(Arms.ALL["scimitar"]["every"]))
-	var curved := to_rope or actor.combo % 2 == 1
+	var curved := to_rope or blade(actor) == "scimitar"
 	actor.combo = (actor.combo + 1) % 2
 	_cut(m, actor, target, to_rope, brace, curved)
 	if target != null and brace == "" and not to_rope:

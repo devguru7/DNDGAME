@@ -2,6 +2,7 @@ extends RefCounted
 ## The words of the new way of fighting: what the blow under the crosshair would be, and what it
 ## was. The reckoning is core/hand.gd, the same the server asks.
 
+const Conditions := preload("res://core/conditions.gd")
 const Hand := preload("res://core/hand.gd")
 
 
@@ -15,25 +16,41 @@ static func clip(stroke: String, kind: String, blade := "") -> String:
 	return OWN.get(blade if blade != "" else kind, {}).get(stroke, CLIPS[stroke])
 
 
-## Under the name of the foe. clean: how the hand alone lands it, "" past the body; what the bonus
-## forgives beyond that is for the server to say.
-static func promise(clean: String, foe: Dictionary, tick: float) -> String:
-	var open: bool = foe.get("open", 0) > tick
-	match clean:
-		"perfect":
-			return "удар: идеально %s%s" % [Hand.times(Hand.SHARES["perfect"]), " · враг открыт: крит" if open else ""]
-		"clean":
-			return "удар: чисто" + (" · враг открыт: в середину будет крит" if open else "")
-	return "мимо тела: удар выйдет вскользь или в воздух"
+## Whether a perfect blow at this body is critical now. foe: as in the snapshot.
+static func opened(foe: Dictionary, tick: float) -> bool:
+	return foe.get("open", 0) > tick and not foe["dead"] and not foe["captured"]
+
+
+## Under the name of the foe: what the left button would do right now. aim: as Aiming.look() gives it.
+static func promise(aim: Dictionary, foe: Dictionary, tick: float) -> String:
+	if not aim.has("clean"):
+		return "не видно: удар вслепую"
+	var clean: String = aim["clean"]
+	var text := "мимо: удар уйдёт в воздух" if clean == "" else "удар: " + share(clean)
+	if clean != "" and Conditions.under(foe, "felled"):
+		text += " · беспомощен: крит"
+	elif opened(foe, tick):
+		text += " · враг открыт: " + ("крит" if clean == "perfect" else "в середину будет крит")
+	return text + "\n" + armor(foe["ac"]) + TILTS[int(aim["tilt"])]
+
+
+const TILTS := {1: " · преимущество: зона шире", 0: "", -1: " · помеха: только по самому телу"}
+
+
+static func share(clean: String) -> String:
+	return Hand.WORDS[clean] + ("" if Hand.SHARES[clean] == 100 else " " + Hand.times(Hand.SHARES[clean]))
+
+
+## Before the blow only the word: the number is told after it, in the journal.
+static func armor(ac: int) -> String:
+	return "броня %s: %s" % [Hand.hide_word(ac), "не мешает" if Hand.hide(ac) == 100 else "урон " + Hand.times(Hand.hide(ac))]
 
 
 ## For the journal, in place of the d20.
 static func told(data: Dictionary) -> String:
 	if not data["hit"]:
 		return "мимо: на %d° в стороне" % data["off"]
-	var text: String = Hand.WORDS[data["clean"]]
-	if data["share"] != 100:
-		text += " " + Hand.times(data["share"])
+	var text := share(data["clean"])
 	if data["crit"]:
 		text += " · крит"
 	return text + " · броня КД %d %s" % [data["ac"], "не мешает" if data["hide"] == 100 else Hand.times(data["hide"])]

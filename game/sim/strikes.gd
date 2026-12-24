@@ -91,6 +91,20 @@ static func _attack(m: Node, actor: Actor, data: Dictionary) -> String:
 
 # --- at arm's length ---------------------------------------------------------
 
+## What the left button would now strike with a foe at hand: the options of that blow by which
+## bonuses are counted. {}: nothing, this hero only shoots or speaks.
+static func at_hand(m: Node, actor: Actor) -> Dictionary:
+	if actor.form != "":
+		return {"hand": true}
+	var key := Arms.left(actor.kind, actor.weapon)
+	match actor.kind:
+		"druid":
+			key = "" if Grimoire.mine(m, actor.id, "shillelagh").is_empty() else "shillelagh"
+		"ranger":
+			key = Ranger.blade(actor)
+	return {} if key == "" or Arms.ALL[key].has("far") else {"hand": true, "arm": key}
+
+
 ## One swing of a steel weapon; key: its line in core/arms.gd.
 static func _melee(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String, key: String) -> String:
 	var arm: Dictionary = Arms.ALL[key]

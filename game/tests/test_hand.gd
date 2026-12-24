@@ -23,6 +23,8 @@ func run(tree: SceneTree) -> void:
 	await _critical()
 	await _by_itself()
 	await _everybody()
+	await _foretold()
+	await _untold()
 	await _old_way()
 
 
@@ -35,6 +37,7 @@ func _numbers() -> void:
 		t.check(is_equal_approx(Hand.grace(case[0], true, false), case[1]), "%+d with advantage forgives %.0f degrees" % case)
 	for case: Array in [[8, 100], [13, 100], [14, 80], [16, 80], [17, 65], [25, 65]]:
 		t.check(Hand.hide(case[0]) == case[1], "AC %d lets %d%% through" % case)
+		t.check(Hand.hide_word(case[0]) == {100: "лёгкая", 80: "средняя", 65: "тяжёлая"}[case[1]], "AC %d is called %s" % [case[0], Hand.hide_word(case[0])])
 	t.check(Hand.SHARES == {"perfect": 130, "clean": 100, "poor": 70}, "how clean a blow is: %s" % Hand.SHARES)
 	for case: Array in [[10, 130, 100, 13], [10, 70, 100, 7], [10, 100, 80, 8], [10, 130, 65, 8], [10, 70, 65, 4], [1, 70, 65, 1], [0, 130, 100, 0], [37, 100, 100, 37]]:
 		t.check(Hand.dealt(case[0], case[1], case[2]) == case[3], "%d at %d%% and %d%% is %d" % case)
@@ -425,6 +428,112 @@ func _everybody() -> void:
 			_hit(sim, 0.0)
 			var second := _of(_steps(sim, C.NICK_GAP + 1), "attack")
 			t.check(second.size() == 1 and second[0]["data"]["clean"] == "perfect", "the second blade too: %s" % [second])
+		_done(sim)
+	t.groups_done += 1
+
+
+## What the player is shown before the blow is what the blow then does: every hand, on both sides of
+## every border of the zone, whatever speaks for the blow and against it. Asking spends nothing.
+func _foretold() -> void:
+	for case: Array in [["fighter", ""], ["barbarian", ""], ["paladin", ""], ["rogue", "sword"], ["monk", ""], ["ranger", ""], ["warlock", "blade"], ["druid", "wolf"], ["druid", "staff"]]:
+		var sim: Match = await _duel(case[0])
+		var hero: Actor = sim.actors[1]
+		var guard: Actor = sim.actors[GUARD]
+		if case[1] == "wolf":
+			hero.form = "wolf"
+		elif case[1] == "staff":
+			_charm(sim, "shillelagh", 0)
+		elif case[1] != "":
+			hero.weapon = case[1]
+		var better := func() -> void: guard.shaken_until = sim.tick + 99
+		var worse := func() -> void: hero.sapped_until = sim.tick + 99
+		for state: Array in [["as it is", [], 0], ["advantage", [better], 1], ["disadvantage", [worse], -1], ["both", [better, worse], 0], ["tired, in both hands of magic", [], 0]]:
+			var name := "%s %s, %s" % (case + [state[0]])
+			if state[0].begins_with("tired"):
+				hero.exhaustion = 1
+				hero.blade_until = sim.tick + 9999 if case[0] == "paladin" else 0
+				_charm(sim, "magic_weapon", 2)
+			var ready := func() -> void:
+				guard.prone = false # a wolf trips
+				hero.shaken_until = 0
+				for set_up: Callable in state[1]:
+					set_up.call()
+			_face(sim, 0.0)
+			hero.vex_until = 0
+			hero.combo = 0
+			ready.call()
+			sim.take_events()
+			var before := [hero.state(), guard.state(), sim.dice.queued()]
+			var told: Array = sim.snapshot(false, 1)["hand"].get(GUARD, [])
+			t.check([hero.state(), guard.state(), sim.dice.queued()] == before and sim.take_events().is_empty(), "%s: to look costs nothing" % name)
+			t.check(told.size() == 2 and told[1] == state[2], "%s: %s is told" % [name, told])
+			if told.size() != 2:
+				continue
+			var wide := Hand.half(FREE, FREE + Vector3(NEAR, 0, 0), guard.radius)
+			for border: float in Hand.zone(wide, told[0], hero.kind, int(guard.stats["dex_save"])):
+				for beside: float in [-0.1, 0.1]:
+					ready.call()
+					var struck := _hit(sim, border + beside)
+					t.check(struck.get("clean", "?") == Hand.judge(border + beside, wide, told[0], hero.kind, int(guard.stats["dex_save"])) \
+						and int(struck["adv"]) - int(struck["dis"]) == state[2], "%s: %.1f degrees aside: %s" % [name, border + beside, struck])
+		_done(sim)
+	# The blade whose turn it is, and the blow without care before it is dealt.
+	var sim: Match = await _duel("ranger")
+	var hero: Actor = sim.actors[1]
+	hero.stats = hero.stats.duplicate(true)
+	hero.stats["bare"] = hero.stats.duplicate(true)
+	hero.stats["gear"] = {"edges": {"scimitar": 2}, "worn": [], "aim": 0, "shots": 0}
+	for turn: Array in [[0, 14.0], [1, 18.0]]:
+		hero.combo = turn[0]
+		t.check(is_equal_approx(sim.snapshot(false, 1)["hand"][GUARD][0], turn[1]), "the magic of the curved blade is only in its own turn: %s" % sim.snapshot(false, 1)["hand"])
+	_done(sim)
+	sim = await _duel("barbarian")
+	sim.actors[1].reckless = true
+	t.check(sim.snapshot(false, 1)["hand"][GUARD][1] == 1 and sim.actors[1].reckless_until == 0 and _hit(sim, 0.0)["adv"], "without care: told before the first blow")
+	_done(sim)
+	t.groups_done += 1
+
+
+func _charm(sim: Match, id: String, left: int) -> void:
+	sim.charms.append({"id": id, "by": 1, "n": sim.charms.size() + 1, "until": sim.tick + 99999, "targets": [1], "at": Vector3.ZERO, "dir": Vector3.ZERO, "radius": 0.0, "pick": "", "left": left})
+
+
+## Whom the server says nothing of: the unseen, the far, the fallen; and to whom it says nothing.
+func _untold() -> void:
+	var sim: Match = await _duel("fighter")
+	var hero: Actor = sim.actors[1]
+	var guard: Actor = sim.actors[GUARD]
+	var told := func() -> bool: return sim.snapshot(false, 1)["hand"].has(GUARD)
+	t.check(told.call(), "the one before the hero")
+	guard.hidden = 5
+	t.check(not told.call(), "not who hides")
+	guard.hidden = 0
+	for case: Array in [[guard, "invisible"], [hero, "blinded"], [hero, "stunned"]]:
+		Powers.Ailments.afflict(sim, case[0], case[1], 0, 0)
+		t.check(not told.call(), "nothing while somebody is %s" % case[1])
+		Powers.Ailments.cure(sim, case[0], case[1])
+	sim.glooms.append([guard.eye(), 0.5])
+	t.check(not told.call(), "nor who stands in magical darkness")
+	sim.glooms.clear()
+	for case: Array in [[Vector3(C.REACH + 0.4 + 2.9, 0, 0), true], [Vector3(C.REACH + 0.4 + 3.1, 0, 0), false], [Vector3(NEAR, 3.5, 0), false]]:
+		guard.position = FREE + case[0]
+		t.check(told.call() == case[1], "%s away: %s" % case)
+	guard.position = FREE + Vector3(C.REACH + 2.0, 0, 0)
+	guard.prone = true
+	t.check(sim.snapshot(false, 1)["hand"][GUARD][1] == 1, "who lies a step away is told as they will be struck: from beside")
+	guard.prone = false
+	guard.position = FREE + Vector3(NEAR, 0, 0)
+	t.check(told.call(), "and again")
+	t.check(not sim.snapshot(true).has("hand"), "the master aims at nobody")
+	sim.combat = Combat.OLD
+	t.check(not sim.snapshot(false, 1).has("hand"), "nor does the old way know of it")
+	sim.combat = Combat.NEW
+	guard.hp = 0
+	t.check(not told.call(), "nothing of the fallen")
+	_done(sim)
+	for kind: String in ["wizard", "priest", "bard", "druid", "sorcerer", "rogue", "warlock"]:
+		sim = await _duel(kind)
+		t.check(sim.snapshot(false, 1)["hand"].is_empty(), "%s: nothing to strike with at arm's length" % kind)
 		_done(sim)
 	t.groups_done += 1
 

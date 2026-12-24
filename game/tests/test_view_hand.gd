@@ -38,6 +38,7 @@ func run(tree: SceneTree) -> void:
 		_server.sim.brains.clear()
 		_server.sim.minds.clear()
 		await _duel(hero)
+		await _shown(hero)
 		await _led(hero, kind)
 		if kind == "fighter":
 			await _two(hero)
@@ -52,9 +53,20 @@ func run(tree: SceneTree) -> void:
 
 
 func _words() -> void:
-	var foe := {"open": 50}
-	for case: Array in [["perfect", 60.0, "удар: идеально ×1,3"], ["perfect", 40.0, "удар: идеально ×1,3 · враг открыт: крит"], ["clean", 60.0, "удар: чисто"], ["clean", 40.0, "удар: чисто · враг открыт: в середину будет крит"], ["", 40.0, "мимо тела: удар выйдет вскользь или в воздух"]]:
-		t.check(HandView.promise(case[0], foe, case[1]) == case[2], "'%s' at %.0f: %s" % [case[0], case[1], HandView.promise(case[0], foe, case[1])])
+	var foe := {"open": 50, "dead": false, "captured": false, "ac": 13}
+	for case: Array in [["perfect", 60.0, "удар: идеально ×1,3"], ["perfect", 40.0, "удар: идеально ×1,3 · враг открыт: крит"], ["clean", 60.0, "удар: чисто"], ["clean", 40.0, "удар: чисто · враг открыт: в середину будет крит"],
+			["poor", 60.0, "удар: вскользь ×0,7"], ["poor", 40.0, "удар: вскользь ×0,7 · враг открыт: в середину будет крит"], ["", 60.0, "мимо: удар уйдёт в воздух"], ["", 40.0, "мимо: удар уйдёт в воздух · враг открыт: в середину будет крит"]]:
+		var said := HandView.promise({"clean": case[0], "tilt": 0}, foe, case[1])
+		t.check(said == case[2] + "\nброня лёгкая: не мешает", "'%s' at %.0f: %s" % [case[0], case[1], said])
+	for case: Array in [[13, 0, "броня лёгкая: не мешает"], [15, 1, "броня средняя: урон ×0,8 · преимущество: зона шире"], [18, -1, "броня тяжёлая: урон ×0,65 · помеха: только по самому телу"]]:
+		var said := HandView.promise({"clean": "clean", "tilt": case[1]}, foe.merged({"ac": case[0]}, true), 60.0)
+		t.check(said.get_slice("\n", 1) == case[2] and not str(case[0]) in said, "AC %d, tilt %d: %s, and no number of it" % [case[0], case[1], said])
+	t.check(HandView.promise({"at": Vector3.ZERO, "off": 3.0}, foe, 40.0) == "не видно: удар вслепую", "of the unseen neither the armor nor that it is open")
+	var helpless := foe.merged({"ailments": [["paralyzed", 0, 0, ""]]})
+	for clean: String in ["perfect", "poor", ""]:
+		t.check(("беспомощен: крит" in HandView.promise({"clean": clean, "tilt": 0}, helpless, 60.0)) == (clean != ""), "any blow at the helpless is critical, '%s'" % clean)
+	for case: Array in [[{}, 49.9, true], [{}, 50.0, false], [{"dead": true}, 40.0, false], [{"captured": true}, 40.0, false], [{"open": 0}, 40.0, false]]:
+		t.check(HandView.opened(foe.merged(case[0], true), case[1]) == case[2], "open at %.1f with %s: %s" % [case[1], case[0], case[2]])
 	var blow := {"hit": true, "clean": "poor", "share": 70, "hide": 80, "ac": 15, "crit": false, "damage": 4, "off": 20}
 	t.check(HandView.told(blow) == "вскользь ×0,7 · броня КД 15 ×0,8" and HandView.verdict(blow)[0] == "вскользь -4", HandView.told(blow))
 	blow.merge({"clean": "perfect", "share": 130, "hide": 100, "ac": 13, "crit": true}, true)
@@ -197,6 +209,11 @@ func _led(hero: Node, kind: String) -> void:
 	t.groups_done += 1
 
 
+## What stands under the crosshair about the foe; a window without the mouse asks for a click instead.
+func _hint() -> String:
+	return _view._about_foe(_view._my_state(), _client.snap["tick"])
+
+
 ## Turns until the crosshair passes the foe so many metres to the side of its middle.
 func _point(hero: Node, foe: Node, side: float) -> void:
 	var to: Vector3 = foe.position - hero.position
@@ -228,11 +245,18 @@ func _duel(hero: Node) -> void:
 	await _stand(hero.id, Vector3(-1, 0, 6))
 	await _stand(GUARD, Vector3(0.4, 0, 6))
 	var seen := {}
+	var number := 0
 	for first: bool in [true, false]:
 		_view._first = first
 		for pitch: float in [-0.9, 0.0]:
 			_view._pitch = pitch
 			for side: float in [0.0, 0.1, -0.25, 0.3, 0.55, -0.7, 1.0]:
+				var tilt: int = [0, 1, -1][number % 3] # seven sides: every one meets all three
+				number += 1
+				hero.vex_until = 0
+				guard.shaken_until = sim.tick + 9999 if tilt == 1 else 0
+				hero.sapped_until = sim.tick + 9999 if tilt == -1 else 0
+				await _until(func() -> bool: return _client.snap.get("hand", {}).get(GUARD, [0, 9])[1] == tilt, 60)
 				await _point(hero, guard, side)
 				var aim: Dictionary = _view._aim
 				var name := "%s, %s, %.1f down, %.2f m aside" % [hero.kind, "from the eyes" if first else "over the shoulder", pitch, side]
@@ -240,13 +264,74 @@ func _duel(hero: Node) -> void:
 				var marked: bool = _view._hud._crosshair.modulate != Color.WHITE
 				var told := _strike_now(hero)
 				if side == 0.0 or not first and absf(side) > 0.5:
-					t.check(aim["clean"] == ("perfect" if side == 0.0 else ""), "%s: what is seen is what is struck: %s" % [name, aim])
+					t.check(aim["clean"] == ("perfect" if side == 0.0 else "poor" if tilt == 0 and absf(side) < 0.8 or tilt == 1 else ""), "%s: what is seen is what is struck: %s" % [name, aim])
 				seen[told.get("clean", "?")] = true
-				t.check(told.get("clean", "?") == aim["clean"] if aim["clean"] != "" else told.get("clean", "?") in ["poor", ""], "%s: '%s' on the screen, '%s' on the server, %s and %s degrees" % [name, aim["clean"], told.get("clean", "?"), aim.get("off"), told.get("off")])
+				t.check(told.get("clean", "?") == aim["clean"], "%s: '%s' on the screen, '%s' on the server, %s and %s degrees" % [name, aim["clean"], told.get("clean", "?"), aim.get("off"), told.get("off")])
 				t.check(absf(aim["off"] - told["off"]) <= 1.0, "%s: the same angle" % name)
 				t.check(marked == (aim["clean"] != ""), "%s: the crosshair lights up only for a sure blow" % name)
+				t.check(aim["tilt"] == tilt and int(told["adv"]) - int(told["dis"]) == tilt, "%s: tilted by %d, shown %s" % [name, tilt, aim["tilt"]])
+	guard.shaken_until = 0
+	hero.sapped_until = 0
 	t.check(seen.size() == 4, "every kind of a blow was tried: %s" % [seen.keys()])
 	_view._first = false
+	t.groups_done += 1
+
+
+## What is drawn: the strip under the crosshair, the open foe, and nothing of whom the hero does not see.
+func _shown(hero: Node) -> void:
+	var sim: Node = _server.sim
+	var guard: Node = sim.actors[GUARD]
+	var strip: Control = _view._hud.zone
+	hero.vex_until = 0
+	_view._pitch = -0.2
+	var seen := {}
+	for far: float in [1.4, 0.7]: # close by, the blow no longer reaches as far aside as the crosshair
+		await _stand(GUARD, hero.position + Vector3(far, 0, 0))
+		await _until(func() -> bool: return _client.snap["hand"].get(GUARD, [0, 9])[1] == 0, 60)
+		for first: bool in [true, false]:
+			_view._first = first
+			for step in 25:
+				_view._yaw = -PI / 2 + deg_to_rad(-60 + step * 5)
+				await t.process_frame
+				await t.process_frame
+				var aim: Dictionary = _view._aim
+				if not aim.has("zone"):
+					t.check(not strip.visible, "nobody before the hero, no strip")
+					continue
+				var under := ""
+				for band: Array in strip.bands:
+					t.check(band[1] <= band[2], "from left to right: %s" % [strip.bands])
+					if strip.mark >= band[1] and strip.mark <= band[2]:
+						under = band[0]
+				seen[under] = true
+				t.check(strip.visible and strip.bands.size() == 3 and under == aim["clean"], "%.1f m, %s, turned by %d: the mark is over '%s', the blow is '%s': %s %s" % [far, first, -60 + step * 5, under, aim["clean"], strip.bands, strip.mark])
+				if far > 1.0:
+					t.check(absf(strip.mark) < 1.5, "the mark is under the crosshair: %.1f" % strip.mark)
+	t.check(seen.size() == 4, "the mark has been over every part: %s" % [seen.keys()])
+	_view._first = false
+	await _stand(GUARD, Vector3(0.4, 0, 6))
+	await _point(hero, guard, 0.0)
+	# Open: on the body itself, in the words, and only as long as it is.
+	var figure: Node = _view.figures[GUARD]
+	t.check(not figure.open and not "ОТКРЫТ" in figure._label.text and _hint().ends_with("\nудар: идеально ×1,3\nброня средняя: урон ×0,8"), "before it strikes: %s" % _hint())
+	sim.Threats.come_true(sim, guard, {"kind": "swing"})
+	t.check(await _until(func() -> bool: return figure.open, 30) and "ОТКРЫТ" in figure._label.text and figure._coat == Figure.OPEN, "it has struck and is open: %s" % figure._label.text)
+	await _frames(1)
+	t.check("враг открыт: крит" in _hint(), "the hint too: %s" % _hint())
+	t.check(await _until(func() -> bool: return not figure.open, 90) and not "ОТКРЫТ" in figure._label.text and figure._coat != Figure.OPEN and sim.tick >= guard.open_until - 3, "and closed again: %d of %d" % [sim.tick, guard.open_until])
+	# In the dark: it is heard at hand, but not where, what it wears or that it is open.
+	sim.actors[OTHER].conc = {"kind": "darkness", "until": sim.tick + 99999, "targets": [], "zone": {"at": guard.eye()}}
+	guard.open_until = sim.tick + 9999
+	t.check(await _until(func() -> bool: return not _client.snap["hand"].has(GUARD), 60), "the server says nothing of it")
+	await _frames(2)
+	var aim: Dictionary = _view._aim
+	t.check(aim["struck"] == GUARD and not aim.has("clean") and not aim.has("zone") and not strip.visible and _view._hud._crosshair.modulate == Color.WHITE, "nor does the crosshair: %s" % aim)
+	t.check(_hint().ends_with("\nне видно: удар вслепую") and not "открыт" in _hint(), "nor the words: %s" % _hint())
+	t.check(not figure.visible, "nor the body")
+	t.check(_strike_now(hero).has("clean"), "a blind blow is still a blow")
+	sim.actors[OTHER].conc = {}
+	guard.open_until = 0
+	await _until(func() -> bool: return _client.snap["hand"].has(GUARD), 60)
 	t.groups_done += 1
 
 
@@ -290,6 +375,7 @@ func _old(hero: Node) -> void:
 	await _point(hero, _server.sim.actors[GUARD], 0.0)
 	var aim: Dictionary = _view._aim
 	_view._controls.attack(aim)
+	t.check(not _client.snap.has("hand") and not _view._hud.zone.visible and not "броня" in _hint() and not "удар:" in _hint() and not "мимо" in _hint(), "no strip and no words of it: %s" % _hint())
 	t.check(not aim.has("clean") and not aim.has("at") and _client._last_message["data"]["aim"] == aim["aim"], "the old way: %s" % aim)
 	_drag(Vector2(60, 0))
 	_view._controls.attack(aim)

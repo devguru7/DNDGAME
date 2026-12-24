@@ -7,6 +7,7 @@ const Combat := preload("res://core/combat.gd")
 const Hand := preload("res://core/hand.gd")
 const Reach := preload("res://core/reach.gd")
 const Actor := preload("res://sim/actor.gd")
+const Ailments := preload("res://sim/ailments.gd")
 const Grimoire := preload("res://sim/grimoire.gd")
 const Powers := preload("res://sim/powers.gd")
 
@@ -39,8 +40,7 @@ static func tells(m: Node, actor: Actor, options: Dictionary) -> Dictionary:
 static func decide(m: Node, blow: RefCounted, bonus: int) -> void:
 	var source: Actor = blow.source
 	var target: Actor = blow.target
-	var blessing := (Hand.BLESSING if Powers.blessed(m, source) else 0.0) - (Hand.BLESSING if Grimoire.baned(m, source) else 0.0)
-	var spare := Hand.grace(bonus + blessing, blow.advantage, blow.disadvantage)
+	var spare := _spare(m, blow, bonus)
 	var way := Hand.line(source.position, source.forward(), source.hand_at)
 	var off := Hand.aside(source.position, way, target.position)
 	var clean := Hand.judge(off, Hand.half(source.position, target.position, target.radius), spare, source.kind, int(target.stats["dex_save"]))
@@ -52,6 +52,29 @@ static func decide(m: Node, blow: RefCounted, bonus: int) -> void:
 		blow.hide = Hand.hide(armor)
 	# At arm's length cover is what it looks like: a wall between, and Reach.strikes has seen to that.
 	blow.told.merge({"clean": clean, "off": roundi(off), "ac": armor, "cover": 0, "hit": blow.hit, "crit": blow.critical, "share": blow.share, "hide": blow.hide}, true)
+
+
+## Degrees forgiven to this blow beyond the body.
+static func _spare(m: Node, blow: RefCounted, bonus: int) -> float:
+	var blessing := (Hand.BLESSING if Powers.blessed(m, blow.source) else 0.0) - (Hand.BLESSING if Grimoire.baned(m, blow.source) else 0.0)
+	return Hand.grace(bonus + blessing, blow.advantage, blow.disadvantage)
+
+
+## For the player's screen, before the blow: whom the left button may soon strike at arm's length ->
+## [degrees forgiven, 1 with advantage, -1 with disadvantage]. Nothing is spent. A foe the hero
+## does not see is not in it: where exactly it stands must not be told.
+static func foretells(m: Node, hero: Actor) -> Dictionary:
+	var out := {}
+	var options: Dictionary = m.Strikes.at_hand(m, hero) if m.combat == Combat.NEW and hero.can_act() else {}
+	if options.is_empty():
+		return out
+	for foe: Actor in m.actors.values():
+		if not foe.is_foe() or not foe.in_fight() or not Reach.near(hero.position, foe.position, foe.radius + Hand.FORESEEN) \
+				or foe.hidden > 0 or not Ailments.sees(hero, foe):
+			continue
+		var blow: RefCounted = m.Blows.foreseen(m, hero, foe, options)
+		out[foe.id] = [_spare(m, blow, m.Blows.bonus_of(m, blow)), int(blow.advantage) - int(blow.disadvantage)]
+	return out
 
 
 ## Whoever has just struck has not raised the arm again yet.

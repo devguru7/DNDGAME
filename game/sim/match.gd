@@ -12,6 +12,7 @@ const Reach := preload("res://core/reach.gd")
 const Dice := preload("res://core/dice.gd")
 const Blows := preload("res://sim/blows.gd")
 const Strikes := preload("res://sim/strikes.gd")
+const Hand := preload("res://sim/hand.gd")
 const Threats := preload("res://sim/threats.gd")
 const Reactions := preload("res://sim/reactions.gd")
 const Tempo := preload("res://sim/tempo.gd")
@@ -1607,6 +1608,8 @@ func snapshot(for_master: bool, seat: int = -1, list: Array[Dictionary] = bodies
 		if actors.has(seat):
 			snap["can"] = _offers(actors[seat])
 			snap["bag"] = Gear.bag(self, seat)
+			if combat == Combat.NEW:
+				snap["hand"] = Hand.foretells(self, actors[seat])
 			if Grimoire.G.ROOM.has(actors[seat].kind):
 				snap["book"] = {"studied": actors[seat].studied, "sealed": actors[seat].sealed, "calm": Grimoire.calm(self),
 					"prayed": _heroes().filter(func(hero: Actor) -> bool: return hero.prayed).map(func(hero: Actor) -> int: return hero.id)}

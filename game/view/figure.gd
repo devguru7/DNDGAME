@@ -16,6 +16,7 @@ const Pets := preload("res://core/pets.gd")
 const Forms := preload("res://core/forms.gd")
 const Wild := preload("res://view/wild.gd")
 const HandView := preload("res://view/hand_view.gd")
+const OPEN := Color(1.0, 0.8, 0.2, 0.55) # laid over a body that is open to a critical blow
 const Wind := preload("res://view/wind.gd")
 const Trail := preload("res://view/trail.gd")
 const Oath := preload("res://view/oath.gd")
@@ -74,6 +75,7 @@ var _large := false
 var _stone: StandardMaterial3D # petrified, barked or red-hot: laid over everything
 var _coat := Color(0, 0, 0, 0)
 var coat := Color(0, 0, 0, 0) # what a spell has covered the body with, see grimoire_view.gd
+var open := false # has just struck, and a perfect blow at it is critical: see core/hand.gd
 var ghostly := 0.0 # how much of a phantom it is: a reflection, not a body
 var lift := 0.0 # metres above the floor
 var saddle := 0.0 # and above that, on the back of a steed
@@ -373,7 +375,7 @@ func apply(state: Dictionary) -> void:
 		_show("Stowed", state.get("react", "") != "on")
 	var ailing := Conditions.present(state)
 	_fade(state.get("hidden", false) or "invisible" in ailing)
-	_cover(Color(0.52, 0.53, 0.52, 0.86) if "petrified" in ailing else coat)
+	_cover(OPEN if open else Color(0.52, 0.53, 0.52, 0.86) if "petrified" in ailing else coat)
 	_frozen = "petrified" in ailing or "paralyzed" in ailing
 	_motion.dazed = Conditions.helpless(state) != "" and not _frozen
 	_motion.angry = kind == "barbarian" and state.get("rage", 0) > 0
@@ -387,6 +389,8 @@ func apply(state: Dictionary) -> void:
 		status = " · умирает"
 	elif state["stable"]:
 		status = " · без сознания"
+	elif open:
+		status = " · ОТКРЫТ"
 	elif not Conditions.present(state).is_empty():
 		status = " · " + ", ".join(Array(Conditions.present(state)).slice(0, 2).map(func(ailment: String) -> String: return Conditions.title(state, ailment)))
 	elif state.get("hidden", false):
@@ -398,7 +402,7 @@ func apply(state: Dictionary) -> void:
 	_label.text = "" if own else "%s\n%d/%d HP%s" % [state["name"], state["hp"], state["max_hp"], status]
 	if kind == "familiar" and not own and state["hp"] == state["max_hp"] and status == "": # nobody counts the feathers of a whole bird
 		_label.text = state["name"]
-	_label.modulate = Color(1.0, 0.72, 0.5) if C.MONSTERS.has(kind) else Color(0.85, 0.95, 1.0)
+	_label.modulate = Color(OPEN, 1.0) if open else Color(1.0, 0.72, 0.5) if C.MONSTERS.has(kind) else Color(0.85, 0.95, 1.0)
 
 
 func _cover(color: Color) -> void:
@@ -433,6 +437,12 @@ static func _gem(size: float, color: Color) -> MeshInstance3D:
 
 
 ## Where the things that float around a head are.
+func set_open(on: bool) -> void:
+	if on != open:
+		open = on
+		apply(data)
+
+
 func _crown() -> float:
 	return Physique.crown(kin) - 0.16 if form == "" else float(Forms.body(form)["height"]) + 0.12
 

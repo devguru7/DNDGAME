@@ -24,7 +24,9 @@ func setup(game_view: Node) -> void:
 
 ## {"target": a foe, "ally", "rope", "brace", "aim": the point, "blocked": a wall is before it,
 ## "cover": what it gives, once somebody is aimed at. In the new way of fighting, for a blow at
-## arm's length: "struck": whom it is for, "at": the point it goes to, "off": degrees aside from the middle of the body, "clean": how it lands by the hand alone, "" past the body}.
+## arm's length: "struck": whom it is for, "at": the point
+## it goes to, "off": degrees aside from the middle of the body; and only of a foe the hero sees "zone":
+## its borders (Hand.zone), "tilt": 1 with advantage, -1 with disadvantage, "clean": how it lands, "" past the zone}.
 func look() -> Dictionary:
 	var aim := {"target": 0, "ally": 0, "rope": false, "brace": "", "aim": Vector3.ZERO, "blocked": false}
 	var me: Node = view.figures.get(view._my_id())
@@ -174,7 +176,13 @@ func _pointed(me: Node, foe: Node) -> Dictionary:
 	var there := from + way() * maxf((foe.position - from).dot(way()), 0.0)
 	var at := Vector3(there.x, foe.position.y + 1.0, there.z)
 	var off := Hand.aside(me.position, Hand.line(me.position, way(), at), foe.position)
-	return {"at": at, "off": off, "clean": Hand.judge(off, Hand.half(me.position, foe.position, view._tome._body(foe)), 0.0, me.data["kind"], int(C.MONSTERS[foe.kind]["dex_save"]))}
+	var out := {"at": at, "off": off}
+	var told: Array = view.client.snap.get("hand", {}).get(foe.data["id"], []) # nothing of whom the hero does not see
+	if not told.is_empty():
+		var wide := Hand.half(me.position, foe.position, view._tome._body(foe))
+		var dex := int(C.MONSTERS[foe.kind]["dex_save"])
+		out.merge({"tilt": told[1], "zone": Hand.zone(wide, told[0], me.data["kind"], dex), "clean": Hand.judge(off, wide, told[0], me.data["kind"], dex)})
+	return out
 
 
 ## The closest living enemy a blow from here lands on, or 0: neither behind the back nor behind

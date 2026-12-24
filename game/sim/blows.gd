@@ -88,7 +88,7 @@ static func strike(m: Node, source: Actor, target: Actor, weapon: String, count:
 	circumstances(m, blow)
 	blow.told.merge(Hand.tells(m, source, options))
 	if Hand.leads(m, options):
-		Hand.decide(m, blow, _bonus(m, blow))
+		Hand.decide(m, blow, bonus_of(m, blow))
 	else:
 		decide(m, blow)
 	if blow.hit:
@@ -97,18 +97,23 @@ static func strike(m: Node, source: Actor, target: Actor, weapon: String, count:
 	return blow.hit
 
 
-## The first step: advantage, disadvantage and cover. What is good for one attack is spent here.
-static func circumstances(m: Node, blow: Blow) -> void:
+## A blow at arm's length that has not been dealt, with what speaks for it and against it: for the
+## screen. Nothing is spent. options: as for strike().
+static func foreseen(m: Node, source: Actor, target: Actor, options: Dictionary) -> Blow:
+	var blow := Blow.new(source, target, "", 0, 0, 0, false, options.merged({"near": true}))
+	odds(m, blow)
+	return blow
+
+
+## Advantage and disadvantage, as they are now: it only looks, circumstances() spends.
+static func odds(m: Node, blow: Blow) -> void:
 	var source := blow.source
 	var target := blow.target
 	var options := blow.options
 	var states := Ailments.on_attack(m, source, target)
 	var charmed := Grimoire.tilt(m, source, target)
-	if source.kind == "barbarian":
-		if source.reckless and not blow.reaction:
-			source.reckless_until = m.tick + C.RECKLESS_TICKS
-		Powers.prolong(m, source)
-	var advantage: bool = states[0] or bool(options.get("adv", false)) or (target.prone and blow.near) or source.hidden > 0 or source.reckless_until > m.tick or target.reckless_until > m.tick
+	var reckless: bool = source.reckless_until > m.tick or _dares(blow)
+	var advantage: bool = states[0] or bool(options.get("adv", false)) or (target.prone and blow.near) or source.hidden > 0 or reckless or target.reckless_until > m.tick
 	var disadvantage: bool = states[1] or (target.prone and not blow.near) or (blow.ranged and hostile_adjacent(m, source)) \
 		or target.hidden > 0 or target.id == m._chased or charmed[1] or bool(options.get("dis", false))
 	if source.form == "wolf" and ally_beside(m, source, target): # Pack Tactics
@@ -117,7 +122,7 @@ static func circumstances(m: Node, blow: Blow) -> void:
 		disadvantage = true
 	if Paladin.shone(m, target):
 		advantage = true
-	if Pets.helped(m, source, target):
+	if Pets.helper(m, source, target) != null:
 		advantage = true
 	if Pets.wary(target):
 		disadvantage = true
@@ -127,22 +132,45 @@ static func circumstances(m: Node, blow: Blow) -> void:
 		disadvantage = true
 	if target.shaken_until > m.tick:
 		advantage = true
-		target.shaken_until = 0
 	if source.sapped_until > m.tick:
 		disadvantage = true
-		source.sapped_until = 0
 	if source.vex_until > m.tick and source.vex_target == target.id:
 		advantage = true
+	blow.advantage = advantage
+	blow.disadvantage = disadvantage
+
+
+## A barbarian who has chosen to strike without care.
+static func _dares(blow: Blow) -> bool:
+	return blow.source.kind == "barbarian" and blow.source.reckless and not blow.reaction
+
+
+## The first step: advantage, disadvantage and cover. What is good for one attack is spent here.
+static func circumstances(m: Node, blow: Blow) -> void:
+	var source := blow.source
+	var target := blow.target
+	var options := blow.options
+	odds(m, blow)
+	if _dares(blow):
+		source.reckless_until = m.tick + C.RECKLESS_TICKS
+	if source.kind == "barbarian":
+		Powers.prolong(m, source)
+	var friend := Pets.helper(m, source, target)
+	if friend != null:
+		friend.helping_until = 0
+	if target.shaken_until > m.tick:
+		target.shaken_until = 0
+	if source.sapped_until > m.tick:
+		source.sapped_until = 0
+	if source.vex_until > m.tick and source.vex_target == target.id:
 		source.vex_until = 0
 	if source.is_foe() and not target.is_foe() and Reactions.protect(m, source, target):
-		disadvantage = true
+		blow.disadvantage = true
 	var cover: int = Cover.behind(m.get_world_3d().direct_space_state, options["from"], target.position, target.tall / 1.8) if options.has("from") else cover_of(m, source, target, blow.ranged)
 	if cover == 2 and blow.ranged and Gear.has(source, "war_wand") and not Arms.wields(options.get("arm", "")): # half cover does not stop its owner's spells
 		cover = 0
-	blow.advantage = advantage
-	blow.disadvantage = disadvantage
 	blow.cover = cover
-	blow.told.merge({"adv": advantage, "dis": disadvantage, "cover": cover})
+	blow.told.merge({"adv": blow.advantage, "dis": blow.disadvantage, "cover": cover})
 
 
 ## The second step: whether it lands. The d20 against the armor, everything that meddles with that
@@ -152,7 +180,7 @@ static func decide(m: Node, blow: Blow) -> void:
 	var target := blow.target
 	var face := Kindred.d20(m, source, blow.advantage, blow.disadvantage)
 	var bless := Powers.bless_die(m, source)
-	var to_hit := _bonus(m, blow) + bless
+	var to_hit := bonus_of(m, blow) + bless
 	var armor := Powers.armor(m, target) + blow.cover
 	if blow.options.has("spell"):
 		face = Sorcerer.seek(m, source, face, to_hit, armor)
@@ -175,7 +203,7 @@ static func decide(m: Node, blow: Blow) -> void:
 
 
 ## All there is to hit but the dice.
-static func _bonus(m: Node, blow: Blow) -> int:
+static func bonus_of(m: Node, blow: Blow) -> int:
 	return int(blow.options.get("to_hit", blow.source.stats["attack"])) - Ailments.burden(blow.source) + _edge(m, blow)[0] \
 		+ (C.BLADE_BONUS if Paladin.hallowed(m, blow.source) and not blow.ranged else 0)
 

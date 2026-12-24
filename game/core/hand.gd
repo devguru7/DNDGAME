@@ -20,8 +20,9 @@ const MIDDLE_OF := {"fighter": 0.5}
 ## struck thanks to the grace is struck poorly.
 const SHARES := {"perfect": 130, "clean": 100, "poor": 70}
 const WORDS := {"perfect": "идеально", "clean": "чисто", "poor": "вскользь"}
-## Armour no longer turns a blow aside, it takes a part of the damage: [up to this AC, percent].
-const HIDES := [[13, 100], [16, 80], [99, 65]]
+## Armour no longer turns a blow aside, it takes a part of the damage: [up to this AC, percent, the
+## word]. Before a blow the player is told only the word and the part, the number after it.
+const HIDES := [[13, 100, "лёгкая"], [16, 80, "средняя"], [99, 65, "тяжёлая"]]
 ## Whoever is this quick (the modifier of Dexterity) is a narrower mark.
 const NIMBLE := 3
 const NIMBLE_PART := 0.75
@@ -29,6 +30,9 @@ const NIMBLE_PART := 0.75
 const OPEN_TICKS := 24
 ## The crosshair is over the shoulder, so the blow may point aside from the look, but not further.
 const TURN := 40.0
+## The server says beforehand what is forgiven against every foe not further than this beyond the
+## arm: enough for whoever runs up between two snapshots.
+const FORESEEN := 3.0
 
 # --- where a blow comes from ---------------------------------------------------
 
@@ -78,23 +82,36 @@ static func aside(from: Vector3, way: Vector3, body: Vector3) -> float:
 	return 0.0 if to.length() < 0.05 else rad_to_deg(way.angle_to(to))
 
 
-## How clean the blow is, "" past the body. off: aside(), wide: half(), kind: who strikes,
-## dex: the modifier of the one struck.
-static func judge(off: float, wide: float, spare: float, kind: String, dex: int) -> String:
+## The zone of a blow: how far from the middle of the body it is still perfect, clean and poor.
+## wide: half(), spare: grace(), kind: who strikes, dex: the modifier of the one struck.
+static func zone(wide: float, spare: float, kind: String, dex: int) -> Array[float]:
 	var part := NIMBLE_PART if dex >= NIMBLE else 1.0
-	if off <= wide * part * float(MIDDLE_OF.get(kind, MIDDLE)):
-		return "perfect"
-	if off <= wide * part:
-		return "clean"
-	return "poor" if off <= (wide + spare) * part else ""
+	return [wide * part * float(MIDDLE_OF.get(kind, MIDDLE)), wide * part, (wide + spare) * part]
+
+
+## How clean the blow is, "" past the zone. off: aside(), the rest: see zone().
+static func judge(off: float, wide: float, spare: float, kind: String, dex: int) -> String:
+	var borders := zone(wide, spare, kind, dex)
+	for i in 3:
+		if off <= borders[i]:
+			return SHARES.keys()[i]
+	return ""
 
 
 ## Percent of the damage that comes through this armour.
 static func hide(armor: int) -> int:
+	return _hide(armor)[1]
+
+
+static func hide_word(armor: int) -> String:
+	return _hide(armor)[2]
+
+
+static func _hide(armor: int) -> Array:
 	for row: Array in HIDES:
 		if armor <= row[0]:
-			return row[1]
-	return HIDES[-1][1]
+			return row
+	return HIDES[-1]
 
 
 ## The whole damage of a blow by both percents, rounded down; a hit is never for nothing.
