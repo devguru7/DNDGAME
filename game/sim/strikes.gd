@@ -59,7 +59,7 @@ static func _attack(m: Node, actor: Actor, data: Dictionary) -> String:
 	var aim: Variant = data.get("aim", Vector3.ZERO)
 	var aim_point: Vector3 = aim if aim is Vector3 and (aim as Vector3).is_finite() else actor.eye() + actor.forward() * 5.0
 	Hand.takes(m, actor, aim_point, data)
-	var mark := Shots.mark(target, to_rope, brace, aim_point)
+	var mark := Shots.pointed(m, target, to_rope, brace, aim_point)
 	match actor.kind:
 		"fighter", "barbarian", "paladin":
 			return _melee(m, actor, target, to_rope, brace, Arms.left(actor.kind, actor.weapon))
@@ -229,6 +229,31 @@ static func shove(m: Node, actor: Actor, target_id: int, knock: bool) -> String:
 
 # --- from afar ---------------------------------------------------------------
 
+## What the left button would now send flying, wherever it is pointed; null for whoever strikes by
+## hand, speaks or prays. For whoever takes blades to a foe at hand it is the bow.
+static func from_afar(m: Node, actor: Actor) -> Shots.Shot:
+	if actor.form != "":
+		return null
+	match actor.kind:
+		"wizard":
+			return Shots.of("fire_bolt", "bolt")
+		"druid":
+			return Shots.of("starry_wisp", "wisp")
+		"rogue":
+			return _arrow() if actor.weapon == "bow" else null
+		"ranger":
+			return Ranger.arrow(actor)
+		"sorcerer":
+			return Sorcerer.burst(m, actor)
+		"warlock":
+			return Warlock.beam(actor, "blast") if actor.weapon == "beam" and actor.beams.get("kind", "blast") == "blast" else null # the button points the rays of the spell, too
+	return null
+
+
+static func _arrow() -> Shots.Shot:
+	return Shots.of("shortbow", "shot", {"sneak": true, "vex": Arms.masters("shortbow", "vex")})
+
+
 static func _firebolt(m: Node, actor: Actor, mark: Dictionary) -> String:
 	var arm: Dictionary = Arms.ALL["fire_bolt"]
 	if Shots.distance(m, actor, mark) > arm["far"]:
@@ -266,7 +291,9 @@ static func _bow(m: Node, actor: Actor, mark: Dictionary) -> String:
 	Tempo.spend_main(m, actor, int(arm["every"]))
 	actor.arrows -= 1
 	actor.channel_until = 0
-	Shots.loose(m, actor, mark, Shots.of("shortbow", "shot", {"dis": distance > arm["near"], "sneak": true, "vex": Arms.masters("shortbow", "vex")}))
+	var shot := _arrow()
+	shot.options["dis"] = distance > arm["near"]
+	Shots.loose(m, actor, mark, shot)
 	actor.hidden = 0
 	return ""
 

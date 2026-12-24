@@ -81,7 +81,7 @@ class Blow:
 ## knows it; "arrow" for a shot of somebody without one; "dis" extra disadvantage, "sneak", "vex",
 ## "reaction" for an opportunity attack, "hand" for a blow that goes where the player points,
 ## "follows" for a second foe under the same swing: how cleanly it has met the first, which the blow
-## leaves behind in "clean" ("" in the old way).
+## leaves behind in "clean" ("" in the old way), "flown" for a shot of the new way: how it has passed.
 static func strike(m: Node, source: Actor, target: Actor, weapon: String, count: int, sides: int, bonus: int, ranged: bool, options: Dictionary = {}) -> bool:
 	if Grimoire.guard(m, source, target, Arms.looses(options.get("arm", "")) or options.get("arrow", false)) != "":
 		source.hidden = 0
@@ -99,10 +99,10 @@ static func strike(m: Node, source: Actor, target: Actor, weapon: String, count:
 	return blow.hit
 
 
-## A blow at arm's length that has not been dealt, with what speaks for it and against it: for the
-## screen. Nothing is spent. options: as for strike().
-static func foreseen(m: Node, source: Actor, target: Actor, options: Dictionary) -> Blow:
-	var blow := Blow.new(source, target, "", 0, 0, 0, false, options.merged({"near": true}))
+## A blow that has not been dealt, with what speaks for it and against it: for the screen. Nothing is
+## spent. options: as for strike(); from_afar: a shot, else it is at arm's length.
+static func foreseen(m: Node, source: Actor, target: Actor, options: Dictionary, from_afar := false) -> Blow:
+	var blow := Blow.new(source, target, "", 0, 0, 0, from_afar, options if from_afar else options.merged({"near": true}))
 	odds(m, blow)
 	return blow
 
@@ -363,8 +363,8 @@ static func aftermath(m: Node, blow: Blow) -> void:
 
 ## An attack on a thing: the state of the attacker weighs as in a fight. arm: the key of
 ## core/arms.gd; whatever has none goes the way the hero's left button does. at: where the thing is,
-## by_hand: a blow that goes where the player points. Returns the damage.
-static func hit_thing(m: Node, actor: Actor, what: Dictionary, at: Vector3, armor: int, weapon: String, count: int, sides: int, bonus: int, arm: String, by_hand := false) -> int:
+## by_hand: a blow that goes where the player points, flown: a shot that has gone there. Returns the damage.
+static func hit_thing(m: Node, actor: Actor, what: Dictionary, at: Vector3, armor: int, weapon: String, count: int, sides: int, bonus: int, arm: String, by_hand := false, flown := {}) -> int:
 	var strong := actor.kind == "barbarian"
 	if strong and actor.reckless:
 		actor.reckless_until = m.tick + C.RECKLESS_TICKS
@@ -373,9 +373,10 @@ static func hit_thing(m: Node, actor: Actor, what: Dictionary, at: Vector3, armo
 	bonus += plus[1]
 	var odds := thing_odds(m, actor, ranged)
 	var data := {"actor": actor.id, "weapon": weapon}
-	if Hand.leads(m, {"hand": by_hand}):
-		data.merge(Hand.tells(m, actor, {"hand": by_hand}))
-		data.merge(Hand.decide_thing(m, actor, at, armor, plus[0], odds))
+	var how := {"hand": by_hand} if flown.is_empty() else {"flown": flown}
+	if Hand.leads(m, how):
+		data.merge(Hand.tells(m, actor, how))
+		data.merge(Hand.decide_thing(m, actor, at, armor, plus[0], odds, flown))
 	else:
 		var face := Kindred.d20(m, actor, odds[0], odds[1])
 		var to_hit := plus[0] + Powers.bless_die(m, actor)

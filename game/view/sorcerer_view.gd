@@ -383,6 +383,8 @@ func on_event(event: Dictionary) -> bool:
 			var more := ""
 			if data.has("old"):
 				more = " · промах %d, новая кость %d" % [data["old"], data["face"]]
+			elif data.has("turned"):
+				more = " · промах доворачивает к цели"
 			elif data.has("before"):
 				more = " · кости %s стали %s" % ["+".join(PackedStringArray(data["before"].map(str))), "+".join(PackedStringArray(data["after"].map(str)))]
 			hud.add_log("%s: метамагия — %s (−%d)%s" % [who, names(data["craft"]), data["cost"], more])

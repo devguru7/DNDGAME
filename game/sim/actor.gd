@@ -50,6 +50,7 @@ var stands_at := 0
 var open_until := 0 # has just struck: a perfect blow is critical, see core/hand.gd
 var hand_at := Vector3.ZERO # where the player points the blow, over the floor
 var stroke := "thrust" # where it comes from, a key of STROKES in core/hand.gd
+var moment := 0 # the tick the player saw when they pressed: how the hands trembled then, see core/flight.gd
 var steady_until := 0 # just got up: no shove throws this one down, see core/footing.gd
 var sapped_until := 0
 var dying := false

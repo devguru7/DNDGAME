@@ -35,7 +35,7 @@ const ACTOR_FIELDS := ["seat", "hp", "max_hp", "yaw", "attack_ready_at", "dodge_
 	"kin_used", "kin_ready", "large_until", "savage_at", "tremor_until", "chilled_until", "mirage", "brews", "ablaze", "pinned_until",
 	"studied", "sealed", "prayed", "away_until", "feathered", "leaping"]
 # Identity, data rebuilt from the config, and whatever keys were held before the pause.
-const ACTOR_SKIPPED := ["id", "focus", "kind", "look", "guise", "bio", "stats", "moving", "radius", "base_speed", "tall", "eyes", "kin", "line", "lent", "_capsule", "buffered", "slowed", "mired", "flying", "springy", "fears", "gloom",
+const ACTOR_SKIPPED := ["id", "focus", "kind", "look", "guise", "bio", "stats", "moving", "radius", "base_speed", "tall", "eyes", "kin", "line", "lent", "_capsule", "buffered", "moment", "slowed", "mired", "flying", "springy", "fears", "gloom",
 	"wish", "running", "input_until"]
 
 const BRAIN_FIELDS := ["target_id", "held_since", "intent", "last_seen", "search_until", "home", "post", "wave_at",

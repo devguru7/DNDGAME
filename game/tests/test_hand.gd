@@ -682,7 +682,7 @@ func _things_apart() -> void:
 	sim.take_events()
 	sim.command(1, "attack", {"target": 0, "rope": false, "brace": "wicket", "aim": SPOTS["wicket"]})
 	told = _of(sim.take_events(), "attack")
-	t.check(told.size() == 1 and told[0]["data"].get("face", 0) == 15 and not told[0]["data"].has("clean") and not told[0]["data"].has("stroke"), "a bolt at the lock: %s" % [told])
+	t.check(told.size() == 1 and told[0]["data"].get("clean", "") == "perfect" and told[0]["data"].has("gap") and not told[0]["data"].has("face") and not told[0]["data"].has("stroke"), "a bolt at the lock is no blow, see test_flight: %s" % [told])
 	_done(sim)
 	t.groups_done += 1
 

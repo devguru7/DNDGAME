@@ -47,12 +47,42 @@ const THRUST := "thrust" # a still mouse, and whoever says nothing of it
 const SWAY_MSEC := 200
 const SWAY_LEAST := 3.0
 
+# --- an arrow, a bolt, a ray ---------------------------------------------------
+# The path itself is core/flight.gd. A shot is counted in metres aside from the middle line of the
+# body, a blow in degrees; the middle, the nimble and the shares are the same for both.
+
+## What every +1 to hit forgives beyond the body itself, in metres: +5 is 15 cm.
+const DRIFT := 0.03
+## An arrow goes straight for its near range. Past it nothing is forgiven, as with any disadvantage,
+## and it falls: by so many metres as far again as the near range, four times as many twice as far again.
+const DROP := 0.5
+## With a foe at arm's length nothing is forgiven either and the hands tremble: so many degrees to each
+## side and up and down, and how many ticks each way there and back takes. Whoever waits for the
+## middle of it hits.
+const TREMBLE := Vector2(4.0, 2.5)
+const TREMBLE_TICKS := Vector2(44, 30)
+## The hand trembles as the player saw it when they pressed; an older or a later moment than so many
+## ticks is not believed.
+const LATE := 30
+## A shot this close to a foe is told as a miss, "so many centimetres aside"; Seeking Spell turns it back.
+const BESIDE := 1.0
+
 
 ## Degrees forgiven beyond the body.
 static func grace(bonus: float, advantage: bool, disadvantage: bool) -> float:
+	return _worth(bonus, advantage, disadvantage) * GRACE
+
+
+## The same of a shot, in metres.
+static func drift(bonus: float, advantage: bool, disadvantage: bool) -> float:
+	return _worth(bonus, advantage, disadvantage) * DRIFT
+
+
+## The bonus as it forgives.
+static func _worth(bonus: float, advantage: bool, disadvantage: bool) -> float:
 	if advantage and not disadvantage:
-		return maxf(bonus * 2.0, LEAST_BONUS) * GRACE
-	return 0.0 if disadvantage and not advantage else maxf(bonus, 0.0) * GRACE
+		return maxf(bonus * 2.0, LEAST_BONUS)
+	return 0.0 if disadvantage and not advantage else maxf(bonus, 0.0)
 
 
 ## Half of the width a body shows from here.
@@ -85,7 +115,8 @@ static func aside(from: Vector3, way: Vector3, body: Vector3) -> float:
 
 
 ## The zone of a blow: how far from the middle of the body it is still perfect, clean and poor.
-## wide: half(), spare: grace(), kind: who strikes, dex: the modifier of the one struck.
+## wide: half(), spare: grace(), or for a shot the radius of the body and drift(); kind: who strikes,
+## dex: the modifier of the one struck.
 static func zone(wide: float, spare: float, kind: String, dex: int) -> Array[float]:
 	var part := NIMBLE_PART if dex >= NIMBLE else 1.0
 	return [wide * part * float(MIDDLE_OF.get(kind, MIDDLE)), wide * part, (wide + spare) * part]

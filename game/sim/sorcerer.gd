@@ -184,6 +184,16 @@ static func seek(m: Node, actor: Actor, face: int, bonus: int, armor: int) -> in
 	return second
 
 
+## The same where the player's hand decides (sim/flight.gd): the shot that misses closely turns to
+## the foe, and only grazes them.
+static func seeks(actor: Actor) -> bool:
+	return "seeking" in actor.craft and actor.points >= 1
+
+
+static func sought(m: Node, actor: Actor) -> void:
+	_spend(m, actor, ["seeking"], {"turned": true})
+
+
 ## Empowered Spell, and the dice a burst adds for every eight. rolled is changed in place.
 static func temper(m: Node, actor: Actor, rolled: Dictionary, sides: int, spell: String) -> void:
 	var faces: Array = rolled["faces"]
@@ -218,10 +228,21 @@ static func attack(m: Node, actor: Actor, mark: Dictionary) -> String:
 	if (mark["rope"] or mark["brace"] != "") and plan["element"] in ["poison", "psychic"]:
 		return "Пеньке и железу это не вредит: смените стихию"
 	_commit(m, actor, plan)
-	var shot := Shots.of("sorcerous_burst", "burst", {"type": plan["element"], "spell": "sorcerous_burst", "adv": surging(m, actor)})
-	shot.told = {"element": plan["element"], "quiet": "subtle" in plan["craft"]}
-	Shots.loose(m, actor, mark, shot)
+	Shots.loose(m, actor, mark, _burst(m, actor, plan["craft"]))
 	return ""
+
+
+## The burst as it would leave now.
+static func burst(m: Node, actor: Actor) -> Shots.Shot:
+	return _burst(m, actor, Sorcery.applied(actor.craft, "sorcerous_burst", actor.element))
+
+
+static func _burst(m: Node, actor: Actor, used: Array) -> Shots.Shot:
+	var element := Sorcery.element_of("sorcerous_burst", used, actor.element)
+	var shot := Shots.of("sorcerous_burst", "burst", {"type": element, "spell": "sorcerous_burst", "adv": surging(m, actor)})
+	shot.told = {"element": element, "quiet": "subtle" in used}
+	shot.far = Sorcery.reach("sorcerous_burst", used)
+	return shot
 
 
 const NAMES := {"sorcerous_burst": Arms.ALL["sorcerous_burst"]["name"], "chromatic_orb": "Цветная сфера"}

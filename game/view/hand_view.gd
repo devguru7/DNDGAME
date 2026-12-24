@@ -45,6 +45,34 @@ static func landing(clean: String) -> String:
 	return "мимо: удар уйдёт в воздух" if clean == "" else "удар: " + share(clean)
 
 
+## What the left button would send flying right now. foe: whom it meets or misses closely as in the
+## snapshot, {} for a rope, a brace or nobody; ac: the armor of that. shot: aim["shot"] of Aiming.look().
+static func promise_shot(shot: Dictionary, foe: Dictionary, ac: int, tick: float) -> String:
+	if shot["far"]:
+		return "слишком далеко: не долетит"
+	var more := PackedStringArray()
+	if shot["shakes"]:
+		more.append("враг рядом: рука дрожит")
+	if shot["low"] >= 0.05:
+		more.append("упадёт на %s м: берите выше" % metres(shot["low"]))
+	var hands := "" if more.is_empty() else "\n" + " · ".join(more)
+	if shot["by"] == null:
+		return "мимо" + hands
+	if not shot.has("zone"):
+		return "не видно: выстрел вслепую" + hands
+	var clean: String = shot["clean"]
+	var text := "мимо: на %d см в стороне" % roundi(shot["gap"] * 100.0) if clean == "" else "выстрел: " + share(clean)
+	if shot["sought"]:
+		text += " · довернёт сам"
+	if not foe.is_empty() and opened(foe, tick):
+		text += " · враг открыт: " + ("крит" if clean == "perfect" else "в середину будет крит")
+	return text + "\n" + armor(ac) + (" · далеко: только по самому телу" if shot["long"] and shot["tilt"] < 0 else TILTS[int(shot["tilt"])]) + hands
+
+
+static func metres(value: float) -> String:
+	return ("%.1f" % value).replace(".", ",")
+
+
 const TILTS := {1: " · преимущество: зона шире", 0: "", -1: " · помеха: только по самому телу"}
 
 
@@ -60,7 +88,7 @@ static func armor(ac: int) -> String:
 ## For the journal, in place of the d20.
 static func told(data: Dictionary) -> String:
 	if not data["hit"]:
-		return "мимо: на %d° в стороне" % data["off"]
+		return "мимо: на %d см в стороне" % data["gap"] if data.has("gap") else "мимо: на %d° в стороне" % data["off"]
 	var text := share(data["clean"])
 	if data["crit"]:
 		text += " · крит"

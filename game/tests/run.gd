@@ -8,7 +8,7 @@ extends SceneTree
 ## Loaded at run time: a script that does not compile must fail the run, not hang it.
 ## From the quickest to the slowest by the last full run, which starts them from the end: a long
 ## suite begun late would keep the whole run waiting. The run prints the seconds of each.
-const SUITES := ["test_abilities", "test_foes", "test_tempo", "test_moves", "test_conditions", "test_blows", "test_hand", "test_threats", "test_controls", "test_pets", "test_monk", "test_shots", "test_wonders", "test_round", "test_finale", "test_reactions", "test_paladin", "test_sorcerer", "test_arms", "test_gear", "test_ranger", "test_warlock", "test_heroes", "test_save", "test_combat", "test_sim", "test_barbarian", "test_kin", "test_looks", "test_grimoire", "test_view_wonders", "test_view_hand", "test_bard", "test_guise", "test_situations", "test_reach", "test_view_deeds", "test_druid", "test_view_grimoire", "test_view_pets", "test_window", "test_view_gear", "test_gifts", "test_regressions", "test_mission", "test_view", "test_view_more", "test_processes", "test_view_charms_more", "test_view_charms", "test_net", "test_voice", "test_view_beast", "test_practice"]
+const SUITES := ["test_abilities", "test_foes", "test_tempo", "test_moves", "test_conditions", "test_blows", "test_hand", "test_flight", "test_threats", "test_controls", "test_pets", "test_monk", "test_shots", "test_wonders", "test_round", "test_finale", "test_reactions", "test_paladin", "test_sorcerer", "test_arms", "test_gear", "test_ranger", "test_warlock", "test_heroes", "test_save", "test_combat", "test_sim", "test_barbarian", "test_kin", "test_looks", "test_grimoire", "test_view_wonders", "test_view_hand", "test_view_flight", "test_bard", "test_guise", "test_situations", "test_reach", "test_view_deeds", "test_druid", "test_view_grimoire", "test_view_pets", "test_window", "test_view_gear", "test_gifts", "test_regressions", "test_mission", "test_view", "test_view_more", "test_processes", "test_view_charms_more", "test_view_charms", "test_net", "test_voice", "test_view_beast", "test_practice"]
 
 ## A script error anywhere fails the run, even inside a signal handler.
 class Watch extends Logger:
@@ -23,7 +23,7 @@ var checks := 0
 var failures := 0
 # A script error silently aborts a test group, so every group has to report its end.
 var groups_done := 0
-const GROUPS := 370
+const GROUPS := 397
 
 
 func check(condition: bool, label: String) -> void:

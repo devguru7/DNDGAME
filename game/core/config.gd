@@ -426,7 +426,8 @@ const HOUND := { # SRD 5.2.1, page 357: Mastiff
 const HOUND_NAMES := {"trail": "Искра", "heron": "Рыжик", "ice": "Буран"}
 const MONSTER_LIMIT := 8
 
-## radius and speed describe the body; memory: ticks it looks for whoever it has lost from sight;
+## radius and speed describe the body, stature how high it looks to a shot of the new way when that is
+## not the height of a man; memory: ticks it looks for whoever it has lost from sight;
 ## mirror: how many metres nearer whoever works at a mirror seems to it in the second phase.
 ## moves: what it can do. "attack" is the ordinary blow, the one the master's attack key and the
 ## blow at whoever walks away use too; the others are named by whoever asks for them. In a move:
@@ -465,7 +466,7 @@ const MONSTERS := {
 	"keeper": { # core/finale.gd puts health, interval and might over this by the size of the party
 		"name": "Смотритель отлива", "type": "construct", "max_hp": 130, "ac": 16, "str_save": 5, "dex_save": 2, "con_save": 4, "int_save": 1, "wis_save": 3, "cha_save": 2,
 		"athletics": 5, "perception": 5, "attack": 6, "interval": 90,
-		"radius": 0.7, "speed": 3.0, "sight": 30.0, "memory": 4 * TPS, "mirror": 12.0,
+		"radius": 0.7, "stature": 3.0, "speed": 3.0, "sight": 30.0, "memory": 4 * TPS, "mirror": 12.0,
 		"resist": ["cold"], "immune": ["poison"], # it has stood in the winter sea for years and does not breathe
 		"moves": {
 			"attack": {"name": "Якорь", "harm": "bludgeoning", "dice": [2, 6, 3], "windup": 33, "warns": "sector", "length": 2.6, "angle": 100.0,

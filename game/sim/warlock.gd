@@ -12,6 +12,7 @@ const Kin := preload("res://core/kin.gd")
 const Actor := preload("res://sim/actor.gd")
 const Tempo := preload("res://sim/tempo.gd")
 const Shots := preload("res://sim/shots.gd")
+const Flight := preload("res://sim/flight.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Bard := preload("res://sim/bard.gd")
 
@@ -224,7 +225,7 @@ static func extra(m: Node, source: Actor, target: Actor, critical: bool, blade: 
 
 ## The left button. While beams are still to come, another press sends the next one there.
 static func attack(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String, aim: Vector3) -> String:
-	var goal := Shots.mark(target, to_rope, brace, aim)
+	var goal := Shots.pointed(m, target, to_rope, brace, aim)
 	match actor.weapon:
 		"blade":
 			return _slash(m, actor, target, to_rope, brace)
@@ -269,7 +270,7 @@ static func _volley(m: Node, actor: Actor, kind: String, goal: Dictionary) -> St
 
 ## Sends the next beam at somebody else, or at the same one without waiting.
 static func direct(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String, aim: Vector3) -> String:
-	var goal := Shots.mark(target, to_rope, brace, aim)
+	var goal := Shots.pointed(m, target, to_rope, brace, aim) if actor.beams["kind"] == "blast" else Shots.mark(target, to_rope, brace, aim)
 	if Shots.distance(m, actor, goal) > Pact.VOLLEYS[actor.beams["kind"]]["far"]:
 		return "Слишком далеко"
 	actor.beams["goal"] = goal
@@ -286,15 +287,16 @@ static func _still_there(m: Node, actor: Actor, goal: Dictionary) -> bool:
 	if goal["brace"] != "":
 		return m.mission.braces.get(goal["brace"], 0) > 0
 	if goal["target"] == 0:
-		return true
+		return not goal.has("flies") # where the hand decides, a miss is not repeated: the next one waits to be pointed
 	var target: Actor = m.actors.get(goal["target"])
 	return target != null and target.in_fight() and not Ailments.charmed_by(actor, target) and actor.eye().distance_to(target.eye()) <= Pact.VOLLEYS[actor.beams["kind"]]["far"] and m.line_clear(actor.eye(), target.eye())
 
 
 static func _loose(m: Node, actor: Actor) -> void:
 	var volley: Dictionary = actor.beams
-	var facts: Dictionary = Pact.VOLLEYS[volley["kind"]]
 	var goal: Dictionary = volley["goal"]
+	if goal.has("flies") and volley["shot"] > 0 and not volley["aimed"]:
+		Flight.follow(m, actor, goal)
 	volley["left"] -= 1
 	volley["shot"] += 1
 	volley["aimed"] = false
@@ -302,18 +304,25 @@ static func _loose(m: Node, actor: Actor) -> void:
 	volley["soon"] = m.tick + C.BEAM_LEAST
 	if volley["left"] <= 0:
 		actor.beams = {}
-	if goal["rope"]: # a beam at the rope is for nothing else, even when it has parted by then
+	if goal["rope"] and not goal.has("flies"): # a beam at the rope is for nothing else, even when it has parted by then
 		goal = Shots.mark(null, true, "", goal["aim"])
-	var key := "eldritch_blast" if volley["kind"] == "blast" else ""
-	var bonus: int = C.WARLOCK_CHARISMA if volley["kind"] == "blast" and "agonizing" in actor.gifts else 0
-	var shot := Shots.Shot.new("ray", facts["name"], [facts["dice"][0], facts["dice"][1], bonus], {"type": facts["harm"], "arm": key})
-	shot.arm = key
+	var shot := beam(actor, volley["kind"])
 	shot.told = {"kind": volley["kind"], "shot": volley["shot"], "left": volley["left"]}
 	if Shots.loose(m, actor, goal, shot) and volley["kind"] == "blast" and actor.repel and "repelling" in actor.gifts:
 		var target: Actor = m.actors[goal["target"]]
 		if target.in_fight():
 			_repel(m, actor, target)
 	actor.hidden = 0
+
+
+static func beam(actor: Actor, kind: String) -> Shots.Shot:
+	var facts: Dictionary = Pact.VOLLEYS[kind]
+	var key := "eldritch_blast" if kind == "blast" else ""
+	var bonus: int = C.WARLOCK_CHARISMA if kind == "blast" and "agonizing" in actor.gifts else 0
+	var shot := Shots.Shot.new("ray", facts["name"], [facts["dice"][0], facts["dice"][1], bonus], {"type": facts["harm"], "arm": key})
+	shot.arm = key
+	shot.far = facts["far"]
+	return shot
 
 
 ## Repelling Blast: straight away, as far as nothing stands behind; over a broken edge too.

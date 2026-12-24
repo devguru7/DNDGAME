@@ -14,6 +14,7 @@ const Shots := preload("res://sim/shots.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Bard := preload("res://sim/bard.gd")
 const Hand := preload("res://sim/hand.gd")
+const Flight := preload("res://sim/flight.gd")
 const Druid := preload("res://sim/druid.gd")
 
 const STEPS := { # what the ground tells about each of them
@@ -168,26 +169,36 @@ static func _cut(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: Str
 static func _shoot(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String, aim: Vector3) -> String:
 	if to_rope:
 		return "Стрелой верёвку не перебить: подойдите и рубите"
-	var mark := Shots.mark(target, false, brace, aim)
+	var mark := Shots.pointed(m, target, false, brace, aim)
 	if Shots.distance(m, actor, mark) > Arms.ALL["longbow"]["far"]:
 		return "Слишком далеко"
 	Tempo.spend_main(m, actor, int(Arms.ALL["longbow"]["every"]))
 	actor.channel_until = 0
-	_loose(m, actor, mark)
-	if target != null and brace == "":
-		_horde(m, actor, target, func(other: Actor) -> void: _loose(m, actor, Shots.mark(other, false, "", other.eye())),
+	var clean := _loose(m, actor, mark)
+	if mark.has("flies"): # the first foe is whom the arrow has met
+		target = m.actors.get(mark["target"])
+	if target != null and (brace == "" or mark.has("flies")) and Hand.goes_on(m, clean):
+		_horde(m, actor, target, func(other: Actor) -> void: _loose(m, actor, Shots.mark(other, false, "", other.eye()), clean),
 			func(other: Actor) -> bool: return actor.arrows > 0 and m.line_clear(actor.eye(), other.eye()))
 	actor.hidden = 0
 	return ""
 
 
-static func _loose(m: Node, actor: Actor, mark: Dictionary) -> void:
+## Returns how cleanly it has landed, for a second arrow, which follows the first; "" past the foe and in the old way.
+static func _loose(m: Node, actor: Actor, mark: Dictionary, follows := "") -> String:
 	actor.arrows -= 1
-	var shot := Shots.of("longbow", "shot", {"dis": Shots.distance(m, actor, mark) > Arms.ALL["longbow"]["near"], "to_hit": int(actor.stats["attack"]) + C.ARCHERY})
-	if Shots.loose(m, actor, mark, shot) and Arms.masters("longbow", "slow"):
+	var shot := arrow(actor)
+	shot.options["dis"] = Shots.distance(m, actor, mark) > shot.near
+	var hit: bool = Shots.loose(m, actor, mark, shot) if follows == "" else Flight.onward(m, actor, m.actors[mark["target"]], shot, follows)
+	if hit and Arms.masters("longbow", "slow"):
 		var target: Actor = m.actors[mark["target"]]
 		if target.in_fight():
 			target.lamed_until = m.tick + C.ROUND
+	return mark.get("clean", "") if hit else ""
+
+
+static func arrow(actor: Actor) -> Shots.Shot:
+	return Shots.of("longbow", "shot", {"to_hit": int(actor.stats["attack"]) + C.ARCHERY})
 
 
 ## Horde Breaker: the same weapon at another foe beside the first, once a round.

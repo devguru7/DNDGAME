@@ -16,9 +16,10 @@ const Powers := preload("res://sim/powers.gd")
 
 ## Whether this blow is the hand's to land. options "hand" is set by whoever swings where the
 ## player points, "follows" by the same swing going on into a second foe: how cleanly it has met the
-## first. What turns to its target by itself still throws the d20.
+## first, "flown" by a shot: how it has passed, see sim/flight.gd. What turns to its target by itself
+## still throws the d20.
 static func leads(m: Node, options: Dictionary) -> bool:
-	return m.combat == Combat.NEW and (options.get("hand", false) or options.get("follows", "") != "")
+	return m.combat == Combat.NEW and (options.get("hand", false) or options.get("follows", "") != "" or options.has("flown"))
 
 
 ## Whether a swing that has met the first foe so cleanly may go on into a second one: past the first it
@@ -37,11 +38,12 @@ static func takes(m: Node, actor: Actor, at: Vector3, data: Dictionary) -> void:
 	actor.hand_at = at
 	if m.combat == Combat.NEW:
 		actor.stroke = data.get("stroke", Hand.THRUST)
+		actor.moment = data["moment"] if data.get("moment") is int else m.tick
 
 
-## What to tell of the swing itself, whether it lands or not.
+## What to tell of the swing itself, whether it lands or not; a shot has no side.
 static func tells(m: Node, actor: Actor, options: Dictionary) -> Dictionary:
-	return {"stroke": actor.stroke} if leads(m, options) else {}
+	return {"stroke": actor.stroke} if leads(m, options) and not options.has("flown") else {}
 
 
 ## In place of Blows.decide, for the same fields of the blow. bonus: all there is to hit without the dice.
@@ -49,7 +51,10 @@ static func decide(m: Node, blow: RefCounted, bonus: int) -> void:
 	var source: Actor = blow.source
 	var target: Actor = blow.target
 	var clean: String = blow.options.get("follows", "")
-	if clean == "":
+	if blow.options.has("flown"):
+		clean = blow.options["flown"]["clean"]
+		blow.told["gap"] = blow.options["flown"]["gap"]
+	elif clean == "":
 		var met := _meets(source, target.position, target.radius, int(target.stats["dex_save"]), _spare(m, source, bonus, [blow.advantage, blow.disadvantage]))
 		clean = met["clean"]
 		blow.told["off"] = met["off"]
@@ -60,14 +65,15 @@ static func decide(m: Node, blow: RefCounted, bonus: int) -> void:
 	if blow.hit:
 		blow.share = Hand.SHARES[clean]
 		blow.hide = Hand.hide(armor)
-	# At arm's length cover is what it looks like: a wall between, and Reach.strikes has seen to that.
+	# Cover is what it looks like: a wall between, and Reach.strikes or the flight has seen to that.
 	blow.told.merge({"clean": clean, "ac": armor, "cover": 0, "hit": blow.hit, "crit": blow.critical, "share": blow.share, "hide": blow.hide}, true)
 
 
 ## In place of the d20 for a rope or a lock, see Blows.hit_thing: what to tell of the blow. It has an
 ## armor like a body, but nothing opens it, so it is never critical. odds: [advantage, disadvantage].
-static func decide_thing(m: Node, actor: Actor, at: Vector3, armor: int, bonus: int, odds: Array[bool]) -> Dictionary:
-	var out := _meets(actor, at, Hand.THING, 0, _spare(m, actor, bonus, odds))
+## flown: of a shot, how it has passed.
+static func decide_thing(m: Node, actor: Actor, at: Vector3, armor: int, bonus: int, odds: Array[bool], flown := {}) -> Dictionary:
+	var out: Dictionary = _meets(actor, at, Hand.THING, 0, _spare(m, actor, bonus, odds)) if flown.is_empty() else flown.duplicate()
 	var hit: bool = out["clean"] != ""
 	return out.merged({"ac": armor, "hit": hit, "crit": false, "share": Hand.SHARES[out["clean"]] if hit else 100, "hide": Hand.hide(armor) if hit else 100})
 
@@ -80,8 +86,12 @@ static func _meets(source: Actor, at: Vector3, radius: float, dex: int, spare: f
 
 ## Degrees forgiven to a blow beyond the body itself. odds: [advantage, disadvantage].
 static func _spare(m: Node, source: Actor, bonus: int, odds: Array[bool]) -> float:
-	var blessing := (Hand.BLESSING if Powers.blessed(m, source) else 0.0) - (Hand.BLESSING if Grimoire.baned(m, source) else 0.0)
-	return Hand.grace(bonus + blessing, odds[0], odds[1])
+	return Hand.grace(worth(m, source, bonus), odds[0], odds[1])
+
+
+## The bonus with what a blessing and a curse add to it.
+static func worth(m: Node, source: Actor, bonus: int) -> float:
+	return bonus + (Hand.BLESSING if Powers.blessed(m, source) else 0.0) - (Hand.BLESSING if Grimoire.baned(m, source) else 0.0)
 
 
 ## For the player's screen, before the blow: what the left button may soon strike at arm's length, the

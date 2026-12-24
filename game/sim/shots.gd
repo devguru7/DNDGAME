@@ -4,12 +4,15 @@ extends RefCounted
 ## follows a hit belong to whoever looses it. Every function takes the match.
 ##
 ## A mark says where it is sent: {"target": the id of a foe or 0, "rope", "brace": its id or "",
-## "aim": the point looked at}. The rope goes before a brace, a brace before a foe.
+## "aim": the point looked at}. The rope goes before a brace, a brace before a foe. In the new way of
+## fighting the shots of the left button go where the player looks instead, see sim/flight.gd.
 
 const C := preload("res://core/config.gd")
 const Arms := preload("res://core/arms.gd")
+const Combat := preload("res://core/combat.gd")
 const Map := preload("res://core/map.gd")
 const Actor := preload("res://sim/actor.gd")
+const Flight := preload("res://sim/flight.gd")
 
 
 class Shot:
@@ -20,6 +23,8 @@ class Shot:
 	var dice := [] # [count, sides, bonus]
 	var ranged := true
 	var options := {} # for Blows.strike
+	var near := INF # metres before it falls and goes astray, and how far it gets at all; only the new way asks here
+	var far := INF
 	var past_walls := false # a brace is struck whatever stands in between: only the gifts of a species do so, see PROGRESS.md, 2
 
 	func _init(seen: String, weapon: String, pool: Array, more: Dictionary) -> void:
@@ -36,6 +41,8 @@ static func of(key: String, event: String, more: Dictionary = {}) -> Shot:
 	options.merge(more, true)
 	var shot := Shot.new(event, line["name"], line["dice"], options)
 	shot.arm = key
+	shot.near = line.get("near", INF)
+	shot.far = line.get("far", INF)
 	return shot
 
 
@@ -43,7 +50,16 @@ static func mark(target: Actor, to_rope: bool, brace: String, aim: Vector3) -> D
 	return {"target": target.id if target != null else 0, "rope": to_rope, "brace": brace, "aim": aim}
 
 
+## The mark of a shot the player points themselves. In the new way what stands there is found by the
+## flight, and loose() writes it into the mark; what was named only says what the player meant.
+static func pointed(m: Node, target: Actor, to_rope: bool, brace: String, aim: Vector3) -> Dictionary:
+	var at := mark(target, to_rope, brace, aim)
+	return at if m.combat != Combat.NEW else at.merged({"target": 0, "flies": true}, true)
+
+
 static func point(m: Node, at: Dictionary) -> Vector3:
+	if at.has("flies"):
+		return at["aim"]
 	if at["rope"]:
 		return C.ROPE_POINT
 	if at["brace"] != "":
@@ -59,6 +75,8 @@ static func distance(m: Node, actor: Actor, at: Dictionary) -> float:
 
 ## The whole flight, at once and in a straight line. True: a foe was hit.
 static func loose(m: Node, actor: Actor, at: Dictionary, shot: Shot) -> bool:
+	if at.has("flies"):
+		return Flight.loose(m, actor, at, shot)
 	var from := actor.eye()
 	var goal := point(m, at)
 	var wall: Dictionary = m.ray(from, goal)

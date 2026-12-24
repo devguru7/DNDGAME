@@ -2161,6 +2161,8 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 			prompt = _about_thing(str(Map.BRACES[_aim["brace"]]["name"]).capitalize(), C.BRACE_AC, mission["braces"][_aim["brace"]], tick)
 		elif figures.has(_aim["target"]):
 			prompt = _about_foe(state, tick)
+		elif _aim.get("shot", {}).get("by") != null: # not under the crosshair, but the shot passes there
+			prompt = _about_blow(tick)
 		elif figures.has(_aim["ally"]) and state["kind"] in MENDERS and state["form"] == "":
 			var ally: Dictionary = figures[_aim["ally"]].data
 			prompt = "Союзник: %s %d/%d%s" % [ally["name"], ally["hp"], ally["max_hp"], " · кость барда уже есть" if ally["bardic"] > 0 and state["kind"] == "bard" else ""]
@@ -2185,11 +2187,12 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 	_hud.set_status(status)
 	_hud.show_page(state if not master and phase == "running" else {}, _spoken)
 	_hud.set_texts(top, "\n".join(group), mine, abilities, prompt)
-	var marked: bool = _aim["ally"] != 0 and state.get("kind", "") in MENDERS and state.get("form", "") == "" or _aim["target"] != 0 and _aim.get("clean", "" if _aim.has("struck") else "clean") != "" or (_aim["rope"] or _aim["brace"] != "") and _aim.get("clean", "" if _aim.has("thing") or _aim.has("struck") else "clean") != ""
+	var marked: bool = _aim["shot"]["clean"] != "" and not _aim["shot"]["far"] if _aim.has("shot") else _aim["ally"] != 0 and state.get("kind", "") in MENDERS and state.get("form", "") == "" or _aim["target"] != 0 and _aim.get("clean", "" if _aim.has("struck") else "clean") != "" or (_aim["rope"] or _aim["brace"] != "") and _aim.get("clean", "" if _aim.has("thing") or _aim.has("struck") else "clean") != ""
 	var color := Color(1.0, 0.3, 0.2) if _aim["blocked"] else (Color(1.0, 0.75, 0.35) if marked else Color.WHITE)
 	var sights: bool = not master and not _gear.panel.visible and not _tome.open()
 	_hud.set_crosshair(sights, color)
 	_hud.zone.follow(self, sights)
+	_hud.shot_zone.follow(self, sights)
 	var outcome := ""
 	if phase == "ended":
 		outcome = _epilogue(snap)
@@ -2206,7 +2209,7 @@ func _about_foe(mine: Dictionary, tick: float) -> String:
 	var text: String = foe["name"] + _condition(foe, tick)
 	if _aim.get("cover", 0) > 0:
 		text += "\nза укрытием: КД +%d" % _aim["cover"]
-	if _aim.has("struck"):
+	if _aim.has("struck") or _aim.has("shot"):
 		text += "\n" + _about_blow(tick)
 	return text + _firm(mine, foe, tick)
 
@@ -2217,8 +2220,14 @@ func _about_thing(name: String, ac: int, hp: int, tick: float) -> String:
 	return "%s · КД %d, %d HP" % [name, ac, hp] if blow == "" else "%s · %d HP\n%s" % [name, hp, blow]
 
 
-## What the left button would do now at arm's length, "" when it is no such blow.
+## What the left button would do now where the hand decides, "" where the d20 does.
 func _about_blow(tick: float) -> String:
+	if _aim.has("shot"):
+		var by: Variant = _aim["shot"]["by"]
+		var foe: Dictionary = figures[by].data if by is int else {}
+		var here: Variant = _aim["target"] if _aim["target"] != 0 else "rope" if _aim["rope"] else _aim["brace"]
+		var name: String = "" if by == null or is_same(by, here) else str(foe["name"]) + ": " if by is int else ("Верёвка" if by == "rope" else str(Map.BRACES[by]["name"]).capitalize()) + ": "
+		return name + HandView.promise_shot(_aim["shot"], foe, foe["ac"] if by is int else C.ROPE_AC if by == "rope" else C.BRACE_AC, tick)
 	if _aim.has("struck"):
 		var foe: Dictionary = figures[_aim["struck"]].data
 		return ("" if _aim["struck"] == _aim["target"] else str(foe["name"]) + ": ") + HandView.promise(_aim, foe, tick)
@@ -2444,7 +2453,7 @@ func _abilities(state: Dictionary, tick: float) -> String:
 ## What stands here to be used, and whatever else the place offers.
 func _place_prompt(snap: Dictionary, state: Dictionary, mission: Dictionary) -> String:
 	var said: String = _gear.prompt(state, _deeds.prompt(state, _rope_prompt(snap, state) if _rope_prompt(snap, state) != "" else _hand_prompt(state, mission)))
-	if said != "" and _aim["target"] == 0 and _aim.has("clean"): # a rope or a lock is also struck
+	if said != "" and _aim["target"] == 0 and (_aim.has("clean") or _aim.get("shot", {}).get("by") is String): # a rope or a lock is also struck
 		said += "\n" + _about_blow(snap["tick"])
 	return said
 

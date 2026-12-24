@@ -13,6 +13,7 @@ const Dice := preload("res://core/dice.gd")
 const Blows := preload("res://sim/blows.gd")
 const Strikes := preload("res://sim/strikes.gd")
 const Hand := preload("res://sim/hand.gd")
+const Flight := preload("res://sim/flight.gd")
 const Threats := preload("res://sim/threats.gd")
 const Reactions := preload("res://sim/reactions.gd")
 const Tempo := preload("res://sim/tempo.gd")
@@ -1118,9 +1119,9 @@ func _break_by_force(actor: Actor) -> String:
 	return ""
 
 
-## by_hand: see Blows.hit_thing.
-func _hit_rope(actor: Actor, weapon: String, count: int, sides: int, bonus: int, arm := "", by_hand := false) -> void:
-	rope_hp = maxi(0, rope_hp - Blows.hit_thing(self, actor, {"target": "rope"}, C.ROPE_POINT, C.ROPE_AC, weapon, count, sides, bonus, arm, by_hand))
+## by_hand, flown: see Blows.hit_thing.
+func _hit_rope(actor: Actor, weapon: String, count: int, sides: int, bonus: int, arm := "", by_hand := false, flown := {}) -> void:
+	rope_hp = maxi(0, rope_hp - Blows.hit_thing(self, actor, {"target": "rope"}, C.ROPE_POINT, C.ROPE_AC, weapon, count, sides, bonus, arm, by_hand, flown))
 	if rope_hp == 0:
 		break_rope(str(actor.stats["name"]))
 
@@ -1157,8 +1158,8 @@ func _burn() -> void:
 		burn_at = tick + C.BURN_TICKS
 
 
-func _hit_brace(actor: Actor, id: String, weapon: String, count: int, sides: int, bonus: int, arm := "", by_hand := false) -> void:
-	var amount := Blows.hit_thing(self, actor, {"target": "brace", "brace": id}, Map.BRACES[id]["point"], C.BRACE_AC, weapon, count, sides, bonus, arm, by_hand)
+func _hit_brace(actor: Actor, id: String, weapon: String, count: int, sides: int, bonus: int, arm := "", by_hand := false, flown := {}) -> void:
+	var amount := Blows.hit_thing(self, actor, {"target": "brace", "brace": id}, Map.BRACES[id]["point"], C.BRACE_AC, weapon, count, sides, bonus, arm, by_hand, flown)
 	mission.damage_brace(self, id, amount, str(actor.stats["name"]))
 
 
@@ -1611,6 +1612,7 @@ func snapshot(for_master: bool, seat: int = -1, list: Array[Dictionary] = bodies
 			snap["bag"] = Gear.bag(self, seat)
 			if combat == Combat.NEW:
 				snap["hand"] = Hand.foretells(self, actors[seat])
+				snap["shot"] = Flight.foretells(self, actors[seat])
 			if Grimoire.G.ROOM.has(actors[seat].kind):
 				snap["book"] = {"studied": actors[seat].studied, "sealed": actors[seat].sealed, "calm": Grimoire.calm(self),
 					"prayed": _heroes().filter(func(hero: Actor) -> bool: return hero.prayed).map(func(hero: Actor) -> int: return hero.id)}
