@@ -5,6 +5,7 @@ extends Node
 ## nothing: places and distances are the ones the server asks (core/pets.gd, sim/pets.gd).
 
 const C := preload("res://core/config.gd")
+const Clock := preload("res://core/clock.gd")
 const G := preload("res://core/grimoire.gd")
 const Table := preload("res://core/pets.gd")
 const Forms := preload("res://core/forms.gd")
@@ -217,7 +218,7 @@ func _command(shown: Dictionary, id: String, all: Array, alt: bool, state: Dicti
 func _special(shown: Dictionary, pet: Node3D, state: Dictionary, aim: Dictionary) -> String:
 	if pet.kind == "familiar":
 		view._marker.ring(pet.position, 0.4, Spellwork.light("find_familiar"))
-		return "%s — смотреть его глазами 6 с%s" % [pet.data["name"], _wait(state["bonus_ready"])]
+		return "%s — смотреть его глазами %s%s" % [pet.data["name"], Clock.ROUND, _wait(state["bonus_ready"])]
 	if pet.kind != "steed":
 		shown["reason"] = "Этого они не умеют: только идти и бить"
 		return ""

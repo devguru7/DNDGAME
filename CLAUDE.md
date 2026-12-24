@@ -27,7 +27,7 @@
 | Где | Что |
 | --- | --- |
 | `game/main.gd`, `main.tscn` | вход: меню, хост, клиент, выделенный сервер, тренировка |
-| `game/core/` | таблицы и чистые правила без сцен: `config` (классы, враги, числа), `arms` (чем бьют герои), `reach` (достаёт ли рука), `abilities` (реестр умений), `grimoire`, `wonders` (заклинания), `items`, `situations`, `map`, `kin` (виды), `guise` (внешность), `conditions`, `cover`, `dice`, `rules`, `skills`, `forms`, `pets` и другие |
+| `game/core/` | таблицы и чистые правила без сцен: `config` (классы, враги, числа, длина хода), `clock` (сроки словами), `arms` (чем бьют герои), `reach` (достаёт ли рука), `abilities` (реестр умений), `grimoire`, `wonders` (заклинания), `items`, `situations`, `map`, `kin` (виды), `guise` (внешность), `conditions`, `cover`, `dice`, `rules`, `skills`, `forms`, `pets` и другие |
 | `game/sim/` | логика на сервере: `match` (партия и такт), `actor` (тело), `strikes` (левая кнопка героя), `shots` (полёт стрелы, снаряда, луча), `threats` (атаки врагов и луч маяка: замах, предупреждение, удар), `blows` (удар по шагам), `reactions` (реакции и удар вдогонку), `tempo` (темп: часы действия, бонусного действия и реакции), `arena`, `brain` (ИИ), `mission`, `proposals` (заявки мастеру), `powers`, `grimoire`, `gear`, `situations`, `ailments`, `kindred`, `pets`, `hound`, `scrolls`, `wonders`, `save`, файлы классов |
 | `game/net/` | `server` (места, права, проверка команд), `client`, `transport` (ENet и DTLS), `invite`, `identity` |
 | `game/view/` | только показ и ввод: `game_view`, `hud`, `figure`, панели мастера, меню, эффекты, звук, `*_view` по механикам |
@@ -61,6 +61,7 @@
 - **Ситуацию для навыка:** `core/situations.gd`, последствие в `sim/situations.gd`.
 - **Реакцию:** слово в `C.REACTIONS`, спрашивать `Reactions.agrees`. **Цену во времени:** только через `Tempo` (`spend_…` — заплатить, `delay_…` — отнять, `hurry_main` — вернуть), сами часы не трогать.
 - **Состояние героя, которое должно пережить загрузку:** поле в `sim/save.gd`. **Команду клиента:** строка в `SCHEMA`. **Группу тестов:** увеличить `GROUPS` в `tests/run.gd`.
+- **Срок:** в ходах и минутах правил — от `C.ROUND` и `C.MINUTE`, на экране — словами из `core/clock.gd`; срок тела, сцены или сети — своими тактами.
 - Изменил протокол или формат — изменил `VERSION` в `core/config.gd`.
 
 ## Команды (из корня)

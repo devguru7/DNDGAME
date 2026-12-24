@@ -5,6 +5,7 @@ extends Node
 ## same functions the server asks (core/sorcery.gd).
 
 const C := preload("res://core/config.gd")
+const Clock := preload("res://core/clock.gd")
 const Forms := preload("res://core/forms.gd")
 const Sorcery := preload("res://core/sorcery.gd")
 const Landing := preload("res://core/landing.gd")
@@ -337,7 +338,7 @@ func on_event(event: Dictionary) -> bool:
 		"breath":
 			if figure != null:
 				figure.cast("lay" if data["target"] != actor else "press")
-			hud.add_log("%s: Дыхание дракона (%s) — %s, минуту, пока держит" % [who, Sorcery.ELEMENTS[data["element"]]["name"], view._who(data["target"])])
+			hud.add_log("%s: Дыхание дракона (%s) — %s, %s, пока держит" % [who, Sorcery.ELEMENTS[data["element"]]["name"], view._who(data["target"]), Clock.A_MINUTE])
 			view._float_text(data["target"], "дыхание дракона", Surge.tone(data["element"]))
 			if data["target"] == view._my_id():
 				hud.toast("В груди дыхание дракона: %s — выдохнуть" % Settings.key_name("skill2" if data["target"] == actor else "use"))
@@ -372,7 +373,7 @@ func on_event(event: Dictionary) -> bool:
 			if figure != null:
 				figure.cast("unleash")
 				view.add_child(Surge.unleash(figure.position, data["element"], _bright()))
-			hud.add_log("%s высвобождает врождённую магию: преимущество атакам заклинаний, СЛ +1, минуту" % who)
+			hud.add_log("%s высвобождает врождённую магию: преимущество атакам заклинаний, СЛ +1, %s" % [who, Clock.A_MINUTE])
 			view._sfx.play("surge_blood")
 		"unleash_end":
 			hud.add_log("%s: врождённая магия утихает" % who)

@@ -8,6 +8,7 @@ const Proposals := preload("res://sim/proposals.gd")
 const Situations := preload("res://core/situations.gd")
 const Wonders := preload("res://core/wonders.gd")
 const C := preload("res://core/config.gd")
+const Clock := preload("res://core/clock.gd")
 const SAVES := {"str": "Силы", "dex": "Ловкости", "con": "Телосложения", "int": "Интеллекта", "wis": "Мудрости", "cha": "Харизмы"}
 
 var _title := Label.new()
@@ -137,7 +138,7 @@ func show_queue(proposals: Array, tick := 0.0) -> void:
 		_title.text = "%s · заклинание%s\n%s — %s" % [item["name"], waiting, spell["name"], "заговор" if spell["circle"] == 0 else ["I", "II", "III"][int(spell["circle"]) - 1] + " круг" + (", вне боя ритуал" if spell["ritual"] else "")]
 		if item["text"] != spell["card"]:
 			_title.text += "\n«%s»" % item["text"]
-		_story.text = "%s\n%s · %s · %s%s%s\nОтказ ничего не стоит, разрешение и бросок тратят ячейку" % [spell["card"], spell["time"], spell["range"], "концентрация, " if spell["keep"] else "", spell["lasts"],
+		_story.text = "%s\n%s · %s · %s%s%s\nОтказ ничего не стоит, разрешение и бросок тратят ячейку" % [spell["card"], Clock.told(spell["time"]), spell["range"], "концентрация, " if spell["keep"] else "", Clock.told(spell["lasts"]),
 			" · материалы на %d зм" % spell["cost"] if spell["cost"] > 0 else ""]
 	_planned.visible = _sit != "" and not rolled
 	if _sit != "":

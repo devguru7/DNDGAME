@@ -3,6 +3,7 @@ extends Node3D
 ## and the thing kept at hand. The server decides; here is only what is seen and pressed.
 
 const C := preload("res://core/config.gd")
+const Clock := preload("res://core/clock.gd")
 const Items := preload("res://core/items.gd")
 const Reach := preload("res://core/reach.gd")
 const Grimoire := preload("res://core/grimoire.gd")
@@ -524,7 +525,7 @@ func on_event(event: Dictionary) -> bool:
 			else:
 				hud.add_log("%s · %s: в верёвку" % [who, facts["name"]])
 		"kindled":
-			hud.add_log("%s горит: 1d4 каждые 6 с" % who)
+			hud.add_log("%s горит: 1d4 каждые %s" % [who, Clock.ROUND])
 			if mine:
 				hud.toast("Вы горите! %s — упасть и сбить пламя" % Settings.key_name("use"))
 			view._sfx.play("surge_fire")
@@ -540,7 +541,7 @@ func on_event(event: Dictionary) -> bool:
 			hud.add_log("%s рассыпает калтропы" % who)
 			view._sfx.play("gear_drop")
 		"snagged":
-			hud.add_log("%s на калтропах: ЛОВ %d%+d против СЛ %d · %s" % [who, data["face"], data["bonus"], data["dc"], "переступил" if data["saved"] else "наколол ногу, стоит 6 с"])
+			hud.add_log("%s на калтропах: ЛОВ %d%+d против СЛ %d · %s" % [who, data["face"], data["bonus"], data["dc"], "переступил" if data["saved"] else "наколол ногу, стоит " + Clock.ROUND])
 			if not data["saved"]:
 				view._float_text(actor, "Наколол ногу", Color(0.85, 0.85, 0.9))
 				view._sfx.play("gear_drop")
@@ -549,10 +550,10 @@ func on_event(event: Dictionary) -> bool:
 			view._float_text(actor, "+ячейка", Color(0.9, 0.9, 1.0))
 			view._sfx.play("gear_wear")
 		"heels":
-			hud.add_log("%s щёлкает каблуками: %s" % [who, "минута вдвое быстрее, осталось %d мин" % data["left"] if data["on"] else "снова обычный шаг"])
+			hud.add_log("%s щёлкает каблуками: %s" % [who, "%s вдвое быстрее, осталось %s" % [Clock.MINUTE, Clock.span(int(data["left"]) * C.HEELS_TICKS)] if data["on"] else "снова обычный шаг"])
 			view._sfx.play("gear_wear")
 		"hasted":
-			hud.add_log("%s ускоряется на минуту%s" % [who, "" if data["by"] in [0, actor] else " · " + view._who(data["by"])])
+			hud.add_log("%s ускоряется на %s%s" % [who, Clock.A_MINUTE, "" if data["by"] in [0, actor] else " · " + view._who(data["by"])])
 			view._float_text(actor, "Ускорение", Color(1.0, 0.85, 0.35))
 			if view.figures.has(data["by"]):
 				view.figures[data["by"]].cast()

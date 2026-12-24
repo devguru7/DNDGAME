@@ -3,6 +3,7 @@ extends RefCounted
 ## never executed; consequences come from a fixed list of permitted operations.
 
 const C := preload("res://core/config.gd")
+const Clock := preload("res://core/clock.gd")
 const Skills := preload("res://core/skills.gd")
 const Situations := preload("res://sim/situations.gd")
 const Wonders := preload("res://sim/wonders.gd")
@@ -21,10 +22,10 @@ const CONSEQUENCES := {
 	"blast": "1d6 всем в 2,5 м от врага",
 	"slow_foe": "Враг замедлен на 10 с",
 	"slow_hero": "Герой замедлен на 10 с",
-	"blind_foe": "Враг ослеплён на 6 с",
-	"scare_foe": "Враг боится героя 12 с",
-	"bind_foe": "Враг опутан на 12 с",
-	"charm_foe": "Враг не трогает героя 12 с",
+	"blind_foe": "Враг ослеплён на " + Clock.ROUND,
+	"scare_foe": "Враг боится героя " + Clock.TWO_ROUNDS,
+	"bind_foe": "Враг опутан на " + Clock.TWO_ROUNDS,
+	"charm_foe": "Враг не трогает героя " + Clock.TWO_ROUNDS,
 	"move": "Перенести героя к объекту",
 	"plan": "Как задумано в ситуации",
 }

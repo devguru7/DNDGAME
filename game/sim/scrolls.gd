@@ -5,6 +5,7 @@ extends RefCounted
 ## spell could not be cast is not lost, a failed check empties it.
 
 const C := preload("res://core/config.gd")
+const Clock := preload("res://core/clock.gd")
 const Items := preload("res://core/items.gd")
 const Rules := preload("res://core/rules.gd")
 const Skills := preload("res://core/skills.gd")
@@ -166,7 +167,7 @@ static func _revivify(m: Node, actor: Actor, only_ask: bool) -> String:
 		return reason
 	var fallen := fresh_dead(m, actor)
 	if fallen == null:
-		return "Рядом нет товарища, который погиб меньше минуты назад"
+		return "Рядом нет товарища, который погиб меньше %s назад" % Clock.OF_MINUTE
 	if only_ask:
 		return ""
 	m.Powers._spend(m, actor, 3)

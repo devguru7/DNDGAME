@@ -10,6 +10,7 @@ extends RefCounted
 ## is reached through this one.
 
 const C := preload("res://core/config.gd")
+const Clock := preload("res://core/clock.gd")
 const Arms := preload("res://core/arms.gd")
 
 const ALL := {
@@ -235,9 +236,9 @@ static func about(id: String) -> String:
 		"chromatic_orb":
 			return "враг, до %d м: 3d8 вашей стихией; две одинаковые кости — скачет к следующему" % C.ORB_RANGE
 		"dragon_breath":
-			return "касанием: союзник или вы минуту дышите стихией, конус %s м, 3d6" % str(C.BREATH_LENGTH).replace(".", ",")
+			return "касанием: союзник или вы %s дышите стихией, конус %s м, 3d6" % [Clock.A_MINUTE, str(C.BREATH_LENGTH).replace(".", ",")]
 		"innate_sorcery":
-			return "минуту: атаки заклинаний с преимуществом, СЛ спасброска +1"
+			return Clock.A_MINUTE + ": атаки заклинаний с преимуществом, СЛ спасброска +1"
 		"sorcerer_fireball":
 			return "взрыв %d м, до %d м, задевает и своих" % [C.FIREBALL_RADIUS, C.FIREBALL_RANGE]
 		"dread":
@@ -297,7 +298,7 @@ static func about(id: String) -> String:
 		"hunters_mark":
 			return "враг, до %d м: каждое ваше попадание +1d6; с павшего переходит даром" % C.MARK_RANGE
 		"ensnare":
-			return "следующее попадание: спасбросок СИЛ или лозы держат и ранят, 1d6 каждые 6 с"
+			return "следующее попадание: спасбросок СИЛ или лозы держат и ранят, 1d6 каждые %s" % Clock.ROUND
 		"longstrider":
 			return "касанием: союзник или вы, на треть быстрее целый час"
 		"spike_growth":
@@ -317,7 +318,7 @@ static func about(id: String) -> String:
 		"familiar_go":
 			return "туда, куда вы смотрите, и ждать"
 		"familiar_eyes":
-			return "6 секунд видите его глазами"
+			return "%s видите его глазами" % Clock.during(C.ROUND)
 		"steed_attack", "dead_attack":
 			return "бьёт врага под прицелом"
 		"steed_stay", "dead_stay":
@@ -325,13 +326,13 @@ static func about(id: String) -> String:
 		"divine_smite":
 			return "следующее попадание: +2d8 светом; промах ничего не тратит"
 		"searing_smite":
-			return "следующее попадание: +1d6 огнём, и цель горит каждые 6 с"
+			return "следующее попадание: +1d6 огнём, и цель горит каждые %s" % Clock.ROUND
 		"shining_smite":
 			return "следующее попадание: +2d6 светом, и по цели бьют с преимуществом"
 		"lay_on_hands":
 			return "касанием: союзник или вы, из запаса в %d HP; яд снимается за %d" % [C.LAY_POOL, C.LAY_CURE]
 		"sacred_weapon":
-			return "меч светится 10 минут: +%d к попаданию" % C.BLADE_BONUS
+			return "меч светится %s: +%d к попаданию" % [Clock.TEN_MINUTES, C.BLADE_BONUS]
 		"command":
 			return "враг, до %d м, спасбросок МУД или падает и теряет ход" % C.COMMAND_RANGE
 	return ""

@@ -4,6 +4,7 @@ extends Node
 ## the rules it draws with are the ones the server asks (core/pact.gd).
 
 const C := preload("res://core/config.gd")
+const Clock := preload("res://core/clock.gd")
 const Forms := preload("res://core/forms.gd")
 const Pact := preload("res://core/pact.gd")
 const Marker := preload("res://view/marker.gd")
@@ -103,7 +104,7 @@ static func actions(state: Dictionary) -> Array:
 		out.append(["blade", "Клинок договора ранит: %s" % Pact.HARMS[pact["wound"]]])
 	if "vigor" in pact["gifts"]:
 		out.append(["vigor", "Мощь исчадия: 12 временных HP за действие, без ячейки"])
-	out.append(["rite", "Обряд: минута покоя вернёт ячейку" + (" — уже был, нужен долгий отдых" if pact["cunning"] else "")])
+	out.append(["rite", "Обряд: %s покоя вернёт ячейку" % Clock.MINUTE + (" — уже был, нужен долгий отдых" if pact["cunning"] else "")])
 	return out
 
 
@@ -408,7 +409,7 @@ func on_event(event: Dictionary) -> bool:
 		"rite":
 			if data["state"] == "begun" and figure != null:
 				figure.cast("curse")
-			hud.add_log("%s: %s" % [who, {"begun": "обряд начат, минута без ударов и ран", "broken": "обряд прерван, начните заново", "done": "обряд завершён, ячейка договора вернулась"}[data["state"]]])
+			hud.add_log("%s: %s" % [who, {"begun": "обряд начат, " + Clock.MINUTE + " без ударов и ран", "broken": "обряд прерван, начните заново", "done": "обряд завершён, ячейка договора вернулась"}[data["state"]]])
 			if data["state"] != "begun" and actor == view._my_id():
 				hud.toast("Обряд прерван" if data["state"] == "broken" else "Ячейка договора вернулась")
 			view._sfx.play("abyss_curse" if data["state"] != "done" else "abyss_boon")

@@ -4,6 +4,7 @@ extends RefCounted
 ## the card of the hero's proposal, and a refusal costs nothing.
 
 const C := preload("res://core/config.gd")
+const Clock := preload("res://core/clock.gd")
 const Book := preload("res://core/wonders.gd")
 const Kin := preload("res://core/kin.gd")
 const Actor := preload("res://sim/actor.gd")
@@ -11,7 +12,12 @@ const Tempo := preload("res://sim/tempo.gd")
 const Sorcerer := preload("res://sim/sorcerer.gd")
 
 const MARK := "wonder:" # how concentration on such a spell is called
-const LASTS := {"1 мин": 1800, "до 1 мин": 1800, "10 мин": 18000, "до 10 мин": 18000} # longer: until the scene ends
+
+
+## Longer than an hour, and what the book does not measure, is for the scene: an hour of it.
+static func _lasts(spell: Dictionary) -> int:
+	var ticks := Clock.ticks_of(spell["lasts"])
+	return mini(ticks, C.HOUR) if ticks > 0 else C.HOUR
 
 
 ## Every such spell the hero could name at this level.
@@ -45,7 +51,7 @@ static func refusal(m: Node, actor: Actor, id: String) -> String:
 		return "Герой сейчас не может действовать"
 	var spell: Dictionary = Book.ALL[id]
 	if spell["slow"] and not calm(m):
-		return "Нужно спокойное время (%s): рядом бой" % spell["time"]
+		return "Нужно спокойное время (%s): рядом бой" % Clock.told(spell["time"])
 	if int(spell["circle"]) > 0 and not ritual(m, id):
 		if m.tick < actor.slot_lock_until:
 			return "Ячейку только что тратили"
@@ -76,7 +82,7 @@ static func cast(m: Node, actor: Actor, item: Dictionary) -> String:
 	else:
 		Tempo.delay_main(m, actor, C.FIREBOLT_INTERVAL)
 	if spell["keep"]:
-		m.Powers._concentrate(m, actor, {"kind": MARK + id, "until": m.tick + int(LASTS.get(spell["lasts"], 108000)), "targets": []})
+		m.Powers._concentrate(m, actor, {"kind": MARK + id, "until": m.tick + _lasts(spell), "targets": []})
 	item["paid"] = circle
 	m.emit("wonder", {"actor": actor.id, "spell": id, "circle": circle, "ritual": free and int(spell["circle"]) > 0})
 	return ""

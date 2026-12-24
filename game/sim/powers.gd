@@ -702,7 +702,7 @@ static func _second_wind(m: Node, actor: Actor) -> String:
 	actor.winds -= 1
 	Tempo.spend_bonus(m, actor)
 	var healed := heal(m, actor, mend(m, actor, 1, 10) + 5)
-	actor.disengage_until = m.tick + C.TPS # a step back that provokes nobody
+	actor.disengage_until = m.tick + C.STEP_BACK_TICKS # a step back that provokes nobody
 	m.emit("heal", {"actor": actor.id, "target": actor.id, "amount": healed, "what": "Второе дыхание"})
 	return ""
 
@@ -712,7 +712,7 @@ static func _surge(m: Node, actor: Actor) -> String:
 		return "Всплеск действий уже потрачен"
 	actor.surges -= 1
 	actor.surge_swings = 2
-	actor.surge_until = m.tick + 90
+	actor.surge_until = m.tick + C.SURGE_TICKS
 	Tempo.hurry_main(m, actor)
 	m.emit("surge", {"actor": actor.id})
 	return ""

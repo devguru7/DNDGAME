@@ -1264,7 +1264,7 @@ func _apply_effects() -> void:
 			"blind_foe", "scare_foe", "bind_foe", "charm_foe":
 				if foe != null and hero != null:
 					var kind: String = {"blind_foe": "blinded", "scare_foe": "frightened", "bind_foe": "restrained", "charm_foe": "charmed"}[effect["effect"]]
-					Ailments.afflict(self, foe, kind, hero.id, (6 if kind == "blinded" else 12) * C.TPS)
+					Ailments.afflict(self, foe, kind, hero.id, C.ROUND if kind == "blinded" else 2 * C.ROUND)
 			"slow_hero":
 				if hero != null:
 					hero.slow_until = tick + 10 * C.TPS

@@ -15,13 +15,14 @@ extends RefCounted
 ## go out, magic ones do not. voice: the name and the short formula.
 
 const C := preload("res://core/config.gd")
+const Clock := preload("res://core/clock.gd")
 const Skills := preload("res://core/skills.gd")
 const Pets := preload("res://core/pets.gd")
 
 const MARK := "spell:" # how concentration on such a spell is called
-const MINUTE := 1800
-const HOUR := 108000
-const DAY := 2592000
+const MINUTE := C.MINUTE
+const HOUR := C.HOUR
+const DAY := 24 * HOUR
 
 const HARMS := {"acid": "кислота", "bludgeoning": "дробящий", "cold": "холод", "fire": "огонь", "force": "сила", "lightning": "молния", "necrotic": "тлен", "piercing": "колющий",
 	"poison": "яд", "psychic": "разум", "radiant": "свет", "slashing": "рубящий", "thunder": "гром"}
@@ -329,7 +330,7 @@ static func facts(id: String) -> String:
 	if spell.get("keep", false):
 		out.append("концентрация")
 	if spell.has("lasts"):
-		out.append("%d мин" % (int(spell["lasts"]) / MINUTE) if int(spell["lasts"]) < HOUR else ("%d ч" % (int(spell["lasts"]) / HOUR)))
+		out.append(Clock.span(int(spell["lasts"])))
 	return ", ".join(out)
 
 

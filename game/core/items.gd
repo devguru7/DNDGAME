@@ -3,6 +3,7 @@ extends RefCounted
 ## the one place that works out what they do to a hero's numbers. The server uses it for
 ## the rules, the screen for the words "will become"; neither has formulas of its own.
 
+const Clock := preload("res://core/clock.gd")
 const Skills := preload("res://core/skills.gd")
 const Arms := preload("res://core/arms.gd")
 
@@ -57,15 +58,15 @@ const ALL := {
 	"acid": {"name": "Склянка кислоты", "page": 94, "stack": 5, "use": "throw", "dice": [2, 6], "harm": "acid", "text": "бросок до 6 м: 2d6 кислотой, спасбросок ЛОВ спасает"},
 	"alchemist_fire": {"name": "Алхимический огонь", "page": 94, "stack": 5, "use": "throw", "dice": [1, 4], "harm": "fire", "text": "бросок до 6 м: 1d4 и цель горит; спасбросок ЛОВ спасает. Поджигает верёвку"},
 	"caltrops": {"name": "Калтропы", "page": 96, "stack": 5, "use": "scatter", "text": "рассыпать под ноги: наступившему ЛОВ 15 или 1 урона и остановка"},
-	"potion_speed": {"name": "Зелье скорости", "page": 236, "stack": 5, "use": "drink", "brew": "haste", "text": "минута Ускорения: шаг вдвое, +2 к КД, лишняя атака в раунд; без усталости после"},
-	"boots_speed": {"name": "Сапоги скорости", "page": 214, "slot": "feet", "bond": true, "charges": 10, "use": "heels", "text": "щёлкнуть каблуками: минуту шаг вдвое, вдогонку бьют с помехой; 10 минут в день"},
+	"potion_speed": {"name": "Зелье скорости", "page": 236, "stack": 5, "use": "drink", "brew": "haste", "text": Clock.MINUTE + " Ускорения: шаг вдвое, +2 к КД, лишняя атака в раунд; без усталости после"},
+	"boots_speed": {"name": "Сапоги скорости", "page": 214, "slot": "feet", "bond": true, "charges": 10, "use": "heels", "text": "щёлкнуть каблуками: " + Clock.A_MINUTE + " шаг вдвое, вдогонку бьют с помехой; " + Clock.TEN_MINUTES + " в день"},
 	"scroll_missiles": {"name": "Свиток волшебной стрелы", "page": 244, "stack": 5, "use": "scroll", "spell": "missiles", "circle": 1, "list": ["wizard", "sorcerer"], "text": "I круг без ячейки: три стрелы по врагу"},
 	"scroll_cure": {"name": "Свиток лечения ран", "page": 244, "stack": 5, "use": "scroll", "spell": "cure", "circle": 1, "list": ["bard", "priest", "druid", "paladin", "ranger"], "text": "I круг без ячейки: касанием 2d8 и ваша характеристика"},
 	"scroll_bless": {"name": "Свиток благословения", "page": 244, "stack": 5, "use": "scroll", "spell": "bless", "circle": 1, "list": ["priest", "paladin"], "text": "I круг без ячейки: троим +1d4 к атакам и спасброскам"},
 	"scroll_misty": {"name": "Свиток туманного шага", "page": 244, "stack": 5, "use": "scroll", "spell": "misty", "aim": "place", "circle": 2, "list": ["wizard", "sorcerer", "warlock"], "text": "II круг без ячейки: шаг на 9 м к прицелу"},
 	"scroll_fireball": {"name": "Свиток огненного шара", "page": 244, "stack": 5, "use": "scroll", "spell": "fireball", "circle": 3, "list": ["wizard", "sorcerer"], "text": "III круг без ячейки: 8d6 огнём, спасбросок ЛОВ 15"},
-	"scroll_haste": {"name": "Свиток ускорения", "page": 244, "stack": 5, "use": "scroll", "spell": "haste", "circle": 3, "list": ["wizard", "sorcerer"], "text": "III круг: товарищу или себе минута Ускорения, пока держите концентрацию; потом раунд усталости"},
-	"scroll_revivify": {"name": "Свиток возрождения", "page": 244, "stack": 5, "use": "scroll", "spell": "revivify", "circle": 3, "list": ["priest", "druid", "paladin", "ranger"], "text": "III круг: погибший меньше минуты назад рядом с вами встаёт с 1 HP"},
+	"scroll_haste": {"name": "Свиток ускорения", "page": 244, "stack": 5, "use": "scroll", "spell": "haste", "circle": 3, "list": ["wizard", "sorcerer"], "text": "III круг: товарищу или себе " + Clock.MINUTE + " Ускорения, пока держите концентрацию; потом раунд усталости"},
+	"scroll_revivify": {"name": "Свиток возрождения", "page": 244, "stack": 5, "use": "scroll", "spell": "revivify", "circle": 3, "list": ["priest", "druid", "paladin", "ranger"], "text": "III круг: погибший меньше " + Clock.OF_MINUTE + " назад рядом с вами встаёт с 1 HP"},
 	"healer_kit": {"name": "Набор целителя", "page": 97, "charges": 10, "text": "первая помощь (E) стабилизирует без броска"},
 }
 ## What the belt holds goes by these numbers in commands, everything else by its own.

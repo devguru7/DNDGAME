@@ -6,12 +6,13 @@ signal ruling(kind: String, data: Dictionary)
 signal preview(point: Vector3)
 
 const C := preload("res://core/config.gd")
+const Clock := preload("res://core/clock.gd")
 const Map := preload("res://core/map.gd")
 const Conditions := preload("res://core/conditions.gd")
 const Items := preload("res://core/items.gd")
 
 const SPAWNABLE := ["guard", "lookout"]
-const SPANS := [["6 секунд", 6], ["30 секунд", 30], ["минуту", 60], ["пока не сниму", 0]]
+const SPANS := [C.ROUND, 5 * C.ROUND, C.MINUTE, 0] # 0: until the master lifts it
 const ORDERS := [["hold", "Стоять"], ["guard", "Охранять точку"], ["retreat", "Отступить"], ["", "Снять приказ"]]
 
 var _hero := OptionButton.new()
@@ -107,14 +108,14 @@ func _init() -> void:
 	_condition.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_condition.item_selected.connect(func(_index: int) -> void: _describe())
 	state.add_child(_condition)
-	for entry: Array in SPANS:
-		_span.add_item(entry[0])
+	for ticks: int in SPANS:
+		_span.add_item(Clock.during(ticks) if ticks > 0 else "пока не сниму")
 	state.add_child(_span)
 	_source.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_child(_source)
 	var verbs := _row(box)
 	_condition_buttons.append(_button(verbs, "Наложить", func() -> void:
-		ruling.emit("afflict", {"id": _picked(_anyone), "kind": _condition.get_selected_metadata(), "source": _picked(_source), "seconds": SPANS[_span.selected][1]})))
+		ruling.emit("afflict", {"id": _picked(_anyone), "kind": _condition.get_selected_metadata(), "source": _picked(_source), "seconds": SPANS[_span.selected] / C.TPS})))
 	_condition_buttons.append(_button(verbs, "Снять", func() -> void:
 		ruling.emit("cure", {"id": _picked(_anyone), "kind": _condition.get_selected_metadata()})))
 
