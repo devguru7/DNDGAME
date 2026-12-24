@@ -56,7 +56,7 @@ const ZOMBIE := {"name": "Зомби", "title": "Поднятый мертвец
 	"abilities": {"str": 13, "dex": 6, "con": 16, "int": 3, "wis": 6, "cha": 5}, "attack": 3, "weapon": "Удар мертвеца", "dice": [1, 8, 1], "harm": "bludgeoning", "interval": 90, "sight": 18.0, "hit_die": 8,
 	"skills": [], "expertise": [], "immune": ["poison"], "condition_immune": ["poisoned"], "radius": 0.36, "height": 1.7, "eyes": 1.45, "speed": 2.0 / 3.0}
 const SKELETON := {"name": "Скелет", "title": "Оживший скелет", "page": 325, "type": "undead", "max_hp": 13, "ac": 14, "str_save": 0, "dex_save": 3, "con_save": 2, "int_save": -2, "wis_save": -1, "cha_save": -3, "athletics": 0,
-	"abilities": {"str": 10, "dex": 16, "con": 15, "int": 6, "wis": 8, "cha": 5}, "attack": 5, "weapon": "Короткий меч", "dice": [1, 6, 3], "harm": "piercing", "interval": 66, "sight": 24.0, "hit_die": 8,
+	"abilities": {"str": 10, "dex": 16, "con": 15, "int": 6, "wis": 8, "cha": 5}, "attack": 5, "weapon": "Короткий меч", "arm": "shortsword", "bow": "Короткий лук", "dice": [1, 6, 3], "harm": "piercing", "interval": 66, "sight": 24.0, "hit_die": 8,
 	"skills": [], "expertise": [], "vulnerable": ["bludgeoning"], "immune": ["poison"], "condition_immune": ["poisoned"], "radius": 0.34, "height": 1.8, "eyes": 1.5, "speed": 1.0}
 
 const BONES: Array[Vector3] = [Vector3(-9.2, 0, 6.4), Vector3(7.4, 0, -6.6)] # those the sea has given back

@@ -165,7 +165,8 @@ func _blow(m: Node, body: Actor, prey: Actor, shoots: bool) -> void:
 		return
 	if shoots:
 		m.emit("shot", {"actor": body.id, "from": body.eye(), "to": prey.at_height(1.2)})
-	m.strike(body, prey, "Короткий лук" if shoots else body.stats["weapon"], dice[0], dice[1], dice[2], shoots, {"type": "piercing" if shoots else body.stats["harm"]})
+	m.strike(body, prey, body.stats["bow"] if shoots else body.stats["weapon"], dice[0], dice[1], dice[2], shoots,
+		{"type": "piercing"} if shoots else {"type": body.stats["harm"], "arm": body.stats.get("arm", "")})
 
 
 ## Teeth: a hit throws anybody of a man's size down, as in the stat block.

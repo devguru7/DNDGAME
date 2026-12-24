@@ -4,6 +4,7 @@ extends RefCounted
 
 const C := preload("res://core/config.gd")
 const Items := preload("res://core/items.gd")
+const Arms := preload("res://core/arms.gd")
 const Skills := preload("res://core/skills.gd")
 const Match := preload("res://sim/match.gd")
 const Actor := preload("res://sim/actor.gd")
@@ -104,9 +105,9 @@ func _table() -> void:
 		t.check(useful.size() >= 10, "%s has something to look for: %d" % [cls, useful.size()])
 	for pool: String in Gear.FINDS:
 		t.check(Gear.FINDS[pool].all(func(kind: String) -> bool: return Items.ALL.has(kind)), "finds are real things: " + pool)
-	for weapon: String in ["Меч вдогонку", "Секира с размаха", "Длинный лук", "Брошенный кинжал"]:
-		t.check(not Items.arm_of(weapon).is_empty(), "a weapon by name: " + weapon)
-	t.check(Items.arm_of("Огненный снаряд").is_empty(), "a spell is no weapon")
+	for arm: String in ["longsword", "greataxe", "longbow", "thrown_dagger"]:
+		t.check(Arms.wields(arm), "a weapon by its key: " + arm)
+	t.check(not Arms.wields("fire_bolt"), "a spell is no weapon")
 	t.groups_done += 1
 
 
@@ -216,12 +217,12 @@ func _numbers() -> void:
 	sim.command(1, "attack", {"target": 100})
 	t.check(guard.hp == 36, "one less misses")
 	guard.hp = 44
-	t.check(Items.edge(fighter.stats, "Меч вдогонку", false) == [1, 1] and Items.edge(fighter.stats, "Огненный снаряд", true) == [0, 0], "the same sword strikes at the back, no spell gains by it")
+	t.check(Items.edge(fighter.stats, "longsword", false) == [1, 1] and Items.edge(fighter.stats, "fire_bolt", true) == [0, 0], "the same sword strikes at the back, no spell gains by it")
 	# Ogre strength does nothing for the strong and much for the others.
 	_give(sim, 1, "gauntlets_ogre", true)
-	t.check(fighter.stats["abilities"]["str"] == 19 and fighter.stats["attack"] == 7 and Items.edge(fighter.stats, "Меч", false) == [1, 1], "18 and 19 give the same bonus")
+	t.check(fighter.stats["abilities"]["str"] == 19 and fighter.stats["attack"] == 7 and Items.edge(fighter.stats, "longsword", false) == [1, 1], "18 and 19 give the same bonus")
 	_give(sim, 2, "gauntlets_ogre", true)
-	t.check(priest.stats["str_save"] == 4 and priest.stats["athletics"] == 4 and Skills.bonus(priest.stats, "athletics") == 4 and Items.edge(priest.stats, "Булава вдогонку", false) == [4, 4], "a priest with ogre hands")
+	t.check(priest.stats["str_save"] == 4 and priest.stats["athletics"] == 4 and Skills.bonus(priest.stats, "athletics") == 4 and Items.edge(priest.stats, "mace", false) == [4, 4], "a priest with ogre hands")
 	# Health follows the constitution, and is not healed by dressing.
 	priest.hp = 20
 	var amulet := _give(sim, 2, "amulet_health", true)
@@ -232,10 +233,10 @@ func _numbers() -> void:
 	# Bows, spells, luck, light feet.
 	_give(sim, 4, "longbow_1", true)
 	_give(sim, 4, "bracers_archery", true)
-	t.check(Items.edge(sim.actors[4].stats, "Длинный лук", true) == [1, 3] and Items.edge(sim.actors[4].stats, "Короткий меч", false) == [0, 0], "a bow +1 and an archer's bracers")
+	t.check(Items.edge(sim.actors[4].stats, "longbow", true) == [1, 3] and Items.edge(sim.actors[4].stats, "shortsword", false) == [0, 0], "a bow +1 and an archer's bracers")
 	var mage: Actor = sim.actors[5]
 	_give(sim, 5, "war_wand", true)
-	t.check(Items.edge(mage.stats, "Огненный снаряд", true) == [1, 0] and Items.edge(mage.stats, "Посох вдогонку", false) == [0, 0], "a war wand aims spells only")
+	t.check(Items.edge(mage.stats, "fire_bolt", true) == [1, 0] and Items.edge(mage.stats, "staff", false) == [0, 0], "a war wand aims spells only")
 	var arcana := Skills.bonus(mage.stats, "arcana")
 	_give(sim, 5, "luckstone", true)
 	t.check(Skills.bonus(mage.stats, "arcana") == arcana + 1 and mage.stats["int_save"] == 8, "luck is one everywhere")
@@ -339,7 +340,7 @@ func _drinks() -> void:
 	t.check(_do(sim, HERO, "use", brew["id"]) != "" and brew["n"] == 1, "twice does not help")
 	_give(sim, HERO, "potion_giant")
 	_ready(sim)
-	t.check(_do(sim, HERO, "use", Gear.of(sim, HERO)[-1]["id"]) == "" and hero.stats["abilities"]["str"] == 21 and Items.edge(hero.stats, "Меч", false) == [1, 1] and hero.stats["str_save"] == 8, "a giant's strength 21: one more than 18 gives")
+	t.check(_do(sim, HERO, "use", Gear.of(sim, HERO)[-1]["id"]) == "" and hero.stats["abilities"]["str"] == 21 and Items.edge(hero.stats, "longsword", false) == [1, 1] and hero.stats["str_save"] == 8, "a giant's strength 21: one more than 18 gives")
 	_give(sim, FRIEND, "potion_resistance")
 	_ready(sim)
 	t.check(_do(sim, FRIEND, "use", Gear.of(sim, FRIEND)[-1]["id"]) == "" and Powers.soak(sim, friend, 9, "radiant") == 4 and Powers.soak(sim, friend, 9, "cold") == 9, "half of the light and nothing else")

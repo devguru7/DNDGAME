@@ -29,6 +29,7 @@ const Bard := preload("res://sim/bard.gd") # only the shape of the pattern: the 
 const Druid := preload("res://sim/druid.gd") # and of the druid's places, for the same reason
 const Ranger := preload("res://sim/ranger.gd") # and of the thorns
 const Forms := preload("res://core/forms.gd")
+const Following := preload("res://core/pets.gd")
 const Kin := preload("res://core/kin.gd")
 const Wild := preload("res://view/wild.gd")
 const Oath := preload("res://view/oath.gd")
@@ -517,9 +518,9 @@ func _on_event(event: Dictionary) -> void:
 			var move: String = data.get("move", "")
 			var smite: Dictionary = data.get("smite", {})
 			var extras_first := ""
-			if data["weapon"] == "Короткий лук" and figures.has(actor) and figures[actor].kind == "skeleton":
+			if data["weapon"] == Following.SKELETON["bow"] and figures.has(actor) and figures[actor].kind == "skeleton":
 				move = "shoot"
-			if move == "" and data["weapon"] in ["Короткий меч", "Скимитар"] and figures.has(actor) and figures[actor].kind == "ranger":
+			if move == "" and data["weapon"] in [Arms.ALL["shortsword"]["name"], Arms.ALL["scimitar"]["name"]] and figures.has(actor) and figures[actor].kind == "ranger":
 				move = "curved" # at the rope or a lock
 			if data["weapon"] in Sorcerer.NAMES.values(): # the hands have already moved, see "burst" and "orb"
 				if data.has("first") and data["faces"].size() > data["first"]:
@@ -2333,9 +2334,11 @@ func _update_aim() -> void:
 	var mission: Dictionary = client.snap.get("mission", {})
 	var braces: Dictionary = mission.get("braces", {})
 	var rope_there: bool = client.snap.get("cargo", "") == "intact"
-	var spoken: bool = me.data["kind"] in ["priest", "bard"] or me.data["kind"] == "warlock" and me.data["weapon"] in ["flame", "mock"] # holy light and words ignore cover and hemp
-	var bow_or_blade: bool = not spoken and me.data["kind"] != "monk" and (beast == "" or Forms.ALL[beast]["harm"] == "slashing") # fists and a bite in passing cannot hurt it either
-	if _aim["target"] == 0 and rope_there and bow_or_blade and Geometry3D.get_closest_point_to_segment(C.ROPE_POINT, origin, end).distance_to(C.ROPE_POINT) < 0.55:
+	var arm := Arms.left(me.data["kind"], me.data["weapon"]) if beast == "" else ""
+	var picks: bool = me.data["kind"] == "ranger" # between blade and bow, by the distance
+	var spoken: bool = arm != "" and Arms.ALL[arm].has("save") # holy light and words ignore cover and hemp
+	var hemp: bool = Forms.ALL[beast]["harm"] == "slashing" if beast != "" else not spoken and Arms.ALL[arm]["harm"] != "bludgeoning" # fists and a bite in passing cannot hurt it either
+	if _aim["target"] == 0 and rope_there and hemp and Geometry3D.get_closest_point_to_segment(C.ROPE_POINT, origin, end).distance_to(C.ROPE_POINT) < 0.55:
 		_aim["rope"] = true
 		goal = C.ROPE_POINT
 	if _aim["target"] == 0 and not _aim["rope"]:
@@ -2345,13 +2348,13 @@ func _update_aim() -> void:
 				_aim["brace"] = id
 				goal = point
 	# A sword also finds the one reachable thing in front of the hero.
-	var blade: bool = me.data["kind"] in ["fighter", "barbarian", "monk", "paladin", "ranger"] or (me.data["kind"] == "rogue" and me.data["weapon"] == "sword") or (me.data["kind"] == "warlock" and me.data["weapon"] == "blade") or beast != ""
+	var blade: bool = beast != "" or picks or not Arms.ALL[arm].has("far")
 	if blade and _aim["target"] == 0 and not _aim["rope"] and _aim["brace"] == "":
 		var foe := _foe_near(me.position, C.REACH)
-		if foe != 0 and (me.data["kind"] != "ranger" or _ahead(me.position, figures[foe].position)): # an arrow is not spent on whoever stands behind
+		if foe != 0 and (not picks or _ahead(me.position, figures[foe].position)): # an arrow is not spent on whoever stands behind
 			_aim["target"] = foe
 			goal = figures[foe].position + Vector3(0, 1.5, 0)
-		elif rope_there and bow_or_blade and me.position.y < 1.0 and Vector2(me.position.x - C.ROPE_POINT.x, me.position.z - C.ROPE_POINT.z).length() <= C.REACH + 0.2:
+		elif rope_there and hemp and me.position.y < 1.0 and Vector2(me.position.x - C.ROPE_POINT.x, me.position.z - C.ROPE_POINT.z).length() <= C.REACH + 0.2:
 			_aim["rope"] = true
 			goal = C.ROPE_POINT
 		else:
@@ -2366,7 +2369,7 @@ func _update_aim() -> void:
 		if figures.has(_aim["target"]) and not _aim["blocked"] and not spoken:
 			var foe: Node3D = figures[_aim["target"]]
 			_aim["cover"] = Cover.behind(space, eye, foe.position, 1.5 if foe.kind == "keeper" else 1.0)
-			if _aim["cover"] == 0 and (me.data["kind"] in ["wizard", "sorcerer"] or me.data["kind"] == "warlock" and me.data["weapon"] == "beam" or me.data["kind"] == "druid" and beast == "" or me.data["kind"] == "rogue" and me.data["weapon"] == "bow" or me.data["kind"] == "ranger" and not _at_blades(me.data, _aim)):
+			if _aim["cover"] == 0 and (not _at_blades(me.data, _aim) if picks else Arms.shoots(arm)):
 				var others: Array = []
 				for id: int in figures:
 					var other: Dictionary = figures[id].data

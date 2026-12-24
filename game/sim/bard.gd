@@ -110,7 +110,7 @@ static func mock(m: Node, actor: Actor, target: Actor) -> String:
 	actor.attack_ready_at = m.tick + int(arm["every"])
 	actor.channel_until = 0
 	actor.hidden = 0
-	var roll: Dictionary = m.Powers.save(m, target, "wis", C.SPELL_DC)
+	var roll: Dictionary = m.Powers.save(m, target, arm["save"], C.SPELL_DC)
 	var amount := 0
 	if not roll["saved"]:
 		amount = m.Powers.soak(m, target, Rules.total(m.dice.rolls(arm["dice"][0], arm["dice"][1])), arm["harm"])

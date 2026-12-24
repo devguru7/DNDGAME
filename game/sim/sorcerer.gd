@@ -231,11 +231,11 @@ static func attack(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: S
 	if not blocked.is_empty():
 		m.emit("wall", {"at": end})
 	elif to_rope and m.cargo == "intact":
-		m._hit_rope(actor, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2])
+		m._hit_rope(actor, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], "sorcerous_burst")
 	elif brace != "":
-		m._hit_brace(actor, brace, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2])
+		m._hit_brace(actor, brace, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], "sorcerous_burst")
 	elif target != null:
-		m.strike(actor, target, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], true, {"type": plan["element"], "spell": "sorcerous_burst", "adv": surging(m, actor)})
+		m.strike(actor, target, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], true, {"type": plan["element"], "arm": "sorcerous_burst", "spell": "sorcerous_burst", "adv": surging(m, actor)})
 		actor.hidden = 0
 	return ""
 

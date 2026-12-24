@@ -155,7 +155,7 @@ static func _cut(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: Str
 	var key := "scimitar" if curved else "shortsword"
 	var arm: Dictionary = Arms.ALL[key]
 	m.beast_blow(actor, target, to_rope, brace, arm["name"], [arm["dice"][0], arm["dice"][1], 0 if second else arm["dice"][2]],
-		{"type": arm["harm"], "vex": Arms.masters(key, "vex"), "move": "curved" if curved else "straight", "series": second})
+		{"type": arm["harm"], "arm": key, "vex": Arms.masters(key, "vex"), "move": "curved" if curved else "straight", "series": second})
 
 
 static func _shoot(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String, aim: Vector3) -> String:
@@ -187,9 +187,9 @@ static func _loose(m: Node, actor: Actor, target: Actor, brace: String, goal: Ve
 	if not blocked.is_empty():
 		m.emit("wall", {"at": end})
 	elif brace != "":
-		m._hit_brace(actor, brace, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2])
+		m._hit_brace(actor, brace, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], "longbow")
 	elif target != null and m.strike(actor, target, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], true,
-			{"type": arm["harm"], "dis": actor.eye().distance_to(goal) > arm["near"], "to_hit": int(actor.stats["attack"]) + C.ARCHERY}) \
+			{"type": arm["harm"], "arm": "longbow", "dis": actor.eye().distance_to(goal) > arm["near"], "to_hit": int(actor.stats["attack"]) + C.ARCHERY}) \
 			and Arms.masters("longbow", "slow") and target.in_fight():
 		target.lamed_until = m.tick + C.ROUND
 

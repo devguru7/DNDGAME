@@ -148,13 +148,13 @@ static func _do(m: Node, actor: Actor, gift: String, target: Actor, aim: Vector3
 			return ""
 		"fire_bolt":
 			var bolt: Dictionary = Arms.ALL["fire_bolt"]
-			return _shoot(m, actor, target, aim, bolt["name"], bolt["far"], bolt["dice"][0], bolt["dice"][1], bolt["harm"], true)
+			return _shoot(m, actor, target, aim, gift, bolt["far"], bolt["dice"][0], bolt["dice"][1], bolt["harm"], true)
 		"spray":
-			return _shoot(m, actor, target, aim, "Ядовитые брызги", 9.0, 2, 12, "poison", true)
+			return _shoot(m, actor, target, aim, gift, 9.0, 2, 12, "poison", true)
 		"sickness":
-			return _shoot(m, actor, target, aim, "Луч болезни", C.HOLD_RANGE, 2, 8, "poison", true)
+			return _shoot(m, actor, target, aim, gift, C.HOLD_RANGE, 2, 8, "poison", true)
 		"touch":
-			return _shoot(m, actor, target, aim, "Леденящее касание", C.REACH, 2, 10, "necrotic", false)
+			return _shoot(m, actor, target, aim, gift, C.REACH, 2, 10, "necrotic", false)
 		"enfeeble":
 			return _enfeeble(m, actor, target)
 		"cone", "line":
@@ -170,7 +170,8 @@ static func _pay(m: Node, actor: Actor, gift: String) -> void:
 # --- magic -------------------------------------------------------------------------------
 
 ## A bolt, a spray, a ray or a touch: a spell attack with the best of the three minds.
-static func _shoot(m: Node, actor: Actor, target: Actor, aim: Vector3, weapon: String, reach: float, count: int, sides: int, type: String, ranged: bool) -> String:
+static func _shoot(m: Node, actor: Actor, target: Actor, aim: Vector3, gift: String, reach: float, count: int, sides: int, type: String, ranged: bool) -> String:
+	var weapon: String = Kin.GIFTS[gift]["name"]
 	var things := type == "fire"
 	var rope: bool = things and target == null and m.cargo == "intact" and aim.distance_to(C.ROPE_POINT) < 0.35
 	var brace := ""
@@ -189,7 +190,7 @@ static func _shoot(m: Node, actor: Actor, target: Actor, aim: Vector3, weapon: S
 	var goal := C.ROPE_POINT if rope else (Map.BRACES[brace]["point"] as Vector3 if brace != "" else (target.eye() if target != null else aim))
 	if ranged and actor.eye().distance_to(goal) > reach:
 		return "Слишком далеко: до %d м" % reach
-	if weapon == "Луч болезни":
+	if gift == "sickness":
 		_pay(m, actor, "sickness")
 	var blocked: Dictionary = m.ray(actor.eye(), goal)
 	var end: Vector3 = goal if blocked.is_empty() else blocked["position"]
@@ -198,15 +199,15 @@ static func _shoot(m: Node, actor: Actor, target: Actor, aim: Vector3, weapon: S
 	if not blocked.is_empty() and brace == "":
 		m.emit("wall", {"at": end})
 	elif rope:
-		m._hit_rope(actor, weapon, count, sides, 0)
+		m._hit_rope(actor, weapon, count, sides, 0, gift)
 	elif brace != "":
-		m._hit_brace(actor, brace, weapon, count, sides, 0)
+		m._hit_brace(actor, brace, weapon, count, sides, 0, gift)
 	elif target != null:
 		var hit: bool = m.strike(actor, target, weapon, count, sides, 0, ranged, {"type": type, "to_hit": skill(actor)})
 		if hit and target.in_fight():
-			if weapon == "Луч болезни":
+			if gift == "sickness":
 				Ailments.afflict(m, target, "poisoned", actor.id, C.ROUND)
-			elif weapon == "Леденящее касание":
+			elif gift == "touch":
 				target.chilled_until = m.tick + C.ROUND
 				m.emit("chilled", {"actor": target.id})
 	return ""

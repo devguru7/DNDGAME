@@ -314,17 +314,18 @@ static func _loose(m: Node, actor: Actor) -> void:
 	var blocked: Dictionary = m.ray(actor.eye(), point)
 	var end: Vector3 = point if blocked.is_empty() else blocked["position"]
 	m.emit("ray", {"actor": actor.id, "from": actor.eye(), "to": end, "kind": volley["kind"], "shot": volley["shot"], "left": volley["left"]})
+	var key := "eldritch_blast" if volley["kind"] == "blast" else ""
 	var bonus: int = C.WARLOCK_CHARISMA if volley["kind"] == "blast" and "agonizing" in actor.gifts else 0
 	var target: Actor = m.actors.get(goal["target"])
 	if not blocked.is_empty():
 		m.emit("wall", {"at": end})
 	elif goal["rope"]:
 		if m.cargo == "intact":
-			m._hit_rope(actor, facts["name"], facts["dice"][0], facts["dice"][1], bonus)
+			m._hit_rope(actor, facts["name"], facts["dice"][0], facts["dice"][1], bonus, key)
 	elif goal["brace"] != "":
-		m._hit_brace(actor, goal["brace"], facts["name"], facts["dice"][0], facts["dice"][1], bonus)
+		m._hit_brace(actor, goal["brace"], facts["name"], facts["dice"][0], facts["dice"][1], bonus, key)
 	elif target != null and target.in_fight():
-		if m.strike(actor, target, facts["name"], facts["dice"][0], facts["dice"][1], bonus, true, {"type": facts["harm"]}) \
+		if m.strike(actor, target, facts["name"], facts["dice"][0], facts["dice"][1], bonus, true, {"type": facts["harm"], "arm": key}) \
 				and volley["kind"] == "blast" and actor.repel and "repelling" in actor.gifts and target.in_fight():
 			_repel(m, actor, target)
 	actor.hidden = 0
@@ -347,7 +348,7 @@ static func _slash(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: S
 	actor.attack_ready_at = m.tick + int(arm["every"]) * (1 if "thirsting" in actor.gifts else 2)
 	actor.pledged = true
 	actor.combo = (actor.combo + 1) % 2
-	m.beast_blow(actor, target, to_rope, brace, arm["name"], arm["dice"], {"type": actor.wound, "blade": true})
+	m.beast_blow(actor, target, to_rope, brace, arm["name"], arm["dice"], {"type": actor.wound, "arm": "pact", "blade": true})
 	actor.hidden = 0
 	return ""
 

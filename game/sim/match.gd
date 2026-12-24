@@ -890,12 +890,15 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 	return "Неизвестная команда"
 
 
+const BOOK := ["flame", "mock"] # a warlock's spells out of the book, not yet like those of a priest and a bard: PROGRESS.md, 2
+
+
 ## Whether this key says words: only those are lost in a magical silence.
 func _speaks(actor: Actor, kind: String, data: Dictionary) -> bool:
 	if actor.form != "":
 		return false
 	if kind == "attack":
-		return actor.kind in ["wizard", "priest", "bard", "druid", "sorcerer"] or actor.kind == "warlock" and actor.weapon == "beam"
+		return not Arms.wields(Arms.left(actor.kind, actor.weapon)) and actor.weapon not in BOOK
 	return Abilities.ALL.get(Abilities.by_key(actor.kind, int(data.get("n", 0)), bool(data.get("alt", false))), {}).has("circle")
 
 
@@ -977,7 +980,7 @@ func _attack_command(actor: Actor, data: Dictionary) -> String:
 				var charmed: Dictionary = Arms.ALL["shillelagh"]
 				actor.attack_ready_at = tick + int(charmed["every"])
 				actor.channel_until = 0
-				_roll_attack(actor, target, charmed["name"], charmed["dice"][0], charmed["dice"][1], charmed["dice"][2], false, {"type": charmed["harm"]})
+				_roll_attack(actor, target, charmed["name"], charmed["dice"][0], charmed["dice"][1], charmed["dice"][2], false, {"type": charmed["harm"], "arm": "shillelagh"})
 				return ""
 			return _wisp(actor, target, to_rope, brace, aim_point) if actor.form == "" else Druid.maul(self, actor, target, to_rope, brace)
 		"monk":
@@ -1008,36 +1011,36 @@ func _melee(actor: Actor, target: Actor, to_rope: bool, brace: String, key: Stri
 		interval = C.SURGE_INTERVAL # separate swings in quick succession, never at once
 	actor.attack_ready_at = tick + interval
 	actor.channel_until = 0
-	# Only a slashing blade cuts hemp by striking it; a short sword pierces.
-	if to_rope and actor.kind in ["fighter", "barbarian", "paladin"] and cargo == "intact" and in_reach(actor, C.ROPE_POINT, 0.2) and _level(actor, 0.0) and line_clear(actor.eye(), C.ROPE_POINT):
-		_hit_rope(actor, weapon, count, sides, bonus)
+	if to_rope and Arms.cuts(key) and cargo == "intact" and in_reach(actor, C.ROPE_POINT, 0.2) and _level(actor, 0.0) and line_clear(actor.eye(), C.ROPE_POINT):
+		_hit_rope(actor, weapon, count, sides, bonus, key)
 		return ""
 	if brace != "":
 		var point: Vector3 = Map.BRACES[brace]["point"]
 		if in_reach(actor, point, 0.2) and _level(actor, point.y - 1.0) and line_clear(actor.eye(), point):
-			_hit_brace(actor, brace, weapon, count, sides, bonus)
+			_hit_brace(actor, brace, weapon, count, sides, bonus, key)
 			return ""
 	if target != null and in_reach(actor, target.position, target.radius) and _level(actor, target.position.y) and _in_front(actor, target.position, 75.0) and line_clear(actor.eye(), target.eye()):
-		var outcome := _roll_attack(actor, target, weapon, count, sides, bonus, false, {"type": arm["harm"], "sneak": actor.kind == "rogue", "vex": Arms.masters(key, "vex")})
+		var outcome := _roll_attack(actor, target, weapon, count, sides, bonus, false, {"type": arm["harm"], "arm": key, "sneak": actor.kind == "rogue", "vex": Arms.masters(key, "vex")})
 		if outcome and Arms.masters(key, "sap") and target.in_fight():
 			target.sapped_until = tick + C.SAP_TICKS
 		if outcome and Arms.masters(key, "cleave") and tick >= actor.cleave_at:
-			_cleave(actor, target, arm)
+			_cleave(actor, target, key)
 		return ""
 	emit("whiff", {"actor": actor.id})
 	return ""
 
 
-## One blow without a weapon in reach, a beast's or a monk's. 1: a foe was hit, 0: missed, struck a thing or the air.
+## One blow in reach that is not a swing of steel: a beast's, a monk's, a pair of blades'. 1: a foe was hit, 0: missed, struck a thing or the air.
 func beast_blow(actor: Actor, target: Actor, to_rope: bool, brace: String, weapon: String, dice_set: Array, options: Dictionary) -> int:
 	actor.channel_until = 0
+	var key: String = options.get("arm", "")
 	if to_rope and cargo == "intact" and in_reach(actor, C.ROPE_POINT, 0.2) and _level(actor, 0.0) and line_clear(actor.eye(), C.ROPE_POINT):
-		_hit_rope(actor, weapon, dice_set[0], dice_set[1], dice_set[2])
+		_hit_rope(actor, weapon, dice_set[0], dice_set[1], dice_set[2], key)
 		return 0
 	if brace != "":
 		var point: Vector3 = Map.BRACES[brace]["point"]
 		if in_reach(actor, point, 0.2) and _level(actor, point.y - 1.0) and line_clear(actor.eye(), point):
-			_hit_brace(actor, brace, weapon, dice_set[0], dice_set[1], dice_set[2])
+			_hit_brace(actor, brace, weapon, dice_set[0], dice_set[1], dice_set[2], key)
 			return 0
 	if target != null and in_reach(actor, target.position, target.radius) and _level(actor, target.position.y) and _in_front(actor, target.position, 75.0) and line_clear(actor.eye(), target.eye()):
 		return int(_roll_attack(actor, target, weapon, dice_set[0], dice_set[1], dice_set[2], false, options))
@@ -1046,7 +1049,8 @@ func beast_blow(actor: Actor, target: Actor, to_rope: bool, brace: String, weapo
 
 
 ## The great axe goes on into a second foe beside the first, without the arm's strength.
-func _cleave(actor: Actor, first: Actor, arm: Dictionary) -> void:
+func _cleave(actor: Actor, first: Actor, key: String) -> void:
+	var arm: Dictionary = Arms.ALL[key]
 	for id: int in actors:
 		var other: Actor = actors[id]
 		if other == first or not other.is_foe() or not other.in_fight() or Ailments.charmed_by(actor, other) or not in_reach(actor, other.position, other.radius) \
@@ -1054,7 +1058,7 @@ func _cleave(actor: Actor, first: Actor, arm: Dictionary) -> void:
 				or not line_clear(actor.eye(), other.eye()):
 			continue
 		actor.cleave_at = tick + C.RECKLESS_TICKS
-		_roll_attack(actor, other, arm["name"] + " с размаха", arm["dice"][0], arm["dice"][1], 0, false, {"type": arm["harm"]})
+		_roll_attack(actor, other, arm["name"] + " с размаха", arm["dice"][0], arm["dice"][1], 0, false, {"type": arm["harm"], "arm": key})
 		return
 
 
@@ -1083,11 +1087,11 @@ func _firebolt(actor: Actor, target: Actor, to_rope: bool, brace: String, aim_po
 		emit("wall", {"at": end})
 		return ""
 	if to_rope and cargo == "intact":
-		_hit_rope(actor, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2])
+		_hit_rope(actor, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], "fire_bolt")
 	elif brace != "":
-		_hit_brace(actor, brace, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2])
+		_hit_brace(actor, brace, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], "fire_bolt")
 	elif target != null:
-		_roll_attack(actor, target, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], true, {"type": arm["harm"]})
+		_roll_attack(actor, target, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], true, {"type": arm["harm"], "arm": "fire_bolt"})
 	actor.hidden = 0
 	return ""
 
@@ -1112,10 +1116,10 @@ func _wisp(actor: Actor, target: Actor, to_rope: bool, brace: String, aim_point:
 	if not blocked.is_empty():
 		emit("wall", {"at": end})
 	elif to_rope and cargo == "intact":
-		_hit_rope(actor, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2])
+		_hit_rope(actor, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], "starry_wisp")
 	elif brace != "":
-		_hit_brace(actor, brace, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2])
-	elif target != null and _roll_attack(actor, target, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], true, {"type": arm["harm"]}) and target.in_fight():
+		_hit_brace(actor, brace, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], "starry_wisp")
+	elif target != null and _roll_attack(actor, target, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], true, {"type": arm["harm"], "arm": "starry_wisp"}) and target.in_fight():
 		target.lit_until = tick + C.WISP_TICKS
 	actor.hidden = 0
 	return ""
@@ -1144,9 +1148,9 @@ func _bow(actor: Actor, target: Actor, to_rope: bool, brace: String, aim_point: 
 	if not blocked.is_empty():
 		emit("wall", {"at": end})
 	elif brace != "":
-		_hit_brace(actor, brace, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2])
+		_hit_brace(actor, brace, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], "shortbow")
 	elif target != null:
-		_roll_attack(actor, target, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], true, {"type": arm["harm"], "dis": distance > arm["near"], "sneak": true, "vex": Arms.masters("shortbow", "vex")})
+		_roll_attack(actor, target, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], true, {"type": arm["harm"], "arm": "shortbow", "dis": distance > arm["near"], "sneak": true, "vex": Arms.masters("shortbow", "vex")})
 	actor.hidden = 0
 	return ""
 
@@ -1169,7 +1173,7 @@ func _sacred_flame(actor: Actor, target: Actor) -> String:
 		emit("stowed", {"actor": actor.id})
 	actor.channel_until = 0
 	actor.hidden = 0
-	var roll := Powers.save(self, target, "dex", C.SPELL_DC)
+	var roll := Powers.save(self, target, arm["save"], C.SPELL_DC)
 	var amount := 0
 	var faces: Array = []
 	if not roll["saved"]:
@@ -1204,10 +1208,13 @@ func _ally_beside(source: Actor, target: Actor) -> bool:
 	return false
 
 
-## options: "dis" extra disadvantage, "sneak", "vex", "reaction" for an opportunity attack.
+## weapon: its name for the log. options: "arm", the key of core/arms.gd by which everything else
+## knows it; "arrow" for a shot of somebody without one; "dis" extra disadvantage, "sneak", "vex",
+## "reaction" for an opportunity attack.
 func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, sides: int, bonus: int, ranged: bool, options: Dictionary = {}) -> bool:
 	var near := bool(options.get("near", source.flat_distance(target.position) <= C.REACH + target.radius))
-	if Grimoire.guard(self, source, target, weapon, ranged) != "":
+	var arm: String = options.get("arm", "")
+	if Grimoire.guard(self, source, target, Arms.looses(arm) or options.get("arrow", false)) != "":
 		source.hidden = 0
 		return false
 	var states := Ailments.on_attack(self, source, target)
@@ -1246,15 +1253,15 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 		disadvantage = true
 	var face := Kindred.d20(self, source, advantage, disadvantage)
 	var bless := Powers.bless_die(self, source)
-	var edge := Items.edge(source.stats, weapon, ranged)
-	var honed := Grimoire.edge(self, source, weapon)
+	var edge := Items.edge(source.stats, arm, ranged)
+	var honed := Grimoire.edge(self, source, arm)
 	edge = [edge[0] + honed, edge[1] + honed]
 	bonus += edge[1]
 	var to_hit := int(options.get("to_hit", source.stats["attack"])) + bless - Ailments.burden(source) + edge[0]
 	if Paladin.hallowed(self, source) and not ranged:
 		to_hit += C.BLADE_BONUS
 	var cover: int = Cover.behind(get_world_3d().direct_space_state, options["from"], target.position, target.tall / 1.8) if options.has("from") else cover_of(source, target, ranged)
-	if cover == 2 and ranged and Gear.has(source, "war_wand") and Items.arm_of(weapon).is_empty(): # half cover does not stop its owner's spells
+	if cover == 2 and ranged and Gear.has(source, "war_wand") and not Arms.wields(arm): # half cover does not stop its owner's spells
 		cover = 0
 	var armor := Powers.armor(self, target) + cover
 	if options.has("spell"):
@@ -1361,7 +1368,7 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 		if not giant.is_empty():
 			data["giant"] = giant
 			total += Powers.soak(self, target, Rules.total(dice_array(giant["faces"])), giant["type"])
-		for charm: Array in Grimoire.extra(self, source, target, weapon, critical, options):
+		for charm: Array in Grimoire.extra(self, source, target, critical, options):
 			var gain := Powers.soak(self, target, Rules.total(dice_array(charm[1])), charm[2] if charm[2] != "" else harm) if charm[3] > 0 else -Rules.total(dice_array(charm[1]))
 			data.get_or_add("charms", []).append([charm[0], charm[1], charm[3]])
 			total = maxi(1 if total > 0 else 0, total + gain)
@@ -1630,17 +1637,19 @@ func _break_by_force(actor: Actor) -> String:
 	return ""
 
 
-## An attack on a thing: the state of the attacker weighs as in a fight. Returns the damage.
-func _hit_thing(actor: Actor, what: Dictionary, armor: int, weapon: String, count: int, sides: int, bonus: int) -> int:
+## An attack on a thing: the state of the attacker weighs as in a fight. arm: the key of
+## core/arms.gd; whatever has none goes the way the hero's left button does. Returns the damage.
+func _hit_thing(actor: Actor, what: Dictionary, armor: int, weapon: String, count: int, sides: int, bonus: int, arm: String) -> int:
 	var strong := actor.kind == "barbarian"
 	if strong and actor.reckless:
 		actor.reckless_until = tick + C.RECKLESS_TICKS
-	var innate := weapon == "Огненный снаряд" and actor.kind != "wizard" # the bolt of an infernal tiefling
-	var edge := Items.edge(actor.stats, weapon, _shoots(actor) or innate)
+	var innate := arm == "fire_bolt" and actor.kind != "wizard" # the bolt of an infernal tiefling
+	var ranged := Arms.shoots(arm) if arm != "" else _shoots(actor)
+	var edge := Items.edge(actor.stats, arm, ranged)
 	bonus += edge[1]
 	var face := Kindred.d20(self, actor, actor.reckless_until > tick or actor.has("invisible"),
-		actor.under("clumsy") or Ailments.scared(self, actor) or ((_shoots(actor) or innate) and _hostile_adjacent(actor)))
-	var to_hit := (Kindred.skill(actor) if innate else int(actor.stats["attack"])) + Powers.bless_die(self, actor) - Ailments.burden(actor) + (C.BLADE_BONUS if Paladin.hallowed(self, actor) else 0) + (C.ARCHERY if weapon == "Длинный лук" else 0) + edge[0]
+		actor.under("clumsy") or Ailments.scared(self, actor) or (ranged and _hostile_adjacent(actor)))
+	var to_hit := (Kindred.skill(actor) if innate else int(actor.stats["attack"])) + Powers.bless_die(self, actor) - Ailments.burden(actor) + (C.BLADE_BONUS if Paladin.hallowed(self, actor) else 0) + (C.ARCHERY if arm == "longbow" else 0) + edge[0]
 	var last := Powers.rescue(self, actor, face, to_hit, armor, true)
 	face = last["face"]
 	to_hit += last["extra"]
@@ -1659,14 +1668,14 @@ func _hit_thing(actor: Actor, what: Dictionary, armor: int, weapon: String, coun
 	return amount
 
 
-func _hit_rope(actor: Actor, weapon: String, count: int, sides: int, bonus: int) -> void:
-	rope_hp = maxi(0, rope_hp - _hit_thing(actor, {"target": "rope"}, C.ROPE_AC, weapon, count, sides, bonus))
+func _hit_rope(actor: Actor, weapon: String, count: int, sides: int, bonus: int, arm := "") -> void:
+	rope_hp = maxi(0, rope_hp - _hit_thing(actor, {"target": "rope"}, C.ROPE_AC, weapon, count, sides, bonus, arm))
 	if rope_hp == 0:
 		break_rope(str(actor.stats["name"]))
 
 
 func _shoots(actor: Actor) -> bool:
-	return actor.kind in ["wizard", "sorcerer"] or (actor.kind == "warlock" and actor.weapon != "blade") or (actor.kind in ["rogue", "ranger"] and actor.weapon == "bow") or (actor.kind == "druid" and actor.form == "")
+	return actor.form == "" and (Arms.shoots(Arms.left(actor.kind, actor.weapon)) or actor.weapon in BOOK)
 
 
 ## Fire takes hold of the rope; it then loses 1d4 every few seconds.
@@ -1697,8 +1706,8 @@ func _burn() -> void:
 		burn_at = tick + C.BURN_TICKS
 
 
-func _hit_brace(actor: Actor, id: String, weapon: String, count: int, sides: int, bonus: int) -> void:
-	var amount := _hit_thing(actor, {"target": "brace", "brace": id}, C.BRACE_AC, weapon, count, sides, bonus)
+func _hit_brace(actor: Actor, id: String, weapon: String, count: int, sides: int, bonus: int, arm := "") -> void:
+	var amount := _hit_thing(actor, {"target": "brace", "brace": id}, C.BRACE_AC, weapon, count, sides, bonus, arm)
 	mission.damage_brace(self, id, amount, str(actor.stats["name"]))
 
 
@@ -1844,7 +1853,7 @@ func _loose(body: Actor, hazard: Dictionary) -> void:
 	emit("arrow", {"actor": body.id, "from": body.eye(), "to": to if wall.is_empty() else wall["position"]})
 	if victim != null and guard_attacks and not Ailments.charmed_by(body, victim):
 		var dice_set: Array = body.stats["dice"]
-		_roll_attack(body, victim, "Стрела", dice_set[0], dice_set[1], dice_set[2], true)
+		_roll_attack(body, victim, "Стрела", dice_set[0], dice_set[1], dice_set[2], true, {"arrow": true})
 
 
 func start_wave(body: Actor, direction: Vector3, target: int) -> void:
@@ -2143,7 +2152,7 @@ func _chase(attacker: Actor, mover: Actor) -> void:
 	var arm: Dictionary = Arms.ALL[key]
 	var weapon: String = arm["name"]
 	# A smite is a bonus action, and those belong to one's own turn: hence "reaction".
-	var options := {"type": arm["harm"], "reaction": true, "sneak": attacker.kind == "rogue", "vex": Arms.masters(key, "vex")}
+	var options := {"type": arm["harm"], "arm": key, "reaction": true, "sneak": attacker.kind == "rogue", "vex": Arms.masters(key, "vex")}
 	if arm.has("to_hit"):
 		options["to_hit"] = arm["to_hit"]
 	match attacker.kind:

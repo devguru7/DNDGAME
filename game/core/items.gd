@@ -4,6 +4,7 @@ extends RefCounted
 ## the rules, the screen for the words "will become"; neither has formulas of its own.
 
 const Skills := preload("res://core/skills.gd")
+const Arms := preload("res://core/arms.gd")
 
 const BAG := 8 # places for what is not worn; a stack takes one
 const BONDS := 3 # magic things a hero may be attuned to, p. 102
@@ -17,19 +18,10 @@ const SLOTS := {
 	"head": ["Голова", 1], "neck": ["Шея", 1], "cloak": ["Плечи", 1], "hands": ["Руки", 1], "ring": ["Кольца", 2],
 	"feet": ["Ноги", 1], "main": ["Оружие", 1], "off": ["Щит", 1], "": ["При себе", 3],
 }
-## What a hero may strike or shoot with: the ability it goes by, "melee" or "bow".
-const ARMS := {
-	"Меч": ["longsword", ["str"], "melee"], "Секира": ["greataxe", ["str"], "melee"], "Топорик": ["handaxe", ["str"], "melee"],
-	"Булава": ["mace", ["str"], "melee"], "Короткий меч": ["shortsword", ["str", "dex"], "melee"], "Скимитар": ["scimitar", ["str", "dex"], "melee"],
-	"Кинжал": ["dagger", ["str", "dex"], "melee"], "Брошенный кинжал": ["dagger", ["str", "dex"], "melee"], "Лук": ["shortbow", ["dex"], "bow"],
-	"Длинный лук": ["longbow", ["dex"], "bow"], "Клинок договора": ["pact", ["cha"], "melee"], "Посох": ["staff", ["str"], "melee"],
-	"Удар": ["fist", ["str", "dex"], "melee"], "Нога": ["fist", ["str", "dex"], "melee"],
-}
-
 ## slot: where it is worn; bond: needs attunement; who: classes that may use it, "cast"
 ## for any that casts spells; use: what the key does with it; charges: how often.
 ## Numbers: ac, saves, checks, score (an ability becomes this), eager (advantage in a
-## skill), arm with edge (a weapon and its bonus), aim (spell attacks), shots (bows).
+## skill), arm with edge (a weapon by its key in core/arms.gd and its bonus), aim (spell attacks), shots (bows).
 const ALL := {
 	"cloak_protection": {"name": "Плащ защиты", "page": 216, "slot": "cloak", "bond": true, "ac": 1, "saves": 1, "text": "+1 к КД и ко всем спасброскам"},
 	"ring_protection": {"name": "Кольцо защиты", "page": 238, "slot": "ring", "bond": true, "ac": 1, "saves": 1, "text": "+1 к КД и ко всем спасброскам"},
@@ -94,10 +86,6 @@ static func wearable(kind: String) -> bool:
 	return ALL[kind].has("slot")
 
 
-static func arm_of(weapon: String) -> Array:
-	return ARMS.get(weapon.trim_suffix(" вдогонку").trim_suffix(" с размаха"), [])
-
-
 ## A hero's own numbers with everything that works on them laid over. The untouched ones
 ## stay under "bare"; with nothing to add the result is the bare numbers themselves.
 static func fitted(own: Dictionary, kinds: Array, brews: Dictionary = {}) -> Dictionary:
@@ -133,19 +121,18 @@ static func fitted(own: Dictionary, kinds: Array, brews: Dictionary = {}) -> Dic
 	return out
 
 
-## What the worn things add to one attack: [to hit, damage]. A weapon counts with the
-## better of its abilities; everything shot that is no weapon is a spell.
-static func edge(stats: Dictionary, weapon: String, ranged: bool) -> Array[int]:
+## What the worn things add to one attack: [to hit, damage]. arm: the key of core/arms.gd. A
+## weapon counts with the better of its abilities; everything shot that is no weapon is a spell.
+static func edge(stats: Dictionary, arm: String, ranged: bool) -> Array[int]:
 	if not stats.has("gear"):
 		return [0, 0]
 	var gear: Dictionary = stats["gear"]
-	var arm := arm_of(weapon)
-	if arm.is_empty():
+	if not Arms.wields(arm):
 		return [gear["aim"] if ranged else 0, 0]
-	var plus: int = gear["edges"].get(arm[0], 0)
-	var best := func(from: Dictionary) -> int: return (arm[1] as Array).map(func(ability: String) -> int: return Skills.modifier(int(from["abilities"][ability]))).max()
+	var plus: int = gear["edges"].get(Arms.thing(arm), 0)
+	var best := func(from: Dictionary) -> int: return (Arms.ALL[arm]["by"] as Array).map(func(ability: String) -> int: return Skills.modifier(int(from["abilities"][ability]))).max()
 	var gain: int = maxi(0, best.call(stats) - best.call(stats["bare"]))
-	return [plus + gain, plus + gain + (gear["shots"] as int if arm[2] == "bow" else 0)]
+	return [plus + gain, plus + gain + (gear["shots"] as int if Arms.looses(arm) else 0)]
 
 
 ## Problems in the table itself; an empty list means it is sound.
@@ -158,7 +145,7 @@ static func faults() -> PackedStringArray:
 				out.append("%s: нет поля %s" % [kind, field])
 		if facts.has("slot") and not SLOTS.has(facts["slot"]):
 			out.append("%s: нет такого места на теле" % kind)
-		if facts.has("arm") and not ARMS.values().any(func(arm: Array) -> bool: return arm[0] == facts["arm"]):
+		if facts.has("arm") and not Arms.wields(facts["arm"]):
 			out.append("%s: нет такого оружия" % kind)
 		if int(facts.has("slot")) + int(facts.has("belt")) + int(facts.has("stack")) + int(kind == "healer_kit") != 1:
 			out.append("%s: непонятно, где лежит" % kind)

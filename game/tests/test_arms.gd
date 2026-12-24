@@ -9,6 +9,7 @@ const Abilities := preload("res://core/abilities.gd")
 const Map := preload("res://core/map.gd")
 const Match := preload("res://sim/match.gd")
 const Actor := preload("res://sim/actor.gd")
+const Magic := preload("res://sim/grimoire.gd")
 
 const HERO := 1
 const GUARD := 100
@@ -32,6 +33,7 @@ func run(tree: SceneTree) -> void:
 	_table()
 	await _blows()
 	await _behind()
+	await _known()
 
 
 func _party(cls: String) -> Match:
@@ -74,7 +76,8 @@ func _told(sim: Match, kind: String) -> Dictionary:
 
 func _table() -> void:
 	t.check(Arms.faults().is_empty(), "the table is sound: %s" % "; ".join(Arms.faults()))
-	for broken: Array in [["longsword", {"name": ""}, "названия"], ["longsword", {"dice": [1, 8]}, "кости"], ["longsword", {"two": 6}, "сильнее"], ["handaxe", {"near": 18.0}, "дальность"], ["mace", {"far": 6.0}, "ближнего"], ["pact", {"every": 0}, "перерыва"], ["staff", {"mastery": "boom"}, "свойства"]]:
+	for broken: Array in [["longsword", {"name": ""}, "названия"], ["longsword", {"dice": [1, 8]}, "кости"], ["longsword", {"two": 6}, "сильнее"], ["handaxe", {"near": 18.0}, "дальность"], ["mace", {"far": 6.0}, "ближнего"], ["pact", {"every": 0}, "перерыва"], ["staff", {"mastery": "boom"}, "свойства"],
+			["mace", {"by": ["luck"]}, "характеристики"], ["sacred_flame", {"save": "luck"}, "характеристики"], ["shillelagh", {"as": "fire_bolt"}, "похоже"], ["mace", {"arrow": true}, "дальности"]]:
 		var table := Arms.ALL.duplicate(true)
 		(table[broken[0]] as Dictionary).merge(broken[1], true)
 		var said := Arms.faults(table)
@@ -82,14 +85,17 @@ func _table() -> void:
 	var lost := Arms.ALL.duplicate(true)
 	lost.erase("mace")
 	t.check(Arms.faults(lost).size() == 1, "and a class left without its weapon")
+	lost.erase("fire_bolt")
+	t.check(Arms.faults(lost).size() == 2, "or without its left button")
 	t.check(Arms.text("longsword") == "1d8+4" and Arms.text("fire_bolt") == "2d10" and Arms.sides("longsword") == 8 and Arms.sides("longsword", true) == 10, "dice as the screen writes them")
-	# Until every table goes by the key, the names have to be the same ones.
 	for key: String in Arms.ALL:
-		var name: String = Arms.ALL[key]["name"]
-		if Abilities.ALL.get(key, {}).has("circle"):
-			t.check(Abilities.ALL[key]["name"] == name, "%s: one name for the spell and its line" % key)
-		else:
-			t.check(Items.ARMS.has(name) and Items.ARMS[name][0] == {"shillelagh": "staff", "thrown_dagger": "dagger"}.get(key, key), "%s: magic things know this weapon" % key)
+		var spell: bool = Abilities.ALL.get(key, {}).has("circle")
+		t.check(spell != Arms.wields(key) and (not spell or Abilities.ALL[key]["name"] == Arms.ALL[key]["name"]), "%s: either a weapon or a spell under its own name" % key)
+	for kind: String in Items.ALL:
+		if Items.ALL[kind].has("arm"):
+			var arm: String = Items.ALL[kind]["arm"]
+			t.check(Arms.thing(arm) == arm and Items.edge(Items.fitted(C.HEROES["fighter"], [kind]), arm, false) == [1, 1], "%s: is good for something" % kind)
+	t.check(Arms.thing("thrown_dagger") == "dagger" and Arms.thing("shillelagh") == "staff", "a thrown dagger is still a dagger, a charmed staff a staff")
 	t.check(C.HEROES.keys().all(func(cls: String) -> bool: return Arms.CHASE.has(cls) == C.REACTIONS[cls].any(func(way: Array) -> bool: return way[0] in ["attack", "on"] or cls in ["barbarian", "druid", "paladin", "ranger"])), "who may strike at the leaving has something to do it with")
 	t.groups_done += 1
 
@@ -174,4 +180,96 @@ func _behind() -> void:
 			sim.command(HERO, "skill", {"n": 1, "alt": false, "target": GUARD})
 			t.check(_told(sim, "shove")["dc"] == C.FIST_DC, "a shove is as hard to withstand as a hold")
 		sim.get_parent().queue_free()
+	t.groups_done += 1
+
+
+## Who wears it, what it is for, and what the server adds to the roll and to the damage.
+func _gain(sim: Match, act: Callable, kinds: Array) -> Array:
+	var hero: Actor = sim.actors[HERO]
+	var own := hero.stats
+	var found: Array = []
+	for worn: Array in [[], kinds]:
+		_stand(sim, sim.actors[GUARD].flat_distance(hero.position))
+		hero.stats = Items.fitted(own, worn)
+		sim.dice.script_faces([10, 10, 1, 1, 1, 1])
+		act.call()
+		var data := _told(sim, "attack")
+		found.append([data["bonus"], int(data.get("damage_bonus", 0))])
+	hero.stats = own
+	return [found[1][0] - found[0][0], found[1][1] - found[0][1]]
+
+
+## Everything that asks which weapon it is gets the answer by the key, whatever the weapon is
+## called: magic things, charms, the wind, silence and the rope.
+func _known() -> void:
+	const FINE := {"longsword": "longsword_1", "greataxe": "greataxe_1", "mace": "mace_1", "shortsword": "shortsword_1", "dagger": "dagger_1", "shortbow": "shortbow_1", "longbow": "longbow_1"}
+	const ALOUD := ["wizard", "priest", "bard", "druid", "sorcerer", "warlock"]
+	const HEMP := ["longsword", "greataxe", "scimitar", "pact", "eldritch_blast", "fire_bolt", "starry_wisp", "sorcerous_burst"] # what the left button can part a rope with
+	for case: Array in BLOWS:
+		var sim := await _party(case[0])
+		var hero: Actor = sim.actors[HERO]
+		var guard: Actor = sim.actors[GUARD]
+		guard.stats["ac"] = 1
+		for field: String in case[1]:
+			hero.set(field, case[1][field])
+		var key: String = case[2]
+		var spell: bool = not Arms.wields(key)
+		var close: bool = case[3] < 2.0
+		if case[0] != "ranger" or not close:
+			t.check(Arms.left(case[0], hero.weapon) == key, "%s: the left button is %s" % [case[0], key])
+		t.check(sim._speaks(hero, "attack", {}) == (case[0] in ALOUD and hero.weapon != "blade"), "%s %s: said aloud or not" % [case[0], key])
+		var strike := func() -> void:
+			hero.combo = case[1].get("combo", 0)
+			sim.command(HERO, "attack", {"target": GUARD})
+		_stand(sim, case[3])
+		if not Arms.ALL[key].has("save") and key != "fist":
+			var things: Array = [FINE.get(key, "mace_1"), "war_wand", "bracers_archery"]
+			var plus := 1 if FINE.has(key) else 0
+			t.check(_gain(sim, strike, things) == ([1, 0] if spell else [plus, plus + (2 if key in ["shortbow", "longbow"] else 0)]), "%s: its own magic thing and no other" % key)
+			# A charm on the weapon in the hand; a wall of wind across the way.
+			_stand(sim, case[3])
+			sim.dice.script_faces([10, 1, 1])
+			strike.call()
+			var before: int = _told(sim, "attack")["bonus"]
+			Magic._hold(sim, hero, "magic_weapon", 2, [HERO], {"left": 1})
+			_stand(sim, case[3])
+			sim.dice.script_faces([10, 1, 1])
+			strike.call()
+			t.check(_told(sim, "attack")["bonus"] == before + (0 if spell else 1), "%s: Magic Weapon wakes steel, not a spell" % key)
+			sim.charms.clear()
+			_stand(sim, case[3])
+			Magic._hold(sim, hero, "wind_wall", 3, [], {"at": hero.position + Vector3(0.6, 0, 0), "dir": Vector3(0, 0, 1)})
+			strike.call()
+			t.check(_told(sim, "attack").is_empty() == (key in ["shortbow", "longbow"]), "%s: the wind carries only arrows away" % key)
+			sim.charms.clear()
+		hero.position = Vector3(C.ROPE_POINT.x + 1.0, 0, C.ROPE_POINT.z)
+		hero.face_towards(C.ROPE_POINT)
+		hero.attack_ready_at = 0
+		hero.combo = 0
+		hero.beams = {}
+		sim.take_events()
+		sim.command(HERO, "attack", {"rope": true, "aim": C.ROPE_POINT})
+		var cut := sim.take_events().filter(func(event: Dictionary) -> bool: return event["kind"] == "attack" and str(event["data"]["target"]) == "rope")
+		if case[0] != "ranger": # it takes the curved blade to a rope by itself
+			t.check(cut.is_empty() == (key not in HEMP), "%s: does the rope feel it" % key)
+		else:
+			t.check(cut.size() == 1 and cut[0]["data"]["weapon"] == Arms.ALL["scimitar"]["name"], "the curved blade is for the rope")
+		sim.get_parent().queue_free()
+	for case: Array in [["fighter", "longsword", "mace_1"], ["priest", "mace", "longsword_1"], ["rogue", "shortsword", "shortbow_1"], ["bard", "dagger", "mace_1"], ["ranger", "scimitar", "shortsword_1"]]:
+		var sim := await _party(case[0])
+		_stand(sim, 1.2)
+		var behind := func() -> void: sim._strike_leaving(sim.actors[HERO], sim.actors[GUARD])
+		sim.actors[GUARD].stats["ac"] = 1
+		t.check(_gain(sim, behind, [FINE.get(case[1], case[2])]) == ([1, 1] if FINE.has(case[1]) else [0, 0]) and _gain(sim, behind, [case[2]]) == [0, 0], "%s: the same weapon at the back" % case[1])
+		sim.get_parent().queue_free()
+	var sim := await _party("monk")
+	_stand(sim, 1.2)
+	sim.actors[GUARD].stats["ac"] = 1
+	var throw := func() -> void: sim.command(HERO, "skill", {"n": 4, "alt": false, "target": GUARD, "aim": sim.actors[GUARD].eye()})
+	t.check(_gain(sim, throw, ["dagger_1", "bracers_archery"]) == [1, 1], "a fine dagger is fine in the air, and is no arrow")
+	Magic._hold(sim, sim.actors[HERO], "wind_wall", 3, [], {"at": sim.actors[HERO].position + Vector3(0.6, 0, 0), "dir": Vector3(0, 0, 1)})
+	sim.take_events()
+	sim._loose(sim.actors[GUARD], {"dir": Vector3(-1, 0, 0)})
+	t.check(_told(sim, "grim_guard").get("spell", "") == "wind_wall", "the arrow of a lookout is an arrow too")
+	sim.get_parent().queue_free()
 	t.groups_done += 1

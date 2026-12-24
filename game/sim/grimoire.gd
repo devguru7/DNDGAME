@@ -9,7 +9,6 @@ const Arms := preload("res://core/arms.gd")
 const G := preload("res://core/grimoire.gd")
 const Rules := preload("res://core/rules.gd")
 const Map := preload("res://core/map.gd")
-const Items := preload("res://core/items.gd")
 const Cover := preload("res://core/cover.gd")
 const Skills := preload("res://core/skills.gd")
 const Sorcery := preload("res://core/sorcery.gd")
@@ -26,7 +25,6 @@ const ACTION := {"wizard": C.FIREBOLT_INTERVAL, "warlock": C.FIREBOLT_INTERVAL}
 const HUSHED := "Здесь тихо: слова заклинания не звучат"
 ## Whose body is bare of armour, so Mage Armor has something to do.
 const BARE := ["wizard", "sorcerer", "monk", "barbarian"]
-const ARROWS := ["Стрела", "Лук", "Длинный лук"]
 const JUMP := 9.0
 const BOND_REACH := 18.0
 
@@ -543,10 +541,12 @@ static func _bolt(m: Node, actor: Actor, id: String, circle: int, target: Actor,
 	var hit := false
 	if id == "true_strike":
 		var pact := actor.kind == "warlock" and actor.weapon == "blade"
-		var arm: Dictionary = Arms.ALL["pact" if pact else Arms.SIDEARM[actor.kind]]
+		var key: String = "pact" if pact else Arms.SIDEARM[actor.kind]
+		var arm: Dictionary = Arms.ALL[key]
 		options.erase("magic") # a blow of a real weapon, only guided by magic
 		options["plus"] = [["Меткий удар", 1, 6, "radiant"]]
 		options["type"] = actor.wound if pact else arm["harm"]
+		options["arm"] = key
 		options["blade"] = pact
 		m.strike(actor, target, arm["name"], arm["dice"][0], arm["dice"][1], _skill(actor), false, options)
 		return
@@ -1145,8 +1145,8 @@ static func _cursed(m: Node, source: Actor, target: Actor, pick: String) -> bool
 	return m.charms.any(func(charm: Dictionary) -> bool: return charm["id"] == "bestow_curse" and charm["by"] == source.id and target.id in charm["targets"] and charm["pick"] == pick)
 
 
-## An attack that never comes to a roll: "" or the spell that has stopped it.
-static func guard(m: Node, source: Actor, target: Actor, weapon: String, ranged: bool) -> String:
+## An attack that never comes to a roll: "" or the spell that has stopped it. arrow: wind carries it away.
+static func guard(m: Node, source: Actor, target: Actor, arrow: bool) -> String:
 	unwarded(m, source)
 	var ward := on(m, target.id, "sanctuary")
 	if not ward.is_empty() and source.is_foe() != target.is_foe():
@@ -1157,7 +1157,7 @@ static func guard(m: Node, source: Actor, target: Actor, weapon: String, ranged:
 			if m.brains.has(source.id):
 				m.brains[source.id].shun(target.id, m.tick + C.ROUND)
 			return "sanctuary"
-	if ranged and weapon in ARROWS and windswept(m, source.eye(), target.eye()):
+	if arrow and windswept(m, source.eye(), target.eye()):
 		m.emit("grim_guard", {"spell": "wind_wall", "actor": target.id, "source": source.id})
 		return "wind_wall"
 	return ""
@@ -1179,26 +1179,26 @@ static func tilt(m: Node, source: Actor, target: Actor) -> Array[bool]:
 
 
 ## Attacks with a weapon in the hand, a fist or a claw, not with a spell.
-static func _armed(source: Actor, weapon: String, options: Dictionary) -> bool:
-	return not options.get("magic", false) and (not Items.arm_of(weapon).is_empty() or source.form != "" or not source.is_hero())
+static func _armed(source: Actor, options: Dictionary) -> bool:
+	return not options.get("magic", false) and (Arms.wields(options.get("arm", "")) or source.form != "" or not source.is_hero())
 
 
 ## What a charmed weapon adds to the roll and to the damage. It does not add to a magic one.
-static func edge(m: Node, source: Actor, weapon: String) -> int:
-	if m.charms.is_empty() or Items.arm_of(weapon).is_empty() or source.stats.get("gear", {}).get("edges", {}).has(Items.arm_of(weapon)[0]):
+static func edge(m: Node, source: Actor, arm: String) -> int:
+	if m.charms.is_empty() or not Arms.wields(arm) or source.stats.get("gear", {}).get("edges", {}).has(Arms.thing(arm)):
 		return 0
 	return int(on(m, source.id, "magic_weapon").get("left", 0))
 
 
 ## The dice that come with a hit: [[whose, faces, type, sign], …].
-static func extra(m: Node, source: Actor, target: Actor, weapon: String, critical: bool, options: Dictionary) -> Array:
+static func extra(m: Node, source: Actor, target: Actor, critical: bool, options: Dictionary) -> Array:
 	var out: Array = []
 	var times := 2 if critical else 1
 	for plus: Array in options.get("plus", []):
 		out.append([plus[0], m.dice.rolls(int(plus[1]) * times, plus[2]), plus[3], 1])
 	if m.charms.is_empty():
 		return out
-	var armed := _armed(source, weapon, options)
+	var armed := _armed(source, options)
 	if armed and not on(m, source.id, "divine_favor").is_empty():
 		out.append(["Благоволение", m.dice.rolls(times, 4), "radiant", 1])
 	if armed and not on(m, source.id, "enlarge").is_empty():
