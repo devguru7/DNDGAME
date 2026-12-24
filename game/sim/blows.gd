@@ -22,6 +22,7 @@ const Hand := preload("res://sim/hand.gd")
 const Kindred := preload("res://sim/kindred.gd")
 const Monk := preload("res://sim/monk.gd")
 const Paladin := preload("res://sim/paladin.gd")
+const Past := preload("res://sim/past.gd")
 const Pets := preload("res://sim/pets.gd")
 const Powers := preload("res://sim/powers.gd")
 const Ranger := preload("res://sim/ranger.gd")
@@ -91,6 +92,8 @@ static func strike(m: Node, source: Actor, target: Actor, weapon: String, count:
 		source.hidden = 0
 		return false
 	var blow := Blow.new(source, target, weapon, count, sides, bonus, ranged, options)
+	if not options.has("near") and Hand.leads(m, options):
+		blow.near = Reach.within(source.position, Past.place(m, source, target), target.radius)
 	circumstances(m, blow)
 	blow.told.merge(Hand.tells(m, source, options))
 	if Hand.leads(m, options):
@@ -436,7 +439,7 @@ static func hostile_adjacent(m: Node, actor: Actor) -> bool:
 	for other: Actor in m.actors.values():
 		if other.is_foe() == actor.is_foe() or not other.can_act():
 			continue
-		if Reach.near(actor.position, other.position, other.radius) \
+		if Reach.near(actor.position, Past.place(m, actor, other), other.radius) \
 				and Ailments.sees(other, actor) and m.line_clear(other.eye(), actor.eye()):
 			return true
 	return false

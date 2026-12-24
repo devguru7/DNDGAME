@@ -11,6 +11,7 @@ const Reach := preload("res://core/reach.gd")
 const Actor := preload("res://sim/actor.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Grimoire := preload("res://sim/grimoire.gd")
+const Past := preload("res://sim/past.gd")
 const Powers := preload("res://sim/powers.gd")
 
 
@@ -61,13 +62,13 @@ static func decide(m: Node, blow: RefCounted, bonus: int) -> void:
 		clean = blow.options["flown"]["clean"]
 		blow.told["gap"] = blow.options["flown"]["gap"]
 	elif clean == "":
-		var met := _meets(source, target.position, target.radius, int(target.stats["dex_save"]), _spare(m, source, bonus, [blow.advantage, blow.disadvantage]))
+		var met := _meets(source, Past.place(m, source, target), target.radius, int(target.stats["dex_save"]), _spare(m, source, bonus, [blow.advantage, blow.disadvantage]))
 		clean = met["clean"]
 		blow.told["off"] = met["off"]
 	var armor := Powers.armor(m, target)
 	blow.options["clean"] = clean
 	blow.hit = clean != ""
-	blow.critical = blow.hit and (clean == "perfect" and target.open_until > m.tick or blow.near and target.under("felled"))
+	blow.critical = blow.hit and (clean == "perfect" and target.open_until > Past.clock(m, source) or blow.near and target.under("felled"))
 	if blow.hit:
 		blow.share = Hand.SHARES[clean]
 		blow.hide = Hand.hide(armor)

@@ -39,6 +39,7 @@ var target_yaw := 0.0
 var data: Dictionary = {}
 var own := false
 var predicted := false # the local predictor places this figure instead
+var led := false # the view calls trail() itself, before it reckons what is aimed at: the promise is about the foe as it is drawn, not a frame ago
 var solid := true # the server has a body here
 
 var look := "" # the outfit, chosen by the player and stored by the server
@@ -868,17 +869,23 @@ func keep_up(seconds: float) -> void:
 	_windup = maxf(_windup, seconds)
 
 
+## After the last snapshot.
+func trail(delta: float) -> void:
+	var falling: bool = data.get("falling", false)
+	if falling:
+		position = position.lerp(target_pos, 1.0 - exp(-delta * 2.5)) # seen dropping away
+	elif position.distance_to(target_pos) > C.TELEPORT:
+		position = target_pos # teleports and new epochs are not interpolated
+	position = position.lerp(target_pos, 1.0 - exp(-delta * 20.0) if not falling else 0.0)
+	rotation.y = lerp_angle(rotation.y, target_yaw, 1.0 - exp(-delta * 20.0))
+
+
 func _process(delta: float) -> void:
 	if data.is_empty():
 		return
 	var falling: bool = data.get("falling", false)
-	if not predicted:
-		if falling:
-			position = position.lerp(target_pos, 1.0 - exp(-delta * 2.5)) # seen dropping away
-		elif position.distance_to(target_pos) > 3.0:
-			position = target_pos # teleports and new epochs are not interpolated
-		position = position.lerp(target_pos, 1.0 - exp(-delta * 20.0) if not falling else 0.0)
-		rotation.y = lerp_angle(rotation.y, target_yaw, 1.0 - exp(-delta * 20.0))
+	if not predicted and not led:
+		trail(delta)
 	if is_instance_valid(steed):
 		steed.position = position
 		steed.rotation.y = rotation.y

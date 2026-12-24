@@ -64,6 +64,7 @@ var dead := false
 var next_death_save := 0
 var tally := {"successes": 0, "failures": 0}
 var buffered: Dictionary = {}
+var past: Array = [] # where a foe has just stood: [tick, position], see sim/past.gd
 
 # Class resources and short-lived states.
 var bonus_ready_at := 0

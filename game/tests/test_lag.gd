@@ -23,6 +23,7 @@ func run(tree: SceneTree) -> void:
 	_not_waited_for(sim)
 	_outlives(sim)
 	_two(sim)
+	_walks_out(sim)
 	await _loaded(sim)
 	_old(sim)
 	_done(sim)
@@ -416,6 +417,40 @@ func _answered(sim: Match) -> void:
 		Answers._ask_after(sim, hero, "rebuke", {"source": GUARD})
 		t.check(sim.replies[0]["until"] == sim.tick + MOMENT + Hand.hold(slow), "%.0f ticks away: %d" % [slow, sim.replies[0]["until"] - sim.tick])
 	sim.replies.clear()
+	t.groups_done += 1
+
+
+## Whoever walks out by the end of the strip on their own screen is out, though the last steps are still on their way when the blow
+## comes: the server waits for so many of them as it holds the blow, less the spare ticks, and for nobody who stands still.
+func _walks_out(sim: Match) -> void:
+	var hero: Actor = sim.actors[1]
+	var away := {"": Vector3(0, 0, -3), "arrow": Vector3(3, 0, 0), "wave": Vector3(4, 0, 0)}
+	for blow: String in away:
+		for slow: float in [0.0] + WAYS:
+			var most := maxi(Hand.hold(slow) - Hand.HOLD_SPARE, 0)
+			for steps in range(0, MOST + 2): # so many ticks after the blow
+				for how: String in ["walks", "is moved", "walks about"]:
+					var begun := _ready_for(sim, blow, slow)
+					hero.fresh_at = begun[1] + 9999 # neither rolls nor blocks: only the steps save
+					hero.block_ready_at = begun[1] + 9999
+					var out: Vector3 = away[blow] if how != "walks about" else Vector3(0.05, 0, 0)
+					hero.moving = how != "is moved"
+					if steps == 0:
+						hero.position += out
+					_comes(sim, begun, blow)
+					var count := 0
+					while not sim.held.is_empty() and count < 20:
+						count += 1
+						if count == steps:
+							hero.position += out
+						_tick(sim)
+					hero.moving = false
+					var whole := hero.hp == 200
+					var name := "'%s', %.1f ticks away, %s %d after" % [blow, slow, how, steps]
+					if steps == 0 and how != "walks about":
+						t.check(whole and count == 0, "%s: gone before it came: %s, %d" % [name, whole, count])
+					else:
+						t.check(whole == (how == "walks" and steps <= most) and count <= Hand.hold(slow), "%s: whole %s after %d ticks" % [name, whole, count])
 	t.groups_done += 1
 
 

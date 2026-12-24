@@ -29,6 +29,16 @@ class Lossy extends "res://net/transport.gd":
 		lost.clear()
 
 
+## Dice that note for how long the command they are thrown for has been kept.
+class Noting extends "res://core/dice.gd":
+	var sim: Node
+	var kept := 0
+
+	func roll(sides: int) -> int:
+		kept = maxi(kept, sim.kept)
+		return super.roll(sides)
+
+
 const HITCH := 8 # ticks the server stands still for: longer than what it keeps
 
 var t: SceneTree
@@ -171,6 +181,7 @@ func _after_a_hitch() -> void:
 	sim.brains.clear()
 	await _walk(20)
 	await _in_order(sim, refused)
+	await _on_the_way(sim)
 	await _lies(sim)
 	await _twice(sim, refused)
 	await _stop()
@@ -198,6 +209,46 @@ func _in_order(sim: Node, refused: Array) -> void:
 	var rolls: int = hero.rolls
 	await _walk(8)
 	t.check(got[0] > 0 and hero.rolls == rolls and seen.count("block") == 1 and refused == ["", "", ""], "the roll, its copy and the block: each is answered, the copy does nothing: %s" % [refused])
+
+
+## A blow pressed on the run is dealt from where the steps before it lead, however many still lie here, and the picture it was pressed in is older by as
+## many ticks; pressed on the spot it waits for nothing, and in the old way it never does.
+func _on_the_way(sim: Node) -> void:
+	var hero: Node = sim.actors[_client.seat]
+	var told: Array = [] # [the step it was dealt after, for how long it was kept]
+	var note := func(event: Dictionary) -> void:
+		if event["kind"] in ["attack", "whiff"] and event["data"]["actor"] == hero.id:
+			told.append([_server._seats[_client.seat]["applied"], sim.dice.kept])
+	_server.event_published.connect(note)
+	var dice: RefCounted = sim.dice
+	sim.dice = Noting.new()
+	sim.dice.sim = sim
+	var guard: Node = sim.actors[100]
+	guard.max_hp = 9999
+	guard.hp = 9999
+	for case: Array in [[Combat.NEW, Vector2(0, -1)], [Combat.NEW, Vector2.ZERO], [Combat.OLD, Vector2(0, -1)]]:
+		sim.combat = case[0]
+		_server.set_physics_process(false)
+		await _walk(HITCH, case[1])
+		_server.set_physics_process(true)
+		await _walk(4, case[1])
+		var waits := _waiting()
+		t.rest(hero)
+		hero.position = Vector3(-6, 0, 5)
+		guard.position = Vector3(-6, 0, 3.2) # before the hero, who looks that way
+		told.clear()
+		sim.dice.kept = 0
+		var pressed: int = _client.next_input() - 1
+		_client.send_command("attack", {"target": 100, "aim": guard.position + Vector3(0, 1, 0)})
+		await _walk(8, case[1])
+		t.check(waits >= 2 and told.size() == 1, "%s: %d waiting, dealt once: %s" % [case, waits, told])
+		if told.size() == 1:
+			var on: bool = case[0] == Combat.NEW and case[1] != Vector2.ZERO
+			t.check(absi(told[0][0] - pressed) <= 1 and told[0][1] in [waits - 1, waits] if on else told[0][0] < pressed - 1 and told[0][1] == 0, "%s: pressed at step %d, dealt after %s" % [case, pressed, told])
+	_server.event_published.disconnect(note)
+	sim.dice = dice
+	sim.combat = Combat.NEW
+	t.groups_done += 1
 
 
 ## A player's program that names a step far ahead, or none, or nonsense, or sends twice as many as there are ticks: the roll still

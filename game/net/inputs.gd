@@ -50,6 +50,11 @@ func size() -> int:
 	return _list.size()
 
 
+## Whether those that wait lead anywhere.
+func lead() -> bool:
+	return _list.any(func(item: Array) -> bool: return item[1] != Vector2.ZERO)
+
+
 ## How many of those that wait were sent before a command: number is that of the last step sent before it.
 func before(number: int) -> int:
 	return _list.filter(func(item: Array) -> bool: return item[0] <= number).size()

@@ -92,6 +92,19 @@ const HOLD_MOST := 4
 ## So many of them are not promised on the strip: one is the server's own turn, one for a line that trembles or loses a packet.
 const HOLD_SPARE := 2
 
+## The picture on the screen is a little older than the line makes it: the figures of the foes run after the snapshots. By so many
+## ticks over the way there and back; that way is never less than so many, in one room too. Measured, see tests/test_view_past.gd.
+const EASED := 1.8
+const PRESS := 0.55
+## A blow and a shot of a hero look for a foe where the player saw it, but not further back than so many ticks: 0.2 s. So many are
+## remembered: half a second. See sim/past.gd.
+const LOOK_BACK := 6
+const REMEMBERED := 15
+## What is over it on a slow line the screen makes up for: it leads the foes on the way they go, by no more than so many ticks.
+const AHEAD_MOST := 3.0
+## Whoever goes further than this in a tick has not walked there: a shove, not a step. In metres.
+const STEP_MOST := 0.7
+
 # --- to withdraw and to elude ----------------------------------------------------
 
 ## Both are an action of the rules, the whole of a turn. Eluding lasts until the next turn; a withdrawal as long as any other
@@ -285,6 +298,11 @@ static func hold(slow: float) -> int:
 	return mini(ceili(slow), HOLD_MOST)
 
 
+## And for how many of them the steps of whoever walks out of it still come that were made before the end of the strip.
+static func strides(slow: float) -> int:
+	return maxi(hold(slow) - HOLD_SPARE, 0)
+
+
 ## By how many ticks the strip runs ahead of the last snapshot.
 static func lead(slow: float) -> float:
 	return slow + HOLD_SPARE - hold(slow) if slow > 0.0 else 0.0
@@ -293,6 +311,31 @@ static func lead(slow: float) -> float:
 ## And how much of the strip of a question is not shown: an answer given later than that would not be in time.
 static func unseen(slow: float) -> float:
 	return slow + HOLD_SPARE if slow > 0.0 else 0.0
+
+
+## How old the picture is in which the player has pressed, when the press gets there: in ticks. slow: see `lag`.
+static func behind(slow: float) -> float:
+	return minf(_picture(slow) - ahead(slow), LOOK_BACK)
+
+
+## By how many ticks the screen leads the foes.
+static func ahead(slow: float) -> float:
+	return clampf(_picture(slow) - LOOK_BACK, 0.0, AHEAD_MOST)
+
+
+## And how long ago it was pressed by the clock of that screen: it runs with the snapshots, only the figures come after.
+static func late(slow: float) -> float:
+	return minf(maxf(slow, PRESS), LOOK_BACK)
+
+
+static func _picture(slow: float) -> float:
+	return maxf(slow, PRESS) + EASED
+
+
+## How far on the screen shows a foe from where the snapshot has it. before, now: two snapshots, so many ticks between them.
+static func onward(before: Vector3, now: Vector3, ticks: int, slow: float) -> Vector3:
+	var step := (now - before) / maxi(ticks, 1)
+	return step * ahead(slow) if step.length() <= STEP_MOST else Vector3.ZERO
 
 
 ## The moment of a press that gets there at this tick. saw: what the client says of it. What has come so far cannot have been

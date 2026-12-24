@@ -45,7 +45,7 @@ static func _attack(m: Node, actor: Actor, data: Dictionary) -> String:
 	if wait > 0 and actor.beams.is_empty() and not (actor.kind == "sorcerer" and Sorcerer.hastes(actor, "sorcerous_burst")):
 		# One press shortly before recovery is remembered.
 		if wait <= C.INPUT_BUFFER_TICKS:
-			actor.buffered = data.duplicate()
+			actor.buffered = data.merged({"looking": m.looking}, true)
 			return ""
 		return Tempo.button_refusal(m, actor)
 	var to_rope := bool(data.get("rope", false))

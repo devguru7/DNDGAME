@@ -112,6 +112,7 @@ var _gm_yaw := 0.0
 var _gm_height := 15.0
 var _epoch := -1
 var _snap_age := 0.0
+var _told_at := 0 # the tick of the last snapshot
 var _aim := {"target": 0, "ally": 0, "rope": false, "brace": "", "aim": Vector3.ZERO, "blocked": false}
 var _host_info: Dictionary = {}
 var _body_id := 0 # the monster the master controls
@@ -313,7 +314,10 @@ func _on_snapshot(snap: Dictionary) -> void:
 		figures[id].cursed_own = not master and client.seat in cursers
 		var curser: int = 0 if cursers.is_empty() else client.seat if figures[id].cursed_own else int(cursers[0])
 		figures[id].cursed = figures[curser].look if figures.has(curser) else ""
+		var before: Vector3 = figures[id].data.get("pos", state["pos"])
 		figures[id].apply(state)
+		_lead(figures[id], before, snap["tick"] - _told_at)
+		figures[id].led = snap["combat"] == Combat.NEW and C.MONSTERS.has(state["kind"])
 		figures[id].busy = state["channel"] > snap["tick"]
 		if id != _my_id():
 			figures[id].focus = state.get("focus", false)
@@ -334,10 +338,22 @@ func _on_snapshot(snap: Dictionary) -> void:
 		if figures.has(body):
 			_yaw = figures[body].data["yaw"]
 		_capture(body != 0)
+	_told_at = snap["tick"]
 	_reconcile(snap)
 	if master:
 		_hud.show_proposals(snap.get("proposals", []), float(snap["tick"]))
 		_show_master(snap)
+
+
+## On a slow line a foe that goes somewhere is shown a little further on its way: the server looks back to what the player saw for
+## 0.2 s and no more, see core/hand.gd. before: where the last snapshot had it, so many ticks ago.
+func _lead(figure: Node, before: Vector3, ticks: int) -> void:
+	if not _is_foe(figure) or not figure.data["moving"] or figure.data["falling"] or Hand.ahead(_lag()) == 0.0:
+		return
+	var on := Hand.onward(before, figure.data["pos"], ticks, _lag())
+	var middle: Vector3 = figure.data["pos"] + Vector3(0, 0.9, 0)
+	if Landing.clear(get_world_3d().direct_space_state, middle, middle + on * 1.3): # not into a wall
+		figure.target_pos += on
 
 
 func _show_master(snap: Dictionary) -> void:
@@ -1973,7 +1989,9 @@ func _process(delta: float) -> void:
 	for id: int in figures:
 		figures[id].set_first_person(_first and _controls_body() and id == _my_id() and not figures[id].data.get("dead", false))
 		figures[id].set_open(HandView.opened(figures[id].data, tick))
-		if _aiming.new_way() and C.MONSTERS.has(figures[id].kind): # a blow that waits for a reaction: the arm stays up
+		if figures[id].led: # a blow that waits for a reaction: the arm stays up
+			if not figures[id].predicted:
+				figures[id].trail(delta)
 			figures[id].keep_up((float(figures[id].data["windup"]) - tick) / C.TPS)
 	_measure(delta)
 	_update_camera(delta)

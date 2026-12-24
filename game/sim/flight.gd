@@ -14,6 +14,7 @@ const Actor := preload("res://sim/actor.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Grimoire := preload("res://sim/grimoire.gd")
 const Hand := preload("res://sim/hand.gd")
+const Past := preload("res://sim/past.gd")
 const Sorcerer := preload("res://sim/sorcerer.gd")
 
 
@@ -44,7 +45,7 @@ static func _course(m: Node, actor: Actor, at: Dictionary, shot: RefCounted) -> 
 	var marks: Array = []
 	for foe: Actor in m.actors.values():
 		if foe.is_foe() and foe.in_fight() and not Ailments.charmed_by(actor, foe): # a hand that cannot be raised at somebody looses past them
-			marks.append(Flight.body(foe.id, foe.kind, foe.position, foe.prone).merged({"odds": odds.get(foe.id, [])}))
+			marks.append(Flight.body(foe.id, foe.kind, Past.place(m, actor, foe), foe.prone).merged({"odds": odds.get(foe.id, [])}))
 	for id: String in _things(m, shot):
 		marks.append(Flight.thing(id, _spot(id)).merged({"odds": odds[id]}))
 	var tick := -1
@@ -87,7 +88,7 @@ static func loose(m: Node, actor: Actor, at: Dictionary, shot: RefCounted) -> bo
 			m._hit_brace(actor, by, shot.name, shot.dice[0], shot.dice[1], shot.dice[2], shot.arm, false, flown)
 		return false
 	var target: Actor = m.actors[by]
-	at["stood"] = target.position
+	at["stood"] = Past.place(m, actor, target)
 	flown["adv"] = course["adv"]
 	return _strike(m, actor, target, shot, flown, course["long"])
 

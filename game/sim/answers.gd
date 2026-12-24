@@ -81,17 +81,21 @@ static func step(m: Node) -> void:
 
 
 ## What has come meanwhile from those on a slow line: a block or a roll is judged by the tick of the blow, as if it had not
-## waited. Whether it is an arrow that flies on to whoever is next, and this record is over.
+## waited, and whoever has walked out of it by now has done so in time by their own screen. Whether it is an arrow that flies on
+## to whoever is next, and this record is over.
 static func _flies_on(m: Node, body: Actor, record: Dictionary) -> bool:
 	var late: Dictionary = record["late"]
 	var threat: Dictionary = record["threat"]
 	var now := _put(m, record["at"])
-	var rolled := false
+	var past := false # it goes past somebody
 	for id: int in late.keys():
 		var one: Actor = m.actors.get(id)
 		if one != null and m.Roll.slips(m, one, record["came"]):
 			m.Roll.tell(m, body, one)
-			rolled = true
+			past = true
+			record["victims"].erase(id)
+		elif one != null and Lag.strides(m, one, record["came"]) and not m.Block.stands(m, one, body, threat, record["came"]) and _out(m, body, record, one, now.get(id, one.position)):
+			past = true
 			record["victims"].erase(id)
 		elif one != null and Lag.waited(m, one, body, threat, record["came"], late[id]):
 			continue
@@ -105,12 +109,23 @@ static func _flies_on(m: Node, body: Actor, record: Dictionary) -> bool:
 			offer["for"] = record["victims"][0]
 		elif offer["for"] not in record["victims"]:
 			record["asked"].erase(id)
-	var on: bool = rolled and threat["kind"] == "aim"
+	var on: bool = past and threat["kind"] == "aim"
 	if on:
 		m.held.erase(record)
 		m.Threats.come_true(m, body, threat, record["came"])
 	_put(m, now)
 	return on
+
+
+## Whether this one stands where the blow does not get, everybody else being where it came. at: the place. They are left there then.
+static func _out(m: Node, body: Actor, record: Dictionary, one: Actor, at: Vector3) -> bool:
+	var came := one.position
+	one.position = at
+	if one in m.Threats.found(m, body, record["threat"], m.Roll.rolling(m, record["came"])):
+		one.position = came
+		return false
+	record["at"].erase(one.id)
+	return true
 
 
 ## Everybody in these places. Returns where they were.

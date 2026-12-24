@@ -254,14 +254,14 @@ func _physics_process(_delta: float) -> void:
 	_net.flush()
 
 
-## Seat -> the way to that player and back in ticks, of those on a slow line. Whatever they say of it is not asked.
+## Seat -> the way to that player and back in ticks, 0 when the line is not slow, of the heroes at the table. Whatever they say
+## of it is not asked.
 func _lags() -> Dictionary:
 	var out := {}
 	for seat: int in _seats:
 		var peer: ENetPacketPeer = _seats[seat]["peer"]
-		var slow := Hand.lag(_way(peer)) if peer != null and seat != GM_SEAT else 0.0
-		if slow > 0.0:
-			out[seat] = slow
+		if peer != null and seat != GM_SEAT:
+			out[seat] = Hand.lag(_way(peer))
 	return out
 
 
@@ -533,7 +533,8 @@ func _valid(kind: String, data: Variant) -> bool:
 	return true
 
 
-## A step aside overtakes no step that was made before it: the player's own picture goes from one to the other. It waits for
+## A step aside overtakes no step that was made before it: the player's own picture goes from one to the other. No more does a blow
+## of the left button in the new way, when there are steps: it was pressed where these lead. It waits for
 ## what is here already, never for what has not come, and whatever the same player sent after it waits behind it.
 func _obey() -> void:
 	var behind := {} # peers whose earlier command still waits
@@ -543,16 +544,21 @@ func _obey() -> void:
 			behind[item[0]] = true
 			waiting.append(item)
 		else:
+			sim.kept = Inputs.LIMIT - (int(item[2]) - _clock)
 			_execute(item[0], item[1])
+	sim.kept = 0
 	_queue = waiting
 
 
 ## One step made before it may still lie there: it is taken in this very tick.
 func _early(item: Array) -> bool:
-	if not _peers.has(item[0]) or _clock >= item[2] or str(item[1].get("kind", "")) not in STEPS:
+	var kind := str(item[1].get("kind", ""))
+	var blow: bool = kind == "attack" and sim.combat == Combat.NEW
+	if not _peers.has(item[0]) or _clock >= item[2] or not blow and kind not in STEPS:
 		return false
 	var after: Variant = item[1].get("after")
-	return after is int and (_seats[_peers[item[0]]["seat"]]["inputs"] as Inputs).before(after) > 1
+	var steps: Inputs = _seats[_peers[item[0]]["seat"]]["inputs"]
+	return after is int and steps.before(after) > 1 and (not blow or steps.lead())
 
 
 ## A repeated command id returns the original answer and changes nothing. A copy may overtake a command sent before it that was

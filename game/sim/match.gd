@@ -15,6 +15,7 @@ const Strikes := preload("res://sim/strikes.gd")
 const Hand := preload("res://sim/hand.gd")
 const Flight := preload("res://sim/flight.gd")
 const Threats := preload("res://sim/threats.gd")
+const Past := preload("res://sim/past.gd")
 const Block := preload("res://sim/block.gd")
 const Roll := preload("res://sim/roll.gd")
 const Stance := preload("res://sim/stance.gd")
@@ -102,7 +103,9 @@ var replies: Array = [] # and what a wound may be answered with
 var next_ask := 1
 var landing := {} # what has been answered to the blow that lands just now
 var away: Array = [] # seats whose player is not at the table; the server says so
-var lags := {} # seat -> how slow the line of its player is, in ticks, only when it is; the server says so too, see sim/lag.gd
+var lags := {} # seat -> how slow the line of its player is, in ticks, 0 when it is not; the server says so too, see sim/lag.gd
+var kept := 0 # and for how many ticks it has kept the command that is carried out now
+var looking := {} # the picture in which the command that is carried out now was pressed, see sim/past.gd
 var hands_off := false # the master lets the situations go as planned, without a card
 var _offered: Dictionary = {} # hero id -> [when and in what state it was asked, the offers]
 var attended := false # somebody is at the master's place; the server says so
@@ -539,12 +542,14 @@ func room_at(actor: Actor, at: Vector3) -> bool:
 
 ## A hand gets to this body, with no wall between the eyes. Every such question is core/reach.gd's.
 func can_touch(source: Actor, target: Actor) -> bool:
-	return Reach.near(source.position, target.position, target.radius) and line_clear(source.eye(), target.eye())
+	var at := Past.place(self, source, target)
+	return Reach.near(source.position, at, target.radius) and line_clear(source.eye(), at + Vector3(0, target.eyes, 0))
 
 
 ## A blow lands on it from here; arm in metres, arc in degrees to each side.
 func can_strike(source: Actor, target: Actor, arm := C.REACH, arc := Reach.ARC) -> bool:
-	return Reach.strikes(get_world_3d().direct_space_state, source.position, source.eye(), source.forward(), target.position, target.eye(), target.radius, arm, arc)
+	var at := Past.place(self, source, target)
+	return Reach.strikes(get_world_3d().direct_space_state, source.position, source.eye(), source.forward(), at, at + Vector3(0, target.eyes, 0), target.radius, arm, arc)
 
 
 ## A lock, a handle or a bolt that hangs here.
@@ -768,11 +773,13 @@ func _bring_in(what: String, place: int, at_point: Variant) -> String:
 ## Returns "" when accepted, otherwise the reason shown to the player.
 func command(actor_id: int, kind: String, data: Dictionary) -> String:
 	var actor: Actor = actors.get(actor_id)
-	if actor == null or actor.eluding_until <= tick:
-		return _obey(actor_id, kind, data)
-	var before := Tempo.stamp(actor)
+	var eludes: bool = actor != null and actor.eluding_until > tick
+	var before: Dictionary = Tempo.stamp(actor) if eludes else {}
+	looking = Past.looks(self, actor)
 	var why := _obey(actor_id, kind, data)
-	Stance.acted(self, actor, before)
+	looking = {}
+	if eludes:
+		Stance.acted(self, actor, before)
 	return why
 
 
@@ -1406,6 +1413,7 @@ func step() -> void:
 		var actor: Actor = actors[actor_id]
 		Powers.upkeep(self, actor)
 		before[actor_id] = actor.position
+		Past.keep(self, actor)
 		if actor.stands_at > 0 and tick >= actor.stands_at and actor.in_fight() and not actor.under("still"):
 			actor.get_up(tick)
 		if actor.input_until < tick and (actor.is_hero() or actor_id == gm_body) and actor.flee_until <= tick:
@@ -1443,7 +1451,9 @@ func step() -> void:
 		if not actor.buffered.is_empty() and Tempo.button_left(self, actor) == 0 and actor.can_act():
 			var pending := actor.buffered
 			actor.buffered = {}
+			looking = Past.waited(self, pending.get("looking", {}))
 			Strikes.swing(self, actor, pending)
+			looking = {}
 		if not actor.flurry.is_empty():
 			Monk.step(self, actor)
 

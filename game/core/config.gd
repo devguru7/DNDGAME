@@ -20,6 +20,7 @@ const TLS_NAME := "thirdbell-server" # the name every client verifies in DTLS mo
 
 const WALK_SPEED := 4.5
 const RUN_SPEED := 6.2
+const TELEPORT := 3.0 # metres at once: nobody has walked there
 const DODGE_DISTANCE := 2.4
 const DODGE_TICKS := 10
 const LEAP_DISTANCE := 9.0 # the spell Jump turns one dodge a round into this
