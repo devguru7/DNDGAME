@@ -40,7 +40,7 @@ const SCHEMA := {
 	"grant": {"what": TYPE_STRING, "seat": TYPE_INT, "at": TYPE_VECTOR3},
 	"use": {}, "wave": {}, "smite": {"kind": TYPE_STRING}, "pet": {"spell": TYPE_STRING, "order": TYPE_STRING, "target": TYPE_INT, "at": TYPE_VECTOR3}, "font": {"circle": TYPE_INT, "undo": TYPE_BOOL}, "learn": {"craft": TYPE_STRING}, "gift": {"id": TYPE_STRING}, "way": {"id": TYPE_STRING}, "mercy": {"value": TYPE_BOOL}, "focus": {"value": TYPE_BOOL},
 	"shove": {"target": TYPE_INT, "knock": TYPE_BOOL},
-	"dodge": {"dir": TYPE_VECTOR2}, "cut": {}, "break": {}, "stand": {},
+	"block": {"moment": TYPE_FLOAT}, "dodge": {"dir": TYPE_VECTOR2}, "cut": {}, "break": {}, "stand": {},
 	"propose": {"about": TYPE_STRING, "text": TYPE_STRING, "spell": TYPE_STRING, "target": TYPE_INT},
 	"ready": {"value": TYPE_BOOL}, "look": {"id": TYPE_STRING, "guise": TYPE_STRING, "bio": TYPE_STRING},
 	"start": {"scene": TYPE_STRING}, "pause": {}, "take": {"id": TYPE_INT}, "release": {}, "release_cargo": {}, "replay": {}, "lobby": {},

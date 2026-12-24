@@ -106,6 +106,13 @@ static func weighed(data: Dictionary) -> String:
 	return text if data["adv"] == data["dis"] else text + (" · преимущество" if data["adv"] else " · помеха")
 
 
+## What has become of a block. data: the event "blocked".
+static func blocked(data: Dictionary) -> String:
+	if data["kept"]:
+		return "удар отбит"
+	return "Блок не помог: " + (Hand.BLOCK_NOT[data["why"]] if data["why"] != "" else "рано на %s с" % ("%.2f" % maxf(data["early"], 0.01)).replace(".", ","))
+
+
 ## What a setting of R is called; the careful ones mean another thing in the new way. way: a row of C.REACTIONS.
 static func answer(way: Array, new_way: bool) -> String:
 	return Hand.ANSWERS.get(way[2][0], way[1]) if new_way and way[0] in C.REACTIONS_CAREFUL else way[1]

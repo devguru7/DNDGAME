@@ -15,6 +15,7 @@ const Strikes := preload("res://sim/strikes.gd")
 const Hand := preload("res://sim/hand.gd")
 const Flight := preload("res://sim/flight.gd")
 const Threats := preload("res://sim/threats.gd")
+const Block := preload("res://sim/block.gd")
 const Reactions := preload("res://sim/reactions.gd")
 const Tempo := preload("res://sim/tempo.gd")
 const Arena := preload("res://sim/arena.gd")
@@ -850,6 +851,8 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 				return "Нечего отпускать"
 			Powers.end_concentration(self, actor, "choice")
 			return ""
+		"block":
+			return Block.raise(self, actor, data)
 		"dodge":
 			return _dodge(actor, data.get("dir", Vector2.ZERO))
 		"cut":
@@ -1618,6 +1621,7 @@ func snapshot(for_master: bool, seat: int = -1, list: Array[Dictionary] = bodies
 				snap["hand"] = Hand.foretells(self, actors[seat])
 				snap["shot"] = Flight.foretells(self, actors[seat])
 				snap["shots"] = Flight.foretells_keys(self, actors[seat])
+				snap["block"] = Block.foretells(self, actors[seat])
 			if Grimoire.G.ROOM.has(actors[seat].kind):
 				snap["book"] = {"studied": actors[seat].studied, "sealed": actors[seat].sealed, "calm": Grimoire.calm(self),
 					"prayed": _heroes().filter(func(hero: Actor) -> bool: return hero.prayed).map(func(hero: Actor) -> int: return hero.id)}

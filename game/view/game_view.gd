@@ -583,9 +583,23 @@ func _on_event(event: Dictionary) -> void:
 			_swing(actor, data.get("move", ""), data.get("series", false), data.get("stroke", ""))
 			if actor == _my_id():
 				_hud.toast(("Удар шквала ушёл в воздух" if data.get("series", false) else "Не достали: подойдите ближе") if data.get("move", "") != "" else "Клинок не достал: подойдите ближе")
-			elif _aiming.new_way() and figures.has(actor) and C.MONSTERS.has(figures[actor].kind): # getting away is all there is against a foe
+			elif _aiming.new_way() and not data.get("met", false) and figures.has(actor) and C.MONSTERS.has(figures[actor].kind): # getting away is all there is against a foe
 				_float_text(actor, "мимо", Color(0.75, 0.8, 0.85), Vector3.ZERO, 64)
 			_sfx.play("swing")
+		"block":
+			if figures.has(actor) and not (actor == _my_id() and _predictor.active()): # one's own has moved on the press
+				figures[actor].block()
+		"blocked":
+			if data["kept"]:
+				_hud.add_log("%s » %s · %s" % [_who(data["source"]), _who(actor), HandView.blocked(data)])
+				_float_text(actor, "БЛОК", Color(0.45, 0.95, 0.6), Vector3.ZERO, 84)
+				if figures.has(actor):
+					figures[actor].block()
+				if figures.has(data["source"]):
+					figures[data["source"]].flinch()
+				_sfx.play("block")
+			else:
+				_hud.toast(HandView.blocked(data))
 		"bolt":
 			_bolt(data["from"], data["to"])
 			_swing(actor)
@@ -1934,6 +1948,7 @@ func _process(delta: float) -> void:
 			var gap: Vector3 = _camera.global_position - figures[id].position
 			figures[id].set_near(id != _my_id() and int(figures[id].data.get("rider", 0)) != _my_id() and Vector2(gap.x, gap.z).length() < 1.0 and gap.y > -0.5 and gap.y < 3.0)
 	_aim = _aiming.look()
+	_controls.look_closer(delta)
 	_show_held(delta)
 	_show_focus(delta)
 	_magic.refresh()
@@ -2210,6 +2225,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 	_hud.set_crosshair(sights, color)
 	_hud.zone.follow(self, sights and not _shown.has("shot"))
 	_hud.shot_zone.follow(self, sights)
+	_hud.block_bar.follow(self, sights)
 	var outcome := ""
 	if phase == "ended":
 		outcome = _epilogue(snap)

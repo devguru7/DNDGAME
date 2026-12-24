@@ -5,6 +5,7 @@ extends RefCounted
 ## core/forms.gd, companions core/pets.gd. The later beams of a warlock are in core/pact.gd.
 
 const C := preload("res://core/config.gd")
+const Skills := preload("res://core/skills.gd")
 
 ## name: what the log and the panel call it. dice: [count, sides, bonus]; the bonus is the
 ## ability of the class that carries it. two: the die when both hands hold it. harm: the type;
@@ -54,6 +55,11 @@ const LEFT := {
 const CHASE := {
 	"fighter": "longsword", "paladin": "longsword", "barbarian": "greataxe", "rogue": "shortsword", "ranger": "scimitar", "priest": "mace",
 	"bard": "dagger", "druid": "staff", "monk": "fist", "warlock": "pact",
+}
+## What a blow is met with by whoever has a bow or a spell in hand, or nothing that strikes; the others meet it with
+## what the left button strikes with.
+const GUARD := {
+	"rogue": "shortsword", "priest": "mace", "bard": "dagger", "druid": "staff", "warlock": "dagger", "wizard": "staff", "sorcerer": "dagger",
 }
 ## The plain weapon a caster has about them, for True Strike.
 const SIDEARM := {"bard": "dagger", "sorcerer": "dagger", "warlock": "dagger", "wizard": "staff"}
@@ -117,6 +123,11 @@ static func masters(key: String, mastery: String) -> bool:
 static func text(key: String) -> String:
 	var dice: Array = ALL[key]["dice"]
 	return "%dd%d" % [dice[0], dice[1]] + ("+%d" % dice[2] if dice[2] != 0 else "")
+
+
+## The bonus to hit with a weapon by one's own strength or skill, whatever the class casts its spells by.
+static func own_bonus(key: String, abilities: Dictionary) -> int:
+	return Skills.PROFICIENCY + int((ALL[key]["by"] as Array).map(func(ability: String) -> int: return Skills.modifier(int(abilities[ability]))).max())
 
 
 ## Problems in the table itself; an empty list means it is sound.

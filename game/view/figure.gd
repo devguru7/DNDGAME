@@ -723,6 +723,11 @@ func defend() -> void:
 	_motion.play("flinch" if form != "" else "guard" if kind in SHIELDS else "parry" if kind == "monk" else "ward")
 
 
+## The shield or the weapon goes up to meet a blow.
+func block() -> void:
+	_motion.play("flinch" if form != "" else "guard" if kind in SHIELDS else "parry")
+
+
 ## The shield goes forward with the whole body behind it.
 func shove() -> void:
 	_motion.play("nod" if form != "" else "bash" if kind in ["fighter", "priest", "paladin"] else ("heave" if kind == "barbarian" else "thrust"))

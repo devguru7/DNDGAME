@@ -16,6 +16,7 @@ const HandView := preload("res://view/hand_view.gd")
 
 const MOUSE_SPEED := 0.0028
 const PRECISE_SPEED := 0.45 # of that with the right button down
+const CLOSER_AFTER := 0.2 # in the new way a tap of the right button is a block, and held so many seconds it is a closer look
 const SHOWN_FIRST := 0.15 # seconds a place is shown before a quick tap spends anything
 
 ## action -> {"when": see _may, "down": the function for the key going down, "up": for the key let
@@ -49,6 +50,7 @@ const FIXED := {KEY_ESCAPE: "escape", KEY_F3: "meter", KEY_ENTER: "ready", KEY_K
 
 var view: Node
 var precise := false # the right button: a closer look, a slower mouse and no running
+var pressed_for := -1.0 # seconds the right button is down in the new way, -1 when it is not
 var held := 0 # the ability whose place is being shown
 var held_alt := false
 var held_for := 0.0
@@ -134,7 +136,11 @@ func _mouse(event: InputEvent) -> void:
 			drop_held()
 		elif event.pressed and view._spoken.stage == "confirm":
 			view._spoken.cancel(Spoken.REFUSED)
+		elif view._aiming.new_way() and not view.master and captured and event.pressed:
+			pressed_for = 0.0
+			block()
 		else:
+			pressed_for = -1.0
 			precise = event.pressed and captured
 	elif event is InputEventMouseButton and event.pressed:
 		match event.button_index:
@@ -203,6 +209,13 @@ func drop_held() -> void:
 	view._marker.finish()
 
 
+## Every frame: the right button held long enough brings the look closer.
+func look_closer(delta: float) -> void:
+	if pressed_for >= 0.0:
+		pressed_for += delta
+		precise = precise or pressed_for >= CLOSER_AFTER
+
+
 ## Every frame after the place is drawn: acts once the key is up and the place was seen.
 func act_held(delta: float) -> void:
 	if held == 0:
@@ -216,6 +229,7 @@ func act_held(delta: float) -> void:
 ## Nothing stays pressed in a window that lost the keyboard.
 func forget() -> void:
 	precise = false
+	pressed_for = -1.0
 	drop_held()
 	magic_down = false
 
@@ -242,6 +256,22 @@ func attack(aim: Dictionary) -> void:
 	view.client.send_command("attack", data)
 	if view._predictor.active() and view._my_state().get("attack_ready", 0) <= view._estimated_tick() and view._my_state().get("pact", {}).get("beams", 0) == 0:
 		view.figures[view._my_id()].swing("beam" if _beaming() else view._aiming.blade_now(aim), stroke)
+
+
+## The right button in the new way of fighting: whatever is in hand goes up against a blow. The server is told the moment
+## the player saw, with its fraction: a window is a few ticks wide.
+func block() -> void:
+	var state: Dictionary = view._my_state()
+	if not _may("fight") or state["hp"] <= 0 or view.client.snap.get("paused", false):
+		return
+	var tick: float = view._estimated_tick()
+	if state["prone"] or view.client.snap.get("block", {}).get("ready", 0) > tick: # the strip says why; a closer look needs no refusal
+		return
+	view.client.send_command("block", {"moment": tick})
+	if view._hud.block_bar.press(tick):
+		view._hud.toast("Блок не помог: поздно")
+	if view._predictor.active():
+		view.figures[view._my_id()].block()
 
 
 ## Whether the left button looses the warlock's beams.

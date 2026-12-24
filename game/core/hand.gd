@@ -3,6 +3,7 @@ extends RefCounted
 ## All its numbers, and the reckoning the server and the screen share. Angles are degrees over
 ## the floor, seen from whoever strikes.
 
+const C := preload("res://core/config.gd")
 const Reach := preload("res://core/reach.gd")
 
 # --- a blow at arm's length ----------------------------------------------------
@@ -45,6 +46,22 @@ const CHANCES := [0.05, 0.95]
 ## Whoever answers a blow only when it is worth it does so against one that may bring somebody down: what the setting
 ## is called then, by the word it answers with.
 const ANSWERS := {"shield": "Щит, если удар может свалить", "cut_save": "острое слово, если удар может свалить"}
+
+# --- a blow is met -------------------------------------------------------------
+
+## A block raised in time turns the whole blow aside: that of an arm, and an arrow too for whoever holds a shield.
+## In time is not earlier than so many seconds before it comes: [the bonus to hit of what it is met with, seconds],
+## straight lines between them, and past the last one it goes on as between the last two.
+const BLOCKS := [[0, 0.25], [5, 0.30], [7, 0.33], [9, 0.36]]
+## A block that has met nothing leaves the arm out of place: the next one not sooner than in so many ticks. After
+## one that has, at once.
+const BLOCK_PAUSE := 30
+## Whoever strikes has to be before the hero: so many degrees to each side of the look.
+const BLOCK_SIDE := 60.0
+## The press is judged by the moment the player saw, not older than so many ticks.
+const BLOCK_LATE := 6
+## Why a block would not help; the screen says it beforehand.
+const BLOCK_NOT := {"turn": "повернитесь к врагу", "prone": "лёжа не закрыться", "unseen": "врага не видно", "arrow": "стрелу держит только щит: уйдите с полосы"}
 
 # --- where a blow comes from ---------------------------------------------------
 
@@ -173,6 +190,21 @@ static func chance(bonus: float, armor: int, advantage: bool, disadvantage: bool
 ## So much of the damage, to the nearest whole number; a blow that has landed is never for nothing.
 static func weighed(total: int, part: float) -> int:
 	return maxi(1, roundi(total * part)) if total > 0 else 0
+
+
+## For how many seconds a block with this bonus stands.
+static func block_window(bonus: float) -> float:
+	var i := 1
+	while i < BLOCKS.size() - 1 and bonus > BLOCKS[i][0]:
+		i += 1
+	var from: Array = BLOCKS[i - 1]
+	var to: Array = BLOCKS[i]
+	return maxf(BLOCKS[0][1], remap(bonus, from[0], to[0], from[1], to[1]))
+
+
+## Whether a block raised at this moment meets a blow that comes at that one. Both in ticks, wide in seconds.
+static func meets(pressed: float, comes: float, wide: float) -> bool:
+	return pressed <= comes and comes - pressed <= wide * C.TPS + 0.001
 
 
 ## "×0,8" for the screen.

@@ -2,9 +2,9 @@ extends RefCounted
 ## The attacks of the monsters and of the lantern. Each is begun, shown for as long as C.MONSTERS says,
 ## and then comes true; what is shown on the floor lies in the match, in `hazards`. Coming true is two
 ## questions, one after the other: whom it finds (`found`) and what it does to them (`land`). Whoever is
-## to be given time to answer a blow is given it between the two, in `come_true`. When a monster
-## attacks is the business of sim/brain.gd, the blow itself of sim/blows.gd. Every function takes the
-## match.
+## to be given time to answer a blow is given it between the two, in `come_true`; a block that is already
+## up meets it there. When a monster attacks is the business of sim/brain.gd, the blow itself of
+## sim/blows.gd. Every function takes the match.
 
 const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
@@ -20,6 +20,7 @@ const Blows := preload("res://sim/blows.gd")
 const Powers := preload("res://sim/powers.gd")
 const Flight := preload("res://sim/flight.gd")
 const Hand := preload("res://sim/hand.gd")
+const Block := preload("res://sim/block.gd")
 const Gear := preload("res://sim/gear.gd")
 const Kindred := preload("res://sim/kindred.gd")
 const Warlock := preload("res://sim/warlock.gd")
@@ -214,7 +215,22 @@ static func advance(m: Node) -> void:
 
 ## body: null for the lantern, which is nobody's.
 static func come_true(m: Node, body: Actor, threat: Dictionary) -> void:
-	land(m, body, threat, found(m, body, threat))
+	var victims := found(m, body, threat)
+	var met := Block.met(m, body, threat, victims)
+	land(m, body, threat, victims.filter(func(actor: Actor) -> bool: return actor not in met), met)
+
+
+## The blows of arms and the arrows that are on their way: [who strikes, what come_true will be given, the tick].
+static func on_their_way(m: Node) -> Array[Array]:
+	var out: Array[Array] = []
+	for body: Actor in m.actors.values():
+		if body.is_foe() and not shoots(body) and body.windup_until > m.tick and body.can_act() and not hazard_of(m, body.id, "wave"):
+			out.append([body, SWING, body.windup_until])
+	for hazard: Dictionary in m.hazards:
+		var body: Actor = m.actors.get(hazard["owner"])
+		if hazard["kind"] == "aim" and body != null and body.can_act() and body.windup_until > 0:
+			out.append([body, hazard, hazard["until"]])
+	return out
 
 
 ## Whom it finds, where everybody stands now. Throws no dice and changes nothing.
@@ -229,15 +245,15 @@ static func found(m: Node, body: Actor, threat: Dictionary) -> Array[Actor]:
 	return _in_light(m, threat)
 
 
-## What it does to those it has found, whether there is anybody or not.
-static func land(m: Node, body: Actor, threat: Dictionary, victims: Array[Actor]) -> void:
+## What it does to those it has found, whether there is anybody or not. met: who has turned it aside.
+static func land(m: Node, body: Actor, threat: Dictionary, victims: Array[Actor], met: Array[Actor] = []) -> void:
 	if body != null:
 		Hand.opens(m, body)
 	match threat["kind"]:
 		"swing":
-			_swing(m, body, victims)
+			_swing(m, body, victims, met)
 		"aim":
-			_arrow(m, body, threat, victims)
+			_arrow(m, body, threat, victims, met)
 		"wave":
 			_wave(m, body, threat, victims)
 		"beam":
@@ -296,13 +312,13 @@ static func _in_light(m: Node, threat: Dictionary) -> Array[Actor]:
 	return out
 
 
-static func _swing(m: Node, body: Actor, victims: Array[Actor]) -> void:
+static func _swing(m: Node, body: Actor, victims: Array[Actor], met: Array[Actor]) -> void:
 	body.windup_until = 0
 	drop_hazards(m, body.id, "sector")
 	var move := body.move("attack")
 	var dice_set: Array = move["dice"]
 	if victims.is_empty():
-		m.emit("whiff", {"actor": body.id})
+		m.emit("whiff", {"actor": body.id} if met.is_empty() else {"actor": body.id, "met": true})
 	for victim: Actor in victims:
 		if m.guard_attacks:
 			Blows.strike(m, body, victim, move["name"], dice_set[0], dice_set[1], dice_set[2], false)
@@ -313,10 +329,13 @@ static func _swing(m: Node, body: Actor, victims: Array[Actor]) -> void:
 			m.mission.break_brace(m, id, str(body.stats["name"]))
 
 
-static func _arrow(m: Node, body: Actor, threat: Dictionary, victims: Array[Actor]) -> void:
+static func _arrow(m: Node, body: Actor, threat: Dictionary, victims: Array[Actor], met: Array[Actor]) -> void:
 	body.windup_until = 0
 	var move := body.move("attack")
 	var victim: Actor = null if victims.is_empty() else victims[0]
+	if not met.is_empty():
+		m.emit("arrow", {"actor": body.id, "from": body.eye(), "to": Flight.sights(met[0])})
+		return
 	if m.combat == Combat.NEW:
 		var past := _past_all(m, body, threat) if victim == null else {}
 		m.emit("arrow", {"actor": body.id, "from": body.eye(), "to": past["to"] if victim == null else Flight.sights(victim)})

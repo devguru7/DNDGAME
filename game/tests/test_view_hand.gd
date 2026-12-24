@@ -170,6 +170,7 @@ func _led(hero: Node, kind: String) -> void:
 		_view._aiming._sway.clear()
 		if case[2]:
 			_click(MOUSE_BUTTON_RIGHT)
+			t.check(await _until(func() -> bool: return _view._controls.precise, 60), "held, the right button brings the look closer")
 		var look := _drag(case[0])
 		t.check(Vector2(_view._yaw, _view._pitch).is_equal_approx(look), "%s: the look is at %.4f, %.4f, not %s" % [name, _view._yaw, _view._pitch, look])
 		if case[3] > 0.0:
