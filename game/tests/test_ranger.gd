@@ -620,6 +620,7 @@ func _hound_words() -> void:
 	hound.order = "stay"
 	_put(sim, HOUND, FREE + Vector3(-1, 0, -4))
 	_put(sim, GUARD, hound.position + Vector3(3, 0, 0))
+	sim.actors[GUARD].stats["moves"] = C.MONSTERS["keeper"]["moves"] # the guard with a borrowed wave
 	sim.start_wave(sim.actors[GUARD], Vector3(-1, 0, 0), 0)
 	spot = hound.position
 	_steps(sim, 30)

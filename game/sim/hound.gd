@@ -82,7 +82,7 @@ func _aside(m: Node, body: Actor, tick: int) -> bool:
 		if absf(body.position.y - from.y) > 1.5:
 			continue
 		if hazard["kind"] == "sector":
-			if to.length() < 3.0 and to.length() > 0.01:
+			if to.length() < float(hazard["length"]) + C.ACTOR_RADIUS and to.length() > 0.01:
 				intent = "отскакивает"
 				body.wish = to.normalized()
 				body.running = true

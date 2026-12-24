@@ -50,8 +50,6 @@ const KEEPER_ID := 102
 const EXTRA_ID := 103
 const SPAWNED_ID := 110 # monsters the game master brings in
 
-const HARM := {"hound": "piercing", "guard": "bludgeoning", "lookout": "piercing", "keeper": "bludgeoning"} # what the weapons of those do who are not in core/arms.gd
-
 var dice := Dice.new()
 var actors: Dictionary = {}
 var brains: Dictionary = {} # monster id -> Brain
@@ -146,7 +144,7 @@ func _spawn_placed(index: int) -> Actor:
 func spawn_keeper() -> void:
 	_remove(KEEPER_ID)
 	var keeper := _spawn_monster(KEEPER_ID, "keeper", Map.KEEPER_SPAWN, Map.ring_point(180.0), mission.odds)
-	brains[keeper.id].wave_at = tick + 240
+	brains[keeper.id].wave_at = tick + int(keeper.move("wave")["first"])
 	Gear.equip(self, KEEPER_ID)
 
 
@@ -884,7 +882,7 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 				return "Это умение смотрителя"
 			if tick < brains[actor_id].wave_at or hazard_of(actor_id, "wave") or actor.windup_until > tick:
 				return "Волна ещё не готова"
-			brains[actor_id].wave_at = tick + C.WAVE_EVERY
+			brains[actor_id].wave_at = tick + int(actor.move("wave")["every"])
 			start_wave(actor, actor.forward(), 0)
 			return ""
 	return "Неизвестная команда"
@@ -940,10 +938,12 @@ func _attack_command(actor: Actor, data: Dictionary) -> String:
 	if not actor.is_hero():
 		if tick < actor.attack_ready_at or actor.windup_until > tick or actor.prone:
 			return "Атака ещё не восстановилась"
-		if actor.kind == "lookout":
-			start_aim(actor, _hero_ahead(actor, 25.0, 15.0))
+		var move := actor.move("attack")
+		var ahead := _hero_ahead(actor, move["by_hand"]["length"], move["by_hand"]["angle"])
+		if move.get("warns", "") == "aim":
+			start_aim(actor, ahead)
 		else:
-			start_swing(actor, _hero_ahead(actor, C.REACH + 1.0, 75.0))
+			start_swing(actor, ahead)
 		return ""
 	if tick < actor.attack_ready_at and actor.beams.is_empty() and not (actor.kind == "sorcerer" and Sorcerer.hastes(actor, "sorcerous_burst")):
 		# One press shortly before recovery is remembered.
@@ -1294,7 +1294,7 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 	var total := 0
 	if hit:
 		var rolled := Rules.damage(dice, count, sides, bonus, critical)
-		if Kindred.savage(self, source, "piercing" if options.get("blade", false) else str(options.get("type", HARM.get(source.kind, ""))), options.has("spell")):
+		if Kindred.savage(self, source, "piercing" if options.get("blade", false) else str(options.get("type", source.move("attack").get("harm", ""))), options.has("spell")):
 			var again := Rules.damage(dice, count, sides, bonus, critical)
 			data["savage"] = [rolled["total"], again["total"]]
 			if again["total"] > rolled["total"]:
@@ -1335,7 +1335,7 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 		if target.is_hero() and Powers.dodges(self, source, target):
 			total = Rules.half(total)
 			data["dodged"] = true
-		var harm: String = options.get("type", HARM.get(source.kind, ""))
+		var harm: String = options.get("type", source.move("attack").get("harm", ""))
 		var turned := Monk.deflect(self, source, target, total, harm)
 		if turned > 0:
 			data["deflected"] = turned
@@ -1396,7 +1396,7 @@ func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, side
 	elif hit:
 		hurt(target, total, critical)
 		if data.get("deflected", 0) > 0 and total == 0:
-			Monk.give_back(self, target, source, ranged, options.get("type", HARM.get(source.kind, "")))
+			Monk.give_back(self, target, source, ranged, options.get("type", source.move("attack").get("harm", "")))
 		Paladin.seal(self, source, target, smite)
 		if data.has("doom") and target.in_fight():
 			target.fall_out()
@@ -1744,10 +1744,11 @@ func _cargo_impact() -> void:
 
 # --- monsters ----------------------------------------------------------------
 
-func _hero_ahead(body: Actor, reach: float, degrees: float) -> Actor:
+## angle: the whole arc in degrees.
+func _hero_ahead(body: Actor, reach: float, angle: float) -> Actor:
 	var best: Actor = null
 	for actor: Actor in _party():
-		if actor.in_fight() and actor.hidden == 0 and not actor.stray and body.flat_distance(actor.position) <= reach and _in_front(body, actor.position, degrees):
+		if actor.in_fight() and actor.hidden == 0 and not actor.stray and body.flat_distance(actor.position) <= reach and _in_front(body, actor.position, angle / 2):
 			if best == null or body.flat_distance(actor.position) < body.flat_distance(best.position):
 				best = actor
 	return best
@@ -1783,42 +1784,45 @@ func open_door() -> void:
 	arena.set_door(true)
 
 
-## A melee wind-up. The keeper's anchor sweeps a whole marked sector.
+## A melee wind-up. The keeper's anchor sweeps a whole marked sector. The numbers of every blow
+## are in C.MONSTERS.
 func start_swing(body: Actor, target: Actor) -> void:
 	if tick < body.attack_ready_at or body.windup_until > tick or body.prone:
 		return
 	if target != null:
 		body.face_towards(target.position)
+	var move := body.move("attack")
 	body.attack_ready_at = tick + int(body.stats["interval"])
-	body.windup_until = tick + int(body.stats["windup"])
+	body.windup_until = tick + int(move["windup"])
 	body.windup_target = target.id if target != null else 0
-	if body.kind == "keeper":
-		_warn({"kind": "sector", "owner": body.id, "from": body.position, "dir": body.forward(), "length": 2.6, "width": 100.0, "until": body.windup_until})
+	if move.has("warns"):
+		_warn({"kind": move["warns"], "owner": body.id, "from": body.position, "dir": body.forward(), "length": move["length"], "width": move["angle"], "until": body.windup_until})
 	emit("windup", {"actor": body.id, "until": body.windup_until})
 
 
 func _resolve_swing(body: Actor) -> void:
 	body.windup_until = 0
 	_drop_hazards(body.id, "sector")
-	var dice_set: Array = body.stats["dice"]
+	var move := body.move("attack")
+	var dice_set: Array = move["dice"]
 	var victims: Array = []
-	if body.kind == "keeper":
+	if move.has("warns"):
 		for actor: Actor in _party():
-			if not actor.dead and not Ailments.charmed_by(body, actor) and body.flat_distance(actor.position) <= 2.6 + actor.radius and _level(body, actor.position.y) and _in_front(body, actor.position, 50.0) and line_clear(body.eye(), actor.eye()):
+			if not actor.dead and not Ailments.charmed_by(body, actor) and body.flat_distance(actor.position) <= float(move["length"]) + actor.radius and _level(body, actor.position.y) and _in_front(body, actor.position, move["angle"] / 2) and line_clear(body.eye(), actor.eye()):
 				victims.append(actor)
 	else:
 		var target: Actor = actors.get(body.windup_target)
-		if target != null and not target.dead and not Ailments.charmed_by(body, target) and in_reach(body, target.position, target.radius) and _level(body, target.position.y) and _in_front(body, target.position, 60.0) and line_clear(body.eye(), target.eye()):
+		if target != null and not target.dead and not Ailments.charmed_by(body, target) and body.flat_distance(target.position) <= float(move["length"]) + target.radius and _level(body, target.position.y) and _in_front(body, target.position, move["angle"] / 2) and line_clear(body.eye(), target.eye()):
 			victims.append(target)
 	if victims.is_empty():
 		emit("whiff", {"actor": body.id})
 	for victim: Actor in victims:
 		if guard_attacks:
-			_roll_attack(body, victim, "Якорь" if body.kind == "keeper" else "Удар стража", dice_set[0], dice_set[1], dice_set[2], false)
+			_roll_attack(body, victim, move["name"], dice_set[0], dice_set[1], dice_set[2], false)
 	# A heavy blow tears an iron brace off at once.
 	for id: String in Map.BRACES:
 		var point: Vector3 = Map.BRACES[id]["point"]
-		if mission.braces[id] > 0 and body.flat_distance(point) <= C.REACH + 0.6 and _level(body, point.y - 1.0) and _in_front(body, point, 55.0) and line_clear(body.eye(), point):
+		if mission.braces[id] > 0 and body.flat_distance(point) <= C.BRACE_BLOW["length"] and _level(body, point.y - 1.0) and _in_front(body, point, C.BRACE_BLOW["angle"] / 2) and line_clear(body.eye(), point):
 			mission.break_brace(self, id, str(body.stats["name"]))
 
 
@@ -1828,10 +1832,11 @@ func start_aim(body: Actor, target: Actor) -> void:
 		return
 	if target != null:
 		body.face_towards(target.position)
+	var move := body.move("attack")
 	body.attack_ready_at = tick + int(body.stats["interval"])
-	body.windup_until = tick + int(body.stats["windup"])
-	_warn({"kind": "aim", "owner": body.id, "from": body.position, "dir": body.forward(), "length": 30.0, "width": 1.4,
-		"until": body.windup_until, "lock_at": body.windup_until - 12, "target": target.id if target != null else 0,
+	body.windup_until = tick + int(move["windup"])
+	_warn({"kind": move["warns"], "owner": body.id, "from": body.position, "dir": body.forward(), "length": move["length"], "width": move["width"],
+		"until": body.windup_until, "lock_at": body.windup_until - int(move["lock"]), "target": target.id if target != null else 0,
 		"rise": (target.position.y - body.position.y) if target != null else 0.0})
 	emit("aim", {"actor": body.id, "until": body.windup_until})
 
@@ -1840,28 +1845,30 @@ func _loose(body: Actor, hazard: Dictionary) -> void:
 	body.windup_until = 0
 	var from: Vector3 = body.position
 	var dir: Vector3 = hazard["dir"]
+	var move := body.move("attack")
 	var victim: Actor = null
-	var nearest := 30.0
+	var nearest: float = move["length"]
 	for actor: Actor in _party():
 		var at := along(from, dir, actor.position)
-		if actor.in_fight() and at.x > 0.0 and at.x < nearest and at.y <= 0.7 and line_clear(body.eye(), actor.eye()):
+		if actor.in_fight() and at.x > 0.0 and at.x < nearest and at.y <= move["width"] / 2 and line_clear(body.eye(), actor.eye()):
 			victim = actor
 			nearest = at.x
-	var to: Vector3 = victim.eye() if victim != null else body.eye() + dir * 30.0
+	var to: Vector3 = victim.eye() if victim != null else body.eye() + dir * float(move["length"])
 	var query := PhysicsRayQueryParameters3D.create(body.eye(), to, C.SOLID)
 	var wall := get_world_3d().direct_space_state.intersect_ray(query)
 	emit("arrow", {"actor": body.id, "from": body.eye(), "to": to if wall.is_empty() else wall["position"]})
 	if victim != null and guard_attacks and not Ailments.charmed_by(body, victim):
-		var dice_set: Array = body.stats["dice"]
-		_roll_attack(body, victim, "Стрела", dice_set[0], dice_set[1], dice_set[2], true, {"arrow": true})
+		var dice_set: Array = move["dice"]
+		_roll_attack(body, victim, move["name"], dice_set[0], dice_set[1], dice_set[2], true, {"arrow": true})
 
 
 func start_wave(body: Actor, direction: Vector3, target: int) -> void:
 	var dir := Vector3(direction.x, 0, direction.z).normalized()
+	var move := body.move("wave")
 	body.windup_until = tick + mission.wave_warning()
 	body.windup_target = 0
-	_warn({"kind": "wave", "owner": body.id, "from": body.position, "dir": dir, "length": C.WAVE_LENGTH, "width": C.WAVE_WIDTH,
-		"until": body.windup_until, "lock_at": body.windup_until - C.WAVE_LOCK, "target": target})
+	_warn({"kind": move["warns"], "owner": body.id, "from": body.position, "dir": dir, "length": move["length"], "width": move["width"],
+		"until": body.windup_until, "lock_at": body.windup_until - int(move["lock"]), "target": target})
 	emit("wave_warning", {"actor": body.id, "until": body.windup_until})
 
 
@@ -1879,30 +1886,31 @@ func _area(victims: Array, total: int, dc: int, half_on_save: bool, covers := {}
 
 func _break_wave(body: Actor, hazard: Dictionary) -> void:
 	body.windup_until = 0
+	var move := body.move("wave")
 	var from: Vector3 = hazard["from"]
 	var dir: Vector3 = hazard["dir"]
 	var caught: Array = []
 	for actor: Actor in _party():
 		var at := along(from, dir, actor.position)
-		if not actor.dead and at.x >= 0.0 and at.x <= C.WAVE_LENGTH and at.y <= C.WAVE_WIDTH / 2 + actor.radius * 0.5 and absf(actor.position.y - from.y) < 1.2 and line_clear(body.eye(), actor.eye()):
+		if not actor.dead and at.x >= 0.0 and at.x <= move["length"] and at.y <= move["width"] / 2 + actor.radius * 0.5 and absf(actor.position.y - from.y) < 1.2 and line_clear(body.eye(), actor.eye()):
 			caught.append(actor)
-	var total := Kindred.weaken(self, body, Finale.blow(body.stats, Rules.total(dice.rolls(3, 6))))
+	var total := Kindred.weaken(self, body, Finale.blow(body.stats, Rules.total(dice.rolls(move["dice"][0], move["dice"][1])) + int(move["dice"][2])))
 	if not guard_attacks:
 		caught = []
 	var covers := {}
 	for actor: Actor in caught:
 		covers[actor.id] = Cover.behind(get_world_3d().direct_space_state, body.eye(), actor.position, actor.tall / 1.8)
-	var victims := _area(caught, total, C.WAVE_DC, true, covers, "bludgeoning")
+	var victims := _area(caught, total, move["dc"], true, covers, move["harm"])
 	Gear.douse(self, body, "wave")
 	for entry: Dictionary in victims:
 		var actor: Actor = actors[entry["actor"]]
 		Gear.douse(self, actor, "wave")
 		if not entry["saved"] and not actor.dead:
-			_push(actor, dir * C.WAVE_PUSH)
+			_push(actor, dir * float(move["push"]))
 		if int(entry["damage"]) > 0:
 			Kindred.answer(self, actor, body)
 			Warlock.rebuke(self, actor, body)
-	emit("wave", {"total": total, "dc": C.WAVE_DC, "victims": victims, "from": from, "dir": dir})
+	emit("wave", {"total": total, "dc": move["dc"], "victims": victims, "from": from, "dir": dir})
 
 
 ## The lantern turns towards one of the heroes and will flash along the floor.
@@ -1926,7 +1934,7 @@ func _flash(hazard: Dictionary) -> void:
 		var at := along(from, hazard["dir"], actor.position)
 		if not actor.dead and at.x >= -0.5 and at.x <= float(hazard["length"]) + 0.5 and at.y <= C.BEAM_WIDTH / 2 and absf(actor.position.y - from.y) < 1.2:
 			caught.append(actor)
-	var total := Rules.total(dice.rolls(2, 6))
+	var total := Rules.total(dice.rolls(C.BEAM_DICE[0], C.BEAM_DICE[1]))
 	if not guard_attacks:
 		caught = []
 	emit("beam", {"total": total, "dc": C.BEAM_DC, "victims": _area(caught, total, C.BEAM_DC, false, {}, "radiant")})
@@ -2145,7 +2153,7 @@ func _chase(attacker: Actor, mover: Actor) -> void:
 		_roll_attack(attacker, mover, beast["weapon"] + " вдогонку", beast["dice"][0], beast["dice"][1], beast["dice"][2], false, {"type": beast["harm"]})
 		return
 	if not Arms.CHASE.has(attacker.kind): # a monster
-		var dice_set: Array = attacker.stats["dice"]
+		var dice_set: Array = attacker.move("attack")["dice"]
 		_roll_attack(attacker, mover, "Удар вдогонку", dice_set[0], dice_set[1], dice_set[2], false)
 		return
 	var key: String = Arms.CHASE[attacker.kind]

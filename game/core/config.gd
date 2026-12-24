@@ -69,8 +69,10 @@ const WAVE_PUSH := 3.0
 const BEAM_WARNING := 60
 const BEAM_WIDTH := 2.0
 const BEAM_DC := 13
+const BEAM_DICE := [2, 6]
 const BRACE_AC := 19
 const BRACE_HP := 5
+const BRACE_BLOW := {"length": REACH + 0.6, "angle": 110.0} # where a heavy blow of a monster tears one off
 const LOCK_DC := 15
 const LOCK_TICKS := 120
 const TURN_TICKS := 60
@@ -408,23 +410,53 @@ const HOUND := { # SRD 5.2.1, page 357: Mastiff
 const HOUND_NAMES := {"trail": "Искра", "heron": "Рыжик", "ice": "Буран"}
 const MONSTER_LIMIT := 8
 
-## radius and speed describe the body; dice is [count, sides, bonus] of the weapon.
+## radius and speed describe the body; memory: ticks it looks for whoever it has lost from sight;
+## mirror: how many metres nearer whoever works at a mirror seems to it in the second phase.
+## moves: what it can do. "attack" is the ordinary blow, the one the master's attack key and the
+## blow at whoever walks away use too; the others are named by whoever asks for them. In a move:
+##   name for the attack roll in the log, harm the type of damage, dice [count, sides, bonus],
+##   windup: ticks between the first sign of it and the blow;
+##   warns: the shape everybody sees on the floor while it winds up, the kind of a hazard. "sector"
+##     strikes all in it, "aim" the first on the line, "wave" all in the strip, who save against
+##     dc. Without it the blow is for one body, and for nobody else;
+##   length: metres it goes, for a blow and a sector plus the radius of the body struck;
+##   angle: degrees of the whole arc for a blow and a sector; width: metres of a line or a strip;
+##   lock: ticks before the end when the shape stops following its target;
+##   decide: [from, to] metres to the target at which the monster begins; without it, as soon as
+##     the blow reaches. stand: [the distance a shooter likes best, the one beyond which it comes
+##     closer between two shots];
+##   by_hand: how far and in what arc the master's attack key looks for a target;
+##   every, first: ticks between two of them and before the first one; push: metres.
 const MONSTERS := {
 	"guard": {
 		"name": "Страж цепи", "type": "humanoid", "max_hp": 44, "ac": 15, "str_save": 3, "dex_save": 2, "con_save": 1, "int_save": 0, "wis_save": 1, "cha_save": 0, "athletics": 3,
-		"perception": 3, "attack": 5, "dice": [1, 8, 3], "windup": GUARD_WINDUP, "interval": GUARD_INTERVAL,
-		"radius": 0.4, "speed": WALK_SPEED, "sight": GUARD_SIGHT,
+		"perception": 3, "attack": 5, "interval": GUARD_INTERVAL,
+		"radius": 0.4, "speed": WALK_SPEED, "sight": GUARD_SIGHT, "memory": 4 * TPS,
+		"moves": {
+			"attack": {"name": "Удар стража", "harm": "bludgeoning", "dice": [1, 8, 3], "windup": GUARD_WINDUP, "length": REACH, "angle": 120.0,
+				"by_hand": {"length": REACH + 1.0, "angle": 150.0}},
+		},
 	},
 	"lookout": {
 		"name": "Дозорный", "type": "humanoid", "max_hp": 26, "ac": 13, "str_save": 0, "dex_save": 3, "con_save": 1, "int_save": 0, "wis_save": 2, "cha_save": 0, "athletics": 0,
-		"perception": 4, "attack": 5, "dice": [1, 6, 3], "windup": 27, "interval": 90,
-		"radius": 0.4, "speed": 4.0, "sight": 20.0,
+		"perception": 4, "attack": 5, "interval": 90,
+		"radius": 0.4, "speed": 4.0, "sight": 20.0, "memory": 4 * TPS,
+		"moves": {
+			"attack": {"name": "Стрела", "harm": "piercing", "dice": [1, 6, 3], "windup": 27, "warns": "aim", "length": 30.0, "width": 1.4, "lock": 12,
+				"decide": [5.0, 18.0], "stand": [11.0, 16.0], "by_hand": {"length": 25.0, "angle": 30.0}},
+		},
 	},
 	"keeper": { # core/finale.gd puts health, interval and might over this by the size of the party
 		"name": "Смотритель отлива", "type": "construct", "max_hp": 130, "ac": 16, "str_save": 5, "dex_save": 2, "con_save": 4, "int_save": 1, "wis_save": 3, "cha_save": 2,
-		"athletics": 5, "perception": 5, "attack": 6, "dice": [2, 6, 3], "windup": 33, "interval": 90,
-		"radius": 0.7, "speed": 3.0, "sight": 30.0,
+		"athletics": 5, "perception": 5, "attack": 6, "interval": 90,
+		"radius": 0.7, "speed": 3.0, "sight": 30.0, "memory": 4 * TPS, "mirror": 12.0,
 		"resist": ["cold"], "immune": ["poison"], # it has stood in the winter sea for years and does not breathe
+		"moves": {
+			"attack": {"name": "Якорь", "harm": "bludgeoning", "dice": [2, 6, 3], "windup": 33, "warns": "sector", "length": 2.6, "angle": 100.0,
+				"decide": [0.0, 2.3], "by_hand": {"length": REACH + 1.0, "angle": 150.0}},
+			"wave": {"harm": "bludgeoning", "dice": [3, 6, 0], "dc": WAVE_DC, "windup": WAVE_WARNING, "warns": "wave", "length": WAVE_LENGTH, "width": WAVE_WIDTH,
+				"lock": WAVE_LOCK, "every": WAVE_EVERY, "first": 240, "push": WAVE_PUSH},
+		},
 	},
 }
 

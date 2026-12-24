@@ -38,8 +38,8 @@ var _repath_at := 0
 func _score(match_node: Node, body: Actor, actor: Actor) -> float:
 	var score := -body.flat_distance(actor.position) - absf(body.position.y - actor.position.y) * 2.0
 	# In its second phase the keeper goes after whoever works at a mirror.
-	if body.kind == "keeper" and match_node.mission.phase2 and match_node.mission.near_mirror(actor):
-		score += 12.0
+	if body.stats.has("mirror") and match_node.mission.phase2 and match_node.mission.near_mirror(actor):
+		score += float(body.stats["mirror"])
 	return score - float(NUISANCE.get(actor.kind, 0.0))
 
 
@@ -191,7 +191,7 @@ func think(match_node: Node, body: Actor, tick: int) -> void:
 			return
 	if target != null:
 		last_seen = target.position
-		search_until = tick + 4 * C.TPS
+		search_until = tick + int(body.stats["memory"])
 		body.face_towards(target.position)
 		errand_until = 0
 	elif errand_until > tick:
@@ -223,10 +223,19 @@ func think(match_node: Node, body: Actor, tick: int) -> void:
 			_guard(match_node, body, target, tick)
 
 
+## Whether it begins its ordinary blow from here.
+static func in_range(body: Actor, target: Actor) -> bool:
+	var move := body.move("attack")
+	var distance := body.flat_distance(target.position)
+	if move.has("decide"):
+		return distance >= move["decide"][0] and distance <= move["decide"][1]
+	return distance <= float(move["length"]) + target.radius
+
+
 func _guard(match_node: Node, body: Actor, target: Actor, tick: int) -> void:
 	var goal := home
 	if target != null:
-		if match_node.in_reach(body, target.position, target.radius):
+		if in_range(body, target):
 			intent = "бьёт: %s" % target.stats["name"]
 			if tick >= body.attack_ready_at:
 				match_node.start_swing(body, target)
@@ -264,15 +273,16 @@ func _walk(match_node: Node, body: Actor, goal: Vector3, tick: int, idle_there: 
 	steer(match_node, body, goal, tick)
 
 
-## A spot with a view of the focus, 8–16 m away, not already taken by a colleague.
+## A spot with a view of the focus, about as far as this shooter likes, not already taken by a colleague.
 func choose_post(match_node: Node, body: Actor, focus: Vector3) -> Vector3:
 	var best := body.position
 	var best_score := -INF
+	var liked: float = body.move("attack")["stand"][0]
 	for spot: Vector3 in Map.posts(body.position.y > 2.0):
 		if not match_node.line_clear(spot + Vector3(0, 1.5, 0), focus + Vector3(0, 1.5, 0)) or match_node.post_taken(body.id, spot) or match_node.Grimoire.harmful(match_node, spot):
 			continue
 		var distance := Vector2(spot.x - focus.x, spot.z - focus.z).length()
-		var score := -absf(distance - 11.0) - body.flat_distance(spot) * 0.3
+		var score := -absf(distance - liked) - body.flat_distance(spot) * 0.3
 		if score > best_score:
 			best_score = score
 			best = spot
@@ -282,12 +292,13 @@ func choose_post(match_node: Node, body: Actor, focus: Vector3) -> Vector3:
 func _lookout(match_node: Node, body: Actor, target: Actor, tick: int) -> void:
 	if target != null:
 		var distance := body.flat_distance(target.position)
-		if distance >= 5.0 and distance <= 18.0 and tick >= body.attack_ready_at:
+		var move := body.move("attack")
+		if in_range(body, target) and tick >= body.attack_ready_at:
 			intent = "целится: %s" % target.stats["name"]
 			post = body.position
 			match_node.start_aim(body, target)
 			return
-		if distance < 5.0 or distance > 16.0:
+		if distance < move["decide"][0] or distance > move["stand"][1]:
 			if not post.is_finite() or body.flat_distance(post) < 0.5 or tick % 30 == 0:
 				post = choose_post(match_node, body, target.position)
 			intent = "меняет позицию"
@@ -314,11 +325,11 @@ func _keeper(match_node: Node, body: Actor, target: Actor, tick: int) -> void:
 		_walk(match_node, body, last_seen if tick < search_until else home, tick, true)
 		return
 	if tick >= wave_at and match_node.mission.wave_allowed(tick):
-		wave_at = tick + C.WAVE_EVERY
+		wave_at = tick + int(body.move("wave")["every"])
 		intent = "поднимает волну"
 		match_node.start_wave(body, target.position - body.position, target.id)
 		return
-	if body.flat_distance(target.position) <= 2.3 and absf(body.position.y - target.position.y) < 1.2:
+	if in_range(body, target) and absf(body.position.y - target.position.y) < 1.2:
 		intent = "замахивается якорем: %s" % target.stats["name"]
 		if tick >= body.attack_ready_at:
 			match_node.start_swing(body, target)

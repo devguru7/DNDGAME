@@ -269,6 +269,7 @@ func _known() -> void:
 	t.check(_gain(sim, throw, ["dagger_1", "bracers_archery"]) == [1, 1], "a fine dagger is fine in the air, and is no arrow")
 	Magic._hold(sim, sim.actors[HERO], "wind_wall", 3, [], {"at": sim.actors[HERO].position + Vector3(0.6, 0, 0), "dir": Vector3(0, 0, 1)})
 	sim.take_events()
+	sim.actors[GUARD].stats["moves"] = C.MONSTERS["lookout"]["moves"] # the guard with a borrowed bow
 	sim._loose(sim.actors[GUARD], {"dir": Vector3(-1, 0, 0)})
 	t.check(_told(sim, "grim_guard").get("spell", "") == "wind_wall", "the arrow of a lookout is an arrow too")
 	sim.get_parent().queue_free()

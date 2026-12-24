@@ -91,7 +91,7 @@ func _rhythm(sim: Match, ticks: int) -> Array:
 
 
 func _table() -> void:
-	var windup: int = C.MONSTERS["keeper"]["windup"]
+	var windup: int = C.MONSTERS["keeper"]["moves"]["attack"]["windup"]
 	t.check(windup == 33 and Finale.used == "party", "a wind-up of 1.1 s, and the finale of the size of the party is the one in use")
 	for heroes: int in WANTED:
 		var odds := Finale.odds(heroes)

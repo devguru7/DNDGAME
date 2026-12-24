@@ -359,6 +359,11 @@ func is_foe() -> bool:
 	return C.MONSTERS.has(kind)
 
 
+## The numbers of what a monster can do, from C.MONSTERS; empty for everybody else.
+func move(id: String) -> Dictionary:
+	return stats.get("moves", {}).get(id, {})
+
+
 ## Still a party to the fight: may be struck, helped and counted, even when helpless.
 func in_fight() -> bool:
 	return not dead and not captured and hp > 0 and not gone()

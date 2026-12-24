@@ -88,7 +88,7 @@ func _known(id: String) -> bool:
 
 
 func wave_warning() -> int:
-	return C.WAVE_WARNING + (C.FOREWARNED if _known("foam") else 0)
+	return int(C.MONSTERS["keeper"]["moves"]["wave"]["windup"]) + (C.FOREWARNED if _known("foam") else 0)
 
 
 func turn_ticks() -> int:

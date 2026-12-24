@@ -285,7 +285,7 @@ func _mirrors() -> void:
 	keeper.attack_ready_at = 0
 	sim.start_swing(keeper, null)
 	t.check(sim.snapshot(false, FIGHTER)["mission"]["hazards"].any(func(hazard: Dictionary) -> bool: return hazard["kind"] == "sector"), "the anchor's sector is shown to everyone")
-	_steps(sim, int(C.MONSTERS["keeper"]["windup"]) + 1)
+	_steps(sim, int(C.MONSTERS["keeper"]["moves"]["attack"]["windup"]) + 1)
 	t.check(sim.mission.braces[NORTH] == 0, "a strike into the sector breaks the brace")
 	_at_mirror(sim, WIZARD, NORTH)
 	sim.command(WIZARD, "use", {})
@@ -342,7 +342,7 @@ func _keeper() -> void:
 	keeper.attack_ready_at = 0
 	sim.start_swing(keeper, fighter)
 	sim.dice.script_faces([2])
-	log = _steps(sim, int(C.MONSTERS["keeper"]["windup"]) + 1)
+	log = _steps(sim, int(C.MONSTERS["keeper"]["moves"]["attack"]["windup"]) + 1)
 	t.check(_of(log, "attack").size() == 1, "behind the sector is safe")
 	# Phase two also starts at half health, once.
 	sim.hurt(keeper, keeper.max_hp / 2, false)
@@ -392,13 +392,13 @@ func _lookout() -> void:
 	t.check(_of(log, "aim").size() == 1, "the lookout shows where it will shoot")
 	t.check(sim.snapshot(false, FIGHTER)["mission"]["hazards"][0]["kind"] == "aim", "the line is visible to heroes")
 	sim.dice.script_faces([15, 4])
-	log = _steps(sim, int(C.MONSTERS["lookout"]["windup"]))
+	log = _steps(sim, int(C.MONSTERS["lookout"]["moves"]["attack"]["windup"]))
 	t.check(_of(log, "arrow").size() == 1 and fighter.hp == 49 - 7, "+5 to hit, 1d6+3: %d" % fighter.hp)
 	# Stepping out of the locked line avoids the arrow altogether.
 	for tick in 200:
 		if not _of(_steps(sim, 1), "aim").is_empty():
 			break
-	_steps(sim, int(C.MONSTERS["lookout"]["windup"]) - 10)
+	_steps(sim, int(C.MONSTERS["lookout"]["moves"]["attack"]["windup"]) - 10)
 	_at(sim, FIGHTER, Vector3(-2, 0, -2))
 	log = _steps(sim, 12)
 	t.check(_of(log, "arrow").size() == 1 and _of(log, "attack").is_empty() and fighter.hp == 42, "a sidestep beats the arrow")
