@@ -15,6 +15,7 @@ const Map := preload("res://core/map.gd")
 const Reach := preload("res://core/reach.gd")
 
 var view: Node
+var _sway: Array = [] # the last movements of the mouse: [msec, degrees over the screen]
 
 
 func setup(game_view: Node) -> void:
@@ -128,6 +129,29 @@ func look() -> Dictionary:
 ## Where the hero looks, over the floor.
 func way() -> Vector3:
 	return Vector3(-sin(view._yaw), 0, -cos(view._yaw))
+
+
+## The mouse has moved: so many radians of the look, to the right and down.
+func sway(turn: Vector2) -> void:
+	var now := Time.get_ticks_msec()
+	_sway = _sway.filter(func(step: Array) -> bool: return now - step[0] <= Hand.SWAY_MSEC)
+	_sway.append([now, turn * rad_to_deg(1.0)])
+
+
+## Where a blow of the left button would come from right now, a key of Hand.STROKES; "" when it is no
+## blow at arm's length, and always in the old way.
+func stroke(aim: Dictionary) -> String:
+	var me: Dictionary = view._my_state()
+	if not new_way() or view.master or me.is_empty():
+		return ""
+	# With nobody at hand a ranger shoots, whichever weapon was the last.
+	if not aim.has("struck") and me["form"] == "" and (me["kind"] == "ranger" or Arms.ALL[Arms.left(me["kind"], me["weapon"])].has("far")):
+		return ""
+	var sum := Vector2.ZERO
+	for step: Array in _sway:
+		if Time.get_ticks_msec() - step[0] <= Hand.SWAY_MSEC:
+			sum += step[1]
+	return Hand.stroke(sum)
 
 
 func new_way() -> bool:

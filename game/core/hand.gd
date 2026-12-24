@@ -30,6 +30,17 @@ const OPEN_TICKS := 24
 ## The crosshair is over the shoulder, so the blow may point aside from the look, but not further.
 const TURN := 40.0
 
+# --- where a blow comes from ---------------------------------------------------
+
+## The blade goes where the mouse goes: to the right means a stroke from the left. It changes no
+## number yet: it is told and seen, for whoever learns to meet a blow by its side.
+const STROKES := {"left": "слева", "right": "справа", "over": "сверху", "thrust": "прямо"}
+const THRUST := "thrust" # a still mouse, and whoever says nothing of it
+## Only so long before the press the mouse is looked at, and it has to go at least so many degrees
+## of the look (at the player's own mouse speed): less is a hand that trembles.
+const SWAY_MSEC := 200
+const SWAY_LEAST := 3.0
+
 
 ## Degrees forgiven beyond the body.
 static func grace(bonus: float, advantage: bool, disadvantage: bool) -> float:
@@ -50,6 +61,15 @@ static func line(from: Vector3, look: Vector3, point: Vector3) -> Vector3:
 		return look
 	var turn := rad_to_deg(look.signed_angle_to(to, Vector3.UP))
 	return look.rotated(Vector3.UP, deg_to_rad(clampf(turn, -TURN, TURN)))
+
+
+## Which stroke a movement of the mouse is. sway: degrees over the screen, to the right and down.
+static func stroke(sway: Vector2) -> String:
+	if not sway.is_finite() or sway.length() < SWAY_LEAST:
+		return THRUST
+	if absf(sway.x) >= absf(sway.y):
+		return "left" if sway.x > 0.0 else "right"
+	return "over" if sway.y > 0.0 else THRUST
 
 
 ## How far from the middle of this body the line of the blow passes.

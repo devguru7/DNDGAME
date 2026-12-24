@@ -47,6 +47,7 @@ const SituationsView := preload("res://view/situations_view.gd")
 const GearView := preload("res://view/gear_view.gd")
 const Grimoire := preload("res://core/grimoire.gd")
 const GrimoireView := preload("res://view/grimoire_view.gd")
+const Hand := preload("res://core/hand.gd")
 const HandView := preload("res://view/hand_view.gd")
 const PetsView := preload("res://view/pets_view.gd")
 const Situations := preload("res://core/situations.gd")
@@ -409,9 +410,9 @@ func _estimated_tick() -> float:
 
 ## Own attacks animate on the press; the server's echo must not restart them.
 ## own_too: a blow that followed by itself, so nobody drew it when a key went down.
-func _swing(actor: int, move := "", own_too := false) -> void:
+func _swing(actor: int, move := "", own_too := false, stroke := "") -> void:
 	if figures.has(actor) and (own_too or not (actor == _my_id() and _predictor.active())):
-		figures[actor].swing(move)
+		figures[actor].swing(move, stroke)
 
 
 ## What somebody is busy with, for the log (0) or for the one who does it (1).
@@ -443,6 +444,8 @@ func _hide(id: int, element: String) -> String:
 func _dice(data: Dictionary) -> String:
 	var text := HandView.told(data) if data.has("clean") else "%d + %d = %d против КД %d · %s" % [data["face"], data["bonus"], data["face"] + data["bonus"], data["ac"],
 		("крит" if data["crit"] else "попадание") if data["hit"] else "промах"]
+	if data.has("stroke"):
+		text = Hand.STROKES[data["stroke"]] + " · " + text
 	if data.get("cover", 0) > 0:
 		text += " (укрытие +%d)" % data["cover"]
 	if data.has("damage"):
@@ -519,9 +522,9 @@ func _on_event(event: Dictionary) -> void:
 			elif GrimoireView.cast_already(data["weapon"]): # see "grimoire"
 				_tome.strike(actor, data["weapon"], int(str(data["target"])) if str(data["target"]).is_valid_int() else 0)
 			elif smite.is_empty():
-				_swing(actor, move, data.get("series", false))
+				_swing(actor, move, data.get("series", false), data.get("stroke", ""))
 			elif figures.has(actor):
-				figures[actor].smite(smite["kind"])
+				figures[actor].smite(smite["kind"], data.get("stroke", ""))
 			var rope: bool = str(data["target"]) == "rope"
 			var lock: bool = str(data["target"]) == "brace"
 			var target_name := "верёвка" if rope else (str(Map.BRACES[data["brace"]]["name"]) if lock else _who(data["target"]))
@@ -571,7 +574,7 @@ func _on_event(event: Dictionary) -> void:
 			var word := _verdict(data)
 			_float_text(target, word[0], word[1], spot + Vector3(0, 0.6, 0), word[2])
 		"whiff":
-			_swing(actor, data.get("move", ""), data.get("series", false))
+			_swing(actor, data.get("move", ""), data.get("series", false), data.get("stroke", ""))
 			if actor == _my_id():
 				_hud.toast(("Удар шквала ушёл в воздух" if data.get("series", false) else "Не достали: подойдите ближе") if data.get("move", "") != "" else "Клинок не достал: подойдите ближе")
 			_sfx.play("swing")

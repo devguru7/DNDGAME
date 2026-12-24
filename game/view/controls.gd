@@ -119,10 +119,11 @@ func _may(when: String) -> bool:
 func _mouse(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		view.get_viewport().gui_release_focus() # a click in the world leaves the text field
-	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	var captured := _captured()
 	if event is InputEventMouseMotion:
 		if view._controls_body() and captured:
 			var speed: float = MOUSE_SPEED * float(Settings.read("mouse")) * (PRECISE_SPEED if precise else 1.0)
+			view._aiming.sway(event.relative * MOUSE_SPEED * float(Settings.read("mouse")) * Vector2(1.0, -1.0 if Settings.read("invert") else 1.0))
 			view._yaw = wrapf(view._yaw - event.relative.x * speed, -PI, PI)
 			view._pitch = clampf(view._pitch - event.relative.y * speed * (-1.0 if Settings.read("invert") else 1.0), -1.3 if view._first else -1.1, 1.3 if view._first else 0.7)
 		elif view.master and event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
@@ -151,6 +152,11 @@ func _mouse(event: InputEvent) -> void:
 					view._capture(true) # the first click only takes the mouse
 				else:
 					strike()
+
+
+## Whether the mouse turns the look instead of moving a pointer.
+func _captured() -> bool:
+	return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 
 
 # --- keys asked every frame ---------------------------------------------------
@@ -225,11 +231,16 @@ func strike() -> void:
 		attack(view._aim)
 
 
-## The left button and the spell of the same name: one command for both.
+## The left button and the spell of the same name: one command for both. In the new way of
+## fighting a blow at arm's length also says where it comes from.
 func attack(aim: Dictionary) -> void:
-	view.client.send_command("attack", {"target": aim.get("struck", aim["target"]), "rope": aim["rope"], "brace": aim["brace"], "aim": aim.get("at", aim["aim"])})
+	var data := {"target": aim.get("struck", aim["target"]), "rope": aim["rope"], "brace": aim["brace"], "aim": aim.get("at", aim["aim"])}
+	var stroke: String = view._aiming.stroke(aim)
+	if stroke != "":
+		data["stroke"] = stroke
+	view.client.send_command("attack", data)
 	if view._predictor.active() and view._my_state().get("attack_ready", 0) <= view._estimated_tick() and view._my_state().get("pact", {}).get("beams", 0) == 0:
-		view.figures[view._my_id()].swing("beam" if _beaming() else view._aiming.blade_now(aim))
+		view.figures[view._my_id()].swing("beam" if _beaming() else view._aiming.blade_now(aim), stroke)
 
 
 ## Whether the left button looses the warlock's beams.

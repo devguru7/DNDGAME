@@ -5,6 +5,16 @@ extends RefCounted
 const Hand := preload("res://core/hand.gd")
 
 
+## Which clip of view/motion.gd shows a stroke of a weapon, and whose is a different one: a kind or
+## the blade the server has named. The straight one is in the other hand, where a clip is reflected.
+const CLIPS := {"left": "backslash", "right": "slash", "over": "judge", "thrust": "thrust"}
+const OWN := {"barbarian": {"right": "mow", "over": "chop"}, "curved": {"right": "reap"}, "straight": {"left": "slash", "right": "backslash"}}
+
+
+static func clip(stroke: String, kind: String, blade := "") -> String:
+	return OWN.get(blade if blade != "" else kind, {}).get(stroke, CLIPS[stroke])
+
+
 ## Under the name of the foe. clean: how the hand alone lands it, "" past the body; what the bonus
 ## forgives beyond that is for the server to say.
 static func promise(clean: String, foe: Dictionary, tick: float) -> String:

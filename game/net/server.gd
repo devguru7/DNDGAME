@@ -26,7 +26,7 @@ const MASTER_KINDS := ["start", "pause", "take", "release", "order", "release_ca
 	"say", "stance", "persuade", "retry_talk", "skip", "countdown", "checkpoint", "lens",
 	"rest", "inspire", "roll", "adjust", "afflict", "cure", "spawn", "clear", "friendly", "combat", "hands_off", "grant", "save", "load"]
 const SCHEMA := {
-	"attack": {"target": TYPE_INT, "rope": TYPE_BOOL, "brace": TYPE_STRING, "aim": TYPE_VECTOR3},
+	"attack": {"target": TYPE_INT, "rope": TYPE_BOOL, "brace": TYPE_STRING, "aim": TYPE_VECTOR3, "stroke": TYPE_STRING},
 	"skill": {"n": TYPE_INT, "alt": TYPE_BOOL, "target": TYPE_INT, "aim": TYPE_VECTOR3, "yaw": TYPE_FLOAT},
 	"spell": {"id": TYPE_STRING, "alt": TYPE_BOOL, "target": TYPE_INT, "aim": TYPE_VECTOR3, "yaw": TYPE_FLOAT, "pick": TYPE_STRING, "rope": TYPE_BOOL, "brace": TYPE_STRING},
 	"study": {"list": TYPE_ARRAY},

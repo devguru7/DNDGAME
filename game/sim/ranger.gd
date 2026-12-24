@@ -153,7 +153,7 @@ static func _cut(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: Str
 	var key := "scimitar" if curved else "shortsword"
 	var arm: Dictionary = Arms.ALL[key]
 	m.Strikes.beast_blow(m, actor, target, to_rope, brace, arm["name"], [arm["dice"][0], arm["dice"][1], 0 if second else arm["dice"][2]],
-		{"type": arm["harm"], "arm": key, "vex": Arms.masters(key, "vex"), "move": "curved" if curved else "straight", "series": second, "hand": by_hand})
+		{"type": arm["harm"], "arm": key, "vex": Arms.masters(key, "vex"), "move": "curved" if curved else "straight", "series": second, "hand": by_hand, "follows": not by_hand})
 
 
 static func _shoot(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String, aim: Vector3) -> String:

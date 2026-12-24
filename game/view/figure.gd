@@ -15,6 +15,7 @@ const BirdMotion := preload("res://view/bird_motion.gd")
 const Pets := preload("res://core/pets.gd")
 const Forms := preload("res://core/forms.gd")
 const Wild := preload("res://view/wild.gd")
+const HandView := preload("res://view/hand_view.gd")
 const Wind := preload("res://view/wind.gd")
 const Trail := preload("res://view/trail.gd")
 const Oath := preload("res://view/oath.gd")
@@ -765,10 +766,11 @@ func glide() -> void:
 	_motion.play("glide")
 
 
-## move: the blow the server names, a monk's fist, palm or foot.
-func swing(move := "") -> void:
+## move: the blow the server names, a monk's fist, palm or foot. stroke: where it comes from in the
+## new way of fighting, a key of STROKES in core/hand.gd; "" for the turns the arm takes by itself.
+func swing(move := "", stroke := "") -> void:
 	for echo in echoes:
-		echo.swing(move)
+		echo.swing(move, stroke)
 	_windup = 0.0
 	_swings += 1
 	if kind == "monk":
@@ -777,6 +779,9 @@ func swing(move := "") -> void:
 		_motion.play(move)
 		if move == "kick" and _first_person:
 			_show_leg(true)
+		return
+	if form == "bear" and stroke in ["left", "right"]: # the paw of that side
+		_motion.play("claw" if stroke == "right" else "claw_left")
 		return
 	if form != "":
 		_motion.play({"wolf": "bite", "cat": "scratch", "hound": "bite", "rat": "bite", "owl": "bark", "raven": "bark", "hawk": "bark"}.get(form, "claw" if _swings % 2 == 1 else "claw_left"))
@@ -807,13 +812,16 @@ func swing(move := "") -> void:
 			clip = {"straight": "stab", "curved": "reap"}.get(move, "loose")
 		"barbarian":
 			clip = "chop" if _swings % 2 == 1 else "mow"
-	_motion.play(clip)
+	if stroke != "":
+		_motion.play(HandView.clip(stroke, kind, move), move == "straight") # the straight sword is in the ranger's other hand
+	else:
+		_motion.play(clip)
 
 
-## A confirmed smite: a blow from above, and the light runs along the blade.
-func smite(what: String) -> void:
+## A confirmed smite: a blow from above, or from where the player led it, and the light runs along the blade.
+func smite(what: String, stroke := "") -> void:
 	_windup = 0.0
-	_motion.play("judge")
+	_motion.play("judge" if stroke == "" else HandView.clip(stroke, kind))
 	if _joints.has("RightItem"):
 		var light := Oath.gleam(what)
 		_joints["RightItem"].add_child(light)

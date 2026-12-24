@@ -78,13 +78,15 @@ class Blow:
 
 ## weapon: its name for the log. options: "arm", the key of core/arms.gd by which everything else
 ## knows it; "arrow" for a shot of somebody without one; "dis" extra disadvantage, "sneak", "vex",
-## "reaction" for an opportunity attack, "hand" for a blow that goes where the player points.
+## "reaction" for an opportunity attack, "hand" for a blow that goes where the player points,
+## "follows" for a second foe under the same swing.
 static func strike(m: Node, source: Actor, target: Actor, weapon: String, count: int, sides: int, bonus: int, ranged: bool, options: Dictionary = {}) -> bool:
 	if Grimoire.guard(m, source, target, Arms.looses(options.get("arm", "")) or options.get("arrow", false)) != "":
 		source.hidden = 0
 		return false
 	var blow := Blow.new(source, target, weapon, count, sides, bonus, ranged, options)
 	circumstances(m, blow)
+	blow.told.merge(Hand.tells(m, source, options))
 	if Hand.leads(m, options):
 		Hand.decide(m, blow, _bonus(m, blow))
 	else:

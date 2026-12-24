@@ -17,6 +17,24 @@ static func leads(m: Node, options: Dictionary) -> bool:
 	return m.combat == Combat.NEW and options.get("hand", false)
 
 
+## Whether the client asks for a stroke there is; without the word it is a thrust. The old way does not look at it.
+static func refuses(m: Node, data: Dictionary) -> String:
+	return "" if m.combat != Combat.NEW or Hand.STROKES.has(data.get("stroke", Hand.THRUST)) else "Такого взмаха нет"
+
+
+## Where the player points the blow, and where it comes from. data: a command that refuses() let through.
+static func takes(m: Node, actor: Actor, at: Vector3, data: Dictionary) -> void:
+	actor.hand_at = at
+	if m.combat == Combat.NEW:
+		actor.stroke = data.get("stroke", Hand.THRUST)
+
+
+## What to tell of the swing itself, whether it lands or not. options: "hand", or "follows" for
+## the same swing going on into a second foe, which still throws the d20.
+static func tells(m: Node, actor: Actor, options: Dictionary) -> Dictionary:
+	return {"stroke": actor.stroke} if m.combat == Combat.NEW and (options.get("hand", false) or options.get("follows", false)) else {}
+
+
 ## In place of Blows.decide, for the same fields of the blow. bonus: all there is to hit without the dice.
 static func decide(m: Node, blow: RefCounted, bonus: int) -> void:
 	var source: Actor = blow.source

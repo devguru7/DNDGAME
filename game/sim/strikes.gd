@@ -14,6 +14,7 @@ const Actor := preload("res://sim/actor.gd")
 const Tempo := preload("res://sim/tempo.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Blows := preload("res://sim/blows.gd")
+const Hand := preload("res://sim/hand.gd")
 const Shots := preload("res://sim/shots.gd")
 const Powers := preload("res://sim/powers.gd")
 const Scrolls := preload("res://sim/scrolls.gd")
@@ -28,6 +29,9 @@ const Warlock := preload("res://sim/warlock.gd")
 
 ## An attack, and the one more that Haste gives each round. data: the command of the client.
 static func swing(m: Node, actor: Actor, data: Dictionary) -> String:
+	var wrong := Hand.refuses(m, data)
+	if wrong != "":
+		return wrong
 	var ready: bool = Tempo.main_ready(m, actor)
 	var reason := _attack(m, actor, data)
 	if ready and reason == "":
@@ -53,7 +57,7 @@ static func _attack(m: Node, actor: Actor, data: Dictionary) -> String:
 		return Powers.CHARMED
 	var aim: Variant = data.get("aim", Vector3.ZERO)
 	var aim_point: Vector3 = aim if aim is Vector3 and (aim as Vector3).is_finite() else actor.eye() + actor.forward() * 5.0
-	actor.hand_at = aim_point
+	Hand.takes(m, actor, aim_point, data)
 	var mark := Shots.mark(target, to_rope, brace, aim_point)
 	match actor.kind:
 		"fighter", "barbarian", "paladin":
@@ -113,7 +117,7 @@ static func _melee(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: S
 		if hit and Arms.masters(key, "cleave") and m.tick >= actor.cleave_at:
 			_cleave(m, actor, target, key)
 		return ""
-	m.emit("whiff", {"actor": actor.id})
+	m.emit("whiff", {"actor": actor.id}.merged(Hand.tells(m, actor, {"hand": true})))
 	return ""
 
 
@@ -126,7 +130,7 @@ static func _cleave(m: Node, actor: Actor, first: Actor, key: String) -> void:
 				or not Reach.within(other.position, first.position, other.radius + first.radius) or not m.can_touch(actor, other):
 			continue
 		actor.cleave_at = m.tick + C.RECKLESS_TICKS
-		Blows.strike(m, actor, other, arm["name"] + " с размаха", arm["dice"][0], arm["dice"][1], 0, false, {"type": arm["harm"], "arm": key})
+		Blows.strike(m, actor, other, arm["name"] + " с размаха", arm["dice"][0], arm["dice"][1], 0, false, {"type": arm["harm"], "arm": key, "follows": true})
 		return
 
 
@@ -153,7 +157,7 @@ static func beast_blow(m: Node, actor: Actor, target: Actor, to_rope: bool, brac
 		return 0
 	if target != null and m.can_strike(actor, target):
 		return int(Blows.strike(m, actor, target, weapon, dice_set[0], dice_set[1], dice_set[2], false, options))
-	m.emit("whiff", {"actor": actor.id, "move": options.get("move", ""), "series": options.get("series", false)})
+	m.emit("whiff", {"actor": actor.id, "move": options.get("move", ""), "series": options.get("series", false)}.merged(Hand.tells(m, actor, options)))
 	return 0
 
 

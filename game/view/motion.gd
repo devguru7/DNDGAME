@@ -313,6 +313,7 @@ var focus := false # preparing a spell: the wizard's book is raised, the sorcere
 
 var _turns: Dictionary = {} # joint -> current angles
 var _clip := ""
+var _other_hand := false
 var _clip_at := 0.0
 var _flinch_at := 1.0
 var _phase := 0.0
@@ -339,8 +340,10 @@ func setup(figure_kind: String, parts: Dictionary, carved: bool) -> void:
 		_turns[name] = Vector3.ZERO
 
 
-func play(clip: String) -> void:
+## other_hand: the same clip with left and right changed over.
+func play(clip: String, other_hand := false) -> void:
 	_clip = clip
+	_other_hand = other_hand
 	_clip_at = 0.0
 	if clip in ["staff", "cast", "ward"]:
 		_rune_left = 0.45
@@ -362,6 +365,15 @@ static func _sample(clip: String, at: float) -> Array:
 	return []
 
 
+static func _mirrored(frame: Dictionary) -> Dictionary:
+	var out := {}
+	for name: String in frame:
+		var turn: Vector3 = frame[name]
+		var there := name.replace("Left", "Right") if name.begins_with("Left") else name.replace("Right", "Left")
+		out["OffItem" if name == "RightItem" else there] = Vector3(turn.x, -turn.y, -turn.z)
+	return out
+
+
 ## Lays a clip over the pose. A joint a frame does not name returns to the pose below.
 func _lay(pose: Dictionary, clip: String, at: float) -> bool:
 	var found := _sample(clip, at)
@@ -369,6 +381,9 @@ func _lay(pose: Dictionary, clip: String, at: float) -> bool:
 		return false
 	var from: Dictionary = found[0]
 	var to: Dictionary = found[1]
+	if _other_hand and clip == _clip:
+		from = _mirrored(from)
+		to = _mirrored(to)
 	var k := smoothstep(0.0, 1.0, found[2])
 	for name: String in from.keys() + to.keys():
 		var base: Vector3 = pose.get(name, Vector3.ZERO)

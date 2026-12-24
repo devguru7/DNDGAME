@@ -5,6 +5,7 @@ extends "res://tests/test_heroes.gd"
 const Combat := preload("res://core/combat.gd")
 const Hand := preload("res://core/hand.gd")
 const Reach := preload("res://core/reach.gd")
+const Server := preload("res://net/server.gd")
 
 const GUARD := 100
 const NEAR := 1.6 # the guard shows 14.5 degrees to each side from here
@@ -14,6 +15,9 @@ func run(tree: SceneTree) -> void:
 	t = tree
 	_numbers()
 	_angles()
+	_sway()
+	await _strokes()
+	await _swings()
 	await _bonuses()
 	await _damage()
 	await _critical()
@@ -56,6 +60,122 @@ func _angles() -> void:
 		var way := Hand.line(here, look, here + look.rotated(Vector3.UP, deg_to_rad(case[0])) * 3 + Vector3(0, 2, 0))
 		t.check(absf(rad_to_deg(look.signed_angle_to(way, Vector3.UP)) - case[1]) < 0.01, "a point %.0f degrees aside from the look turns the blow by %.0f" % case)
 	t.check(Hand.line(here, look, here + Vector3(0, 1, 0)) == look and Hand.line(here, look, Vector3(NAN, 0, 0)) == look, "a point that says nothing leaves the look")
+	t.groups_done += 1
+
+
+func _sway() -> void:
+	var far := Hand.SWAY_LEAST + 0.1
+	for case: Array in [
+		[Vector2.ZERO, "thrust"], [Vector2(Hand.SWAY_LEAST - 0.1, 0), "thrust"], [Vector2(0, Hand.SWAY_LEAST - 0.1), "thrust"], [Vector2(-2.0, 2.0), "thrust"],
+		[Vector2(far, 0), "left"], [Vector2(-far, 0), "right"], [Vector2(0, far), "over"], [Vector2(0, -far), "thrust"],
+		[Vector2(10, 9), "left"], [Vector2(-10, 9), "right"], [Vector2(9, 10), "over"], [Vector2(-9, 10), "over"], [Vector2(10, -9), "left"], [Vector2(9, -10), "thrust"],
+		[Vector2(1e9, 5), "left"], [Vector2(NAN, 40), "thrust"], [Vector2(INF, 0), "thrust"]]:
+		t.check(Hand.stroke(case[0]) == case[1], "the mouse goes %s: %s, not %s" % (case + [Hand.stroke(case[0])]))
+	t.check(Hand.STROKES.keys() == ["left", "right", "over", "thrust"], "there are four strokes")
+	t.groups_done += 1
+
+
+## One press of the left button that says where the blow comes from: [the answer, the events].
+func _from(sim: Match, more: Dictionary, faces: Array = [4, 4, 4, 4]) -> Array:
+	_face(sim, 0.0)
+	_ready_again(sim.actors[1])
+	sim.actors[1].combo = 0
+	sim.actors[1].vex_until = 0
+	_dice(sim, faces)
+	sim.take_events()
+	var data := {"target": GUARD, "rope": false, "brace": "", "aim": sim.actors[GUARD].position}
+	data.merge(more)
+	return [sim.command(1, "attack", data), sim.take_events()]
+
+
+## The server takes the four strokes and nothing else; the numbers of the blow stay what they are.
+func _strokes() -> void:
+	var sim: Match = await _duel("rogue")
+	var hero: Actor = sim.actors[1]
+	var guard: Actor = sim.actors[GUARD]
+	hero.weapon = "sword"
+	hero.sneak_ready_at = 9999999
+	t.check(hero.stroke == "thrust", "before the first press")
+	var first := {}
+	for stroke: String in Hand.STROKES:
+		var said := _from(sim, {"stroke": stroke})
+		var told: Dictionary = _of(said[1], "attack")[0]["data"]
+		t.check(said[0] == "" and told["stroke"] == stroke and hero.stroke == stroke, "%s: taken and told: %s" % [stroke, said])
+		told.erase("stroke")
+		if first.is_empty():
+			first = told
+		t.check(told == first and 9999 - guard.hp == first["damage"], "%s: changes nothing of the blow: %s" % [stroke, told])
+	var silent := _from(sim, {})
+	t.check(silent[0] == "" and _of(silent[1], "attack")[0]["data"]["stroke"] == "thrust", "whoever says nothing thrusts")
+	_from(sim, {"stroke": "over"})
+	for wrong: Variant in ["", "Left", "up", "left ", "слева", 1, Vector2(1, 0), null, ["left"]]:
+		var said := _from(sim, {"stroke": wrong})
+		t.check(said[0] == "Такого взмаха нет" and said[1].is_empty() and guard.hp == 9999 and hero.attack_ready_at == 0 and hero.stroke == "over" and sim.dice.queued() == 4, "%s is refused and costs nothing: %s" % [wrong, said])
+		hero.attack_ready_at = sim.tick + 2
+		t.check(sim.command(1, "attack", {"target": GUARD, "stroke": wrong}) == "Такого взмаха нет" and hero.buffered.is_empty(), "%s is not kept for later either" % wrong)
+	# A press a moment too early is remembered with its stroke.
+	hero.attack_ready_at = sim.tick + 3
+	t.check(sim.command(1, "attack", {"target": GUARD, "aim": guard.position, "stroke": "right"}) == "" and hero.stroke == "over", "an early press waits")
+	var later := _of(_steps(sim, 5), "attack")
+	t.check(later.size() == 1 and later[0]["data"]["stroke"] == "right", "and comes from where it was led: %s" % [later])
+	# The wire: one word more, and only a word.
+	var server: Node = Server.new()
+	t.check(server._valid("attack", {"target": GUARD, "rope": false, "brace": "", "aim": Vector3.ZERO, "stroke": "left"}) and server._valid("attack", {"target": GUARD}), "the wire knows the word")
+	for wrong: Variant in [1, Vector2(1, 0), null, ["left"], "l".repeat(5000)]:
+		t.check(not server._valid("attack", {"target": GUARD, "stroke": wrong}), "and nothing in its place: %s" % str(wrong).left(20))
+	server.free()
+	_done(sim)
+	# The old way neither tells of it nor stumbles over it.
+	sim = await _duel("rogue", Combat.OLD)
+	sim.actors[1].weapon = "sword"
+	for word: String in ["left", "nonsense"]:
+		var said := _from(sim, {"stroke": word}, [15, 4, 4, 4, 4])
+		t.check(said[0] == "" and not _of(said[1], "attack")[0]["data"].has("stroke") and sim.actors[1].stroke == "thrust", "the old way does not look at '%s': %s" % [word, said])
+	sim.actors[GUARD].position += Vector3(3, 0, 0)
+	sim.actors[1].attack_ready_at = 0
+	sim.take_events()
+	sim.command(1, "attack", {"target": GUARD, "stroke": "left"})
+	var air := _of(sim.take_events(), "whiff")
+	t.check(air.size() == 1 and not air[0]["data"].has("stroke"), "nor in a blow at the air: %s" % [air])
+	_done(sim)
+	t.groups_done += 1
+
+
+## Everything one swing does comes from the same side; what turns to its foe by itself has none.
+func _swings() -> void:
+	for case: Array in [["barbarian", ""], ["ranger", ""], ["monk", ""], ["warlock", "blade"], ["druid", "bear"]]:
+		var sim: Match = await _duel(case[0])
+		var hero: Actor = sim.actors[1]
+		if case[1] == "bear":
+			hero.form = "bear"
+			hero.form_until = sim.tick + 9999
+		elif case[1] != "":
+			hero.weapon = case[1]
+		hero.prey = "horde"
+		sim.game_master("spawn", {"what": "lookout", "place": 1})
+		sim.brains.clear()
+		_put(sim, 110, FREE + Vector3(0.9, 0, 0.9), FREE)
+		sim.actors[110].hp = 999
+		var told := _of(_from(sim, {"stroke": "right"}, [4, 4, 4, 4, 15, 4, 4, 4])[1], "attack")
+		told.append_array(_of(_steps(sim, C.NICK_GAP + 1), "attack"))
+		t.check(told.size() == {"barbarian": 2, "ranger": 3}.get(case[0], 1) and told.all(func(event: Dictionary) -> bool: return event["data"].get("stroke", "") == "right"), "%s: every blow of the swing: %s" % [case[0], told])
+		sim.actors[110].position += Vector3(9, 0, 0)
+		sim.actors[GUARD].position += Vector3(9, 0, 0)
+		hero.attack_ready_at = 0
+		hero.combo = 0
+		sim.take_events()
+		sim.command(1, "attack", {"target": GUARD if case[0] != "ranger" else 0, "stroke": "over"})
+		var air := _of(sim.take_events(), "whiff")
+		t.check(case[0] == "ranger" and air.is_empty() or air.size() == 1 and air[0]["data"]["stroke"] == "over", "%s: into the air as well: %s" % [case[0], air])
+		if case[0] == "monk":
+			_face(sim, 0.0)
+			hero.poise = 0
+			_ready_again(hero)
+			_skill(sim, 1, 1, GUARD)
+			t.check(not _of(sim.take_events(), "attack")[0]["data"].has("stroke"), "the flurry was not led by the mouse")
+			sim.Reactions.strike_leaving(sim, hero, sim.actors[GUARD])
+			t.check(not _of(sim.take_events(), "attack")[0]["data"].has("stroke"), "nor the blow at whoever leaves")
+		_done(sim)
 	t.groups_done += 1
 
 
