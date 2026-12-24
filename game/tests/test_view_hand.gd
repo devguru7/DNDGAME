@@ -173,8 +173,10 @@ func _led(hero: Node, kind: String) -> void:
 	_drag(Vector2(60, 0))
 	t.check(_view._aiming.stroke({"target": 0}) == ("" if kind == "ranger" else "left"), "a blow at the air has a side, an arrow has none, after the blades either")
 	_view.master = true
-	t.check(_view._aiming.stroke(_view._aim) == "", "nor has a foe in the master's hands")
+	_view._body_id = GUARD
+	t.check(_view._my_state()["kind"] == "guard" and _view._aiming.stroke(_view._aim) == "", "nor has a foe in the master's hands")
 	_view.master = false
+	_view._body_id = 0
 	var answer := []
 	var hear := func(ok: bool, reason: String) -> void: answer.append([ok, reason])
 	_client.command_answered.connect(hear)
