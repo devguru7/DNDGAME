@@ -72,9 +72,36 @@ func _in_the_middle(hero: Node) -> void:
 			flashed = flashed or _question().visible
 			await _frames(1)
 		hero.pinned_until = 0
+		if what == "block":
+			_not_flashed()
 		if what == "answer":
 			t.check(hero.reaction_ready_at > 0 and hero.slots[0] == 3 and _told("attack").size() == 1, "R by the strip of the question: the Shield is up")
 		else:
 			t.check(hero.hp == 200 and _told("attack").is_empty() and _told("blocked" if what == "block" else "slipped").size() >= 1, "%s by the strip: %d, %s" % [what, hero.hp, _heard.map(func(event: Dictionary) -> String: return event["kind"])])
 			t.check(not flashed and hero.slots[0] == 4, "%s: and nothing is asked" % what)
 	t.groups_done += 1
+
+
+## A question that has come while the block or the roll against that very blow is on its way is not shown; any other is.
+func _not_flashed() -> void:
+	var snap: Dictionary = _client.snap
+	var was: Dictionary = snap.get("ask", {})
+	var came := int(_view._estimated_tick())
+	snap["ask"] = {"id": 999, "what": "shield", "until": came + Hand.ASK_TICKS + Hand.HOLD_MOST, "came": came, "for": _client.seat, "source": GUARD, "after": false}
+	var bar := _bar()
+	var breath: Node = _view._hud.breath_bar
+	var old := [bar._raised, bar._last, breath._rolled]
+	for pressed: String in ["", "block", "roll", "another"]:
+		bar._last = came
+		bar._raised = came - 1.0 if pressed == "block" else -INF
+		breath._rolled = came - 1.0 if pressed == "roll" else came - 60.0 if pressed == "another" else -INF
+		_question().follow(_view)
+		t.check(_question().visible == (pressed in ["", "another"]), "pressed '%s': the question is there %s" % [pressed, _question().visible])
+	bar._raised = old[0]
+	bar._last = old[1]
+	breath._rolled = old[2]
+	if was.is_empty():
+		snap.erase("ask")
+	else:
+		snap["ask"] = was
+	_question().follow(_view)

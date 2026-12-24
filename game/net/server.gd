@@ -9,6 +9,7 @@ const Inputs := preload("res://net/inputs.gd")
 const Save := preload("res://sim/save.gd")
 const Kin := preload("res://core/kin.gd")
 const Guise := preload("res://core/guise.gd")
+const Combat := preload("res://core/combat.gd")
 const Hand := preload("res://core/hand.gd")
 
 signal event_published(event: Dictionary)
@@ -479,7 +480,7 @@ func _handle(peer: ENetPacketPeer, message: Dictionary) -> void:
 	elif type == "cmd":
 		if session["budget"] <= 0:
 			return
-		session["budget"] -= 0.5 if message.get("kind") in Transport.TWICE else 1.0 # it comes with a copy of itself
+		session["budget"] -= 0.5 if sim.combat == Combat.NEW and message.get("kind") in Transport.TWICE else 1.0 # it comes with a copy of itself
 		_queue.append([peer, message, _clock + Inputs.LIMIT])
 
 

@@ -134,6 +134,13 @@ func _lies(sim: Match) -> void:
 					if _against(sim, "", slow, kind, comes + after, moment)[1]:
 						liar[after] = true
 			t.check(liar.keys().all(func(after: int) -> bool: return honest.has(after)) and liar.size() <= honest.size(), "%s, %.1f ticks away: a liar is saved at %s, an honest one at %s" % [kind, slow, liar.keys(), honest.keys()])
+			for says: float in [-1e9, -60.0, 60.0, 1e9]: # what is not to be believed is cut to what may have been
+				var comes: int = _ready_for(sim, "", slow)[1]
+				sim.tick = comes - 5
+				t.check(sim.command(1, kind, {"moment": comes + says}) == "", "pressed")
+				var hero: Actor = sim.actors[1]
+				var ago: float = sim.tick - (hero.block_at if kind == "block" else hero.rolled_at)
+				t.check(absf(ago - (minf(ceilf(slow), 6.0) if says < 0.0 else owed - 1.0)) < 0.001, "%s, %.1f, says %.0f: %.2f ticks ago" % [kind, slow, says, ago])
 			t.check(liar.keys().max() < Hand.hold(slow), "%s, %.1f: and never after the blow has landed" % [kind, slow])
 	t.groups_done += 1
 
@@ -394,6 +401,14 @@ func _answered(sim: Match) -> void:
 	sim.command(1, "block", {"moment": float(begun[1])})
 	_tick(sim)
 	t.check(sim.held.is_empty() and hero.hp == 200 and hero.shield_until == 0 and hero.reaction_ready_at == 0 and Answers.foretells(sim, hero).is_empty(), "the block has met it: no Shield is spent")
+	for kind: String in BLOWS: # and nobody waits for an answer that is not needed any more
+		begun = _ready_for(sim, "", 9.0)
+		hero.asks = true
+		_comes(sim, begun, "")
+		t.check(sim.held.size() == 1 and not Answers.foretells(sim, hero).is_empty(), "%s: asked" % kind)
+		sim.command(1, kind, {"moment": float(begun[1])})
+		_tick(sim)
+		t.check(sim.held.is_empty() and hero.hp == 200 and hero.reaction_ready_at <= sim.tick, "%s: over at once, not answered" % kind)
 	# What is asked after a wound, or about whoever leaves, is asked for as much longer.
 	for slow: float in [0.0, 3.0, 9.0]:
 		sim.lags = {hero.seat: slow}
