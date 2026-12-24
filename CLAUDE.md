@@ -27,7 +27,7 @@
 | Где | Что |
 | --- | --- |
 | `game/main.gd`, `main.tscn` | вход: меню, хост, клиент, выделенный сервер, тренировка |
-| `game/core/` | таблицы и чистые правила без сцен: `config` (классы, враги, числа), `abilities` (реестр умений), `grimoire`, `wonders` (заклинания), `items`, `situations`, `map`, `kin` (виды), `guise` (внешность), `conditions`, `cover`, `dice`, `rules`, `skills`, `forms`, `pets` и другие |
+| `game/core/` | таблицы и чистые правила без сцен: `config` (классы, враги, числа), `arms` (чем бьют герои), `abilities` (реестр умений), `grimoire`, `wonders` (заклинания), `items`, `situations`, `map`, `kin` (виды), `guise` (внешность), `conditions`, `cover`, `dice`, `rules`, `skills`, `forms`, `pets` и другие |
 | `game/sim/` | логика на сервере: `match` (партия и такт), `actor` (тело), `arena`, `brain` (ИИ), `mission`, `proposals` (заявки мастеру), `powers`, `grimoire`, `gear`, `situations`, `ailments`, `kindred`, `pets`, `hound`, `scrolls`, `wonders`, `save`, файлы классов |
 | `game/net/` | `server` (места, права, проверка команд), `client`, `transport` (ENet и DTLS), `invite`, `identity` |
 | `game/view/` | только показ и ввод: `game_view`, `hud`, `figure`, панели мастера, меню, эффекты, звук, `*_view` по механикам |
@@ -56,6 +56,7 @@
 
 - **Предмет:** строка в `core/items.gd`; новое действие предмета — в `sim/gear.gd`; вид — `view/wares.gd`.
 - **Умение или заклинание:** строка в `core/abilities.gd` или `core/grimoire.gd` с формулами голоса; действие в файле класса или `sim/grimoire.gd`; показ места в `view/`.
+- **Оружие героя, его кости или дальность:** строка в `core/arms.gd`; сервер и подсказки берут числа оттуда.
 - **Врага:** строка в `C.MONSTERS` (`core/config.gd`), поведение в `sim/brain.gd`.
 - **Ситуацию для навыка:** `core/situations.gd`, последствие в `sim/situations.gd`.
 - **Состояние героя, которое должно пережить загрузку:** поле в `sim/save.gd`. **Команду клиента:** строка в `SCHEMA`. **Группу тестов:** увеличить `GROUPS` в `tests/run.gd`.

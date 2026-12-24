@@ -2,6 +2,7 @@ extends Node3D
 ## One participant's window: camera, input and presentation of server state.
 
 const C := preload("res://core/config.gd")
+const Arms := preload("res://core/arms.gd")
 const Conditions := preload("res://core/conditions.gd")
 const Arena := preload("res://sim/arena.gd")
 const Figure := preload("res://view/figure.gd")
@@ -2298,7 +2299,7 @@ func _update_aim() -> void:
 	# Both cameras reach equally far: distances count from the hero, not from the lens.
 	var behind := origin.distance_to(me.position + Vector3(0, Forms.eyes(me.data) + 0.1, 0))
 	var beast: String = me.data.get("form", "")
-	var sight := float(C.BOW_LONG) + behind
+	var sight := float(Arms.ALL["shortbow"]["far"]) + behind
 	var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(origin, origin + direction * sight, C.SOLID))
 	_aim["aim"] = origin + direction * (40.0 + behind) if wall.is_empty() else wall["position"]
 	var end := origin + direction * (sight if wall.is_empty() else origin.distance_to(wall["position"]) + 0.3)
@@ -2864,13 +2865,13 @@ func _abilities(state: Dictionary, tick: float) -> String:
 	match str(state["kind"]):
 		"fighter":
 			var two: bool = state["grip"] == "two"
-			return "ЛКМ %s%s    %s Толкнуть (Shift — сбить)    %s Дыхание ×%d%s    %s Всплеск ×%d    %s    %s %s    %s" % ["Меч 1d10" if two else "Меч", main, k.call(1), k.call(2),
+			return "ЛКМ %s%s    %s Толкнуть (Shift — сбить)    %s Дыхание ×%d%s    %s Всплеск ×%d    %s    %s %s    %s" % [Arms.ALL["longsword"]["name"] + (" 1d%d" % Arms.sides("longsword", true) if two else ""), main, k.call(1), k.call(2),
 				state["winds"], bonus, k.call(3), state["surges"], ("%s Захват" % k.call(4)) if two else "%s Захват: нужна рука" % k.call(4), Settings.key_name("grip"), "Взять щит" if two else "Двумя руками", dodge]
 		"barbarian":
-			return "ЛКМ Секира%s    %s Толкнуть (Shift — сбить)    %s Ярость ×%d%s    %s Безрассудно: %s    %s Топорик ×%d    %s" % [main, k.call(1), k.call(2), state["rages"], bonus,
-				k.call(3), "ДА" if state["reckless"] else "нет", k.call(4), state["hatchets"], dodge]
+			return "ЛКМ %s%s    %s Толкнуть (Shift — сбить)    %s Ярость ×%d%s    %s Безрассудно: %s    %s %s ×%d    %s" % [Arms.ALL["greataxe"]["name"], main, k.call(1), k.call(2), state["rages"], bonus,
+				k.call(3), "ДА" if state["reckless"] else "нет", k.call(4), Arms.ALL["handaxe"]["name"], state["hatchets"], dodge]
 		"monk":
-			return "ЛКМ Удар%s    %s Шквал (Shift — приём)%s    %s Шаг ветра (Shift — защита)    %s Оглушить: %s%s    %s Кинжал ×%d    %s" % [main, k.call(1), bonus,
+			return "ЛКМ %s%s    %s Шквал (Shift — приём)%s    %s Шаг ветра (Shift — защита)    %s Оглушить: %s%s    %s Кинжал ×%d    %s" % [Arms.ALL["fist"]["name"], main, k.call(1), bonus,
 				k.call(2), k.call(3), "ДА" if state["stunning"] else "нет", "" if state["renewed"] else " (Shift — дух)", k.call(4), state["daggers"], dodge]
 		"ranger":
 			var dog: Dictionary = figures[C.HOUND_ID + _my_id()].data if figures.has(C.HOUND_ID + _my_id()) else {}
@@ -2878,7 +2879,7 @@ func _abilities(state: Dictionary, tick: float) -> String:
 				"Клинки" if _at_blades(state, _aim) else "Лук ×%d" % state["arrows"], main, k.call(1), bonus, k.call(2), "ДА" if state["snaring"] else "нет", k.call(3), k.call(4),
 				"" if dog.is_empty() else " лежит" if dog["hp"] <= 0 else ": взять" if _aim["target"] != 0 else ": ждать" if dog["order"] == "heel" else ": ко мне", dodge]
 		"paladin":
-			return "ЛКМ Меч%s    %s %s кара: %s (Shift — другая)    %s Руки: %d HP%s    %s Освятить    %s Приказ (Shift — Щит веры)    %s" % [main, k.call(1), str(C.SMITES[state["smite"]]["short"]).capitalize(),
+			return "ЛКМ %s%s    %s %s кара: %s (Shift — другая)    %s Руки: %d HP%s    %s Освятить    %s Приказ (Shift — Щит веры)    %s" % [Arms.ALL["longsword"]["name"], main, k.call(1), str(C.SMITES[state["smite"]]["short"]).capitalize(),
 				"ДА" if state["smiting"] else "нет", k.call(2), mini(state["portion"], state["lay"]), bonus, k.call(3), k.call(4), dodge]
 		"bard":
 			return "ЛКМ Насмешка%s    %s Вдохновить ×%d (Shift — вернуть кость)%s    %s Шёпот (Shift — сильнее)    %s Узор    %s Лечащее слово    %s" % [main, k.call(1), state["verses"], bonus,
@@ -2898,7 +2899,7 @@ func _abilities(state: Dictionary, tick: float) -> String:
 		"wizard":
 			return "ЛКМ Снаряд%s    %s Огненный шар    %s Туманный шаг%s    %s Лёд    %s Волшебная стрела    %s" % [main, k.call(1), k.call(2), bonus, k.call(3), k.call(4), dodge]
 		"rogue":
-			var weapon := "Лук, стрел %d" % state["arrows"] if state["weapon"] == "bow" else "Короткий меч"
+			var weapon := "%s, стрел %d" % [Arms.ALL["shortbow"]["name"], state["arrows"]] if state["weapon"] == "bow" else str(Arms.ALL["shortsword"]["name"])
 			var trick := ""
 			for entry: Array in C.TRICKS:
 				if entry[0] == state["trick"]:

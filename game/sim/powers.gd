@@ -3,6 +3,7 @@ extends RefCounted
 ## concentration and the dice that go with them. Every function takes the match.
 
 const C := preload("res://core/config.gd")
+const Arms := preload("res://core/arms.gd")
 const Map := preload("res://core/map.gd")
 const Gear := preload("res://sim/gear.gd")
 const Rules := preload("res://core/rules.gd")
@@ -171,12 +172,12 @@ static func _reckless(m: Node, actor: Actor) -> String:
 
 ## Thrown with Strength: rage and recklessness count, the great axe stays in the other hand.
 static func _hatchet(m: Node, actor: Actor, target: Actor, aim: Vector3) -> String:
-	return throw_blade(m, actor, target, aim, {"field": "hatchets", "none": "Топорики кончились", "event": "hatchet", "interval": C.AXE_INTERVAL,
-		"near": C.HATCHET_RANGE, "far": C.HATCHET_LONG, "weapon": "Топорик", "sides": 6, "vex": true, "type": ""})
+	return throw_blade(m, actor, target, aim, "handaxe", {"field": "hatchets", "none": "Топорики кончились", "event": "hatchet"})
 
 
-## what: the field with the supply, the ranges, the die and the name of the thrown thing.
-static func throw_blade(m: Node, actor: Actor, target: Actor, aim: Vector3, what: Dictionary) -> String:
+## key: the thrown thing in core/arms.gd. what: the field with the supply, the word when it is empty, the event.
+static func throw_blade(m: Node, actor: Actor, target: Actor, aim: Vector3, key: String, what: Dictionary) -> String:
+	var arm: Dictionary = Arms.ALL[key]
 	var reason := _main_ready(m, actor)
 	if reason != "":
 		return reason
@@ -188,9 +189,9 @@ static func throw_blade(m: Node, actor: Actor, target: Actor, aim: Vector3, what
 		return CHARMED
 	var goal := target.eye() if target != null else aim
 	var distance := actor.eye().distance_to(goal)
-	if distance > what["far"]:
-		return "Слишком далеко: до %d м" % what["far"]
-	actor.attack_ready_at = m.tick + int(what["interval"])
+	if distance > arm["far"]:
+		return "Слишком далеко: до %d м" % arm["far"]
+	actor.attack_ready_at = m.tick + int(arm["every"])
 	actor.set(what["field"], int(actor.get(what["field"])) - 1)
 	actor.channel_until = 0
 	var blocked: Dictionary = m.ray(actor.eye(), goal)
@@ -199,10 +200,8 @@ static func throw_blade(m: Node, actor: Actor, target: Actor, aim: Vector3, what
 	if not blocked.is_empty():
 		m.emit("wall", {"at": end})
 	elif target != null:
-		var options := {"dis": distance > what["near"], "vex": what["vex"]}
-		if what["type"] != "":
-			options["type"] = what["type"]
-		if m.strike(actor, target, what["weapon"], 1, what["sides"], 4, true, options) and actor.kind == "monk":
+		var options := {"type": arm["harm"], "dis": distance > arm["near"], "vex": Arms.masters(key, "vex")}
+		if m.strike(actor, target, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], true, options) and actor.kind == "monk":
 			Monk.landed(m, actor, target)
 	actor.hidden = 0
 	return ""

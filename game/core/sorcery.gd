@@ -4,6 +4,7 @@ extends RefCounted
 ## before anything is spent, so the changed spell is seen before it is cast.
 
 const C := preload("res://core/config.gd")
+const Arms := preload("res://core/arms.gd")
 
 ## breathed: a dragon can exhale it. Psychic force belongs to the cantrip alone.
 const ELEMENTS := {
@@ -33,7 +34,7 @@ const SLOT_PRICE := [2, 3, 5] # sorcery points for a slot of circle I, II, III
 ## What Metamagic can take hold of. harm: a type fixed by the spell itself; own: the type
 ## is chosen while casting anyway; lasts: a minute or more.
 const SPELLS := {
-	"sorcerous_burst": {"circle": 0, "attack": true, "own": true, "damage": true, "range": C.BURST_RANGE, "action": true},
+	"sorcerous_burst": {"circle": 0, "attack": true, "own": true, "damage": true, "range": Arms.ALL["sorcerous_burst"]["far"], "action": true},
 	"chromatic_orb": {"circle": 1, "attack": true, "own": true, "damage": true, "range": C.ORB_RANGE, "action": true},
 	"dragon_breath": {"circle": 2, "own": true, "range": C.REACH, "lasts": true},
 	"sorcerer_fireball": {"circle": 3, "save": true, "damage": true, "harm": "fire", "range": C.FIREBALL_RANGE, "action": true},

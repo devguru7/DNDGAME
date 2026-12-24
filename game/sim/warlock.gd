@@ -5,6 +5,7 @@ extends RefCounted
 ## with a short rest. What the invocations mean is in core/pact.gd. Takes the match.
 
 const C := preload("res://core/config.gd")
+const Arms := preload("res://core/arms.gd")
 const Rules := preload("res://core/rules.gd")
 const Map := preload("res://core/map.gd")
 const Pact := preload("res://core/pact.gd")
@@ -252,12 +253,12 @@ static func _rays(m: Node, actor: Actor, target: Actor, aim: Vector3) -> String:
 
 
 static func _volley(m: Node, actor: Actor, kind: String, goal: Dictionary) -> String:
-	if actor.eye().distance_to(_point(m, goal)) > C.BLAST_RANGE:
+	if actor.eye().distance_to(_point(m, goal)) > Pact.VOLLEYS[kind]["far"]:
 		return "Слишком далеко"
 	if kind == "rays":
 		_pay(m, actor)
 	else:
-		actor.attack_ready_at = m.tick + C.WARLOCK_INTERVAL
+		actor.attack_ready_at = m.tick + int(Pact.VOLLEYS[kind]["every"])
 		actor.pledged = true
 	actor.channel_until = 0
 	actor.beams = {"kind": kind, "left": Pact.VOLLEYS[kind]["beams"], "shot": 0, "goal": goal, "aimed": false, "at": m.tick, "soon": m.tick, "until": m.tick + C.BEAM_HOLD}
@@ -268,7 +269,7 @@ static func _volley(m: Node, actor: Actor, kind: String, goal: Dictionary) -> St
 ## Sends the next beam at somebody else, or at the same one without waiting.
 static func direct(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String, aim: Vector3) -> String:
 	var goal := {"target": target.id if target != null else 0, "rope": to_rope, "brace": brace, "aim": aim}
-	if actor.eye().distance_to(_point(m, goal)) > C.BLAST_RANGE:
+	if actor.eye().distance_to(_point(m, goal)) > Pact.VOLLEYS[actor.beams["kind"]]["far"]:
 		return "Слишком далеко"
 	actor.beams["goal"] = goal
 	actor.beams["aimed"] = true
@@ -295,7 +296,7 @@ static func _still_there(m: Node, actor: Actor, goal: Dictionary) -> bool:
 	if goal["target"] == 0:
 		return true
 	var target: Actor = m.actors.get(goal["target"])
-	return target != null and target.in_fight() and not Ailments.charmed_by(actor, target) and actor.eye().distance_to(target.eye()) <= C.BLAST_RANGE and m.line_clear(actor.eye(), target.eye())
+	return target != null and target.in_fight() and not Ailments.charmed_by(actor, target) and actor.eye().distance_to(target.eye()) <= Pact.VOLLEYS[actor.beams["kind"]]["far"] and m.line_clear(actor.eye(), target.eye())
 
 
 static func _loose(m: Node, actor: Actor) -> void:
@@ -323,7 +324,7 @@ static func _loose(m: Node, actor: Actor) -> void:
 	elif goal["brace"] != "":
 		m._hit_brace(actor, goal["brace"], facts["name"], facts["dice"][0], facts["dice"][1], bonus)
 	elif target != null and target.in_fight():
-		if m.strike(actor, target, facts["name"], facts["dice"][0], facts["dice"][1], bonus, true, {"type": facts["type"]}) \
+		if m.strike(actor, target, facts["name"], facts["dice"][0], facts["dice"][1], bonus, true, {"type": facts["harm"]}) \
 				and volley["kind"] == "blast" and actor.repel and "repelling" in actor.gifts and target.in_fight():
 			_repel(m, actor, target)
 	actor.hidden = 0
@@ -342,10 +343,11 @@ static func _repel(m: Node, actor: Actor, target: Actor) -> void:
 # --- the blade of the pact ------------------------------------------------------------
 
 static func _slash(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String) -> String:
-	actor.attack_ready_at = m.tick + (C.SWORD_INTERVAL if "thirsting" in actor.gifts else C.SWORD_INTERVAL * 2)
+	var arm: Dictionary = Arms.ALL["pact"]
+	actor.attack_ready_at = m.tick + int(arm["every"]) * (1 if "thirsting" in actor.gifts else 2)
 	actor.pledged = true
 	actor.combo = (actor.combo + 1) % 2
-	m.beast_blow(actor, target, to_rope, brace, "Клинок договора", [1, 8, C.WARLOCK_CHARISMA], {"type": actor.wound, "blade": true})
+	m.beast_blow(actor, target, to_rope, brace, arm["name"], arm["dice"], {"type": actor.wound, "blade": true})
 	actor.hidden = 0
 	return ""
 

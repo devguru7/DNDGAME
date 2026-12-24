@@ -3,6 +3,7 @@ extends RefCounted
 ## a mission that no single class is needed for.
 
 const C := preload("res://core/config.gd")
+const Arms := preload("res://core/arms.gd")
 const Map := preload("res://core/map.gd")
 const Match := preload("res://sim/match.gd")
 const Actor := preload("res://sim/actor.gd")
@@ -432,9 +433,9 @@ func _leaving_reach() -> void:
 		mark.hp = 44
 		archer.vex_target = 0
 		_ready_again(archer)
-		_dice(sim, [18, 2, 4] if distance > C.BOW_RANGE else [18, 4])
+		_dice(sim, [18, 2, 4] if distance > Arms.ALL["shortbow"]["near"] else [18, 4])
 		t.check(sim.command(1, "attack", {"target": 100}) == "", "a shot at %.0f m" % distance)
-		t.check(mark.hp == (44 if distance > C.BOW_RANGE else 36), "disadvantage beyond 24 m only: %.0f m left %d HP" % [distance, mark.hp])
+		t.check(mark.hp == (44 if distance > Arms.ALL["shortbow"]["near"] else 36), "disadvantage beyond 24 m only: %.0f m left %d HP" % [distance, mark.hp])
 	mark.position = archer.position + Vector3(97, 0, 0)
 	_ready_again(archer)
 	var arrows := archer.arrows

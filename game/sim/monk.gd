@@ -3,6 +3,7 @@ extends RefCounted
 ## wind step, and a hand that turns a blow back. Every function takes the match.
 
 const C := preload("res://core/config.gd")
+const Arms := preload("res://core/arms.gd")
 const Rules := preload("res://core/rules.gd")
 const Actor := preload("res://sim/actor.gd")
 const Ailments := preload("res://sim/ailments.gd")
@@ -29,8 +30,7 @@ static func skill(m: Node, actor: Actor, number: int, alt: bool, target: Actor, 
 		[3, true]:
 			return _renew(m, actor)
 	if number == 4:
-		return m.Powers.throw_blade(m, actor, target, aim, {"field": "daggers", "none": "Кинжалы кончились", "event": "dagger", "interval": C.MONK_INTERVAL,
-			"near": C.DAGGER_RANGE, "far": C.DAGGER_LONG, "weapon": "Брошенный кинжал", "sides": C.FIST_DIE, "vex": false, "type": "piercing"})
+		return m.Powers.throw_blade(m, actor, target, aim, "thrown_dagger", {"field": "daggers", "none": "Кинжалы кончились", "event": "dagger"})
 	return "Такого умения нет"
 
 
@@ -47,9 +47,9 @@ static func next_style(style: String) -> String:
 static func blow(m: Node, actor: Actor, target: Actor, brace: String, prefix := "", options: Dictionary = {}) -> int:
 	var move: Array = MOVES[actor.combo % MOVES.size()]
 	actor.combo = (actor.combo + 1) % MOVES.size()
-	var all := {"type": "bludgeoning", "move": move[0], "series": prefix != ""}
+	var all := {"type": Arms.ALL["fist"]["harm"], "move": move[0], "series": prefix != ""}
 	all.merge(options)
-	var hit: int = m.beast_blow(actor, target, false, brace, str(move[1]) if prefix == "" else prefix + str(move[1]).to_lower(), [1, C.FIST_DIE, 4], all)
+	var hit: int = m.beast_blow(actor, target, false, brace, str(move[1]) if prefix == "" else prefix + str(move[1]).to_lower(), Arms.ALL["fist"]["dice"], all)
 	if hit == 1:
 		landed(m, actor, target)
 	return hit

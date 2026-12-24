@@ -3,6 +3,7 @@ extends RefCounted
 ## pattern nobody can look away from. Every function takes the match.
 
 const C := preload("res://core/config.gd")
+const Arms := preload("res://core/arms.gd")
 const Rules := preload("res://core/rules.gd")
 const Actor := preload("res://sim/actor.gd")
 const Ailments := preload("res://sim/ailments.gd")
@@ -86,13 +87,13 @@ static func cut(m: Node, foe: Actor, margin: int, mode := "save") -> int:
 
 # --- spells ----------------------------------------------------------------
 
-static func _reach(m: Node, actor: Actor, target: Actor, needs_sight: bool) -> String:
+static func _reach(m: Node, actor: Actor, target: Actor, needs_sight: bool, far := C.BARD_RANGE) -> String:
 	if target == null or not target.is_foe() or not target.in_fight():
 		return "Наведите на врага"
 	if Ailments.charmed_by(actor, target):
 		return m.Powers.CHARMED
-	if actor.eye().distance_to(target.eye()) > C.BARD_RANGE:
-		return "Слишком далеко: до 18 м"
+	if actor.eye().distance_to(target.eye()) > far:
+		return "Слишком далеко: до %d м" % far
 	if not m.line_clear(actor.eye(), target.eye()):
 		return "Преграда на пути"
 	if needs_sight and not Ailments.sees(actor, target):
@@ -102,16 +103,17 @@ static func _reach(m: Node, actor: Actor, target: Actor, needs_sight: bool) -> S
 
 ## Vicious Mockery: enough to hear the target. The next attack of the stung one goes wrong.
 static func mock(m: Node, actor: Actor, target: Actor) -> String:
-	var reason := _reach(m, actor, target, actor.has("deafened"))
+	var arm: Dictionary = Arms.ALL["vicious_mockery"]
+	var reason := _reach(m, actor, target, actor.has("deafened"), arm["far"])
 	if reason != "":
 		return reason
-	actor.attack_ready_at = m.tick + C.BARD_INTERVAL
+	actor.attack_ready_at = m.tick + int(arm["every"])
 	actor.channel_until = 0
 	actor.hidden = 0
 	var roll: Dictionary = m.Powers.save(m, target, "wis", C.SPELL_DC)
 	var amount := 0
 	if not roll["saved"]:
-		amount = m.Powers.soak(m, target, Rules.total(m.dice.rolls(2, 6)), "psychic")
+		amount = m.Powers.soak(m, target, Rules.total(m.dice.rolls(arm["dice"][0], arm["dice"][1])), arm["harm"])
 		target.sapped_until = m.tick + C.MOCK_TICKS
 	m.emit("mock", {"actor": actor.id, "target": target.id, "face": roll["face"], "bonus": roll["bonus"], "dc": C.SPELL_DC,
 		"saved": roll["saved"], "damage": amount})

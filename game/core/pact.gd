@@ -4,6 +4,7 @@ extends RefCounted
 ## and the client shows the same answer.
 
 const C := preload("res://core/config.gd")
+const Arms := preload("res://core/arms.gd")
 
 const KNOWN := 5 # invocations of a warlock of level 5
 ## needs: another invocation without which this one means nothing. does: what its line in
@@ -15,25 +16,25 @@ const GIFTS := {
 	"mind": {"name": "Мистический разум", "text": "концентрация держится с преимуществом"},
 	"vigor": {"name": "Мощь исчадия", "text": "действием: %d временных HP, без ячейки" % C.VIGOR, "does": "принять"},
 	"shadows": {"name": "Доспех теней", "text": "КД %d вместо %d" % [C.SHADOW_AC, 14]},
-	"blade": {"name": "Договор клинка", "text": "клинок из пустоты: +7, 1d8+4", "does": "чем ранит"},
+	"blade": {"name": "Договор клинка", "text": "клинок из пустоты: +7, %dd%d+%d" % Arms.ALL["pact"]["dice"], "does": "чем ранит"},
 	"thirsting": {"name": "Жаждущий клинок", "text": "клинком бьёт вдвое чаще", "needs": "blade"},
 	"smite": {"name": "Мистическая кара", "text": "ячейка в удар клинка: +4d8 и с ног", "needs": "blade"},
 	"tome": {"name": "Договор гримуара", "text": "пламя и насмешка из книги; спасает умирающего с 9 м"},
 }
 const FIRST := ["agonizing", "repelling", "sight", "blade", "thirsting"]
 const PACTS := ["blade", "tome"]
-## What the left button does; the first is always there.
+## What the left button does; the first is always there. The numbers: core/arms.gd.
 const WAYS := {
-	"beam": {"name": "Мистический заряд", "short": "Заряд", "word": "лучи"},
-	"blade": {"name": "Клинок договора", "short": "Клинок", "word": "клинок", "gift": "blade"},
-	"flame": {"name": "Священное пламя", "short": "Пламя", "word": "пламя", "gift": "tome"},
-	"mock": {"name": "Злая насмешка", "short": "Насмешка", "word": "насмешка", "gift": "tome"},
+	"beam": {"name": Arms.ALL["eldritch_blast"]["name"], "short": "Заряд", "word": "лучи"},
+	"blade": {"name": Arms.ALL["pact"]["name"], "short": "Клинок", "word": "клинок", "gift": "blade"},
+	"flame": {"name": Arms.ALL["sacred_flame"]["name"], "short": "Пламя", "word": "пламя", "gift": "tome"},
+	"mock": {"name": Arms.ALL["vicious_mockery"]["name"], "short": "Насмешка", "word": "насмешка", "gift": "tome"},
 }
 const HARMS := {"necrotic": "некротический", "psychic": "психический", "radiant": "свет", "slashing": "рубящий"}
 const ABILITIES := {"str": "Сила", "wis": "Мудрость", "dex": "Ловкость", "int": "Интеллект", "cha": "Харизма", "con": "Телосложение"}
 const VOLLEYS := {
-	"blast": {"name": "Мистический заряд", "beams": 2, "dice": [1, 10], "type": "force"},
-	"rays": {"name": "Палящий луч", "beams": 4, "dice": [2, 6], "type": "fire"}, # three, and one more for a slot of circle III
+	"blast": Arms.ALL["eldritch_blast"],
+	"rays": {"name": "Палящий луч", "beams": 4, "dice": [2, 6], "harm": "fire", "far": C.BLAST_RANGE}, # three, and one more for a slot of circle III
 }
 
 

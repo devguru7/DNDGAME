@@ -4,6 +4,7 @@ extends RefCounted
 ## this (SRD 5.2.1, page 42). Every function takes the match.
 
 const C := preload("res://core/config.gd")
+const Arms := preload("res://core/arms.gd")
 const Kin := preload("res://core/kin.gd")
 const Map := preload("res://core/map.gd")
 const Rules := preload("res://core/rules.gd")
@@ -146,7 +147,8 @@ static func _do(m: Node, actor: Actor, gift: String, target: Actor, aim: Vector3
 			m.emit("bolster", {"actor": actor.id, "amount": amount})
 			return ""
 		"fire_bolt":
-			return _shoot(m, actor, target, aim, "Огненный снаряд", C.FIREBOLT_RANGE, 2, 10, "fire", true)
+			var bolt: Dictionary = Arms.ALL["fire_bolt"]
+			return _shoot(m, actor, target, aim, bolt["name"], bolt["far"], bolt["dice"][0], bolt["dice"][1], bolt["harm"], true)
 		"spray":
 			return _shoot(m, actor, target, aim, "Ядовитые брызги", 9.0, 2, 12, "poison", true)
 		"sickness":

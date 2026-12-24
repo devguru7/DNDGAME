@@ -349,7 +349,7 @@ func _daggers() -> void:
 	_skill(sim, HERO, 4, GUARD, guard.eye())
 	t.check(_of(sim.take_events(), "attack")[0]["data"]["dis"], "farther with disadvantage")
 	_ready_again(hero)
-	t.check(_skill(sim, HERO, 4, 0, hero.eye() + Vector3(-C.DAGGER_LONG - 0.1, 0, 0)) != "" and hero.daggers == 3, "past eighteen it stays in the hand")
+	t.check(_skill(sim, HERO, 4, 0, hero.eye() + Vector3(-Arms.ALL["thrown_dagger"]["far"] - 0.1, 0, 0)) != "" and hero.daggers == 3, "past eighteen it stays in the hand")
 	hero.daggers = 0
 	t.check(_skill(sim, HERO, 4, GUARD, guard.eye()) != "", "no daggers left")
 	_done(sim)

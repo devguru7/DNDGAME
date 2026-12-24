@@ -162,7 +162,7 @@ func _burst() -> void:
 	t.check(sim.command(HERO, "attack", {"target": GUARD, "aim": guard.eye()}) != "", "too early")
 	# Range.
 	hero.position = FREE + Vector3(0, 60, 0)
-	for case: Array in [[C.BURST_RANGE - 0.05, ""], [C.BURST_RANGE + 0.05, "Слишком далеко"]]:
+	for case: Array in [[Arms.ALL["sorcerous_burst"]["far"] - 0.05, ""], [Arms.ALL["sorcerous_burst"]["far"] + 0.05, "Слишком далеко"]]:
 		_fresh(sim)
 		t.check(sim.command(HERO, "attack", {"target": 0, "aim": hero.eye() + Vector3(0, 0, case[0])}) == case[1], "at %.2f m" % case[0])
 	_put(sim, HERO, FREE)

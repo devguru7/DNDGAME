@@ -4,6 +4,7 @@ extends RefCounted
 ## cast. What an option does to a spell is in core/sorcery.gd. Takes the match.
 
 const C := preload("res://core/config.gd")
+const Arms := preload("res://core/arms.gd")
 const Rules := preload("res://core/rules.gd")
 const Map := preload("res://core/map.gd")
 const Cover := preload("res://core/cover.gd")
@@ -155,7 +156,7 @@ static func _commit(m: Node, actor: Actor, plan: Dictionary) -> void:
 	if plan["quick"]:
 		actor.bonus_ready_at = m.tick + C.BONUS_TICKS
 	else:
-		actor.attack_ready_at = m.tick + C.SORCERER_INTERVAL
+		actor.attack_ready_at = m.tick + int(Arms.ALL.get(plan["spell"], {}).get("every", C.SORCERER_INTERVAL))
 	actor.channel_until = 0
 	if "subtle" not in used:
 		actor.hidden = 0 # the words give the caster away
@@ -223,22 +224,23 @@ static func attack(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: S
 	if (to_rope or brace != "") and plan["element"] in ["poison", "psychic"]:
 		return "Пеньке и железу это не вредит: смените стихию"
 	_commit(m, actor, plan)
+	var arm: Dictionary = Arms.ALL["sorcerous_burst"]
 	var blocked: Dictionary = m.ray(actor.eye(), goal)
 	var end: Vector3 = goal if blocked.is_empty() else blocked["position"]
 	m.emit("burst", {"actor": actor.id, "from": actor.eye(), "to": end, "element": plan["element"], "quiet": "subtle" in plan["craft"]})
 	if not blocked.is_empty():
 		m.emit("wall", {"at": end})
 	elif to_rope and m.cargo == "intact":
-		m._hit_rope(actor, NAMES["sorcerous_burst"], 2, 8, 0)
+		m._hit_rope(actor, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2])
 	elif brace != "":
-		m._hit_brace(actor, brace, NAMES["sorcerous_burst"], 2, 8, 0)
+		m._hit_brace(actor, brace, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2])
 	elif target != null:
-		m.strike(actor, target, NAMES["sorcerous_burst"], 2, 8, 0, true, {"type": plan["element"], "spell": "sorcerous_burst", "adv": surging(m, actor)})
+		m.strike(actor, target, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], true, {"type": plan["element"], "spell": "sorcerous_burst", "adv": surging(m, actor)})
 		actor.hidden = 0
 	return ""
 
 
-const NAMES := {"sorcerous_burst": "Вспышка силы", "chromatic_orb": "Цветная сфера"}
+const NAMES := {"sorcerous_burst": Arms.ALL["sorcerous_burst"]["name"], "chromatic_orb": "Цветная сфера"}
 
 
 ## Chromatic Orb: two dice alike, and it leaps to somebody else, as often as its circle.

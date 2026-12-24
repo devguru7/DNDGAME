@@ -3,6 +3,7 @@ extends RefCounted
 ## same cost, and every stage D action reaches the screen without a script error.
 
 const C := preload("res://core/config.gd")
+const Arms := preload("res://core/arms.gd")
 const Map := preload("res://core/map.gd")
 const Server := preload("res://net/server.gd")
 const Client := preload("res://net/client.gd")
@@ -12,6 +13,12 @@ const Forms := preload("res://core/forms.gd")
 const Ranger := preload("res://sim/ranger.gd")
 const SpellPage := preload("res://view/spell_page.gd")
 const Crowd := preload("res://tests/crowd.gd")
+
+## The left button of each class.
+const LEFT := {
+	"fighter": ["longsword"], "wizard": ["fire_bolt"], "rogue": ["shortbow", "shortsword"], "priest": ["sacred_flame"], "barbarian": ["greataxe"], "bard": ["vicious_mockery"],
+	"druid": ["starry_wisp"], "monk": ["fist"], "paladin": ["longsword"], "ranger": ["longbow", "scimitar"], "sorcerer": ["sorcerous_burst"], "warlock": ["eldritch_blast"],
+}
 
 var t: SceneTree
 var _server: Server
@@ -253,6 +260,10 @@ func _classes(half: Array) -> void:
 		var bar: Label = _view._hud._abilities
 		await _until(func() -> bool: return bar.text.contains("("), 60)
 		t.check(bar.text.contains("(") and bar.get_combined_minimum_size().x <= 1330, "%s: the ability line fits the smallest window (%d: %s)" % [cls, bar.get_combined_minimum_size().x, bar.text.get_slice("\n", 0)])
+		for key: String in LEFT[cls]: # the page promises what the server throws
+			var arm: Dictionary = Arms.ALL[key]
+			t.check(Arms.text(key) in _view._sheet(), "%s: the sheet knows the dice of %s" % [cls, key])
+			t.check(not arm.has("far") or key == "shortbow" or "до %d м" % arm.get("near", arm["far"]) in _view._sheet(), "%s: and how far it reaches" % key)
 		var sheet_text: String = _view._sheet() + "\n" + "Улика, которую нашли в сарае, и рассказ о ней в полстроки. ".repeat(6)
 		for scale: float in [1.0, 1.3]: # the largest letters of the settings leave the least room
 			t.root.content_scale_factor = scale

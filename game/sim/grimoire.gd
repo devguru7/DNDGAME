@@ -5,6 +5,7 @@ extends RefCounted
 ## function takes the match.
 
 const C := preload("res://core/config.gd")
+const Arms := preload("res://core/arms.gd")
 const G := preload("res://core/grimoire.gd")
 const Rules := preload("res://core/rules.gd")
 const Map := preload("res://core/map.gd")
@@ -25,7 +26,6 @@ const ACTION := {"wizard": C.FIREBOLT_INTERVAL, "warlock": C.FIREBOLT_INTERVAL}
 const HUSHED := "Здесь тихо: слова заклинания не звучат"
 ## Whose body is bare of armour, so Mage Armor has something to do.
 const BARE := ["wizard", "sorcerer", "monk", "barbarian"]
-const OWN_BLADE := {"bard": ["Кинжал", 4], "sorcerer": ["Кинжал", 4], "warlock": ["Кинжал", 4], "wizard": ["Посох", 6]}
 const ARROWS := ["Стрела", "Лук", "Длинный лук"]
 const JUMP := 9.0
 const BOND_REACH := 18.0
@@ -542,12 +542,13 @@ static func _bolt(m: Node, actor: Actor, id: String, circle: int, target: Actor,
 	var ranged: bool = not spell.get("touch", false)
 	var hit := false
 	if id == "true_strike":
-		var arm: Array = ["Клинок договора", 8] if actor.kind == "warlock" and actor.weapon == "blade" else OWN_BLADE[actor.kind]
+		var pact := actor.kind == "warlock" and actor.weapon == "blade"
+		var arm: Dictionary = Arms.ALL["pact" if pact else Arms.SIDEARM[actor.kind]]
 		options.erase("magic") # a blow of a real weapon, only guided by magic
 		options["plus"] = [["Меткий удар", 1, 6, "radiant"]]
-		options["type"] = actor.wound if arm[0] == "Клинок договора" else ("bludgeoning" if arm[0] == "Посох" else "piercing")
-		options["blade"] = arm[0] == "Клинок договора"
-		m.strike(actor, target, arm[0], 1, arm[1], _skill(actor), false, options)
+		options["type"] = actor.wound if pact else arm["harm"]
+		options["blade"] = pact
+		m.strike(actor, target, arm["name"], arm["dice"][0], arm["dice"][1], _skill(actor), false, options)
 		return
 	hit = m.strike(actor, target, spell["name"], pool[0], pool[1], 0, ranged, options)
 	match id:

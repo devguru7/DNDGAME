@@ -4,6 +4,7 @@ extends RefCounted
 ## Every function takes the match.
 
 const C := preload("res://core/config.gd")
+const Arms := preload("res://core/arms.gd")
 const Rules := preload("res://core/rules.gd")
 const Map := preload("res://core/map.gd")
 const Actor := preload("res://sim/actor.gd")
@@ -137,22 +138,24 @@ static func _at_hand(m: Node, actor: Actor, target: Actor) -> bool:
 
 ## The short sword and the scimitar take turns; hemp is always for the curved one.
 static func _slash(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String) -> String:
-	actor.attack_ready_at = m.tick + C.RANGER_INTERVAL
+	actor.attack_ready_at = m.tick + int(Arms.ALL["scimitar"]["every"])
 	var curved := to_rope or actor.combo % 2 == 1
 	actor.combo = (actor.combo + 1) % 2
-	_cut(m, actor, target, to_rope, brace, curved, 4)
+	_cut(m, actor, target, to_rope, brace, curved)
 	if target != null and brace == "" and not to_rope:
-		if m.tick >= actor.nick_at:
+		if Arms.masters("scimitar", "nick") and m.tick >= actor.nick_at:
 			actor.nick_at = m.tick + C.ROUND
 			actor.offhand = {"at": m.tick + C.NICK_GAP, "target": target.id, "curved": not curved}
-		_horde(m, actor, target, func(other: Actor) -> void: _cut(m, actor, other, false, "", curved, 4), func(other: Actor) -> bool: return _at_hand(m, actor, other))
+		_horde(m, actor, target, func(other: Actor) -> void: _cut(m, actor, other, false, "", curved), func(other: Actor) -> bool: return _at_hand(m, actor, other))
 	actor.hidden = 0
 	return ""
 
 
-static func _cut(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String, curved: bool, bonus: int, second := false) -> void:
-	m.beast_blow(actor, target, to_rope, brace, "Скимитар" if curved else "Короткий меч", [1, 6, bonus],
-		{"type": "slashing" if curved else "piercing", "vex": not curved, "move": "curved" if curved else "straight", "series": second})
+static func _cut(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String, curved: bool, second := false) -> void:
+	var key := "scimitar" if curved else "shortsword"
+	var arm: Dictionary = Arms.ALL[key]
+	m.beast_blow(actor, target, to_rope, brace, arm["name"], [arm["dice"][0], arm["dice"][1], 0 if second else arm["dice"][2]],
+		{"type": arm["harm"], "vex": Arms.masters(key, "vex"), "move": "curved" if curved else "straight", "series": second})
 
 
 static func _shoot(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String, aim: Vector3) -> String:
@@ -163,9 +166,9 @@ static func _shoot(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: S
 		goal = Map.BRACES[brace]["point"]
 	elif target != null:
 		goal = target.eye()
-	if actor.eye().distance_to(goal) > C.LONGBOW_LONG:
+	if actor.eye().distance_to(goal) > Arms.ALL["longbow"]["far"]:
 		return "Слишком далеко"
-	actor.attack_ready_at = m.tick + C.RANGER_INTERVAL
+	actor.attack_ready_at = m.tick + int(Arms.ALL["longbow"]["every"])
 	actor.channel_until = 0
 	_loose(m, actor, target, brace, goal)
 	if target != null and brace == "":
@@ -176,6 +179,7 @@ static func _shoot(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: S
 
 
 static func _loose(m: Node, actor: Actor, target: Actor, brace: String, goal: Vector3) -> void:
+	var arm: Dictionary = Arms.ALL["longbow"]
 	actor.arrows -= 1
 	var blocked: Dictionary = m.ray(actor.eye(), goal)
 	var end: Vector3 = goal if blocked.is_empty() else blocked["position"]
@@ -183,10 +187,11 @@ static func _loose(m: Node, actor: Actor, target: Actor, brace: String, goal: Ve
 	if not blocked.is_empty():
 		m.emit("wall", {"at": end})
 	elif brace != "":
-		m._hit_brace(actor, brace, "Длинный лук", 1, 8, 4)
-	elif target != null and m.strike(actor, target, "Длинный лук", 1, 8, 4, true,
-			{"dis": actor.eye().distance_to(goal) > C.LONGBOW_RANGE, "to_hit": int(actor.stats["attack"]) + C.ARCHERY}) and target.in_fight():
-		target.lamed_until = m.tick + C.ROUND # the mastery of the longbow: Slow
+		m._hit_brace(actor, brace, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2])
+	elif target != null and m.strike(actor, target, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], true,
+			{"type": arm["harm"], "dis": actor.eye().distance_to(goal) > arm["near"], "to_hit": int(actor.stats["attack"]) + C.ARCHERY}) \
+			and Arms.masters("longbow", "slow") and target.in_fight():
+		target.lamed_until = m.tick + C.ROUND
 
 
 ## Horde Breaker: the same weapon at another foe beside the first, once a round.
@@ -223,7 +228,7 @@ static func extra(m: Node, source: Actor, target: Actor, critical: bool) -> Dict
 	return out
 
 
-## The blade in the other hand: no strength behind it, once a round.
+## The blade in the other hand: no strength behind it (see _cut), once a round.
 static func _nick(m: Node, actor: Actor) -> void:
 	if m.tick < int(actor.offhand["at"]):
 		return
@@ -231,7 +236,7 @@ static func _nick(m: Node, actor: Actor) -> void:
 	var curved: bool = actor.offhand["curved"]
 	actor.offhand = {}
 	if target != null and target.in_fight() and actor.can_act() and not Ailments.charmed_by(actor, target) and _at_hand(m, actor, target):
-		_cut(m, actor, target, false, "", curved, 0, true)
+		_cut(m, actor, target, false, "", curved, true)
 
 
 # --- vines and thorns ----------------------------------------------------------

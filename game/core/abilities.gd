@@ -10,6 +10,7 @@ extends RefCounted
 ## is reached through this one.
 
 const C := preload("res://core/config.gd")
+const Arms := preload("res://core/arms.gd")
 
 const ALL := {
 	"sword": {"class": "fighter", "key": 0, "name": "Удар мечом", "aim": "foe"},
@@ -216,7 +217,7 @@ static func by_key(kind: String, key: int, alt := false) -> String:
 static func about(id: String) -> String:
 	match id:
 		"fire_bolt":
-			return "враг или верёвка, до %d м" % C.FIREBOLT_RANGE
+			return "враг или верёвка, до %d м" % Arms.ALL["fire_bolt"]["far"]
 		"fireball":
 			return "взрыв %d м, до %d м, задевает и своих" % [C.FIREBALL_RADIUS, C.FIREBALL_RANGE]
 		"misty_step":
@@ -228,9 +229,9 @@ static func about(id: String) -> String:
 		"shield":
 			return "КД +%d при первом попадании" % C.SHIELD_AC
 		"sacred_flame":
-			return "враг, до %d м, спасбросок ЛОВ" % C.FLAME_RANGE
+			return "враг, до %d м, спасбросок ЛОВ" % Arms.ALL["sacred_flame"]["far"]
 		"sorcerous_burst":
-			return "враг, скоба или верёвка, до %d м: 2d8 вашей стихией, восьмёрки добавляют кость" % C.BURST_RANGE
+			return "враг, скоба или верёвка, до %d м: %s вашей стихией, восьмёрки добавляют кость" % [Arms.ALL["sorcerous_burst"]["far"], Arms.text("sorcerous_burst")]
 		"chromatic_orb":
 			return "враг, до %d м: 3d8 вашей стихией; две одинаковые кости — скачет к следующему" % C.ORB_RANGE
 		"dragon_breath":
@@ -244,7 +245,7 @@ static func about(id: String) -> String:
 		"sorcerer_shield":
 			return "КД +%d при первом попадании" % C.SHIELD_AC
 		"eldritch_blast":
-			return "два луча по 1d10, до %d м; щёлкните по второй цели — и второй луч уйдёт в неё" % C.BLAST_RANGE
+			return "два луча по %s, до %d м; щёлкните по второй цели — и второй луч уйдёт в неё" % [Arms.text("eldritch_blast"), Arms.ALL["eldritch_blast"]["far"]]
 		"hex":
 			return "враг, до %d м: каждое ваше попадание +1d6; с павшего переходит даром" % C.HEX_RANGE
 		"darkness":
@@ -258,11 +259,11 @@ static func about(id: String) -> String:
 		"hellish_rebuke":
 			return "ранившему вас: %dd10 огнём, спасбросок ЛОВ — половина" % C.REBUKE_DICE
 		"pact_blade":
-			return "клинок из пустоты: 1d8+4, до него рукой подать"
+			return "клинок из пустоты: %s, до него рукой подать" % Arms.text("pact")
 		"tome_flame":
-			return "из книги: враг, до %d м, спасбросок ЛОВ" % C.FLAME_RANGE
+			return "из книги: враг, до %d м, спасбросок ЛОВ" % Arms.ALL["sacred_flame"]["far"]
 		"tome_mock":
-			return "из книги: враг, до %d м, спасбросок МУД; следующий его удар с помехой" % C.BARD_RANGE
+			return "из книги: враг, до %d м, спасбросок МУД; следующий его удар с помехой" % Arms.ALL["vicious_mockery"]["far"]
 		"healing_word", "bard_healing":
 			return "союзник или вы, до %d м" % C.HEAL_RANGE
 		"bless":
@@ -272,7 +273,7 @@ static func about(id: String) -> String:
 		"divine_spark":
 			return "лечит своего или жжёт врага, до %d м" % C.SPARK_RANGE
 		"vicious_mockery":
-			return "враг, до %d м, спасбросок МУД; следующий его удар с помехой" % C.BARD_RANGE
+			return "враг, до %d м, спасбросок МУД; следующий его удар с помехой" % Arms.ALL["vicious_mockery"]["far"]
 		"bardic_inspiration":
 			return "союзник, до %d м: кость d%d к проваленному броску" % [C.BARD_RANGE, C.BARDIC_DIE]
 		"dissonant_whispers":
@@ -280,7 +281,7 @@ static func about(id: String) -> String:
 		"hypnotic_pattern":
 			return "квадрат %d × %d м, до %d м, завораживает" % [C.PATTERN_SIZE, C.PATTERN_SIZE, C.PATTERN_RANGE]
 		"starry_wisp":
-			return "враг, скоба или верёвка, до %d м; невидимка светится" % C.WISP_RANGE
+			return "враг, скоба или верёвка, до %d м; невидимка светится" % Arms.ALL["starry_wisp"]["far"]
 		"wild_shape":
 			return "выбранный зверь и обратно; в нём не колдуют"
 		"entangle":
