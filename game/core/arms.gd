@@ -89,9 +89,10 @@ static func thing(key: String) -> String:
 	return ALL[key].get("as", key)
 
 
-## The die of one blow. The fighter's sword alone gains by a second hand.
-static func sides(key: String, two_hands := false) -> int:
-	return int(ALL[key]["two"]) if two_hands else int(ALL[key]["dice"][1])
+## The die of one blow. grip, holding: Actor.grip and Actor.grappling; a sword in both hands
+## gains by it as long as neither of them holds somebody.
+static func sides(key: String, grip := "", holding := 0) -> int:
+	return int(ALL[key]["two"]) if grip == "two" and holding == 0 and ALL[key].has("two") else int(ALL[key]["dice"][1])
 
 
 static func masters(key: String, mastery: String) -> bool:

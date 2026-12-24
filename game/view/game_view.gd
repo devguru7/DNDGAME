@@ -2868,7 +2868,7 @@ func _abilities(state: Dictionary, tick: float) -> String:
 	match str(state["kind"]):
 		"fighter":
 			var two: bool = state["grip"] == "two"
-			return "ЛКМ %s%s    %s Толкнуть (Shift — сбить)    %s Дыхание ×%d%s    %s Всплеск ×%d    %s    %s %s    %s" % [Arms.ALL["longsword"]["name"] + (" 1d%d" % Arms.sides("longsword", true) if two else ""), main, k.call(1), k.call(2),
+			return "ЛКМ %s%s    %s Толкнуть (Shift — сбить)    %s Дыхание ×%d%s    %s Всплеск ×%d    %s    %s %s    %s" % [Arms.ALL["longsword"]["name"] + (" 1d%d" % Arms.sides("longsword", state["grip"], state["grappling"]) if two else ""), main, k.call(1), k.call(2),
 				state["winds"], bonus, k.call(3), state["surges"], ("%s Захват" % k.call(4)) if two else "%s Захват: нужна рука" % k.call(4), Settings.key_name("grip"), "Взять щит" if two else "Двумя руками", dodge]
 		"barbarian":
 			return "ЛКМ %s%s    %s Толкнуть (Shift — сбить)    %s Ярость ×%d%s    %s Безрассудно: %s    %s %s ×%d    %s" % [Arms.ALL["greataxe"]["name"], main, k.call(1), k.call(2), state["rages"], bonus,

@@ -964,7 +964,7 @@ func _attack_command(actor: Actor, data: Dictionary) -> String:
 	var aim_point: Vector3 = aim if aim is Vector3 and (aim as Vector3).is_finite() else actor.eye() + actor.forward() * 5.0
 	match actor.kind:
 		"fighter":
-			return _melee(actor, target, to_rope, brace, "longsword", actor.grip == "two" and actor.grappling == 0)
+			return _melee(actor, target, to_rope, brace, "longsword")
 		"wizard":
 			return _firebolt(actor, target, to_rope, brace, aim_point)
 		"priest":
@@ -999,11 +999,11 @@ func _attack_command(actor: Actor, data: Dictionary) -> String:
 
 
 ## One swing of a steel weapon; key: its line in core/arms.gd.
-func _melee(actor: Actor, target: Actor, to_rope: bool, brace: String, key: String, two_hands := false) -> String:
+func _melee(actor: Actor, target: Actor, to_rope: bool, brace: String, key: String) -> String:
 	var arm: Dictionary = Arms.ALL[key]
 	var weapon: String = arm["name"]
 	var count: int = arm["dice"][0]
-	var sides := Arms.sides(key, two_hands)
+	var sides := Arms.sides(key, actor.grip, actor.grappling)
 	var bonus: int = arm["dice"][2]
 	var interval: int = arm["every"]
 	if actor.surge_swings > 0:
@@ -2161,7 +2161,7 @@ func _chase(attacker: Actor, mover: Actor) -> void:
 		"monk":
 			weapon = Monk.MOVES[-1][1]
 			options.merge({"move": Monk.MOVES[-1][0], "series": true})
-	if not _roll_attack(attacker, mover, weapon + " вдогонку", arm["dice"][0], arm["dice"][1], arm["dice"][2], false, options):
+	if not _roll_attack(attacker, mover, weapon + " вдогонку", arm["dice"][0], Arms.sides(key, attacker.grip, attacker.grappling), arm["dice"][2], false, options):
 		return
 	if Arms.masters(key, "sap") and mover.in_fight():
 		mover.sapped_until = tick + C.SAP_TICKS

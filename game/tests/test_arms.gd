@@ -87,7 +87,7 @@ func _table() -> void:
 	t.check(Arms.faults(lost).size() == 1, "and a class left without its weapon")
 	lost.erase("fire_bolt")
 	t.check(Arms.faults(lost).size() == 2, "or without its left button")
-	t.check(Arms.text("longsword") == "1d8+4" and Arms.text("fire_bolt") == "2d10" and Arms.sides("longsword") == 8 and Arms.sides("longsword", true) == 10, "dice as the screen writes them")
+	t.check(Arms.text("longsword") == "1d8+4" and Arms.text("fire_bolt") == "2d10" and Arms.sides("longsword") == 8 and Arms.sides("longsword", "two") == 10 and Arms.sides("longsword", "two", GUARD) == 8 and Arms.sides("mace", "two") == 6, "dice as the screen writes them")
 	for key: String in Arms.ALL:
 		var spell: bool = Abilities.ALL.get(key, {}).has("circle")
 		t.check(spell != Arms.wields(key) and (not spell or Abilities.ALL[key]["name"] == Arms.ALL[key]["name"]), "%s: either a weapon or a spell under its own name" % key)
@@ -126,7 +126,7 @@ func _blows() -> void:
 			var data := _told(sim, "attack")
 			var bonus: int = arm["dice"][2] + (C.WARLOCK_CHARISMA if case[2] == "eldritch_blast" else 0) # an invocation, not the spell
 			t.check(data["hit"] and data["weapon"].to_lower() in [str(arm["name"]).to_lower(), "кулак", "ладонь", "нога"] and data["faces"].size() == arm["dice"][0]
-				and data["sides"] == Arms.sides(case[2], case[1].get("grip", "") == "two") and data["damage_bonus"] == bonus, "%s: %s as in the table: %s" % [label, Arms.text(case[2]), data])
+				and data["sides"] == Arms.sides(case[2], case[1].get("grip", "")) and data["damage_bonus"] == bonus, "%s: %s as in the table: %s" % [label, Arms.text(case[2]), data])
 			t.check(guard.struck_by == (arm["harm"] if arm["harm"] != "" else hero.wound if case[2] == "pact" else hero.element), "%s: the harm is %s" % [label, guard.struck_by])
 			t.check((hero.vex_target == GUARD) == Arms.masters(case[2], "vex"), "%s: vexed only by its mastery" % label)
 			for mastery: String in MASTERED:

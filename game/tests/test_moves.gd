@@ -95,6 +95,19 @@ func _grip_and_hold() -> void:
 	t.check(_skill(sim, 1, 4, 100) == "" and fighter.grappling == 100 and guard.grappled_by == 1, "11+3 is held")
 	_dice(sim, [15, 5])
 	t.check(_attack(sim, 1, 100)["sides"] == 8, "one hand holds, the other strikes: 1d8")
+	for hands: Array in [["two", 100, 8], ["two", 0, 10], ["", 0, 8]]: # a blow at whoever leaves is the same blow
+		guard.hp = guard.max_hp
+		fighter.grip = hands[0]
+		fighter.grappling = hands[1]
+		_dice(sim, [15, 5])
+		sim.take_events()
+		sim._strike_leaving(fighter, guard)
+		t.check(_of(sim.take_events(), "attack")[0]["data"]["sides"] == hands[2], "at the back, grip \"%s\", holding %d: 1d%d" % hands)
+	fighter.grip = "two"
+	fighter.grappling = 100
+	fighter.reaction_ready_at = 0
+	guard.sapped_until = 0
+	guard.hp = guard.max_hp
 	var gm := guard.position
 	sim.gm_body = 100
 	_drive(sim, 100, Vector2(1, 0), 20)

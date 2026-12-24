@@ -292,6 +292,10 @@ func _classes(half: Array) -> void:
 					widest = wide
 					worst = line
 		t.check(widest <= 1330.0, "%s: so does the longest it can be (%d: %s)" % [cls, widest, worst])
+		if cls == "fighter": # the same dice as the server throws, see test_moves
+			for hands: Array in [["two", 0, "Меч 1d10"], ["two", 100, "Меч 1d8"], ["", 0, "Меч"]]:
+				var said: String = _view._abilities(actor.state().merged({"grip": hands[0], "grappling": hands[1], "attack_ready": 0}, true), _server.sim.tick)
+				t.check(said.begins_with("ЛКМ %s    " % hands[2]), "the sword in these hands: %s" % said.left(30))
 		var spent: int = 9 - int(actor.slots[0]) - int(actor.slots[1]) - int(actor.slots[2])
 		var used: bool = {"fighter": actor.winds < C.SECOND_WINDS, "rogue": actor.weapon == "sword", "barbarian": actor.rages < C.RAGES and actor.hatchets < C.HATCHETS, "druid": actor.shapes < C.SHAPES and actor.form == "wolf",
 			"monk": actor.poise < C.POISE and actor.daggers < C.DAGGERS, "paladin": actor.smiting and actor.lay < C.LAY_POOL and actor.sparks < C.SPARKS and actor.slots[0] < 4,
