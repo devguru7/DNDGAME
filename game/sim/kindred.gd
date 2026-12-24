@@ -13,6 +13,7 @@ const Sorcery := preload("res://core/sorcery.gd")
 const Landing := preload("res://core/landing.gd")
 const Reach := preload("res://core/reach.gd")
 const Actor := preload("res://sim/actor.gd")
+const Shots := preload("res://sim/shots.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Bard := preload("res://sim/bard.gd")
 const Ranger := preload("res://sim/ranger.gd")
@@ -188,29 +189,22 @@ static func _shoot(m: Node, actor: Actor, target: Actor, aim: Vector3, gift: Str
 			return reason
 		if not ranged and not Reach.within(actor.position, target.position, target.radius):
 			return "Нужно коснуться: подойдите вплотную"
-	var goal := C.ROPE_POINT if rope else (Map.BRACES[brace]["point"] as Vector3 if brace != "" else (target.eye() if target != null else aim))
-	if ranged and actor.eye().distance_to(goal) > reach:
+	var mark := Shots.mark(target, rope, brace, aim)
+	if ranged and Shots.distance(m, actor, mark) > reach:
 		return "Слишком далеко: до %d м" % reach
 	if gift == "sickness":
 		_pay(m, actor, "sickness")
-	var blocked: Dictionary = m.ray(actor.eye(), goal)
-	var end: Vector3 = goal if blocked.is_empty() else blocked["position"]
-	if ranged:
-		m.emit("dart", {"actor": actor.id, "from": actor.eye(), "to": end, "element": type})
-	if not blocked.is_empty() and brace == "":
-		m.emit("wall", {"at": end})
-	elif rope:
-		m._hit_rope(actor, weapon, count, sides, 0, gift)
-	elif brace != "":
-		m._hit_brace(actor, brace, weapon, count, sides, 0, gift)
-	elif target != null:
-		var hit: bool = m.Blows.strike(m, actor, target, weapon, count, sides, 0, ranged, {"type": type, "to_hit": skill(actor)})
-		if hit and target.in_fight():
-			if gift == "sickness":
-				Ailments.afflict(m, target, "poisoned", actor.id, C.ROUND)
-			elif gift == "touch":
-				target.chilled_until = m.tick + C.ROUND
-				m.emit("chilled", {"actor": target.id})
+	var shot := Shots.Shot.new("dart" if ranged else "", weapon, [count, sides, 0], {"type": type, "to_hit": skill(actor)})
+	shot.told = {"element": type}
+	shot.arm = gift
+	shot.ranged = ranged
+	shot.past_walls = true
+	if Shots.loose(m, actor, mark, shot) and target.in_fight():
+		if gift == "sickness":
+			Ailments.afflict(m, target, "poisoned", actor.id, C.ROUND)
+		elif gift == "touch":
+			target.chilled_until = m.tick + C.ROUND
+			m.emit("chilled", {"actor": target.id})
 	return ""
 
 

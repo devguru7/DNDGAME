@@ -12,6 +12,7 @@ const Reach := preload("res://core/reach.gd")
 const Cover := preload("res://core/cover.gd")
 const Skills := preload("res://core/skills.gd")
 const Actor := preload("res://sim/actor.gd")
+const Shots := preload("res://sim/shots.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Bard := preload("res://sim/bard.gd")
 const Druid := preload("res://sim/druid.gd")
@@ -188,22 +189,15 @@ static func throw_blade(m: Node, actor: Actor, target: Actor, aim: Vector3, key:
 		target = null
 	if target != null and Ailments.charmed_by(actor, target):
 		return CHARMED
-	var goal := target.eye() if target != null else aim
-	var distance := actor.eye().distance_to(goal)
+	var mark := Shots.mark(target, false, "", aim)
+	var distance := Shots.distance(m, actor, mark)
 	if distance > arm["far"]:
 		return "Слишком далеко: до %d м" % arm["far"]
 	actor.attack_ready_at = m.tick + int(arm["every"])
 	actor.set(what["field"], int(actor.get(what["field"])) - 1)
 	actor.channel_until = 0
-	var blocked: Dictionary = m.ray(actor.eye(), goal)
-	var end: Vector3 = goal if blocked.is_empty() else blocked["position"]
-	m.emit(what["event"], {"actor": actor.id, "from": actor.eye(), "to": end})
-	if not blocked.is_empty():
-		m.emit("wall", {"at": end})
-	elif target != null:
-		var options := {"type": arm["harm"], "arm": key, "dis": distance > arm["near"], "vex": Arms.masters(key, "vex")}
-		if m.Blows.strike(m, actor, target, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], true, options) and actor.kind == "monk":
-			Monk.landed(m, actor, target)
+	if Shots.loose(m, actor, mark, Shots.of(key, what["event"], {"dis": distance > arm["near"], "vex": Arms.masters(key, "vex")})) and actor.kind == "monk":
+		Monk.landed(m, actor, target)
 	actor.hidden = 0
 	return ""
 
@@ -435,7 +429,7 @@ static func skill(m: Node, actor: Actor, number: int, alt: bool, target: Actor, 
 		return "Сначала встаньте"
 	match [actor.kind, number]:
 		["fighter", 1]:
-			return m.shove(actor, target.id if target != null else 0, alt)
+			return m.Strikes.shove(m, actor, target.id if target != null else 0, alt)
 		["fighter", 2]:
 			return _second_wind(m, actor)
 		["fighter", 3]:
@@ -469,7 +463,7 @@ static func skill(m: Node, actor: Actor, number: int, alt: bool, target: Actor, 
 		["priest", 4]:
 			return _divine_spark(m, actor, target)
 		["barbarian", 1]:
-			return m.shove(actor, target.id if target != null else 0, alt)
+			return m.Strikes.shove(m, actor, target.id if target != null else 0, alt)
 		["barbarian", 2]:
 			return _rage(m, actor)
 		["barbarian", 3]:

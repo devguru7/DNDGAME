@@ -14,6 +14,7 @@ const Reach := preload("res://core/reach.gd")
 const Skills := preload("res://core/skills.gd")
 const Sorcery := preload("res://core/sorcery.gd")
 const Actor := preload("res://sim/actor.gd")
+const Shots := preload("res://sim/shots.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Bard := preload("res://sim/bard.gd")
 const Druid := preload("res://sim/druid.gd")
@@ -892,6 +893,8 @@ static func _throw_flame(m: Node, actor: Actor, spell: Dictionary, target: Actor
 		var reason := _foe(m, actor, target, spell)
 		if reason != "":
 			return reason
+		rope = false # a foe goes before the things here
+		brace = ""
 	elif not rope and brace == "":
 		return "Наведите на врага, верёвку или скобу"
 	var goal: Vector3 = target.at_height(1.2) if target != null else (C.ROPE_POINT if rope else Map.BRACES[brace]["point"] as Vector3)
@@ -900,13 +903,9 @@ static func _throw_flame(m: Node, actor: Actor, spell: Dictionary, target: Actor
 	_took(m, actor, "main")
 	actor.hidden = 0
 	m.emit("grim_again", {"actor": actor.id, "spell": "produce_flame", "from": actor.eye(), "at": goal})
-	if target != null:
-		m.Blows.strike(m, actor, target, spell["name"], 2, 8, 0, true, _aimed(m, actor, "fire"))
-	elif rope:
-		m._hit_rope(actor, spell["name"], 2, 8, 0)
+	Shots.meet(m, actor, Shots.mark(target, rope, brace, goal), Shots.Shot.new("", spell["name"], [2, 8, 0], _aimed(m, actor, "fire")))
+	if rope:
 		m.ignite(C.ROPE_POINT, 0.5)
-	else:
-		m._hit_brace(actor, brace, spell["name"], 2, 8, 0)
 	return ""
 
 

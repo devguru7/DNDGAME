@@ -7,10 +7,10 @@ extends RefCounted
 const C := preload("res://core/config.gd")
 const Arms := preload("res://core/arms.gd")
 const Rules := preload("res://core/rules.gd")
-const Map := preload("res://core/map.gd")
 const Pact := preload("res://core/pact.gd")
 const Kin := preload("res://core/kin.gd")
 const Actor := preload("res://sim/actor.gd")
+const Shots := preload("res://sim/shots.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Bard := preload("res://sim/bard.gd")
 
@@ -223,12 +223,12 @@ static func extra(m: Node, source: Actor, target: Actor, critical: bool, blade: 
 
 ## The left button. While beams are still to come, another press sends the next one there.
 static func attack(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String, aim: Vector3) -> String:
-	var goal := {"target": target.id if target != null else 0, "rope": to_rope, "brace": brace, "aim": aim}
+	var goal := Shots.mark(target, to_rope, brace, aim)
 	match actor.weapon:
 		"blade":
 			return _slash(m, actor, target, to_rope, brace)
 		"flame":
-			var reason: String = m._sacred_flame(actor, target)
+			var reason: String = m.Strikes.sacred_flame(m, actor, target)
 			actor.pledged = actor.pledged or reason == ""
 			return reason
 		"mock":
@@ -249,11 +249,11 @@ static func _rays(m: Node, actor: Actor, target: Actor, aim: Vector3) -> String:
 		return "Наведите на врага"
 	if Ailments.charmed_by(actor, foe):
 		return m.Powers.CHARMED
-	return _volley(m, actor, "rays", {"target": foe.id, "rope": false, "brace": "", "aim": aim})
+	return _volley(m, actor, "rays", Shots.mark(foe, false, "", aim))
 
 
 static func _volley(m: Node, actor: Actor, kind: String, goal: Dictionary) -> String:
-	if actor.eye().distance_to(_point(m, goal)) > Pact.VOLLEYS[kind]["far"]:
+	if Shots.distance(m, actor, goal) > Pact.VOLLEYS[kind]["far"]:
 		return "Слишком далеко"
 	if kind == "rays":
 		_pay(m, actor)
@@ -268,23 +268,14 @@ static func _volley(m: Node, actor: Actor, kind: String, goal: Dictionary) -> St
 
 ## Sends the next beam at somebody else, or at the same one without waiting.
 static func direct(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String, aim: Vector3) -> String:
-	var goal := {"target": target.id if target != null else 0, "rope": to_rope, "brace": brace, "aim": aim}
-	if actor.eye().distance_to(_point(m, goal)) > Pact.VOLLEYS[actor.beams["kind"]]["far"]:
+	var goal := Shots.mark(target, to_rope, brace, aim)
+	if Shots.distance(m, actor, goal) > Pact.VOLLEYS[actor.beams["kind"]]["far"]:
 		return "Слишком далеко"
 	actor.beams["goal"] = goal
 	actor.beams["aimed"] = true
 	if m.tick >= int(actor.beams["soon"]):
 		_loose(m, actor)
 	return ""
-
-
-static func _point(m: Node, goal: Dictionary) -> Vector3:
-	if goal["rope"]:
-		return C.ROPE_POINT
-	if goal["brace"] != "":
-		return Map.BRACES[goal["brace"]]["point"]
-	var target: Actor = m.actors.get(goal["target"])
-	return target.eye() if target != null else goal["aim"]
 
 
 ## Whether a beam nobody has pointed anywhere else may follow the one before it.
@@ -310,23 +301,16 @@ static func _loose(m: Node, actor: Actor) -> void:
 	volley["soon"] = m.tick + C.BEAM_LEAST
 	if volley["left"] <= 0:
 		actor.beams = {}
-	var point := _point(m, goal)
-	var blocked: Dictionary = m.ray(actor.eye(), point)
-	var end: Vector3 = point if blocked.is_empty() else blocked["position"]
-	m.emit("ray", {"actor": actor.id, "from": actor.eye(), "to": end, "kind": volley["kind"], "shot": volley["shot"], "left": volley["left"]})
+	if goal["rope"]: # a beam at the rope is for nothing else, even when it has parted by then
+		goal = Shots.mark(null, true, "", goal["aim"])
 	var key := "eldritch_blast" if volley["kind"] == "blast" else ""
 	var bonus: int = C.WARLOCK_CHARISMA if volley["kind"] == "blast" and "agonizing" in actor.gifts else 0
-	var target: Actor = m.actors.get(goal["target"])
-	if not blocked.is_empty():
-		m.emit("wall", {"at": end})
-	elif goal["rope"]:
-		if m.cargo == "intact":
-			m._hit_rope(actor, facts["name"], facts["dice"][0], facts["dice"][1], bonus, key)
-	elif goal["brace"] != "":
-		m._hit_brace(actor, goal["brace"], facts["name"], facts["dice"][0], facts["dice"][1], bonus, key)
-	elif target != null and target.in_fight():
-		if m.Blows.strike(m, actor, target, facts["name"], facts["dice"][0], facts["dice"][1], bonus, true, {"type": facts["harm"], "arm": key}) \
-				and volley["kind"] == "blast" and actor.repel and "repelling" in actor.gifts and target.in_fight():
+	var shot := Shots.Shot.new("ray", facts["name"], [facts["dice"][0], facts["dice"][1], bonus], {"type": facts["harm"], "arm": key})
+	shot.arm = key
+	shot.told = {"kind": volley["kind"], "shot": volley["shot"], "left": volley["left"]}
+	if Shots.loose(m, actor, goal, shot) and volley["kind"] == "blast" and actor.repel and "repelling" in actor.gifts:
+		var target: Actor = m.actors[goal["target"]]
+		if target.in_fight():
 			_repel(m, actor, target)
 	actor.hidden = 0
 
@@ -348,7 +332,7 @@ static func _slash(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: S
 	actor.attack_ready_at = m.tick + int(arm["every"]) * (1 if "thirsting" in actor.gifts else 2)
 	actor.pledged = true
 	actor.combo = (actor.combo + 1) % 2
-	m.beast_blow(actor, target, to_rope, brace, arm["name"], arm["dice"], {"type": actor.wound, "arm": "pact", "blade": true})
+	m.Strikes.beast_blow(m, actor, target, to_rope, brace, arm["name"], arm["dice"], {"type": actor.wound, "arm": "pact", "blade": true})
 	actor.hidden = 0
 	return ""
 

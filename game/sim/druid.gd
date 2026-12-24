@@ -122,7 +122,7 @@ static func upkeep(m: Node, actor: Actor) -> void:
 static func maul(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String) -> String:
 	var beast: Dictionary = Forms.ALL[actor.form]
 	var harm: String = beast["harm"]
-	var hit: int = m.beast_blow(actor, target, to_rope and harm == "slashing", brace, beast["weapon"], beast["dice"], {"type": harm})
+	var hit: int = m.Strikes.beast_blow(m, actor, target, to_rope and harm == "slashing", brace, beast["weapon"], beast["dice"], {"type": harm})
 	if beast.get("pair", false):
 		if m.tick < actor.claw_at:
 			actor.attack_ready_at = maxi(actor.claw_at, m.tick + C.CLAW_GAP)

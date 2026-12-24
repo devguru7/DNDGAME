@@ -8,11 +8,11 @@ const Rules := preload("res://core/rules.gd")
 const Arms := preload("res://core/arms.gd")
 const Landing := preload("res://core/landing.gd")
 const Cover := preload("res://core/cover.gd")
-const Footing := preload("res://core/footing.gd")
 const Reach := preload("res://core/reach.gd")
 const Finale := preload("res://core/finale.gd")
 const Dice := preload("res://core/dice.gd")
 const Blows := preload("res://sim/blows.gd")
+const Strikes := preload("res://sim/strikes.gd")
 const Arena := preload("res://sim/arena.gd")
 const Actor := preload("res://sim/actor.gd")
 const Brain := preload("res://sim/brain.gd")
@@ -789,7 +789,7 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 		return Grimoire.HUSHED
 	match kind:
 		"attack":
-			return _swing(actor, data)
+			return Strikes.swing(self, actor, data) if actor.is_hero() else _foe_attack(actor)
 		"spell": # a spell of the book, by its name
 			var turn: Variant = data.get("yaw")
 			if turn is float and is_finite(turn):
@@ -798,7 +798,7 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 		"shove":
 			if actor.kind not in ["fighter", "barbarian"]:
 				return "Умение воина и варвара"
-			return shove(actor, int(data.get("target", 0)), bool(data.get("knock", false)))
+			return Strikes.shove(self, actor, int(data.get("target", 0)), bool(data.get("knock", false)))
 		"skill":
 			var chosen: Actor = actors.get(int(data.get("target", 0)))
 			var aim: Variant = data.get("aim", Vector3.ZERO)
@@ -928,258 +928,6 @@ func _dodge(actor: Actor, dir: Variant) -> String:
 	return ""
 
 
-## An attack, and the one more that Haste gives each round.
-func _swing(actor: Actor, data: Dictionary) -> String:
-	var ready := tick >= actor.attack_ready_at
-	var reason := _attack_command(actor, data)
-	if ready and reason == "" and actor.is_hero():
-		Scrolls.again(self, actor)
-	return reason
-
-
-func _attack_command(actor: Actor, data: Dictionary) -> String:
-	if not actor.is_hero():
-		if tick < actor.attack_ready_at or actor.windup_until > tick or actor.prone:
-			return "Атака ещё не восстановилась"
-		var move := actor.move("attack")
-		var ahead := _hero_ahead(actor, move["by_hand"]["length"], move["by_hand"]["angle"])
-		if move.get("warns", "") == "aim":
-			start_aim(actor, ahead)
-		else:
-			start_swing(actor, ahead)
-		return ""
-	if tick < actor.attack_ready_at and actor.beams.is_empty() and not (actor.kind == "sorcerer" and Sorcerer.hastes(actor, "sorcerous_burst")):
-		# One press shortly before recovery is remembered.
-		if actor.attack_ready_at - tick <= C.INPUT_BUFFER_TICKS:
-			actor.buffered = data.duplicate()
-			return ""
-		return "Атака ещё не восстановилась"
-	var to_rope := bool(data.get("rope", false))
-	var brace := str(data.get("brace", ""))
-	if mission.braces.get(brace, 0) <= 0:
-		brace = ""
-	var target: Actor = actors.get(int(data.get("target", 0)))
-	if target != null and (not target.is_foe() or not target.in_fight()):
-		target = null
-	if target != null and Ailments.charmed_by(actor, target):
-		return Powers.CHARMED
-	var aim: Variant = data.get("aim", Vector3.ZERO)
-	var aim_point: Vector3 = aim if aim is Vector3 and (aim as Vector3).is_finite() else actor.eye() + actor.forward() * 5.0
-	match actor.kind:
-		"fighter":
-			return _melee(actor, target, to_rope, brace, "longsword")
-		"wizard":
-			return _firebolt(actor, target, to_rope, brace, aim_point)
-		"priest":
-			return _sacred_flame(actor, target)
-		"barbarian":
-			return _melee(actor, target, to_rope, brace, "greataxe")
-		"paladin":
-			return _melee(actor, target, to_rope, brace, "longsword")
-		"bard": # words for the living, the dagger for a lock
-			return _melee(actor, null, false, brace, "dagger") if brace != "" else Bard.mock(self, actor, target)
-		"druid":
-			if actor.form == "" and target != null and not Grimoire.mine(self, actor.id, "shillelagh").is_empty() and can_touch(actor, target):
-				var charmed: Dictionary = Arms.ALL["shillelagh"]
-				actor.attack_ready_at = tick + int(charmed["every"])
-				actor.channel_until = 0
-				Blows.strike(self, actor, target, charmed["name"], charmed["dice"][0], charmed["dice"][1], charmed["dice"][2], false, {"type": charmed["harm"], "arm": "shillelagh"})
-				return ""
-			return _wisp(actor, target, to_rope, brace, aim_point) if actor.form == "" else Druid.maul(self, actor, target, to_rope, brace)
-		"monk":
-			actor.attack_ready_at = tick + int(Arms.ALL["fist"]["every"])
-			Monk.blow(self, actor, target, brace)
-			return ""
-		"ranger":
-			return Ranger.attack(self, actor, target, to_rope, brace, aim_point)
-		"sorcerer":
-			return Sorcerer.attack(self, actor, target, to_rope, brace, aim_point)
-		"warlock":
-			return Warlock.attack(self, actor, target, to_rope, brace, aim_point) if actor.beams.is_empty() else Warlock.direct(self, actor, target, to_rope, brace, aim_point)
-	if actor.weapon == "sword":
-		return _melee(actor, target, false, brace, "shortsword")
-	return _bow(actor, target, to_rope, brace, aim_point)
-
-
-## One swing of a steel weapon; key: its line in core/arms.gd.
-func _melee(actor: Actor, target: Actor, to_rope: bool, brace: String, key: String) -> String:
-	var arm: Dictionary = Arms.ALL[key]
-	var weapon: String = arm["name"]
-	var count: int = arm["dice"][0]
-	var sides := Arms.sides(key, actor.grip, actor.grappling)
-	var bonus: int = arm["dice"][2]
-	var interval: int = arm["every"]
-	if actor.surge_swings > 0:
-		actor.surge_swings -= 1
-		interval = C.SURGE_INTERVAL # separate swings in quick succession, never at once
-	actor.attack_ready_at = tick + interval
-	actor.channel_until = 0
-	if to_rope and Arms.cuts(key) and cargo == "intact" and Reach.rope(actor.position) and line_clear(actor.eye(), C.ROPE_POINT):
-		_hit_rope(actor, weapon, count, sides, bonus, key)
-		return ""
-	if brace != "":
-		if can_handle(actor, Map.BRACES[brace]["point"]):
-			_hit_brace(actor, brace, weapon, count, sides, bonus, key)
-			return ""
-	if target != null and can_strike(actor, target):
-		var outcome := Blows.strike(self, actor, target, weapon, count, sides, bonus, false, {"type": arm["harm"], "arm": key, "sneak": actor.kind == "rogue", "vex": Arms.masters(key, "vex")})
-		if outcome and Arms.masters(key, "sap") and target.in_fight():
-			target.sapped_until = tick + C.SAP_TICKS
-		if outcome and Arms.masters(key, "cleave") and tick >= actor.cleave_at:
-			_cleave(actor, target, key)
-		return ""
-	emit("whiff", {"actor": actor.id})
-	return ""
-
-
-## One blow in reach that is not a swing of steel: a beast's, a monk's, a pair of blades'. 1: a foe was hit, 0: missed, struck a thing or the air.
-func beast_blow(actor: Actor, target: Actor, to_rope: bool, brace: String, weapon: String, dice_set: Array, options: Dictionary) -> int:
-	actor.channel_until = 0
-	var key: String = options.get("arm", "")
-	if to_rope and cargo == "intact" and Reach.rope(actor.position) and line_clear(actor.eye(), C.ROPE_POINT):
-		_hit_rope(actor, weapon, dice_set[0], dice_set[1], dice_set[2], key)
-		return 0
-	if brace != "":
-		if can_handle(actor, Map.BRACES[brace]["point"]):
-			_hit_brace(actor, brace, weapon, dice_set[0], dice_set[1], dice_set[2], key)
-			return 0
-	if target != null and can_strike(actor, target):
-		return int(Blows.strike(self, actor, target, weapon, dice_set[0], dice_set[1], dice_set[2], false, options))
-	emit("whiff", {"actor": actor.id, "move": options.get("move", ""), "series": options.get("series", false)})
-	return 0
-
-
-## The great axe goes on into a second foe beside the first, without the arm's strength.
-func _cleave(actor: Actor, first: Actor, key: String) -> void:
-	var arm: Dictionary = Arms.ALL[key]
-	for id: int in actors:
-		var other: Actor = actors[id]
-		if other == first or not other.is_foe() or not other.in_fight() or Ailments.charmed_by(actor, other) \
-				or not Reach.within(other.position, first.position, other.radius + first.radius) or not can_touch(actor, other):
-			continue
-		actor.cleave_at = tick + C.RECKLESS_TICKS
-		Blows.strike(self, actor, other, arm["name"] + " с размаха", arm["dice"][0], arm["dice"][1], 0, false, {"type": arm["harm"], "arm": key})
-		return
-
-
-func _firebolt(actor: Actor, target: Actor, to_rope: bool, brace: String, aim_point: Vector3) -> String:
-	var arm: Dictionary = Arms.ALL["fire_bolt"]
-	var goal := aim_point
-	if to_rope:
-		goal = C.ROPE_POINT
-	elif brace != "":
-		goal = Map.BRACES[brace]["point"]
-	elif target != null:
-		goal = target.eye()
-	if actor.eye().distance_to(goal) > arm["far"]:
-		return "Слишком далеко"
-	actor.attack_ready_at = tick + int(arm["every"])
-	var blocked := ray(actor.eye(), goal)
-	var end: Vector3 = goal if blocked.is_empty() else blocked["position"]
-	emit("bolt", {"actor": actor.id, "from": actor.eye(), "to": end})
-	if not blocked.is_empty():
-		actor.hidden = 0
-		emit("wall", {"at": end})
-		return ""
-	if to_rope and cargo == "intact":
-		_hit_rope(actor, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], "fire_bolt")
-	elif brace != "":
-		_hit_brace(actor, brace, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], "fire_bolt")
-	elif target != null:
-		Blows.strike(self, actor, target, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], true, {"type": arm["harm"], "arm": "fire_bolt"})
-	actor.hidden = 0
-	return ""
-
-
-## Starry Wisp: light that sticks to a living target and gives away the unseen.
-func _wisp(actor: Actor, target: Actor, to_rope: bool, brace: String, aim_point: Vector3) -> String:
-	var arm: Dictionary = Arms.ALL["starry_wisp"]
-	var goal := aim_point
-	if to_rope:
-		goal = C.ROPE_POINT
-	elif brace != "":
-		goal = Map.BRACES[brace]["point"]
-	elif target != null:
-		goal = target.eye()
-	if actor.eye().distance_to(goal) > arm["far"]:
-		return "Слишком далеко: до %d м" % arm["far"]
-	actor.attack_ready_at = tick + int(arm["every"])
-	actor.channel_until = 0
-	var blocked := ray(actor.eye(), goal)
-	var end: Vector3 = goal if blocked.is_empty() else blocked["position"]
-	emit("wisp", {"actor": actor.id, "from": actor.eye(), "to": end})
-	if not blocked.is_empty():
-		emit("wall", {"at": end})
-	elif to_rope and cargo == "intact":
-		_hit_rope(actor, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], "starry_wisp")
-	elif brace != "":
-		_hit_brace(actor, brace, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], "starry_wisp")
-	elif target != null and Blows.strike(self, actor, target, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], true, {"type": arm["harm"], "arm": "starry_wisp"}) and target.in_fight():
-		target.lit_until = tick + C.WISP_TICKS
-	actor.hidden = 0
-	return ""
-
-
-func _bow(actor: Actor, target: Actor, to_rope: bool, brace: String, aim_point: Vector3) -> String:
-	if to_rope:
-		return "Стрелой верёвку не перебить: подойдите и режьте (E)"
-	if actor.arrows <= 0:
-		return "Стрелы кончились"
-	var arm: Dictionary = Arms.ALL["shortbow"]
-	var goal := aim_point
-	if brace != "":
-		goal = Map.BRACES[brace]["point"]
-	elif target != null:
-		goal = target.eye()
-	var distance := actor.eye().distance_to(goal)
-	if distance > arm["far"]:
-		return "Слишком далеко"
-	actor.attack_ready_at = tick + int(arm["every"])
-	actor.arrows -= 1
-	actor.channel_until = 0
-	var blocked := ray(actor.eye(), goal)
-	var end: Vector3 = goal if blocked.is_empty() else blocked["position"]
-	emit("shot", {"actor": actor.id, "from": actor.eye(), "to": end})
-	if not blocked.is_empty():
-		emit("wall", {"at": end})
-	elif brace != "":
-		_hit_brace(actor, brace, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], "shortbow")
-	elif target != null:
-		Blows.strike(self, actor, target, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], true, {"type": arm["harm"], "arm": "shortbow", "dis": distance > arm["near"], "sneak": true, "vex": Arms.masters("shortbow", "vex")})
-	actor.hidden = 0
-	return ""
-
-
-## A saving throw instead of an attack roll; cover short of a full wall does not help.
-func _sacred_flame(actor: Actor, target: Actor) -> String:
-	var arm: Dictionary = Arms.ALL["sacred_flame"]
-	if target == null:
-		return "Наведите на врага"
-	if actor.eye().distance_to(target.eye()) > arm["far"]:
-		return "Слишком далеко: до %d м" % arm["far"]
-	if not line_clear(actor.eye(), target.eye()):
-		return "Преграда на пути"
-	if not Ailments.sees(actor, target):
-		return Powers.UNSEEN
-	actor.attack_ready_at = tick + int(arm["every"])
-	if actor.react == "on": # the mace goes back to the belt to free a hand
-		actor.react = "off"
-		actor.attack_ready_at += C.SWAP_TICKS
-		emit("stowed", {"actor": actor.id})
-	actor.channel_until = 0
-	actor.hidden = 0
-	var roll := Powers.save(self, target, arm["save"], C.SPELL_DC)
-	var amount := 0
-	var faces: Array = []
-	if not roll["saved"]:
-		faces = dice.rolls(arm["dice"][0], arm["dice"][1])
-		amount = Powers.soak(self, target, Rules.total(dice_array(faces)), arm["harm"])
-	emit("flame", {"actor": actor.id, "target": target.id, "face": roll["face"], "bonus": roll["bonus"], "dc": C.SPELL_DC,
-		"saved": roll["saved"], "damage": amount, "faces": faces})
-	hurt(target, amount, false)
-	return ""
-
-
 func dice_array(faces: Array) -> Array[int]:
 	var out: Array[int] = []
 	out.assign(faces)
@@ -1281,40 +1029,6 @@ func interrupt(actor: Actor) -> void:
 	Powers.end_rage(self, actor)
 	Powers.release(self, actor)
 	Powers.end_concentration(self, actor, "down")
-
-
-func shove(actor: Actor, target_id: int, knock: bool) -> String:
-	if tick < actor.attack_ready_at:
-		return "Атака ещё не восстановилась"
-	var target: Actor = actors.get(target_id)
-	if target == null or not target.is_foe() or not target.in_fight() or not can_touch(actor, target):
-		return "Нет цели рядом"
-	if Ailments.charmed_by(actor, target):
-		return Powers.CHARMED
-	var firm := Footing.holds(target.prone, target.steady_until, tick) if knock else ""
-	if firm != "":
-		return firm
-	actor.attack_ready_at = tick + C.SWORD_INTERVAL
-	actor.channel_until = 0
-	actor.face_towards(target.position)
-	var use_strength := int(target.stats["str_save"]) >= int(target.stats["dex_save"])
-	var roll := Powers.save(self, target, "str" if use_strength else "dex", C.FIST_DC)
-	var saved: bool = roll["saved"]
-	emit("shove", {
-		"actor": actor.id, "target": target.id, "face": roll["face"], "bonus": roll["bonus"], "dc": C.FIST_DC,
-		"ability": "СИЛ" if use_strength else "ЛОВ", "saved": saved, "knock": knock,
-	})
-	if saved:
-		return ""
-	if knock:
-		target.fall_out()
-		target.stands_at = 0
-	else:
-		var away := Vector3(target.position.x - actor.position.x, 0, target.position.z - actor.position.z)
-		if away.length() < 0.01:
-			away = actor.forward()
-		_push(target, away.normalized() * C.REACH)
-	return ""
 
 
 ## Forced movement stops at the first obstacle; off a broken edge there is none.
@@ -1510,6 +1224,19 @@ func alert(point: Vector3) -> void:
 
 func open_door() -> void:
 	arena.set_door(true)
+
+
+## The master strikes with a body of his own.
+func _foe_attack(body: Actor) -> String:
+	if tick < body.attack_ready_at or body.windup_until > tick or body.prone:
+		return "Атака ещё не восстановилась"
+	var move := body.move("attack")
+	var ahead := _hero_ahead(body, move["by_hand"]["length"], move["by_hand"]["angle"])
+	if move.get("warns", "") == "aim":
+		start_aim(body, ahead)
+	else:
+		start_swing(body, ahead)
+	return ""
 
 
 ## A melee wind-up. The keeper's anchor sweeps a whole marked sector. The numbers of every blow
@@ -1960,7 +1687,7 @@ func step() -> void:
 		if not actor.buffered.is_empty() and tick >= actor.attack_ready_at and actor.can_act():
 			var pending := actor.buffered
 			actor.buffered = {}
-			_swing(actor, pending)
+			Strikes.swing(self, actor, pending)
 		if not actor.flurry.is_empty():
 			Monk.step(self, actor)
 

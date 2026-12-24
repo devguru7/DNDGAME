@@ -6,10 +6,10 @@ extends RefCounted
 const C := preload("res://core/config.gd")
 const Arms := preload("res://core/arms.gd")
 const Rules := preload("res://core/rules.gd")
-const Map := preload("res://core/map.gd")
 const Cover := preload("res://core/cover.gd")
 const Sorcery := preload("res://core/sorcery.gd")
 const Actor := preload("res://sim/actor.gd")
+const Shots := preload("res://sim/shots.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Bard := preload("res://sim/bard.gd")
 
@@ -208,35 +208,18 @@ static func temper(m: Node, actor: Actor, rolled: Dictionary, sides: int, spell:
 # --- attacks ------------------------------------------------------------------------
 
 ## Sorcerous Burst: any foe, the rope or a brace; the element is the one chosen.
-static func attack(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String, aim: Vector3) -> String:
+static func attack(m: Node, actor: Actor, mark: Dictionary) -> String:
 	var plan := _plan(m, actor, "sorcerous_burst")
 	if plan["reason"] != "":
 		return plan["reason"]
-	var goal := aim
-	if to_rope:
-		goal = C.ROPE_POINT
-	elif brace != "":
-		goal = Map.BRACES[brace]["point"]
-	elif target != null:
-		goal = target.eye()
-	if actor.eye().distance_to(goal) > plan["reach"]:
+	if Shots.distance(m, actor, mark) > plan["reach"]:
 		return "Слишком далеко"
-	if (to_rope or brace != "") and plan["element"] in ["poison", "psychic"]:
+	if (mark["rope"] or mark["brace"] != "") and plan["element"] in ["poison", "psychic"]:
 		return "Пеньке и железу это не вредит: смените стихию"
 	_commit(m, actor, plan)
-	var arm: Dictionary = Arms.ALL["sorcerous_burst"]
-	var blocked: Dictionary = m.ray(actor.eye(), goal)
-	var end: Vector3 = goal if blocked.is_empty() else blocked["position"]
-	m.emit("burst", {"actor": actor.id, "from": actor.eye(), "to": end, "element": plan["element"], "quiet": "subtle" in plan["craft"]})
-	if not blocked.is_empty():
-		m.emit("wall", {"at": end})
-	elif to_rope and m.cargo == "intact":
-		m._hit_rope(actor, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], "sorcerous_burst")
-	elif brace != "":
-		m._hit_brace(actor, brace, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], "sorcerous_burst")
-	elif target != null:
-		m.Blows.strike(m, actor, target, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], true, {"type": plan["element"], "arm": "sorcerous_burst", "spell": "sorcerous_burst", "adv": surging(m, actor)})
-		actor.hidden = 0
+	var shot := Shots.of("sorcerous_burst", "burst", {"type": plan["element"], "spell": "sorcerous_burst", "adv": surging(m, actor)})
+	shot.told = {"element": plan["element"], "quiet": "subtle" in plan["craft"]}
+	Shots.loose(m, actor, mark, shot)
 	return ""
 
 

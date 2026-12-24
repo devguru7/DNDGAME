@@ -49,7 +49,7 @@ static func blow(m: Node, actor: Actor, target: Actor, brace: String, prefix := 
 	actor.combo = (actor.combo + 1) % MOVES.size()
 	var all := {"type": Arms.ALL["fist"]["harm"], "arm": "fist", "move": move[0], "series": prefix != ""}
 	all.merge(options)
-	var hit: int = m.beast_blow(actor, target, false, brace, str(move[1]) if prefix == "" else prefix + str(move[1]).to_lower(), Arms.ALL["fist"]["dice"], all)
+	var hit: int = m.Strikes.beast_blow(m, actor, target, false, brace, str(move[1]) if prefix == "" else prefix + str(move[1]).to_lower(), Arms.ALL["fist"]["dice"], all)
 	if hit == 1:
 		landed(m, actor, target)
 	return hit

@@ -9,6 +9,7 @@ const Rules := preload("res://core/rules.gd")
 const Map := preload("res://core/map.gd")
 const Reach := preload("res://core/reach.gd")
 const Actor := preload("res://sim/actor.gd")
+const Shots := preload("res://sim/shots.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Bard := preload("res://sim/bard.gd")
 const Druid := preload("res://sim/druid.gd")
@@ -150,44 +151,33 @@ static func _slash(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: S
 static func _cut(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String, curved: bool, second := false) -> void:
 	var key := "scimitar" if curved else "shortsword"
 	var arm: Dictionary = Arms.ALL[key]
-	m.beast_blow(actor, target, to_rope, brace, arm["name"], [arm["dice"][0], arm["dice"][1], 0 if second else arm["dice"][2]],
+	m.Strikes.beast_blow(m, actor, target, to_rope, brace, arm["name"], [arm["dice"][0], arm["dice"][1], 0 if second else arm["dice"][2]],
 		{"type": arm["harm"], "arm": key, "vex": Arms.masters(key, "vex"), "move": "curved" if curved else "straight", "series": second})
 
 
 static func _shoot(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String, aim: Vector3) -> String:
 	if to_rope:
 		return "Стрелой верёвку не перебить: подойдите и рубите"
-	var goal := aim
-	if brace != "":
-		goal = Map.BRACES[brace]["point"]
-	elif target != null:
-		goal = target.eye()
-	if actor.eye().distance_to(goal) > Arms.ALL["longbow"]["far"]:
+	var mark := Shots.mark(target, false, brace, aim)
+	if Shots.distance(m, actor, mark) > Arms.ALL["longbow"]["far"]:
 		return "Слишком далеко"
 	actor.attack_ready_at = m.tick + int(Arms.ALL["longbow"]["every"])
 	actor.channel_until = 0
-	_loose(m, actor, target, brace, goal)
+	_loose(m, actor, mark)
 	if target != null and brace == "":
-		_horde(m, actor, target, func(other: Actor) -> void: _loose(m, actor, other, "", other.eye()),
+		_horde(m, actor, target, func(other: Actor) -> void: _loose(m, actor, Shots.mark(other, false, "", other.eye())),
 			func(other: Actor) -> bool: return actor.arrows > 0 and m.line_clear(actor.eye(), other.eye()))
 	actor.hidden = 0
 	return ""
 
 
-static func _loose(m: Node, actor: Actor, target: Actor, brace: String, goal: Vector3) -> void:
-	var arm: Dictionary = Arms.ALL["longbow"]
+static func _loose(m: Node, actor: Actor, mark: Dictionary) -> void:
 	actor.arrows -= 1
-	var blocked: Dictionary = m.ray(actor.eye(), goal)
-	var end: Vector3 = goal if blocked.is_empty() else blocked["position"]
-	m.emit("shot", {"actor": actor.id, "from": actor.eye(), "to": end})
-	if not blocked.is_empty():
-		m.emit("wall", {"at": end})
-	elif brace != "":
-		m._hit_brace(actor, brace, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], "longbow")
-	elif target != null and m.Blows.strike(m, actor, target, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], true,
-			{"type": arm["harm"], "arm": "longbow", "dis": actor.eye().distance_to(goal) > arm["near"], "to_hit": int(actor.stats["attack"]) + C.ARCHERY}) \
-			and Arms.masters("longbow", "slow") and target.in_fight():
-		target.lamed_until = m.tick + C.ROUND
+	var shot := Shots.of("longbow", "shot", {"dis": Shots.distance(m, actor, mark) > Arms.ALL["longbow"]["near"], "to_hit": int(actor.stats["attack"]) + C.ARCHERY})
+	if Shots.loose(m, actor, mark, shot) and Arms.masters("longbow", "slow"):
+		var target: Actor = m.actors[mark["target"]]
+		if target.in_fight():
+			target.lamed_until = m.tick + C.ROUND
 
 
 ## Horde Breaker: the same weapon at another foe beside the first, once a round.
