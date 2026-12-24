@@ -2,7 +2,7 @@ extends RefCounted
 ## What the player's hero is aimed at: the body, the rope or the brace under the crosshair, what
 ## a blade finds by itself beside it, and whom a touch or a potion is for. Only a hint and the
 ## words of a command: the server checks reach and line of fire again, by the same core/reach.gd.
-## What to do with it and which key does it is game_view.gd's.
+## What to do with it and which key does it is controls.gd's.
 
 const C := preload("res://core/config.gd")
 const Arms := preload("res://core/arms.gd")

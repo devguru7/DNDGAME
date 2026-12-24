@@ -24,7 +24,7 @@ const Pets := preload("res://core/pets.gd")
 const Rules := preload("res://sim/grimoire.gd") # only for shapes and how far a servant gets
 const Druid := preload("res://sim/druid.gd") # only for where the floor is
 
-const FIRST := 11 # the numbers of the four keys among the abilities of game_view
+const FIRST := 11 # the numbers of the four keys among the abilities of controls.gd
 const REACH := 14.0 # the badges over the heads are read from this far
 
 ## What lies on the keys until the player has chosen otherwise.

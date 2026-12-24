@@ -207,7 +207,7 @@ func _paper(port: int) -> void:
 	hero.attack_ready_at = 0
 	hero.slot_lock_until = 0
 	var shown: Dictionary = _view._place(number, false, NOBODY, 0.0)
-	_view._use_place(number, false, NOBODY, shown)
+	_view._controls.use_place(number, false, NOBODY, shown)
 	await _until(func() -> bool: return not sim.charms.is_empty())
 	t.check(sim.charms.size() == 1 and sim.charms[0]["pick"] == G.picks("protection_from_energy")[1][0] and G.picks("protection_from_energy")[1][1] in shown["note"], "and that one is cast: %s" % shown["note"])
 	await _until(func() -> bool: return tome.book().get("sealed", false))
@@ -234,8 +234,8 @@ func _paper(port: int) -> void:
 	var slots: int = hero.slots[0]
 	_down(KEY_7)
 	await _frames(16)
-	t.check(_view._held == GrimoireView.FIRST and _view._shown.get("reason", "?") == "" and FOE in _view._shown["ids"] and "Усыпление" in _view._shown["note"], "a held key shows who will be reached: %s" % [_view._shown])
-	_view._drop_held()
+	t.check(_view._controls.held == GrimoireView.FIRST and _view._shown.get("reason", "?") == "" and FOE in _view._shown["ids"] and "Усыпление" in _view._shown["note"], "a held key shows who will be reached: %s" % [_view._shown])
+	_view._controls.drop_held()
 	_up(KEY_7)
 	await _frames(6)
 	t.check(hero.slots[0] == slots and sim.charms.is_empty(), "taken back, it costs nothing")
@@ -254,7 +254,7 @@ func _paper(port: int) -> void:
 	_press(KEY_K)
 	_press(KEY_7)
 	await _frames(3)
-	t.check(not _view._tome.panel.visible and _view._held == 0 and "не колдует" in _view._hud._toast.text, "a fighter has no grimoire: " + _view._hud._toast.text)
+	t.check(not _view._tome.panel.visible and _view._controls.held == 0 and "не колдует" in _view._hud._toast.text, "a fighter has no grimoire: " + _view._hud._toast.text)
 	t.check("Гримуар" not in _view._hud._abilities.text, "nor its line of keys")
 	await _leave()
 	t.groups_done += 1

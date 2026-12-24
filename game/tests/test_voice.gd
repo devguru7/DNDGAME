@@ -407,7 +407,7 @@ func _yard() -> void:
 				await _frames(5)
 			elif lesson[1] == "": # by hand
 				if lesson[2] == "attack":
-					_view._strike() # a window without a mouse cannot capture it
+					_view._controls.strike() # a window without a mouse cannot capture it
 				else:
 					if lesson[2] in ["font", "pact"]: # Shift opens the list, then a digit
 						var opener := InputEventKey.new()
@@ -438,10 +438,10 @@ func _yard() -> void:
 					_mouse(MOUSE_BUTTON_RIGHT)
 				elif lesson[3] == "smite": # words hold it ready, the blow pays for it
 					t.check(await _until(func() -> bool: return hero.smiting, 60) and hero.smite == "divine", "a spoken smite is held")
-					_view._strike()
+					_view._controls.strike()
 				elif lesson[2] == "snare": # so do vines
 					t.check(await _until(func() -> bool: return hero.snaring, 60), "spoken vines are held")
-					_view._strike()
+					_view._controls.strike()
 			if not await _until(func() -> bool: return yard.step > index, 60):
 				print("LESSON %s %d: said «%s», hero %s, friend %s hp %d, aim %s goal %s, log %s" % [kind, index + 1, _view._hud._toast.text, hero.position, sim.actors[4].position, sim.actors[4].hp, _view._aim, goal, _view._hud._log.text.right(200)])
 		t.check(yard.step == yard.lessons().size() and yard.text().contains("Готово"), "%s: every lesson can be finished (%d of %d)" % [kind, yard.step, yard.lessons().size()])
@@ -485,7 +485,7 @@ func _window() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 	# The reference scene twice: by the button and by voice.
-	var click := func() -> void: _view._strike()
+	var click := func() -> void: _view._controls.strike()
 	var say := func() -> void: await _say("огненный снаряд")
 	for place: Array in [[C.CARGO_CENTER, 32], [Vector3(-3, 0, 5), 44]]:
 		var by_hand: Array = await _rope(click, place[0])
@@ -542,7 +542,7 @@ func _window() -> void:
 	await _frames(15)
 	t.check(_kinds("fireball").is_empty() and wizard.slots == full and _view._spoken.stage == "", "the right button takes it back")
 	await _say("пламя взорви с")
-	_view._strike()
+	_view._controls.strike()
 	await _frames(15)
 	t.check(_kinds("fireball").size() == 1 and wizard.slots[2] == full[2] - 1, "and a second consent lets it go once")
 	_put(4, Vector3(-6, 0, 9), Vector3(6, 0, 6))
@@ -553,7 +553,7 @@ func _window() -> void:
 	Ear.formula = "огненный снаряд"
 	_down(KEY_CTRL)
 	await _frames(6)
-	_view._strike()
+	_view._controls.strike()
 	_down(KEY_CTRL, false)
 	await _frames(60)
 	t.check(_kinds("attack").size() == 1, "a click while speaking: one shot, not two (%d)" % _kinds("attack").size())
@@ -561,7 +561,7 @@ func _window() -> void:
 	Ear.formula = "туманный шаг"
 	_down(KEY_CTRL)
 	await _frames(6)
-	_view._strike()
+	_view._controls.strike()
 	_down(KEY_CTRL, false)
 	await _frames(40)
 	t.check(_kinds("attack").size() == 2 and wizard.slots == full and _kinds("misty").is_empty(), "the hand is faster than the word: the step is forgotten %s" % [wizard.slots])
@@ -572,7 +572,7 @@ func _window() -> void:
 	await _frames(6)
 	_down(KEY_CTRL, false)
 	await _until(func() -> bool: return _view._spoken.stage == "")
-	_view._strike()
+	_view._controls.strike()
 	t.check(_view._just_said(0) and not _view._just_said(1), "a click on top of the spoken spell is the same wish")
 	await _frames(40)
 	t.check(_kinds("attack").size() == 1, "the spoken shot goes once")

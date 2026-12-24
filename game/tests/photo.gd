@@ -4,6 +4,7 @@ extends SceneTree
 ##     --path game --script res://tests/photo.gd -- cls=fighter look=channel frames=menu,yard,eyes
 
 const C := preload("res://core/config.gd")
+const KinView := preload("res://view/kin_view.gd")
 const Map := preload("res://core/map.gd")
 const Server := preload("res://net/server.gd")
 const Crowd := preload("res://tests/crowd.gd")
@@ -201,20 +202,20 @@ func _run() -> void:
 		sim.dice.script_faces([4, 5, 5, 5] if shot == "whispers" else [5, 5, 5, 5])
 		match shot:
 			"inspire":
-				view._use(1, false, view._aim)
+				view._controls.use(1, false, view._aim)
 				await _wait(0.45)
 			"mock":
-				view._attack(view._aim)
+				view._controls.attack(view._aim)
 				await _wait(0.42)
 			"whispers":
-				view._use(2, false, view._aim)
+				view._controls.use(2, false, view._aim)
 				await _wait(0.5)
 			"weaveaim":
-				view._held = 3
+				view._controls.held = 3
 				await _wait(0.4)
 			"weave":
-				view._drop_held()
-				view._use_place(3, false, view._aim, view._place(3, false, view._aim, view._yaw))
+				view._controls.drop_held()
+				view._controls.use_place(3, false, view._aim, view._place(3, false, view._aim, view._yaw))
 				await _wait(0.75)
 			"dream":
 				_put(1, Vector3(1.2, 0, 3.8), Vector3(4.6, 0, 3.4))
@@ -240,7 +241,7 @@ func _run() -> void:
 				await _wait(0.25)
 				await _snap(shot + "-turn")
 				await _wait(1.0)
-		view._drop_held()
+		view._controls.drop_held()
 		view._first = shot.ends_with("eyes")
 		var near := shot.contains("bite") or shot.contains("claw")
 		_put(1, Vector3(1.4, 0, 3.7) if near else Vector3(-3, 0, 4.5), Vector3(4, 0, 3))
@@ -261,31 +262,31 @@ func _run() -> void:
 		sim.dice.script_faces([15, 4, 5, 5, 5, 5])
 		match shot:
 			"wisp":
-				view._attack(view._aim)
+				view._controls.attack(view._aim)
 				await _wait(0.3)
 			"rootsaim", "boltaim":
-				view._held = 2 if shot == "rootsaim" else 3
+				view._controls.held = 2 if shot == "rootsaim" else 3
 				await _wait(0.5)
 			"roots", "bolt":
 				sim.dice.script_faces([3, 3, 3, 3, 3])
 				var key := 2 if shot == "roots" else 3
-				view._use_place(key, false, view._aim, view._place(key, false, view._aim, view._yaw))
+				view._controls.use_place(key, false, view._aim, view._place(key, false, view._aim, view._yaw))
 				await _wait(1.0 if shot == "roots" else 0.3)
 			"sky":
-				view._use_place(3, false, view._aim, view._place(3, false, view._aim, view._yaw))
+				view._controls.use_place(3, false, view._aim, view._place(3, false, view._aim, view._yaw))
 				await _wait(1.2)
 				await _look_at(sim.actors[100].position + Vector3(0, 9.0, 0))
 			"gift":
 				await _look_at(sim.actors[5].position + Vector3(0, 0.9, 0))
-				view._use_place(2, true, view._aim, view._place(2, true, view._aim, view._yaw))
+				view._controls.use_place(2, true, view._aim, view._place(2, true, view._aim, view._yaw))
 				await _wait(0.6)
 			"wolfbite", "bearclaw", "wolfbiteeyes", "bearclaweyes", "catclaweyes":
-				view._attack(view._aim)
+				view._controls.attack(view._aim)
 				await _wait(0.22)
 			_:
 				await _wait(0.4)
 		await _snap(shot)
-	view._drop_held()
+	view._controls.drop_held()
 	for shot: String in ["fist", "kick", "kickeyes", "fisteyes", "flurry", "stun", "windstep", "patience", "renew", "toss", "parry"]: # the monk
 		if shot not in shots:
 			continue
@@ -310,29 +311,29 @@ func _run() -> void:
 		sim.dice.script_faces([15, 4, 5, 5, 5, 5])
 		match shot:
 			"fist", "kick", "fisteyes", "kickeyes":
-				view._attack(view._aim)
+				view._controls.attack(view._aim)
 				await _wait(0.17)
 			"flurry":
-				view._use(1, false, view._aim)
+				view._controls.use(1, false, view._aim)
 				await _wait(0.5)
 			"stun":
 				sim.dice.script_faces([15, 4, 2])
-				view._use(3, false, view._aim)
+				view._controls.use(3, false, view._aim)
 				await _wait(0.2)
-				view._attack(view._aim)
+				view._controls.attack(view._aim)
 				await _wait(0.6)
 			"windstep":
-				view._use(2, false, view._aim)
+				view._controls.use(2, false, view._aim)
 				await _wait(0.22)
 			"patience":
-				view._use(2, true, view._aim)
+				view._controls.use(2, true, view._aim)
 				await _wait(0.6)
 			"renew":
 				hero.hp = 21
-				view._use(3, true, view._aim)
+				view._controls.use(3, true, view._aim)
 				await _wait(0.5)
 			"toss":
-				view._use(4, false, view._aim)
+				view._controls.use(4, false, view._aim)
 				await _wait(0.2)
 			"parry":
 				hero.hp = hero.max_hp
@@ -370,29 +371,29 @@ func _run() -> void:
 		sim.dice.script_faces([15, 4, 6, 5, 5, 5])
 		match shot:
 			"ready":
-				view._use(1, false, view._aim)
+				view._controls.use(1, false, view._aim)
 				await _wait(0.4)
 			"smite", "smiteeyes", "searing", "shining":
 				client_smite(view, {"searing": "searing", "shining": "shining"}.get(shot, "divine"))
 				await _wait(0.25)
-				view._attack(view._aim)
+				view._controls.attack(view._aim)
 				var struck := [false] # the light lives for a third of a second
 				view.client.event_received.connect(func(event: Dictionary) -> void: struck[0] = struck[0] or event["kind"] == "attack")
 				while not struck[0]:
 					await process_frame
 				await _wait(0.1)
 			"hands":
-				view._use(2, false, view._aim)
+				view._controls.use(2, false, view._aim)
 				await _wait(0.4)
 			"hallow":
-				view._use(3, false, view._aim)
+				view._controls.use(3, false, view._aim)
 				await _wait(0.75)
 			"hallowed", "burning":
 				await _wait(0.4)
 			"kneel":
 				sim.dice._queue.clear()
 				sim.dice.script_faces([2])
-				view._use(4, false, view._aim)
+				view._controls.use(4, false, view._aim)
 				await _wait(0.4)
 		await _snap(shot)
 	for shot: String in ["marked", "markedeyes", "arrow", "blades", "vines", "thornhint", "thorns", "thornseyes", "prints", "printseyes", "senteyes", "sent", "bite", "hurthound", "whistled", "hush"]: # the ranger
@@ -427,34 +428,34 @@ func _run() -> void:
 		sim.dice.script_faces([15, 4, 3, 5, 5, 5])
 		match shot:
 			"marked", "markedeyes":
-				view._use(1, false, view._aim)
+				view._controls.use(1, false, view._aim)
 				await _wait(0.45)
 			"arrow":
-				view._attack(view._aim)
+				view._controls.attack(view._aim)
 				await _wait(0.12)
 			"blades":
-				view._attack(view._aim)
+				view._controls.attack(view._aim)
 				await _wait(0.2)
 			"vines":
-				view._use(2, false, view._aim)
+				view._controls.use(2, false, view._aim)
 				await _wait(0.1)
-				view._attack(view._aim)
+				view._controls.attack(view._aim)
 				await _wait(0.6)
 			"thornhint":
-				view._ability(3, false)
+				view._controls.ability(3, false)
 				await _wait(0.2)
 			"thorns", "thornseyes":
-				view._held = 0
+				view._controls.held = 0
 				view.client.send_command("skill", {"n": 3, "alt": false, "target": 0, "aim": guard.position + Vector3(0, 0.05, 0), "yaw": 0.0})
 				await _wait(0.8)
 			"prints", "printseyes":
 				view.client.send_command("use", {})
 				await _wait(1.3)
 			"sent", "senteyes":
-				view._use(4, false, view._aim)
+				view._controls.use(4, false, view._aim)
 				await _wait(0.3)
 			"bite":
-				view._use(4, false, view._aim)
+				view._controls.use(4, false, view._aim)
 				await _wait(0.1)
 				sim.Blows.strike(sim, dog, guard, "Укус", 1, 6, 3, false, {"type": "piercing"})
 				await _wait(0.15)
@@ -463,7 +464,7 @@ func _run() -> void:
 				view.client.send_command("pet", {"spell": "hound", "order": "heel", "target": 0})
 				await _wait(0.25)
 			"hush":
-				view._use(3, true, view._aim)
+				view._controls.use(3, true, view._aim)
 				await _wait(0.45)
 			"hurthound":
 				_put(1, Vector3(-2.2, 0, 4.4), Vector3(4, 0, 3))
@@ -508,39 +509,39 @@ func _run() -> void:
 		sim.dice.script_faces([15, 8, 15, 5, 5, 5, 15, 4, 4])
 		match shot:
 			"beam", "beameyes", "blade", "book":
-				view._attack(view._aim)
+				view._controls.attack(view._aim)
 				await _wait(0.13)
 			"strike":
-				view._attack(view._aim)
+				view._controls.attack(view._aim)
 				await _wait(0.2)
 			"beams":
-				view._attack(view._aim)
+				view._controls.attack(view._aim)
 				await _wait(0.62)
 			"hexed":
-				view._use(1, false, view._aim)
+				view._controls.use(1, false, view._aim)
 				await _wait(0.5)
 			"gloomhint":
-				view._ability(2, false)
+				view._controls.ability(2, false)
 				await _wait(0.2)
 			"gloom", "gloomin", "gloomblind":
 				hero.repel = false
-				view._use_place(2, false, view._aim, view._place(2, false, view._aim, view._yaw))
+				view._controls.use_place(2, false, view._aim, view._place(2, false, view._aim, view._yaw))
 				await _wait(0.8)
 			"suggest":
 				sim.dice._queue.clear()
 				sim.dice.script_faces([2])
-				view._use(2, true, view._aim)
+				view._controls.use(2, true, view._aim)
 				await _wait(0.45)
 			"rays":
-				view._use(3, false, view._aim)
+				view._controls.use(3, false, view._aim)
 				await _wait(0.13)
 			"holdhint":
-				view._ability(3, true)
+				view._controls.ability(3, true)
 				await _wait(0.2)
 			"held":
 				sim.dice._queue.clear()
 				sim.dice.script_faces([2, 2])
-				view._use_place(3, true, view._aim, view._place(3, true, view._aim, view._yaw))
+				view._controls.use_place(3, true, view._aim, view._place(3, true, view._aim, view._yaw))
 				await _wait(0.4)
 			"rebuke":
 				hero.react = "first"
@@ -548,7 +549,7 @@ func _run() -> void:
 				sim.Warlock.rebuke(sim, hero, guard)
 				await _wait(0.2)
 			"forge":
-				view._use(4, false, view._aim)
+				view._controls.use(4, false, view._aim)
 				await _wait(0.3)
 			"rite":
 				hero.slots = [0, 0, 1]
@@ -563,8 +564,8 @@ func _run() -> void:
 				await _wait(0.2)
 		await _snap(shot)
 		view._abyss.close()
-		if view._held != 0:
-			view._drop_held()
+		if view._controls.held != 0:
+			view._controls.drop_held()
 	for shot: String in ["palms", "palmseyes", "burst", "bursteyes", "orbhint", "orb", "ballhint", "ball", "careful", "dreadhint", "dread", "breathhint", "exhale", "exhaleeyes", "unleash", "font", "crafts", "lent"]: # the sorcerer
 		if shot not in shots:
 			continue
@@ -595,7 +596,7 @@ func _run() -> void:
 			hero.known.assign(["careful", "heightened"])
 			hero.craft.assign(["careful"])
 		if shot in ["breathhint", "exhale", "exhaleeyes"]:
-			view._use(2, false, {"target": 0, "ally": 1, "aim": hero.position, "rope": false, "blocked": false})
+			view._controls.use(2, false, {"target": 0, "ally": 1, "aim": hero.position, "rope": false, "blocked": false})
 			await _wait(0.3)
 			hero.attack_ready_at = 0
 		await _wait(0.35)
@@ -605,47 +606,47 @@ func _run() -> void:
 		sim.dice.script_faces([15, 8, 3, 5, 5, 5])
 		match shot:
 			"burst", "bursteyes":
-				view._attack(view._aim)
+				view._controls.attack(view._aim)
 				await _wait(0.16)
 			"orbhint":
-				view._ability(1, false)
+				view._controls.ability(1, false)
 				await _wait(0.2)
 			"orb":
-				view._use(1, false, view._aim)
+				view._controls.use(1, false, view._aim)
 				await _wait(0.26)
 			"ballhint", "careful":
-				view._ability(3, false)
+				view._controls.ability(3, false)
 				await _wait(0.2)
 			"ball":
-				view._use(3, false, view._aim)
+				view._controls.use(3, false, view._aim)
 				await _wait(0.4)
 			"dreadhint":
-				view._ability(3, true)
+				view._controls.ability(3, true)
 				await _wait(0.2)
 			"dread":
-				view._use(3, true, view._aim)
+				view._controls.use(3, true, view._aim)
 				await _wait(0.4)
 			"breathhint":
-				view._ability(2, false)
+				view._controls.ability(2, false)
 				await _wait(0.2)
 			"exhale", "exhaleeyes":
-				view._use(2, false, view._aim)
+				view._controls.use(2, false, view._aim)
 				await _wait(0.3)
 			"unleash":
-				view._use(2, true, view._aim)
+				view._controls.use(2, true, view._aim)
 				await _wait(0.4)
 			"font":
-				view._ability(4, true)
+				view._controls.ability(4, true)
 				await _wait(0.2)
 			"lent": # the breath is in a friend's chest
-				view._use(2, false, {"target": 0, "ally": 5, "aim": hero.position, "rope": false, "blocked": false})
+				view._controls.use(2, false, {"target": 0, "ally": 5, "aim": hero.position, "rope": false, "blocked": false})
 				await _wait(0.5)
 			"crafts":
 				view._magic._page = "crafts"
 				view._magic.refresh()
 				await _wait(0.2)
 		await _snap(shot)
-		view._held = 0
+		view._controls.held = 0
 		view._marker.begin()
 		view._marker.finish()
 		view._magic.close()
@@ -659,14 +660,14 @@ func _run() -> void:
 		view._first = shot == "spelleyes"
 		await _look_at(server.sim.actors[100].position + Vector3(0, 1.2, 0))
 		view._spoken.page = shot != "run"
-		view._magic_down = shot != "run"
+		view._controls.magic_down = shot != "run"
 		if shot in ["spell", "spelleyes"]:
 			view._spoken.ability = "fire_bolt"
 			view._spoken.note = "Слушаю…"
 			view._spoken._note_left = 9.0
 		if shot.begins_with("book"): # another player's view, close
 			view._spoken.page = false
-			view._magic_down = false
+			view._controls.magic_down = false
 			_put(4 if options["cls"] != "wizard" else 1, Vector3(0.2, 0, 4.4), Vector3(-3, 0, 4.5) if shot == "book" else Vector3(4, 0, 4.4))
 			server.sim.actors[4].focus = true
 			view._distance = 2.0
@@ -676,7 +677,7 @@ func _run() -> void:
 		view._spoken.ability = ""
 		view._spoken.note = ""
 		view._spoken.page = false
-		view._magic_down = false
+		view._controls.magic_down = false
 	for shot: String in ["kin", "kineyes", "kinsheet", "gifthint", "gift", "giftside", "gifteyes"]: # a species and what its gift looks like; gift= names it
 		if shot not in shots:
 			continue
@@ -713,7 +714,7 @@ func _run() -> void:
 		hero.bonus_ready_at = 0
 		hero.attack_ready_at = 0
 		while view._blood.gift(view.hero()) != gift:
-			view._gift(true)
+			view._controls.gift(KinView.GIFT, true)
 		if shot == "giftside": # somebody else's eyes, from the side
 			view.set_process(false)
 			var eye := Camera3D.new()
@@ -723,10 +724,10 @@ func _run() -> void:
 		await _look_at(spot)
 		await _wait(0.5)
 		if shot == "gifthint":
-			view._gift(false)
+			view._controls.gift(KinView.GIFT, false)
 			await _wait(0.5)
 			await _snap(shot)
-			view._held = 0
+			view._controls.held = 0
 			continue
 		Engine.time_scale = 0.15
 		sim.dice.script_faces([14, 6, 7, 8, 5, 6, 7])

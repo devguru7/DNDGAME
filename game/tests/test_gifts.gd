@@ -60,7 +60,7 @@ func _kins() -> void:
 		t.check("· HP %d ·" % _view.hero()["max_hp"] in sheet and Kin.ALL[hero.kin]["hint"] in sheet and gifts.all(func(id: String) -> bool: return Kin.GIFTS[id]["name"] in sheet), "%s: the sheet tells of the species and its hit points" % origin)
 		if gifts.is_empty():
 			_press(KEY_G)
-			t.check(_view._held == 0 and _view._blood.resources(_view.hero(), 0.0).is_empty(), "a human has no key to press and no line about it")
+			t.check(_view._controls.held == 0 and _view._blood.resources(_view.hero(), 0.0).is_empty(), "a human has no key to press and no line about it")
 			sim.dice._queue.clear()
 			await _point_at(sim.actors[100].position + Vector3(0, 1.2, 0))
 			_put(100, hero.position + Vector3(1.2, 0, 0), hero.position)
@@ -68,7 +68,7 @@ func _kins() -> void:
 			sim.dice.script_faces([15, 2, 7])
 			hero.attack_ready_at = 0
 			hero.savage_at = 0
-			_view._strike()
+			_view._controls.strike()
 			t.check(await _until(func() -> bool: return "Дикий атакующий: " in _log()), "the log tells of both throws")
 			sim.remove_hero(seat)
 			await _leave()

@@ -18,7 +18,7 @@ static func fill(view: Node) -> void:
 	snap["roster"] = [{"seat": 0, "ping": 120, "connected": true, "expired": false, "left": 0, "ready": true}] + mine + mine + mine + mine + mine
 	snap["mission"] = (snap["mission"] as Dictionary).merged({"scene": "mission", "stage": "finale", "time_left": 2700, "hazards": [{"kind": "wave"}]}, true)
 	snap["mine"] = {"state": "open", "text": LONG}
-	view._held = 1
+	view._controls.held = 1
 	view._shown = {"reason": "", "note": "Заденет: Страж цепи, Дозорный с фонарём, Ася (СВОЙ), Лев (СВОЙ), Нина (СВОЙ) · погаснет: Огненная стена, Лунный луч"}
 	view._update_hud(snap, tick)
 	var hud: Node = view._hud
@@ -31,7 +31,7 @@ static func fill(view: Node) -> void:
 
 
 static func leave(view: Node) -> void:
-	view._held = 0
+	view._controls.held = 0
 	view._shown = {}
 	view._hud._chat_lines.clear()
 	view._hud._subtitle_left = 0.0

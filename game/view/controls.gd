@@ -1,0 +1,483 @@
+extends RefCounted
+## What the player's keys and mouse do. Which key is whose lies in settings.gd (ACTIONS, the
+## player may change it); here is what an action does and when it may: DEEDS, read by one
+## function for every key. The keys of an open page belong to the page, see _press.
+## Where the look goes is aiming.gd's, how the places are drawn is game_view.gd's.
+
+const C := preload("res://core/config.gd")
+const Proposals := preload("res://sim/proposals.gd")
+const Reach := preload("res://core/reach.gd")
+const Settings := preload("res://view/settings.gd")
+const Spoken := preload("res://view/spoken.gd")
+const KinView := preload("res://view/kin_view.gd")
+const GearView := preload("res://view/gear_view.gd")
+const GrimoireView := preload("res://view/grimoire_view.gd")
+
+const MOUSE_SPEED := 0.0028
+const PRECISE_SPEED := 0.45 # of that with the right button down
+const SHOWN_FIRST := 0.15 # seconds a place is shown before a quick tap spends anything
+
+## action -> {"when": see _may, "down": the function for the key going down, "up": for the key let
+## go, whatever is open by then, "n": the number both of them get, "shift": "down" also gets
+## whether Shift is held}. The keys that are asked every frame instead are in STEERING.
+const DEEDS := {
+	"skill1": {"when": "free", "down": "ability", "up": "let_go", "n": 1, "shift": true},
+	"skill2": {"when": "free", "down": "ability", "up": "let_go", "n": 2, "shift": true},
+	"skill3": {"when": "free", "down": "ability", "up": "let_go", "n": 3, "shift": true},
+	"skill4": {"when": "free", "down": "ability", "up": "let_go", "n": 4, "shift": true},
+	"book1": {"when": "fight", "down": "from_book", "up": "let_go", "n": GrimoireView.FIRST, "shift": true},
+	"book2": {"when": "fight", "down": "from_book", "up": "let_go", "n": GrimoireView.FIRST + 1, "shift": true},
+	"book3": {"when": "fight", "down": "from_book", "up": "let_go", "n": GrimoireView.FIRST + 2, "shift": true},
+	"book4": {"when": "fight", "down": "from_book", "up": "let_go", "n": GrimoireView.FIRST + 3, "shift": true},
+	"gift": {"when": "fight", "down": "gift", "up": "let_go", "n": KinView.GIFT, "shift": true},
+	"item": {"when": "fight", "down": "item", "up": "let_go", "n": GearView.HAND, "shift": true},
+	"magic": {"when": "any", "down": "speak", "up": "fall_silent"},
+	"potion": {"when": "hero", "down": "potion"}, "grip": {"when": "hero", "down": "grip"},
+	"dodge": {"when": "free", "down": "dodge"}, "use": {"when": "play", "down": "hand", "shift": true},
+	"force": {"when": "play", "down": "tear"}, "mercy": {"when": "play", "down": "mercy"},
+	"react": {"when": "hero", "down": "reaction"}, "reserve": {"when": "hero", "down": "reserve"},
+	"drop": {"when": "hero", "down": "let_spell_go"}, "propose": {"when": "fight", "down": "propose"},
+	"book": {"when": "play", "down": "book"}, "bag": {"when": "play", "down": "bag"},
+	"eyes": {"when": "any", "down": "eyes"}, "shoulder": {"when": "any", "down": "shoulder"},
+	"sheet": {"when": "any", "down": "sheet"}, "outfit": {"when": "any", "down": "outfit"}, "chat": {"when": "free", "down": "chat"},
+	"release": {"when": "master", "down": "release"}, "director": {"when": "master", "down": "director"}, "tools": {"when": "master", "down": "tools"},
+}
+const STEERING := ["forward", "back", "left", "right", "run"]
+## Keys nobody can change, the same as Settings.FIXED.
+const FIXED := {KEY_ESCAPE: "escape", KEY_F3: "meter", KEY_ENTER: "ready", KEY_KP_ENTER: "ready"}
+
+var view: Node
+var precise := false # the right button: a closer look, a slower mouse and no running
+var held := 0 # the ability whose place is being shown
+var held_alt := false
+var held_for := 0.0
+var held_gone := false # the key is already up, the cast follows
+var magic_down := false
+
+
+func setup(game_view: Node) -> void:
+	view = game_view
+
+
+# --- events -------------------------------------------------------------------
+
+func take(event: InputEvent) -> void:
+	if event is InputEventKey:
+		if event.pressed and not event.echo:
+			_press(event)
+		elif not event.pressed:
+			_release(event)
+	elif not view._hud.menu_open() and not view._hud.asking() and not view._hud.dressing():
+		_mouse(event)
+
+
+func _press(event: InputEventKey) -> void:
+	if view._hud.asking() or view._typing():
+		return
+	var code := event.physical_keycode
+	var action := Settings.action_of(code)
+	if view._hud.dressing() and action != "outfit" and code != KEY_ESCAPE:
+		return
+	if _may("play") and (view._magic.key(event) or view._abyss.key(event)):
+		return
+	if view._gear.panel.key(code) or view._tome.panel.key(code):
+		view.get_viewport().set_input_as_handled()
+		return
+	if FIXED.has(code):
+		call(FIXED[code])
+	elif DEEDS.has(action) and _may(DEEDS[action]["when"]):
+		var deed: Dictionary = DEEDS[action]
+		var words: Array = [deed["n"]] if deed.has("n") else []
+		callv(deed["down"], words + [event.shift_pressed] if deed.has("shift") else words)
+
+
+func _release(event: InputEventKey) -> void:
+	var deed: Dictionary = DEEDS.get(Settings.action_of(event.physical_keycode), {})
+	if deed.has("up"):
+		callv(deed["up"], [deed["n"]] if deed.has("n") else [])
+
+
+## "any", "free": no menu is open, "play": and this is no master, "hero": who has a body in the
+## world, "fight": and the time runs, "master".
+func _may(when: String) -> bool:
+	match when:
+		"any":
+			return true
+		"free":
+			return not view._hud.menu_open()
+		"play":
+			return not view.master and _may("free")
+		"hero":
+			return _may("play") and not view._my_state().is_empty()
+		"fight":
+			return _may("hero") and view.client.snap.get("phase", "") == "running"
+		"master":
+			return view.master
+	return false
+
+
+func _mouse(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed:
+		view.get_viewport().gui_release_focus() # a click in the world leaves the text field
+	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	if event is InputEventMouseMotion:
+		if view._controls_body() and captured:
+			var speed: float = MOUSE_SPEED * float(Settings.read("mouse")) * (PRECISE_SPEED if precise else 1.0)
+			view._yaw = wrapf(view._yaw - event.relative.x * speed, -PI, PI)
+			view._pitch = clampf(view._pitch - event.relative.y * speed * (-1.0 if Settings.read("invert") else 1.0), -1.3 if view._first else -1.1, 1.3 if view._first else 0.7)
+		elif view.master and event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
+			view._gm_yaw -= event.relative.x * 0.005
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and view._controls_body():
+		if event.pressed and held != 0:
+			drop_held()
+		elif event.pressed and view._spoken.stage == "confirm":
+			view._spoken.cancel(Spoken.REFUSED)
+		else:
+			precise = event.pressed and captured
+	elif event is InputEventMouseButton and event.pressed:
+		match event.button_index:
+			MOUSE_BUTTON_WHEEL_UP:
+				view._distance = maxf(2.0, view._distance - 0.4)
+				view._gm_height = maxf(7.0, view._gm_height - 1.0)
+			MOUSE_BUTTON_WHEEL_DOWN:
+				view._distance = minf(6.0, view._distance + 0.4)
+				view._gm_height = minf(28.0, view._gm_height + 1.0)
+			MOUSE_BUTTON_MIDDLE:
+				view._send_ping(event.position)
+			MOUSE_BUTTON_LEFT:
+				if not view._controls_body():
+					return
+				if not captured:
+					view._capture(true) # the first click only takes the mouse
+				else:
+					strike()
+
+
+# --- keys asked every frame ---------------------------------------------------
+
+func _down(action: String) -> float:
+	return float(Input.is_physical_key_pressed(Settings.key(action)))
+
+
+## Where the keys lead over the floor: the hero, or the look of a master without a body.
+func move_vector() -> Vector2:
+	if view._typing():
+		return Vector2.ZERO
+	var side := _down("right") - _down("left")
+	var ahead := _down("forward") - _down("back")
+	var yaw: float = view._yaw if view._controls_body() else view._gm_yaw
+	var move := Vector2(cos(yaw), -sin(yaw)) * side + Vector2(-sin(yaw), -cos(yaw)) * ahead
+	return move.limit_length(1.0)
+
+
+func running() -> bool:
+	return not precise and _down("run") > 0.0
+
+
+# --- what is shown while its key is down ----------------------------------------
+
+## The key is down: its place is shown from now on, and it acts when the key is let go.
+func hold(number: int, alt: bool) -> void:
+	held = number
+	held_alt = alt
+	held_for = 0.0
+	held_gone = false
+
+
+func let_go(number: int) -> void:
+	if held == number:
+		held_gone = true
+
+
+func drop_held() -> void:
+	held = 0
+	view._shown = {}
+	view._marker.begin()
+	view._marker.finish()
+
+
+## Every frame after the place is drawn: acts once the key is up and the place was seen.
+func act_held(delta: float) -> void:
+	if held == 0:
+		return
+	held_for += delta
+	if held_gone and held_for >= SHOWN_FIRST:
+		use_place(held, held_alt, view._aim, view._shown)
+		drop_held()
+
+
+## Nothing stays pressed in a window that lost the keyboard.
+func forget() -> void:
+	precise = false
+	drop_held()
+	magic_down = false
+
+
+# --- the hero's blows and abilities -----------------------------------------------
+
+## The left button: a second consent, or a blow that takes the unfinished formula back.
+func strike() -> void:
+	if view._spoken.stage == "confirm":
+		view._spoken.confirm()
+		return
+	view._spoken.by_hand()
+	if not view._just_said(0):
+		attack(view._aim)
+
+
+## The left button and the spell of the same name: one command for both.
+func attack(aim: Dictionary) -> void:
+	view.client.send_command("attack", {"target": aim["target"], "rope": aim["rope"], "brace": aim["brace"], "aim": aim["aim"]})
+	if view._predictor.active() and view._my_state().get("attack_ready", 0) <= view._estimated_tick() and view._my_state().get("pact", {}).get("beams", 0) == 0:
+		view.figures[view._my_id()].swing("beam" if _beaming() else view._aiming.blade_now(aim))
+
+
+## Whether the left button looses the warlock's beams.
+func _beaming() -> bool:
+	return view._my_state()["kind"] == "warlock" and view._my_state()["weapon"] == "beam"
+
+
+## Keys 1–4: the server decides whether the class can do it right now.
+func ability(number: int, alt: bool) -> void:
+	var state: Dictionary = view._my_state()
+	if view.master:
+		if number == 1 and state.get("kind", "") == "keeper":
+			view.client.send_command("wave")
+		return
+	if state.is_empty() or view._spoken.pick(number):
+		return
+	view._spoken.by_hand()
+	if view._just_said(number):
+		return
+	var kind: String = state["kind"]
+	if kind == "sorcerer" and number == 4 and alt:
+		view._magic.toggle()
+		return
+	if kind == "warlock" and number == 4 and alt:
+		view._abyss.toggle()
+		return
+	if view._placed_ability(kind, number, alt): # shown first, cast when the key is let go
+		hold(number, alt)
+		return
+	use(number, alt, view._aim)
+
+
+## An ability that needs no place on the floor.
+func use(number: int, alt: bool, aim: Dictionary) -> void:
+	var kind: String = view._my_state()["kind"]
+	var target: int = aim["ally"] if kind == "priest" or kind == "bard" and number in [1, 4] or kind == "sorcerer" and number == 2 else aim["target"]
+	if kind == "priest" and number == 4 and target == 0:
+		target = aim["target"]
+	if kind == "druid" and number == 4 or kind == "paladin" and number == 2 and not alt or kind == "ranger" and number == 4 and alt:
+		target = view._aiming.touched(aim)
+	elif kind == "paladin" and number == 4 and alt or kind == "ranger" and number == 2 and alt:
+		target = aim["ally"]
+	if (kind == "fighter" or kind in ["barbarian", "monk"] and number == 1) and target == 0:
+		target = view._aiming.foe_near(view.figures[view._my_id()].position, Reach.AROUND)
+	view.client.send_command("skill", {"n": number, "alt": alt, "target": target, "aim": aim["aim"]})
+
+
+## An ability whose place was shown. Says why nothing happens when the place is wrong.
+func use_place(number: int, alt: bool, aim: Dictionary, shown: Dictionary) -> void:
+	if shown["reason"] != "":
+		view.tell(shown["reason"])
+		view._sfx.play("deny")
+		return
+	if number == KinView.GIFT:
+		view._blood.send(view._my_state(), shown, aim)
+		return
+	if number == GearView.HAND:
+		view._gear.send(shown)
+		return
+	if number >= GrimoireView.FIRST:
+		view._tome.send(number, alt, aim, shown)
+		return
+	var kind: String = view._my_state()["kind"]
+	view.client.send_command("skill", {"n": number, "alt": alt or (kind == "wizard" and number == 2),
+		"target": aim["ally"] if kind == "priest" else aim["target"], "aim": shown["aim"], "yaw": float(shown["yaw"])})
+
+
+## A prepared spell of the book: shown while the key is down, cast when it is let go.
+func from_book(number: int, alt: bool) -> void:
+	if view._my_state()["hp"] <= 0:
+		return
+	view._spoken.by_hand()
+	if view._tome.press(view._my_state(), number):
+		hold(number, alt)
+
+
+## The key of the species: what it does is chosen with Shift.
+func gift(number: int, other: bool) -> void:
+	view._spoken.by_hand()
+	if view._blood.press(view._my_state(), other, view._aim):
+		hold(number, false)
+
+
+## The thing at hand; another one with Shift.
+func item(number: int, other: bool) -> void:
+	if view._gear.press(other):
+		view._spoken.by_hand()
+		hold(number, false)
+
+
+func potion() -> void:
+	view.client.send_command("skill", {"n": 5, "alt": false, "target": view._aiming.thirsty(view._aim), "aim": Vector3.ZERO})
+
+
+func grip() -> void:
+	if view._my_state()["kind"] == "fighter":
+		view.client.send_command("skill", {"n": 6, "alt": false, "target": 0, "aim": Vector3.ZERO})
+
+
+func speak() -> void:
+	magic_down = true
+	if _may("play"):
+		view._spoken.press()
+
+
+func fall_silent() -> void:
+	if magic_down:
+		magic_down = false
+		view._spoken.release()
+
+
+# --- the hero's other deeds -------------------------------------------------------
+
+func dodge() -> void:
+	if not view._controls_body():
+		return
+	if view._my_state().get("prone", false):
+		view.client.send_command("stand")
+		return
+	var move := move_vector()
+	view.client.send_command("dodge", {"dir": move})
+	if view._predictor.active() and view._my_state().get("dodge_ready", 0) <= view._estimated_tick():
+		var direction := Vector3(move.x, 0, move.y).normalized() if move.length() > 0.1 else Vector3(sin(view._yaw), 0, cos(view._yaw))
+		view._predictor.start_dodge(view.client.next_input(), direction)
+
+
+func hand(other: bool) -> void:
+	if view._my_state().get("ablaze", false):
+		view.client.send_command("use")
+	elif view._gear.take():
+		pass
+	elif other and view._deeds.turn():
+		view._sfx.play("ping")
+	elif view._deeds.chosen() != "":
+		view.client.send_command("try", {"id": view._deeds.chosen()})
+	else:
+		view.client.send_command("use")
+
+
+func tear() -> void:
+	view.client.send_command("break")
+
+
+func mercy() -> void:
+	view.client.send_command("mercy", {"value": not view._my_state().get("mercy", false)})
+
+
+func reaction() -> void:
+	var modes: Array = C.REACTIONS[view._my_state()["kind"]]
+	var next := 0
+	for i in modes.size():
+		if modes[i][0] == view._my_state()["react"]:
+			next = (i + 1) % modes.size()
+	view.client.send_command("react", {"mode": modes[next][0]})
+	view._hud.toast("R · " + str(modes[next][1]))
+
+
+func reserve() -> void:
+	var spend: bool = not view._my_state().get("use_inspiration", true)
+	view.client.send_command("insp", {"value": spend})
+	view._hud.toast(("Вдохновение и Тактический ум: " if view._my_state()["kind"] == "fighter" else "Вдохновение: ") + ("помогут при провале" if spend else "приберечь"))
+
+
+func let_spell_go() -> void:
+	if view._my_state().get("conc", "") != "":
+		view.client.send_command("drop")
+
+
+func propose() -> void:
+	if view._my_state().get("hp", 0) <= 0:
+		return
+	view._about = view._subject()
+	view._about_whom = view._aim["target"]
+	view._capture(false)
+	view._hud.open_ask("Предложить своё действие · объект: " + str(Proposals.ABOUT[view._about]), "Что делает герой? Enter — мастеру, Esc — отмена", view._wonders())
+	view.get_viewport().set_input_as_handled()
+
+
+# --- pages, the camera and the master's keys ----------------------------------------
+
+func escape() -> void:
+	if view._hud.dressing():
+		view._dress()
+	elif view._gear.panel.visible:
+		view._gear.close()
+	elif held != 0:
+		drop_held()
+	elif view._spoken.busy():
+		view._spoken.cancel(Spoken.TAKEN_BACK)
+	else:
+		var open: bool = not view._hud.menu_open()
+		view._hud.set_menu(open)
+		view._capture(not open and view._controls_body())
+
+
+func meter() -> void:
+	view._toggle_meter()
+
+
+func ready() -> void:
+	if _may("play") and view.client.snap.get("phase", "") == "lobby":
+		view.client.send_command("ready", {"value": not view._mine_in_roster().get("ready", false)})
+
+
+func book() -> void:
+	view._gear.close()
+	view._tome.toggle()
+
+
+func bag() -> void:
+	view._tome.close()
+	view._gear.toggle()
+
+
+func eyes() -> void:
+	if view._controls_body():
+		view._first = not view._first
+		view._hud.toast("Вид из глаз" if view._first else "Вид из-за плеча")
+
+
+func shoulder() -> void:
+	view._shoulder = -view._shoulder
+
+
+func sheet() -> void:
+	view._hud.toggle_sheet(view._sheet(), view._party())
+
+
+func outfit() -> void:
+	view._dress()
+
+
+func chat() -> void:
+	view._chatting = true
+	drop_held()
+	view._capture(false)
+	view._hud.open_ask("Сообщение всем · Enter — отправить, Esc — отмена", "Ваше сообщение")
+	view.get_viewport().set_input_as_handled()
+
+
+func release() -> void:
+	if view._body_id != 0:
+		view.client.send_command("release")
+
+
+func director() -> void:
+	view._hud.toggle_director()
+
+
+func tools() -> void:
+	view._hud.toggle_tools()

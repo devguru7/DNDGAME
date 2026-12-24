@@ -18,7 +18,7 @@ const Bard := preload("res://sim/bard.gd") # only for where a point before a wal
 const Kindred := preload("res://sim/kindred.gd") # only for the shape of the breath
 const Sorcerer := preload("res://sim/sorcerer.gd") # only for where a mouth is
 
-const GIFT := 9 # the number of the gift key among the abilities of game_view
+const GIFT := 9 # the number of the gift key among the abilities of controls.gd
 
 ## What a gift does, for the moment it is chosen.
 const TEXTS := {

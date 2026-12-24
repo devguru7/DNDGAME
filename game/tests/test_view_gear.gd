@@ -237,10 +237,10 @@ func _paper_agrees(hero: Node, mist: Dictionary, shown: Dictionary) -> bool:
 	var before: Vector3 = hero.position
 	var had: int = mist["n"]
 	var ring: Node3D = _view._marker._parts[0]
-	var honest: bool = _view._held != 0 and ring.is_visible_in_tree() and ring.position.distance_to(shown["aim"]) < 0.1 and before.distance_to(shown["aim"]) <= C.MISTY_RANGE
+	var honest: bool = _view._controls.held != 0 and ring.is_visible_in_tree() and ring.position.distance_to(shown["aim"]) < 0.1 and before.distance_to(shown["aim"]) <= C.MISTY_RANGE
 	_key_6(false)
 	await _until(func() -> bool: return mist["n"] < had, 60)
-	return honest and mist["n"] == had - 1 and hero.position.distance_to(shown["aim"]) < 0.02 and _view._held == 0
+	return honest and mist["n"] == had - 1 and hero.position.distance_to(shown["aim"]) < 0.02 and _view._controls.held == 0
 
 
 func _paper_edges(hero: Node, mist: Dictionary) -> void:
@@ -258,12 +258,12 @@ func _paper_edges(hero: Node, mist: Dictionary) -> void:
 			_view._unhandled_input(click)
 		_key_6(false)
 		await _frames(12)
-		t.check(mist["n"] == 5 and hero.position.distance_to(Vector3(-6, 0, 6)) < 0.1 and _view._held == 0 and not _view._hud.menu_open(), "%s takes it back, the scroll is whole" % way)
+		t.check(mist["n"] == 5 and hero.position.distance_to(Vector3(-6, 0, 6)) < 0.1 and _view._controls.held == 0 and not _view._hud.menu_open(), "%s takes it back, the scroll is whole" % way)
 	# A quick tap is shown first and then does the same.
 	await _hold_paper(hero, Vector3(-6, 0, 6), Vector3(-1, 0, 6))
-	_view._drop_held()
+	_view._controls.drop_held()
 	_press(KEY_6)
-	t.check(mist["n"] == 5 and _view._held != 0, "a tap does not act before it is seen")
+	t.check(mist["n"] == 5 and _view._controls.held != 0, "a tap does not act before it is seen")
 	t.check(await _until(func() -> bool: return mist["n"] == 4 and hero.position.distance_to(Vector3(-1, 0, 6)) < 0.5), "and then it acts: %s" % hero.position)
 	mist["n"] = 5
 	# Farther than nine metres, onto a friend, up a slope.
@@ -294,7 +294,7 @@ func _paper_edges(hero: Node, mist: Dictionary) -> void:
 	# The scroll is gone while the key is down: nothing is left to show or to send.
 	await _hold_paper(hero, Vector3(-6, 0, 6), Vector3(-1, 0, 6))
 	sim.things.erase(mist["id"])
-	t.check(await _until(func() -> bool: return _view._held == 0 and _view._shown.is_empty()), "no scroll, no marker")
+	t.check(await _until(func() -> bool: return _view._controls.held == 0 and _view._shown.is_empty()), "no scroll, no marker")
 	_key_6(false)
 
 

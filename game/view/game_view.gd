@@ -24,6 +24,7 @@ const Landing := preload("res://core/landing.gd")
 const Reach := preload("res://core/reach.gd")
 const Abilities := preload("res://core/abilities.gd")
 const Aiming := preload("res://view/aiming.gd")
+const Controls := preload("res://view/controls.gd")
 const Spoken := preload("res://view/spoken.gd")
 const Footing := preload("res://core/footing.gd")
 const Bard := preload("res://sim/bard.gd") # only the shape of the pattern: the page and the server must agree
@@ -51,9 +52,7 @@ const Sorcery := preload("res://core/sorcery.gd")
 const Sorcerer := preload("res://sim/sorcerer.gd") # only for the names of two spells
 const WEAVE := preload("res://view/weave.gdshader")
 
-const MOUSE_SPEED := 0.0028
 const PAWS := "Лапами не справиться: %s — вернуть свой облик"
-const SHOWN_FIRST := 0.15 # seconds a place is shown before a quick tap spends anything
 ## Work that takes time: what the others read in the log and what the hero reads meanwhile.
 const WORKS := {
 	"cut": ["режет верёвку…", "Режете верёвку…"], "pick": ["возится с замком…", "Возитесь с замком… не двигайтесь"],
@@ -79,6 +78,7 @@ var _hud := Hud.new()
 var _sfx := Sfx.new()
 var _predictor := Predictor.new()
 var _aiming := Aiming.new()
+var _controls := Controls.new()
 var _magic := SorcererView.new()
 var _abyss := WarlockView.new()
 var _blood := KinView.new()
@@ -116,16 +116,10 @@ var _welcomed := false
 var _meter: Label # F3: frame times, for measuring on real hardware
 var _frames := PackedFloat32Array()
 var _stage: Dictionary = {}
-var _precise := false # the right button: a closer look, a slower mouse and no running
 var _marker := Marker.new()
-var _held := 0 # the ability whose place is being shown
-var _held_alt := false
-var _held_for := 0.0
-var _held_gone := false # the key is already up, the cast follows
 var _shown: Dictionary = {} # what the marker says: {"aim", "reason", "note"}
 var practice: Node # the lessons, when this is the practice yard
 var _spoken := Spoken.new()
-var _magic_down := false
 var _focus_wait := 0.0
 var _said := ["", 0] # the last spell cast by voice and when: a click on top of it is the same wish
 var _chatting := false
@@ -147,6 +141,7 @@ func setup(main_node: Node, client_node: Node, host_info: Dictionary) -> void:
 	add_child(_floats)
 	_floats.setup(figures, _camera)
 	_aiming.setup(self)
+	_controls.setup(self)
 	add_child(_spoken)
 	_spoken.setup(self)
 	add_child(_magic)
@@ -1306,207 +1301,8 @@ func _controls_body() -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if client == null or client.seat == -1:
-		return
-	if event is InputEventKey:
-		if event.pressed and not event.echo:
-			_key(event)
-		elif not event.pressed and _magic_down and Settings.action_of(event.physical_keycode) == "magic":
-			_magic_down = false
-			_spoken.release()
-		elif not event.pressed and _held != 0 and Settings.action_of(event.physical_keycode) == _action_held():
-			_held_gone = true
-		return
-	if _hud.menu_open() or _hud.asking() or _hud.dressing():
-		return
-	if event is InputEventMouseButton and event.pressed:
-		get_viewport().gui_release_focus() # a click in the world leaves the text field
-	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-	if event is InputEventMouseMotion:
-		if _controls_body() and captured:
-			var speed: float = MOUSE_SPEED * float(Settings.read("mouse")) * (0.45 if _precise else 1.0)
-			_yaw = wrapf(_yaw - event.relative.x * speed, -PI, PI)
-			_pitch = clampf(_pitch - event.relative.y * speed * (-1.0 if Settings.read("invert") else 1.0), -1.3 if _first else -1.1, 1.3 if _first else 0.7)
-		elif master and event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
-			_gm_yaw -= event.relative.x * 0.005
-	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and _controls_body():
-		if event.pressed and _held != 0:
-			_drop_held()
-		elif event.pressed and _spoken.stage == "confirm":
-			_spoken.cancel(Spoken.REFUSED)
-		else:
-			_precise = event.pressed and captured
-	elif event is InputEventMouseButton and event.pressed:
-		match event.button_index:
-			MOUSE_BUTTON_WHEEL_UP:
-				_distance = maxf(2.0, _distance - 0.4)
-				_gm_height = maxf(7.0, _gm_height - 1.0)
-			MOUSE_BUTTON_WHEEL_DOWN:
-				_distance = minf(6.0, _distance + 0.4)
-				_gm_height = minf(28.0, _gm_height + 1.0)
-			MOUSE_BUTTON_MIDDLE:
-				_send_ping(event.position)
-			MOUSE_BUTTON_LEFT:
-				if not _controls_body():
-					return
-				if not captured:
-					_capture(true) # the first click only takes the mouse
-				else:
-					_strike()
-
-
-func _action_held() -> String:
-	return "gift" if _held == KinView.GIFT else "item" if _held == GearView.HAND else "book%d" % (_held - GrimoireView.FIRST + 1) if _held >= GrimoireView.FIRST else "skill%d" % _held
-
-
-func _key(event: InputEventKey) -> void:
-	if _hud.asking() or _typing():
-		return
-	var playing := not master and not _hud.menu_open()
-	var action := Settings.action_of(event.physical_keycode)
-	if _hud.dressing() and action != "outfit" and event.physical_keycode != KEY_ESCAPE:
-		return
-	if playing and (_magic.key(event) or _abyss.key(event)):
-		return
-	if _gear.panel.key(event.physical_keycode) or _tome.panel.key(event.physical_keycode):
-		get_viewport().set_input_as_handled()
-		return
-	match event.physical_keycode:
-		KEY_ESCAPE:
-			if _hud.dressing():
-				_dress()
-				return
-			if _gear.panel.visible:
-				_gear.close()
-				return
-			if _held != 0:
-				_drop_held()
-				return
-			if _spoken.busy():
-				_spoken.cancel(Spoken.TAKEN_BACK)
-				return
-			var open := not _hud.menu_open()
-			_hud.set_menu(open)
-			_capture(not open and _controls_body())
-		KEY_F3:
-			_toggle_meter()
-		KEY_ENTER, KEY_KP_ENTER:
-			if playing and client.snap.get("phase", "") == "lobby":
-				client.send_command("ready", {"value": not _mine_in_roster().get("ready", false)})
-	match action:
-		"outfit":
-			_dress()
-		"sheet":
-			_hud.toggle_sheet(_sheet(), _party())
-		"chat":
-			if not _hud.menu_open():
-				_chatting = true
-				_drop_held()
-				_capture(false)
-				_hud.open_ask("Сообщение всем · Enter — отправить, Esc — отмена", "Ваше сообщение")
-				get_viewport().set_input_as_handled()
-		"release":
-			if master and _body_id != 0:
-				client.send_command("release")
-		"shoulder":
-			_shoulder = -_shoulder
-		"dodge":
-			if _controls_body() and not _hud.menu_open():
-				if _my_state().get("prone", false):
-					client.send_command("stand")
-				else:
-					var move := _move_vector()
-					client.send_command("dodge", {"dir": move})
-					if _predictor.active() and _my_state().get("dodge_ready", 0) <= _estimated_tick():
-						var direction := Vector3(move.x, 0, move.y).normalized() if move.length() > 0.1 else Vector3(sin(_yaw), 0, cos(_yaw))
-						_predictor.start_dodge(client.next_input(), direction)
-		"propose":
-			if playing and client.snap.get("phase", "") == "running" and _my_state().get("hp", 0) > 0:
-				_about = _subject()
-				_about_whom = _aim["target"]
-				_capture(false)
-				_hud.open_ask("Предложить своё действие · объект: " + str(Proposals.ABOUT[_about]), "Что делает герой? Enter — мастеру, Esc — отмена", _wonders())
-				get_viewport().set_input_as_handled()
-		"magic":
-			_magic_down = true
-			if not master and not _hud.menu_open():
-				_spoken.press()
-		"skill1":
-			_ability(1, event.shift_pressed)
-		"skill2":
-			_ability(2, event.shift_pressed)
-		"skill3":
-			_ability(3, event.shift_pressed)
-		"skill4":
-			_ability(4, event.shift_pressed)
-		"book":
-			if playing:
-				_gear.close()
-				_tome.toggle()
-		"book1", "book2", "book3", "book4":
-			_from_book(GrimoireView.FIRST + action.trim_prefix("book").to_int() - 1, event.shift_pressed)
-		"gift":
-			_gift(event.shift_pressed)
-		"potion":
-			if playing and not _my_state().is_empty():
-				client.send_command("skill", {"n": 5, "alt": false, "target": _aiming.thirsty(_aim), "aim": Vector3.ZERO})
-		"item":
-			if playing and not _my_state().is_empty() and client.snap.get("phase", "") == "running":
-				if _gear.press(event.shift_pressed):
-					_spoken.by_hand()
-					_hold(GearView.HAND, false)
-		"bag":
-			if playing:
-				_tome.close()
-				_gear.toggle()
-		"grip":
-			if playing and _my_state().get("kind", "") == "fighter":
-				client.send_command("skill", {"n": 6, "alt": false, "target": 0, "aim": Vector3.ZERO})
-		"eyes":
-			if _controls_body():
-				_first = not _first
-				_hud.toast("Вид из глаз" if _first else "Вид из-за плеча")
-		"react":
-			if playing and not _my_state().is_empty():
-				var modes: Array = C.REACTIONS[_my_state()["kind"]]
-				var next := 0
-				for i in modes.size():
-					if modes[i][0] == _my_state()["react"]:
-						next = (i + 1) % modes.size()
-				client.send_command("react", {"mode": modes[next][0]})
-				_hud.toast("R · " + str(modes[next][1]))
-		"drop":
-			if playing and _my_state().get("conc", "") != "":
-				client.send_command("drop")
-		"reserve":
-			if playing and not _my_state().is_empty():
-				var use: bool = not _my_state().get("use_inspiration", true)
-				client.send_command("insp", {"value": use})
-				_hud.toast(("Вдохновение и Тактический ум: " if _my_state()["kind"] == "fighter" else "Вдохновение: ") + ("помогут при провале" if use else "приберечь"))
-		"use":
-			if not master and not _hud.menu_open():
-				if _my_state().get("ablaze", false):
-					client.send_command("use")
-				elif _gear.take():
-					pass
-				elif event.shift_pressed and _deeds.turn():
-					_sfx.play("ping")
-				elif _deeds.chosen() != "":
-					client.send_command("try", {"id": _deeds.chosen()})
-				else:
-					client.send_command("use")
-		"mercy":
-			if not master and not _hud.menu_open():
-				client.send_command("mercy", {"value": not _my_state().get("mercy", false)})
-		"force":
-			if not master and not _hud.menu_open():
-				client.send_command("break")
-		"director":
-			if master:
-				_hud.toggle_director()
-		"tools":
-			if master:
-				_hud.toggle_tools()
+	if client != null and client.seat != -1:
+		_controls.take(event)
 
 
 ## Opens or closes the outfits; they can be changed only before the start.
@@ -1548,118 +1344,6 @@ func _measure(delta: float) -> void:
 		RenderingServer.get_video_adapter_name(), get_viewport().get_visible_rect().size.x, get_viewport().get_visible_rect().size.y]
 
 
-## The key is down: its place is shown from now on, and it acts when the key is let go.
-func _hold(number: int, alt: bool) -> void:
-	_held = number
-	_held_alt = alt
-	_held_for = 0.0
-	_held_gone = false
-
-
-## Keys 1–3: the server decides whether the class can do it right now.
-func _ability(number: int, alt: bool) -> void:
-	if _hud.menu_open():
-		return
-	var state := _my_state()
-	if master:
-		if number == 1 and state.get("kind", "") == "keeper":
-			client.send_command("wave")
-		return
-	if state.is_empty() or _spoken.pick(number):
-		return
-	_spoken.by_hand()
-	if _just_said(number):
-		return
-	var kind: String = state["kind"]
-	if kind == "sorcerer" and number == 4 and alt:
-		_magic.toggle()
-		return
-	if kind == "warlock" and number == 4 and alt:
-		_abyss.toggle()
-		return
-	if _placed_ability(kind, number, alt): # shown first, cast when the key is let go
-		_hold(number, alt)
-		return
-	_use(number, alt, _aim)
-
-
-## The key of the species: what it does is chosen with Shift.
-func _gift(other: bool) -> void:
-	var state := _my_state()
-	if master or state.is_empty() or _hud.menu_open() or client.snap.get("phase", "") != "running":
-		return
-	_spoken.by_hand()
-	if _blood.press(state, other, _aim):
-		_hold(KinView.GIFT, false)
-
-
-## A prepared spell of the book: shown while the key is down, cast when it is let go.
-func _from_book(number: int, alt: bool) -> void:
-	var state := _my_state()
-	if master or state.is_empty() or _hud.menu_open() or client.snap.get("phase", "") != "running" or state["hp"] <= 0:
-		return
-	_spoken.by_hand()
-	if _tome.press(state, number):
-		_hold(number, alt)
-
-
-## The left button: a second consent, or a blow that takes the unfinished formula back.
-func _strike() -> void:
-	if _spoken.stage == "confirm":
-		_spoken.confirm()
-		return
-	_spoken.by_hand()
-	if not _just_said(0):
-		_attack(_aim)
-
-
-## The left button and the spell of the same name: one command for both.
-func _attack(aim: Dictionary) -> void:
-	client.send_command("attack", {"target": aim["target"], "rope": aim["rope"], "brace": aim["brace"], "aim": aim["aim"]})
-	if _predictor.active() and _my_state().get("attack_ready", 0) <= _estimated_tick() and _my_state().get("pact", {}).get("beams", 0) == 0:
-		figures[_my_id()].swing("beam" if _beaming() else _aiming.blade_now(aim))
-
-
-## Whether the left button looses the warlock's beams.
-func _beaming() -> bool:
-	return _my_state()["kind"] == "warlock" and _my_state()["weapon"] == "beam"
-
-
-## An ability that needs no place on the floor.
-func _use(number: int, alt: bool, aim: Dictionary) -> void:
-	var kind: String = _my_state()["kind"]
-	var target: int = aim["ally"] if kind == "priest" or kind == "bard" and number in [1, 4] or kind == "sorcerer" and number == 2 else aim["target"]
-	if kind == "priest" and number == 4 and target == 0:
-		target = aim["target"]
-	if kind == "druid" and number == 4 or kind == "paladin" and number == 2 and not alt or kind == "ranger" and number == 4 and alt:
-		target = _aiming.touched(aim)
-	elif kind == "paladin" and number == 4 and alt or kind == "ranger" and number == 2 and alt:
-		target = aim["ally"]
-	if (kind == "fighter" or kind in ["barbarian", "monk"] and number == 1) and target == 0:
-		target = _aiming.foe_near(figures[_my_id()].position, Reach.AROUND)
-	client.send_command("skill", {"n": number, "alt": alt, "target": target, "aim": aim["aim"]})
-
-
-## An ability whose place was shown. Says why nothing happens when the place is wrong.
-func _use_place(number: int, alt: bool, aim: Dictionary, shown: Dictionary) -> void:
-	if shown["reason"] != "":
-		tell(shown["reason"])
-		_sfx.play("deny")
-		return
-	if number == KinView.GIFT:
-		_blood.send(_my_state(), shown, aim)
-		return
-	if number == GearView.HAND:
-		_gear.send(shown)
-		return
-	if number >= GrimoireView.FIRST:
-		_tome.send(number, alt, aim, shown)
-		return
-	var kind: String = _my_state()["kind"]
-	client.send_command("skill", {"n": number, "alt": alt or (kind == "wizard" and number == 2),
-		"target": aim["ally"] if kind == "priest" else aim["target"], "aim": shown["aim"], "yaw": float(shown["yaw"])})
-
-
 func _just_said(number: int) -> bool:
 	var kind: String = _my_state().get("kind", "")
 	return Time.get_ticks_msec() - int(_said[1]) < 300 and (_said[0] in [Abilities.by_key(kind, number), Abilities.by_key(kind, number, true)] \
@@ -1686,7 +1370,7 @@ func tell(text: String) -> void:
 
 
 func magic_key_down() -> bool:
-	return _magic_down
+	return _controls.magic_down
 
 
 ## The spells that lie on the four keys of the book and the orders to companions: they can be said too.
@@ -1718,11 +1402,11 @@ func danger_of(id: String, aim: Dictionary, yaw: float) -> String:
 
 
 func perform(id: String, alt: bool, aim: Dictionary, yaw: float) -> void:
-	_drop_held()
+	_controls.drop_held()
 	_said = [id, Time.get_ticks_msec()]
 	if Grimoire.ALL.has(id):
 		if _tome.press(_my_state(), _tome.number_of(id)):
-			_use_place(_tome.number_of(id), alt, aim, _place(_tome.number_of(id), alt, aim, yaw))
+			_controls.use_place(_tome.number_of(id), alt, aim, _place(_tome.number_of(id), alt, aim, yaw))
 		return
 	var number: int = Abilities.ALL[id]["key"]
 	alt = alt or Abilities.ALL[id].has("alt")
@@ -1735,17 +1419,17 @@ func perform(id: String, alt: bool, aim: Dictionary, yaw: float) -> void:
 	elif Abilities.ALL[id].has("way"): # the blade comes; the book opens and strikes at once
 		client.send_command("way", {"id": Abilities.ALL[id]["way"]})
 		if Abilities.ALL[id]["aim"] == "foe":
-			_attack(aim)
+			_controls.attack(aim)
 	elif id == "hellish_rebuke":
 		client.send_command("react", {"mode": "first"})
 	elif Abilities.ALL[id].has("with"): # said aloud, it is chosen and held at once
 		client.send_command("smite", {"kind": id.trim_suffix("_smite")})
 	elif number == 0:
-		_attack(aim)
+		_controls.attack(aim)
 	elif _placed_ability(Abilities.ALL[id]["class"], number, alt):
-		_use_place(number, alt, aim, _place(number, alt, aim, yaw))
+		_controls.use_place(number, alt, aim, _place(number, alt, aim, yaw))
 	else:
-		_use(number, alt, aim)
+		_controls.use(number, alt, aim)
 
 
 func _placed_ability(kind: String, number: int, alt: bool) -> bool:
@@ -1765,19 +1449,12 @@ func _placed_ability(kind: String, number: int, alt: bool) -> bool:
 	return (kind == "wizard" and number in [1, 2, 3]) or (kind == "priest" and number == 2) or (kind == "bard" and number == 3) or (kind == "ranger" and number == 3 and not alt)
 
 
-func _drop_held() -> void:
-	_held = 0
-	_shown = {}
-	_marker.begin()
-	_marker.finish()
-
-
 ## The player's own book rises at once; the others see it through the server.
 func _show_focus(delta: float) -> void:
 	var state := hero()
 	if state.is_empty() or not figures.has(_my_id()):
 		return
-	var on: bool = state["hp"] > 0 and (_precise or _held != 0 or _spoken.page or _spoken.busy())
+	var on: bool = state["hp"] > 0 and (_controls.precise or _controls.held != 0 or _spoken.page or _spoken.busy())
 	figures[_my_id()].focus = on
 	_focus_wait -= delta
 	if on != state.get("focus", false) and _focus_wait <= 0.0 and client.snap["phase"] == "running":
@@ -1792,22 +1469,17 @@ func _show_held(delta: float) -> void:
 	if master and _hud.placing():
 		_marker.ring(_gm_focus, 0.5, Marker.GOOD)
 	var state := _my_state()
-	if _held != 0 and (state.is_empty() or state["hp"] <= 0 or not _placed_ability(state["kind"], _held, _held_alt) or client.snap["phase"] != "running" or _hud.menu_open()):
-		_drop_held()
+	if _controls.held != 0 and (state.is_empty() or state["hp"] <= 0 or not _placed_ability(state["kind"], _controls.held, _controls.held_alt) or client.snap["phase"] != "running" or _hud.menu_open()):
+		_controls.drop_held()
 		return
-	if _held != 0:
-		_shown = _place(_held, _held_alt, _aim, _yaw)
+	if _controls.held != 0:
+		_shown = _place(_controls.held, _controls.held_alt, _aim, _yaw)
 	elif _spoken.ability != "":
 		_show_spoken(_spoken.ability, _spoken.aim(), _spoken.yaw())
 	else:
 		_shown = {}
 	_marker.finish()
-	if _held == 0:
-		return
-	_held_for += delta
-	if _held_gone and _held_for >= SHOWN_FIRST:
-		_use_place(_held, _held_alt, _aim, _shown)
-		_drop_held()
+	_controls.act_held(delta)
 
 
 ## The place or the target of the spell the recogniser takes the words for.
@@ -2193,26 +1865,12 @@ func _mine_in_roster() -> Dictionary:
 	return {}
 
 
-func _down(action: String) -> float:
-	return float(Input.is_physical_key_pressed(Settings.key(action)))
-
-
-func _move_vector() -> Vector2:
-	if _typing():
-		return Vector2.ZERO
-	var side := _down("right") - _down("left")
-	var ahead := _down("forward") - _down("back")
-	var yaw := _yaw if _controls_body() else _gm_yaw
-	var move := Vector2(cos(yaw), -sin(yaw)) * side + Vector2(-sin(yaw), -cos(yaw)) * ahead
-	return move.limit_length(1.0)
-
-
 func _physics_process(_delta: float) -> void:
 	if client == null or client.seat == -1 or not _controls_body():
 		return
 	var active := not _hud.menu_open() and not _typing() and not _hud.dressing() and DisplayServer.window_is_focused()
-	var move := _move_vector() if active else Vector2.ZERO
-	var running := active and not _precise and _down("run") > 0.0
+	var move := _controls.move_vector() if active else Vector2.ZERO
+	var running := active and _controls.running()
 	var seq: int = client.send_input(move, _yaw, running)
 	_predictor.push(seq, move, _yaw, running)
 
@@ -2285,9 +1943,7 @@ func _update_cargo(snap: Dictionary, tick: float) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and client != null and _welcomed:
-		_precise = false # nothing stays pressed in a window that lost the keyboard
-		_drop_held()
-		_magic_down = false
+		_controls.forget()
 		_spoken.cancel()
 		_capture(false)
 
@@ -2295,12 +1951,12 @@ func _notification(what: int) -> void:
 func _update_camera(delta: float) -> void:
 	var wide: float = Settings.read("fov")
 	Stage.follow(_stage, _camera.global_position.x)
-	_camera.fov = lerpf(_camera.fov, wide * 0.55 if _precise and _controls_body() else wide, 1.0 - exp(-delta * 14.0))
+	_camera.fov = lerpf(_camera.fov, wide * 0.55 if _controls.precise and _controls_body() else wide, 1.0 - exp(-delta * 14.0))
 	_shake = maxf(0.0, _shake - delta * 2.2)
 	_camera.h_offset = randf_range(-1.0, 1.0) * _shake * 0.06
 	_camera.v_offset = randf_range(-1.0, 1.0) * _shake * 0.06
 	if not _controls_body():
-		var move := _move_vector()
+		var move := _controls.move_vector()
 		_gm_focus += Vector3(move.x, 0, move.y) * delta * 9.0
 		_gm_focus = _gm_focus.clamp(Map.BOUNDS_MIN, Map.BOUNDS_MAX)
 		_gm_focus.y = lerpf(_gm_focus.y, Map.height_at(_gm_focus.x, _gm_focus.z), 1.0 - exp(-delta * 6.0))
@@ -2467,7 +2123,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 			prompt = Settings.key_name("dodge") + " — встать"
 		elif state["channel"] > tick:
 			prompt = _working(str(state["channel_kind"]), 1)
-		elif _held != 0 and not _shown.is_empty():
+		elif _controls.held != 0 and not _shown.is_empty():
 			prompt = (str(_shown["reason"]) if _shown["reason"] != "" else str(_shown["note"])) + "\nОтпустите — применить, правая кнопка — отмена"
 		elif not _shown.is_empty():
 			prompt = str(_shown["reason"]) if _shown.get("reason", "") != "" else str(_shown.get("note", ""))
@@ -2501,9 +2157,9 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 		elif figures.has(_aim["ally"]) and state["kind"] in MENDERS and state["form"] == "":
 			var ally: Dictionary = figures[_aim["ally"]].data
 			prompt = "Союзник: %s %d/%d%s" % [ally["name"], ally["hp"], ally["max_hp"], " · кость барда уже есть" if ally["bardic"] > 0 and state["kind"] == "bard" else ""]
-		if state["kind"] == "sorcerer" and phase == "running" and _held == 0 and _shown.is_empty() and _magic.ready_line(state) != "":
+		if state["kind"] == "sorcerer" and phase == "running" and _controls.held == 0 and _shown.is_empty() and _magic.ready_line(state) != "":
 			prompt += ("" if prompt == "" else "\n") + _magic.ready_line(state)
-		if state["kind"] == "warlock" and phase == "running" and _held == 0 and _abyss.beams_line(state) != "":
+		if state["kind"] == "warlock" and phase == "running" and _controls.held == 0 and _abyss.beams_line(state) != "":
 			prompt += ("" if prompt == "" else "\n") + _abyss.beams_line(state)
 		if phase == "running":
 			abilities += "\n" + _blood.key_line(state, tick) + _gear.key_line(state) + "%s %s    %s Действие    %s Зелье ×%d    %s Живым: %s    %s Своё действие    %s Чат" % [Settings.key_name("react"), _reaction_name(state),

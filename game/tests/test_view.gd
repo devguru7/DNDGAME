@@ -411,7 +411,7 @@ func _beast() -> void:
 		t.check(not _view._placed_ability("druid", 2, false) and not _view._placed_ability("druid", 3, false), "%s: no places for spells a beast cannot cast" % form)
 		hero.attack_ready_at = 0
 		var before: int = hero.attack_ready_at
-		_view._attack(_view._aim)
+		_view._controls.attack(_view._aim)
 		await _frames(8)
 		t.check(hero.attack_ready_at > before, "%s: the left button is its own weapon" % form)
 		t.check(_view._abilities(_view._my_state(), 0.0).contains(Forms.ALL[form]["weapon"]), "%s: the line names it" % form)
@@ -589,11 +589,11 @@ func _pact() -> void:
 	hero.attack_ready_at = 0
 	sim.dice._queue.clear()
 	sim.dice.script_faces([15, 5, 15, 5])
-	_view._attack({"target": 100, "rope": false, "brace": "", "aim": sim.actors[100].eye()})
+	_view._controls.attack({"target": 100, "rope": false, "brace": "", "aim": sim.actors[100].eye()})
 	await _until(func() -> bool: return struck.size() == 1, 60)
 	await _until(func() -> bool: return _view.hero()["pact"]["beams"] == 1, 20)
 	var words: String = pact.beams_line(_view.hero())
-	_view._attack({"target": 110, "rope": false, "brace": "", "aim": sim.actors[110].eye()})
+	_view._controls.attack({"target": 110, "rope": false, "brace": "", "aim": sim.actors[110].eye()})
 	await _until(func() -> bool: return struck.size() == 2, 90)
 	t.check(struck == [100, 110], "two beams of one press find two foes: %s" % [struck])
 	t.check("Ещё 1 луч" in words, "and while one waits the screen says so: %s" % words)
@@ -603,7 +603,7 @@ func _pact() -> void:
 	hero.bonus_ready_at = 0
 	hero.slot_lock_until = 0
 	hero.attack_ready_at = 0
-	_view._use(1, false, {"target": 100, "ally": 0, "aim": sim.actors[100].eye()})
+	_view._controls.use(1, false, {"target": 100, "ally": 0, "aim": sim.actors[100].eye()})
 	await _until(func() -> bool: return _view.figures[100].cursed != "")
 	await _frames(3)
 	t.check(_view.figures[100].cursed == _view.figures[hero.id].look and _view.figures[100].cursed_own and _view.figures[100]._curse != null and _view.figures[110].cursed == "", "the patron's sign hangs over the cursed one alone")
@@ -620,7 +620,7 @@ func _pact() -> void:
 	_put(110, Vector3(-4, 0, 11), Vector3(-4, 0, 5))
 	await _frames(12)
 	var shown: Dictionary = _view._place(2, false, {"target": 100, "ally": 0, "aim": sim.actors[100].eye()}, 0.0)
-	_view._use_place(2, false, {"target": 100, "ally": 0, "aim": sim.actors[100].eye()}, shown)
+	_view._controls.use_place(2, false, {"target": 100, "ally": 0, "aim": sim.actors[100].eye()}, shown)
 	await _until(func() -> bool: return pact._glooms.size() == 1)
 	await _frames(3)
 	t.check(pact._glooms.size() == 1 and _view.figures[100].visible and not pact.blinds() and not _view._hud._dark.visible, "whoever has Devil's Sight sees the foe in the darkness")
@@ -664,7 +664,7 @@ func _pact() -> void:
 		if event["kind"] == "hold":
 			held.assign((event["data"]["victims"] as Array).map(func(victim: Dictionary) -> int: return victim["actor"]))
 	_client.event_received.connect(watch)
-	_view._use_place(3, true, {"target": 100, "ally": 0, "aim": sim.actors[100].eye()}, shown)
+	_view._controls.use_place(3, true, {"target": 100, "ally": 0, "aim": sim.actors[100].eye()}, shown)
 	await _until(func() -> bool: return not held.is_empty(), 60)
 	_client.event_received.disconnect(watch)
 	t.check(held == [100, 110] and shown["ids"] == held, "the two who will be held are shown first: %s, %s" % [shown["ids"], held])

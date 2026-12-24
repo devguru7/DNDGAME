@@ -167,7 +167,7 @@ func _by_itself() -> void:
 		t.check(struck == ([] if case[5] == 0 else [case[5]]), "%s: the server strikes %s" % [name, struck])
 		found[case[5]] = true
 		if hero.kind == "fighter": # the shove turns by itself
-			_view._ability(1, false)
+			_view._controls.ability(1, false)
 			t.check(_client._last_message["kind"] == "skill" and _client._last_message["data"]["target"] == case[6], "%s: the shove is for %s" % [name, _client._last_message["data"]])
 			hero.attack_ready_at = 0
 			t.check((sim.command(hero.id, "skill", _client._last_message["data"]) == "") == (case[6] != 0), "%s: and so says the server" % name)

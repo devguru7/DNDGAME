@@ -239,7 +239,7 @@ func _hero_window(port: int) -> void:
 	_mouse(MOUSE_BUTTON_RIGHT)
 	_down(KEY_2, false)
 	await _frames(8)
-	t.check(wizard.slots == slots and _view._held == 0, "the right button cancels")
+	t.check(wizard.slots == slots and _view._controls.held == 0, "the right button cancels")
 	# The fireball names a friend it would burn.
 	_put(seat, Vector3(-6, 0, 6), Vector3(5, 0, 6))
 	await _frames(16)
@@ -248,7 +248,7 @@ func _hero_window(port: int) -> void:
 	await _frames(8)
 	t.check(str(_view._shown.get("note", "")).contains("Ася (СВОЙ)"), "the preview warns about a friend: %s" % _view._shown.get("note", ""))
 	_down(KEY_ESCAPE)
-	t.check(_view._held == 0 and not _view._hud.menu_open(), "Esc puts it away without opening the menu")
+	t.check(_view._controls.held == 0 and not _view._hud.menu_open(), "Esc puts it away without opening the menu")
 	_down(KEY_1, false)
 	await _frames(6)
 	t.check(wizard.slots == slots, "and nothing was cast")
@@ -256,10 +256,10 @@ func _hero_window(port: int) -> void:
 	# A closer look changes what is seen, not what is allowed.
 	var wide: float = _view._camera.fov
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	_view._precise = true
+	_view._controls.precise = true
 	await _frames(20)
 	t.check(_view._camera.fov < wide * 0.65, "the right button brings the view closer")
-	_view._precise = false
+	_view._controls.precise = false
 	await _frames(20)
 	t.check(_view._camera.fov > wide * 0.95, "and back")
 
@@ -288,9 +288,9 @@ func _hero_window(port: int) -> void:
 	Settings.reset_keys()
 	# Losing the window lets go of everything.
 	_down(KEY_1)
-	_view._precise = true
+	_view._controls.precise = true
 	_view._notification(MainLoop.NOTIFICATION_APPLICATION_FOCUS_OUT)
-	t.check(_view._held == 0 and not _view._precise, "nothing stays pressed after Alt+Tab")
+	t.check(_view._controls.held == 0 and not _view._controls.precise, "nothing stays pressed after Alt+Tab")
 	await _words()
 	# Each outcome has its own word.
 	var words := {}

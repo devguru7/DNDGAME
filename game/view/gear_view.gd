@@ -11,7 +11,7 @@ const BagPanel := preload("res://view/bag_panel.gd")
 const Settings := preload("res://view/settings.gd")
 const Arena := preload("res://sim/arena.gd")
 
-const HAND := 8 # the number of the thing at hand among the abilities of game_view
+const HAND := 8 # the number of the thing at hand among the abilities of controls.gd
 const NAMED := 4.0 # from how far the name of a thing is read
 const FIRE := Color(1.0, 0.5, 0.12)
 const ACID := Color(0.6, 1.0, 0.2)
@@ -253,7 +253,7 @@ func open() -> void:
 	if view.master or state.is_empty() or state["hp"] <= 0 or view.client.snap.get("phase", "") != "running":
 		return
 	panel.visible = true
-	view._drop_held()
+	view._controls.drop_held()
 	view._capture(false)
 	panel.refresh(state, bag(), _mates(state))
 	_centre()
