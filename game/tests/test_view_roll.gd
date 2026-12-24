@@ -155,18 +155,21 @@ func _breath(hero: Node) -> void:
 	t.groups_done += 1
 
 
-## The hero is drawn where the server has them, all the way: two rolls in a row the second of which turns, and a dash.
+## The hero is drawn where the server has them, all the way: two rolls in a row the second of which turns, a leap, and rolls after a hitch.
 func _foretold(hero: Node) -> void:
-	for case: Array in [["one", [KEY_D]], ["two", [KEY_W, KEY_D]], ["back again", [KEY_W, KEY_S]], ["a leap", [KEY_D]]]:
+	for case: Array in [["one", [KEY_D]], ["two", [KEY_W, KEY_D]], ["back again", [KEY_W, KEY_S]], ["a leap", [KEY_D]], ["after a hitch", [KEY_W, KEY_D]]]:
 		await _rested(hero, Vector3(-9, 0, 5))
-		# On an even link. After a hitch of this machine the server keeps some inputs (up to INPUT_QUEUE) waiting for good, and the command
-		# overtakes them: a fault of its own, 44 in PROGRESS.md, and not what is asked here.
-		_server._seats[hero.id]["inputs"].clear()
 		_steer(KEY_W, true)
 		if case[0] == "a leap":
 			_server.sim.charms.append({"id": "jump", "by": hero.id, "n": 1, "until": _server.sim.tick + 9999, "targets": [hero.id], "keep": false, "next": 0, "at": Vector3.INF, "dir": Vector3.ZERO, "radius": 0.0, "pick": "", "left": 0, "felt": {}})
 			t.check(await _until(func() -> bool: return _view._my_state()["springy"], 60), "the window knows of the springs")
+		if case[0] == "after a hitch": # some steps are left waiting on the server, and the picture still agrees with it
+			_server.set_physics_process(false)
+			await _frames(8)
+			_server.set_physics_process(true)
+			hero.position = Vector3(-9, 0, 5)
 		await _frames(6)
+		t.check(case[0] != "after a hitch" or _server._seats[hero.id]["inputs"].size() >= 2, "%s: they wait: %d" % [case[0], _server._seats[hero.id]["inputs"].size()])
 		var start: int = hero.rolls
 		var worst := 0.0
 		for i in case[1].size():

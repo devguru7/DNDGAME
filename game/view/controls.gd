@@ -449,10 +449,11 @@ func dodge() -> void:
 		return
 	var move := move_vector()
 	var tick: float = view._estimated_tick()
-	var ready: bool = view._my_state().get("dodge_ready", 0) <= tick
+	var then: float = view._predictor.comes_at() if view._predictor.active() else tick
+	var ready: bool = view._my_state().get("dodge_ready", 0) <= then
 	if view._aiming.new_way() and not view.master: # a roll: the server is told the moment the player saw, as with a block
 		view.client.send_command("dodge", {"dir": move, "moment": tick})
-		ready = ready and Hand.breathless(fresh(), tick, Hand.ROLL_BREATH) == 0.0 and _may("fight")
+		ready = ready and Hand.breathless(fresh(), then, Hand.ROLL_BREATH) == 0.0 and _may("fight")
 		if ready:
 			view._hud.breath_bar.press(tick)
 	else:

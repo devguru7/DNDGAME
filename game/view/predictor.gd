@@ -112,6 +112,12 @@ func push(seq: int, move: Vector2, yaw: float, running: bool) -> void:
 	_current = body.position
 
 
+## The tick of the server in which what is pressed now will be done: right after the last step sent, however long that takes
+## to get there and however many wait before it.
+func comes_at() -> int:
+	return _tick
+
+
 func start_dodge(next_seq: int, direction: Vector3) -> void:
 	_rolls.append({"from": next_seq, "dir": direction, "ticks": C.LEAP_TICKS if body != null and body.springy else C.DODGE_TICKS, "nth": _told + _rolls.size() + 1})
 

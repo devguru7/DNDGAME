@@ -5,6 +5,7 @@ const C := preload("res://core/config.gd")
 const Match := preload("res://sim/match.gd")
 const Proposals := preload("res://sim/proposals.gd")
 const Transport := preload("res://net/transport.gd")
+const Inputs := preload("res://net/inputs.gd")
 const Save := preload("res://sim/save.gd")
 const Kin := preload("res://core/kin.gd")
 const Guise := preload("res://core/guise.gd")
@@ -17,7 +18,6 @@ const COMMANDS_PER_SECOND := 40
 const HELLO_MSEC := 6000
 const BAD_CODES := 5
 const BAD_CODE_MSEC := 60000
-const INPUT_QUEUE := 4
 const SILENT_MSEC := 2000
 const SAVE_SLOTS := ["manual", "auto"] # the master's own, and the one the server keeps by itself
 const AUTOSAVE_TICKS := 60 * C.TPS
@@ -25,6 +25,7 @@ const MASTER_KINDS := ["start", "pause", "take", "release", "order", "release_ca
 	"allow", "reject", "check", "apply", "cancel",
 	"say", "stance", "persuade", "retry_talk", "skip", "countdown", "checkpoint", "lens",
 	"rest", "inspire", "roll", "adjust", "afflict", "cure", "spawn", "clear", "friendly", "combat", "hands_off", "grant", "save", "load"]
+const STEPS := ["dodge", "dash"] # what the player's own picture begins with a certain step, see view/predictor.gd
 const SCHEMA := {
 	"attack": {"target": TYPE_INT, "rope": TYPE_BOOL, "brace": TYPE_STRING, "aim": TYPE_VECTOR3, "stroke": TYPE_STRING, "moment": TYPE_INT},
 	"skill": {"n": TYPE_INT, "alt": TYPE_BOOL, "target": TYPE_INT, "aim": TYPE_VECTOR3, "yaw": TYPE_FLOAT, "moment": TYPE_INT},
@@ -67,7 +68,7 @@ var _seats: Dictionary = {} # seat -> what survives a lost connection
 var _faces: Dictionary = {} # what the table was last told about looks
 var _tokens: Dictionary = {} # role -> secret
 var _bad: Dictionary = {} # address -> times of wrong codes
-var _queue: Array = []
+var _queue: Array = [] # commands: [peer, message, the tick of the clock after which it waits no longer]
 var _clock := 0
 
 
@@ -235,9 +236,7 @@ func _physics_process(_delta: float) -> void:
 			peer.peer_disconnect_now()
 			_peers.erase(peer)
 	_expire(now)
-	for item: Array in _queue:
-		_execute(item[0], item[1])
-	_queue.clear()
+	_obey()
 	_feed_inputs()
 	sim.attended = _seats.has(GM_SEAT) and _seats[GM_SEAT]["peer"] != null
 	sim.away = _seats.keys().filter(func(seat: int) -> bool: return _seats[seat]["peer"] == null)
@@ -269,7 +268,7 @@ func _receive() -> void:
 
 func _record(hero_class: String, hero_name: String) -> Dictionary:
 	return {"cls": hero_class, "name": hero_name, "key": "", "peer": null, "lost": 0, "expired": false,
-		"ready": false, "heard": 0, "epoch": 0, "last": 0, "acks": {}, "inputs": [], "seq": 0, "applied": 0}
+		"ready": false, "heard": 0, "epoch": 0, "last": 0, "acks": {}, "inputs": Inputs.new(), "seq": 0, "applied": 0}
 
 
 ## The body stays in the world; the seat waits for its owner.
@@ -284,7 +283,7 @@ func _lose(peer: ENetPacketPeer) -> void:
 	record["peer"] = null
 	record["lost"] = Time.get_ticks_msec()
 	record["ready"] = false
-	record["inputs"] = []
+	record["inputs"].clear()
 	if seat == GM_SEAT:
 		if sim.gm_body != 0:
 			sim.game_master("release", {})
@@ -462,7 +461,7 @@ func _handle(peer: ENetPacketPeer, message: Dictionary) -> void:
 		if int(session["budget"]) <= 0:
 			return
 		session["budget"] -= 1
-		_queue.append([peer, message])
+		_queue.append([peer, message, _clock + Inputs.LIMIT])
 
 
 ## Every packet repeats the last few inputs, so a lost datagram costs nothing.
@@ -481,9 +480,7 @@ func _input_message(seat: int, message: Dictionary) -> void:
 		if item[0] <= record["seq"] or not (item[1] as Vector2).is_finite() or not is_finite(item[2]):
 			continue
 		record["seq"] = item[0]
-		record["inputs"].append(item)
-	while record["inputs"].size() > INPUT_QUEUE:
-		record["inputs"].pop_front()
+		record["inputs"].add(item)
 
 
 ## One input per tick, so the sender's prediction and the server agree step for step.
@@ -494,12 +491,12 @@ func _feed_inputs() -> void:
 			continue
 		var actor: int = sim.gm_body if seat == GM_SEAT else seat
 		if seat == GM_SEAT and sim.gm_body == 0:
-			record["inputs"] = []
+			record["inputs"].clear()
 			continue
-		if record["inputs"].is_empty():
+		var item: Array = record["inputs"].take()
+		if item.is_empty():
 			sim.idle(actor)
 			continue
-		var item: Array = record["inputs"].pop_front()
 		record["applied"] = item[0]
 		sim.set_input(actor, item[1], item[2], item[3])
 
@@ -514,6 +511,28 @@ func _valid(kind: String, data: Variant) -> bool:
 		if typeof(data[key]) == TYPE_STRING and (data[key] as String).length() > (Guise.LINE_LIMIT if key in ["guise", "bio"] else Proposals.TEXT_LIMIT):
 			return false
 	return true
+
+
+## A step aside overtakes no step that was made before it: the player's own picture goes from one to the other. It waits for
+## what is here already, never for what has not come, and whatever the same player sent after it waits behind it.
+func _obey() -> void:
+	var behind := {} # peers whose earlier command still waits
+	var waiting: Array = []
+	for item: Array in _queue:
+		if behind.has(item[0]) or _early(item):
+			behind[item[0]] = true
+			waiting.append(item)
+		else:
+			_execute(item[0], item[1])
+	_queue = waiting
+
+
+## One step made before it may still lie there: it is taken in this very tick.
+func _early(item: Array) -> bool:
+	if not _peers.has(item[0]) or _clock >= item[2] or str(item[1].get("kind", "")) not in STEPS:
+		return false
+	var after: Variant = item[1].get("after")
+	return after is int and (_seats[_peers[item[0]]["seat"]]["inputs"] as Inputs).before(after) > 1
 
 
 ## A repeated command id returns the original answer and changes nothing.

@@ -171,7 +171,7 @@ func send_command(kind: String, data: Dictionary = {}) -> void:
 	if seat == -1 or snap.is_empty() or _done:
 		return
 	_next_id += 1
-	_last_message = {"t": "cmd", "id": _next_id, "epoch": _epoch, "ctl": snap["ctl"], "kind": kind, "data": data}
+	_last_message = {"t": "cmd", "id": _next_id, "epoch": _epoch, "ctl": snap["ctl"], "after": _seq, "kind": kind, "data": data}
 	_net.send(_peer, _last_message)
 
 
