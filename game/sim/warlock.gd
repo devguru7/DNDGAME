@@ -358,7 +358,7 @@ static func _repel(m: Node, actor: Actor, target: Actor) -> void:
 
 static func _slash(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String) -> String:
 	var arm: Dictionary = Arms.ALL["pact"]
-	Tempo.spend_main(m, actor, int(arm["every"]) * (1 if "thirsting" in actor.gifts else 2))
+	Tempo.spend_blow(m, actor, int(arm["every"]) * (1 if "thirsting" in actor.gifts else 2))
 	actor.pledged = true
 	actor.combo = (actor.combo + 1) % 2
 	m.Strikes.beast_blow(m, actor, target, to_rope, brace, arm["name"], arm["dice"], {"type": actor.wound, "arm": "pact", "blade": true})

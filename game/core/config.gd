@@ -359,6 +359,7 @@ const HASTE_GAP := 14 # the extra blow follows the usual one, not together with 
 const HEELS_TICKS := MINUTE # one click of the boots of speed
 const REVIVE_TICKS := MINUTE # dead for no more than a minute
 const BLOWS := ["fighter", "rogue", "barbarian", "paladin", "monk", "ranger"] # whose left button is the Attack action
+const TWICE := ["fighter", "barbarian", "monk", "paladin", "ranger"] # Extra Attack: two blows for one such action
 const TRACK_DC := 10
 const TRACK_REACH := 8.0 # how far from the hero a trail may pass to be found
 const TRACK_STEP := 0.9

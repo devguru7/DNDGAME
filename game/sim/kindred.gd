@@ -23,7 +23,6 @@ const Sorcerer := preload("res://sim/sorcerer.gd")
 const Warlock := preload("res://sim/warlock.gd")
 
 const BLADES := ["slashing", "piercing", "bludgeoning"]
-const TWICE := ["fighter", "barbarian", "monk", "paladin", "ranger"] # two blows for one action
 const BLOW := {"fighter": C.SWORD_INTERVAL, "wizard": C.FIREBOLT_INTERVAL, "rogue": C.ROGUE_INTERVAL, "priest": C.PRIEST_INTERVAL, "barbarian": C.AXE_INTERVAL,
 	"bard": C.BARD_INTERVAL, "druid": C.DRUID_INTERVAL, "monk": C.MONK_INTERVAL, "paladin": C.SWORD_INTERVAL, "ranger": C.RANGER_INTERVAL,
 	"sorcerer": C.SORCERER_INTERVAL, "warlock": C.WARLOCK_INTERVAL}
@@ -48,7 +47,7 @@ static func _count(actor: Actor, gift: String) -> void:
 
 ## One blow of the class in ticks, or a whole action, which for some is two blows.
 static func pace(actor: Actor, whole := true) -> int:
-	return int(BLOW[actor.kind]) * (2 if whole and actor.kind in TWICE else 1)
+	return int(BLOW[actor.kind]) * (2 if whole and actor.kind in C.TWICE else 1)
 
 
 # --- the key ------------------------------------------------------------------------
@@ -67,8 +66,10 @@ static func use(m: Node, actor: Actor, gift: String, target: Actor, aim: Vector3
 	match entry["cost"]:
 		"bonus":
 			reason = Tempo.bonus_refusal(m, actor)
-		"action", "attack":
+		"action":
 			reason = Tempo.main_refusal(m, actor)
+		"attack":
+			reason = Tempo.blow_refusal(m, actor)
 	if reason != "":
 		return reason
 	var times: int = entry["times"]
@@ -84,19 +85,22 @@ static func use(m: Node, actor: Actor, gift: String, target: Actor, aim: Vector3
 			var slot: Dictionary = m.Powers._slot(m, actor, entry["circle"], false)
 			if slot["reason"] != "":
 				return "Дар уже использован, а %s" % str(slot["reason"]).to_lower()
+	var before := Tempo.stamp(actor)
 	reason = _do(m, actor, gift, target, aim)
 	actor.lent = 0
 	if reason != "":
 		return reason
 	if times > 0 and free:
 		_count(actor, gift)
-	match entry["cost"]:
+	# A spell shared with the classes has already paid for itself. The old way pays again, by the pace of the class.
+	var paid := Tempo.by_turns(m, actor) and not Tempo.idle_since(actor, before)
+	match "" if paid else str(entry["cost"]):
 		"bonus":
 			Tempo.spend_bonus(m, actor)
 		"action":
 			Tempo.spend_main(m, actor, pace(actor))
 		"attack":
-			Tempo.spend_main(m, actor, pace(actor, false))
+			Tempo.spend_blow(m, actor, pace(actor, false))
 	actor.channel_until = 0
 	if gift not in ["hide", "toy", "stone_sense", "rush"]:
 		actor.hidden = 0

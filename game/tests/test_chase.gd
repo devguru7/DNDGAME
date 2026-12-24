@@ -49,7 +49,7 @@ func _ready_all(sim: Match, turn := 0.0) -> void:
 	hero.position = SKY
 	hero.yaw = deg_to_rad(turn)
 	hero.reaction_ready_at = 0
-	hero.attack_ready_at = 0
+	t.rest(hero)
 	hero.vex_until = 0
 	hero.sneak_ready_at = 9999999
 	hero.prone = false

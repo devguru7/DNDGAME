@@ -80,7 +80,7 @@ static func cast(m: Node, actor: Actor, item: Dictionary) -> String:
 	if spell["time"] == "бонусное":
 		Tempo.delay_bonus(m, actor, C.BONUS_TICKS)
 	else:
-		Tempo.delay_main(m, actor, C.FIREBOLT_INTERVAL)
+		Tempo.owe_main(m, actor, C.FIREBOLT_INTERVAL)
 	if spell["keep"]:
 		m.Powers._concentrate(m, actor, {"kind": MARK + id, "until": m.tick + _lasts(spell), "targets": []})
 	item["paid"] = circle

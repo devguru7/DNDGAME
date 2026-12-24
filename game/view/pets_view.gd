@@ -5,6 +5,7 @@ extends Node
 ## nothing: places and distances are the ones the server asks (core/pets.gd, sim/pets.gd).
 
 const C := preload("res://core/config.gd")
+const Turns := preload("res://core/turns.gd")
 const Clock := preload("res://core/clock.gd")
 const G := preload("res://core/grimoire.gd")
 const Table := preload("res://core/pets.gd")
@@ -96,7 +97,7 @@ func place(shown: Dictionary, id: String, alt: bool, state: Dictionary, aim: Dic
 	if id == "find_familiar" and not all.is_empty() and (alt and _flat(me.position, at) <= Rules.HEEL and foe == 0 or not alt and aim["ally"] == all[0].data["id"]):
 		shown["target"] = all[0].data["id"]
 		view._marker.ring(all[0].position, 0.4, Spellwork.light(id))
-		line = "%s — спрятать за грань мира%s" % [all[0].data["name"], _wait(state["attack_ready"])]
+		line = "%s — спрятать за грань мира%s" % [all[0].data["name"], _wait(state, Turns.ACTION)]
 	elif not all.is_empty() and not _anew(id, all, state, me, foe, at):
 		line = _command(shown, id, all, alt, state, me, aim, at, foe)
 	else:
@@ -106,8 +107,9 @@ func place(shown: Dictionary, id: String, alt: bool, state: Dictionary, aim: Dic
 		shown["reason"] = "%s\n%s" % [G.ALL[id]["name"], shown["reason"]]
 
 
-func _wait(ready: Variant) -> String:
-	var left: float = maxf(float(ready) - view._estimated_tick(), 0.0) / C.TPS
+## what: a word of core/turns.gd.
+func _wait(state: Dictionary, what: String) -> String:
+	var left := Turns.left(state, what, view._estimated_tick()) / C.TPS
 	return " · через %.1f с" % left if left > 0.05 else ""
 
 
@@ -145,7 +147,7 @@ func _call(shown: Dictionary, id: String, all: Array, alt: bool, state: Dictiona
 	var tone := Spellwork.light(id, view._tome.pick(state, id))
 	if id == "find_familiar" and state.get("pocket", "") != "":
 		view._marker.ring(me.position, 0.9, tone)
-		return "Вернуть из-за грани: %s%s" % [_name("familiar", state["pocket"]), _wait(state["attack_ready"])]
+		return "Вернуть из-за грани: %s%s" % [_name("familiar", state["pocket"]), _wait(state, Turns.ACTION)]
 	var chosen: String = view._tome.pick_name(id, view._tome.pick(state, id))
 	var line: String = spell["name"] + (" · " + chosen if chosen != "" else "")
 	var circle: int = view._tome._circle(state, id, alt)
@@ -181,7 +183,7 @@ func _call(shown: Dictionary, id: String, all: Array, alt: bool, state: Dictiona
 				line += "\nВстанет: " + ("зомби, " + str(view.figures[found["body"]].data["name"]) if found.has("body") else "скелет с луком")
 			if all.size() >= Table.HORDE:
 				shown["reason"] = "Больше %d мертвецов вам не удержать" % Table.HORDE
-	return line + _wait(state["attack_ready"])
+	return line + _wait(state, Turns.ACTION)
 
 
 ## The words of sim/pets.gd: told and order.
@@ -199,7 +201,7 @@ func _command(shown: Dictionary, id: String, all: Array, alt: bool, state: Dicti
 		shown["reason"] = "Верхом он слушается поводьев: сперва спешьтесь (%s)" % Settings.key_name("use")
 		return who
 	var tone := Spellwork.light(id)
-	var wait := _wait(state["bonus_ready"]) if id == "animate_dead" else ""
+	var wait := _wait(state, Turns.BONUS) if id == "animate_dead" else ""
 	if target != 0:
 		var foe: Node3D = view.figures[target]
 		view._marker.ring(foe.position, 0.8, WARM)
@@ -218,7 +220,7 @@ func _command(shown: Dictionary, id: String, all: Array, alt: bool, state: Dicti
 func _special(shown: Dictionary, pet: Node3D, state: Dictionary, aim: Dictionary) -> String:
 	if pet.kind == "familiar":
 		view._marker.ring(pet.position, 0.4, Spellwork.light("find_familiar"))
-		return "%s — смотреть его глазами %s%s" % [pet.data["name"], Clock.ROUND, _wait(state["bonus_ready"])]
+		return "%s — смотреть его глазами %s%s" % [pet.data["name"], Clock.ROUND, _wait(state, Turns.BONUS)]
 	if pet.kind != "steed":
 		shown["reason"] = "Этого они не умеют: только идти и бить"
 		return ""
@@ -268,7 +270,7 @@ func hand(me: Node3D, other: Node3D, spell: Dictionary) -> Node3D:
 	if not spell.has("school") or not spell.get("touch", false) or spell.get("own", false):
 		return null
 	for pet: Node3D in mine("find_familiar"):
-		if pet == other or pet.data["prone"] or float(pet.data["reaction_ready"]) > view._estimated_tick() or me.position.distance_to(pet.position) > float(Table.KINDS["familiar"]["range"]):
+		if pet == other or pet.data["prone"] or Turns.left(pet.data, Turns.REACTION, view._estimated_tick()) > 0.0 or me.position.distance_to(pet.position) > float(Table.KINDS["familiar"]["range"]):
 			continue
 		if Reach.near(pet.position, other.position, view._tome._body(other) + Reach.SPARE) \
 				and Landing.clear(me.get_world_3d().direct_space_state, pet.position + Vector3(0, Forms.eyes(pet.data), 0), view._at(other, 0.8)):

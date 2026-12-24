@@ -227,12 +227,12 @@ static func _wear(m: Node, actor: Actor, thing: Dictionary) -> String:
 		reason = _bond_free(m, actor, thing)
 	if reason != "":
 		return reason
-	if not Tempo.main_ready(m, actor):
+	if not Tempo.hands_free(m, actor):
 		return "Руки ещё заняты"
 	if Items.ALL[thing["kind"]].get("bond", false): # the thing has to get used to its new owner
 		m.mission._channel(m, actor, "don:%d" % thing["id"], C.BOND_TICKS)
 		return ""
-	Tempo.spend_main(m, actor, C.DON_TICKS)
+	Tempo.delay_main(m, actor, C.DON_TICKS)
 	_put_on(m, actor, thing)
 	return ""
 
@@ -272,9 +272,9 @@ static func _take_off(m: Node, actor: Actor, thing: Dictionary) -> String:
 		return "И так не надето"
 	if of(m, actor.id, false).size() >= Items.BAG:
 		return "Сумка полна: снять некуда"
-	if not Tempo.main_ready(m, actor):
+	if not Tempo.hands_free(m, actor):
 		return "Руки ещё заняты"
-	Tempo.spend_main(m, actor, C.DON_TICKS)
+	Tempo.delay_main(m, actor, C.DON_TICKS)
 	thing["worn"] = false
 	refit(m, actor)
 	m.emit("doffed", {"actor": actor.id, "kind": thing["kind"]})

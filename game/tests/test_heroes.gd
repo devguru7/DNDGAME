@@ -93,7 +93,7 @@ func _skill(sim: Match, id: int, n: int, target: int = 0, aim: Vector3 = Vector3
 
 
 func _ready_again(actor: Actor) -> void:
-	actor.attack_ready_at = 0
+	t.rest(actor)
 	actor.bonus_ready_at = 0
 	actor.reaction_ready_at = 0
 	actor.slot_lock_until = 0

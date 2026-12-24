@@ -182,7 +182,7 @@ static func _hatchet(m: Node, actor: Actor, target: Actor, aim: Vector3) -> Stri
 ## key: the thrown thing in core/arms.gd. what: the field with the supply, the word when it is empty, the event.
 static func throw_blade(m: Node, actor: Actor, target: Actor, aim: Vector3, key: String, what: Dictionary) -> String:
 	var arm: Dictionary = Arms.ALL[key]
-	var reason := Tempo.main_refusal(m, actor)
+	var reason := Tempo.blow_refusal(m, actor)
 	if reason != "":
 		return reason
 	if int(actor.get(what["field"])) <= 0:
@@ -195,7 +195,7 @@ static func throw_blade(m: Node, actor: Actor, target: Actor, aim: Vector3, key:
 	var distance := Shots.distance(m, actor, mark)
 	if distance > arm["far"]:
 		return "Слишком далеко: до %d м" % arm["far"]
-	Tempo.spend_main(m, actor, int(arm["every"]))
+	Tempo.spend_blow(m, actor, int(arm["every"]))
 	actor.set(what["field"], int(actor.get(what["field"])) - 1)
 	actor.channel_until = 0
 	var shot := thrown(key, what["event"])
@@ -517,7 +517,7 @@ static func _grapple(m: Node, actor: Actor, target: Actor) -> String:
 		return ""
 	if actor.grip != "two":
 		return "Нужна свободная рука: смените хват"
-	var reason := Tempo.main_refusal(m, actor)
+	var reason := Tempo.blow_refusal(m, actor)
 	if reason != "":
 		return reason
 	if target != null and Ailments.charmed_by(actor, target):
@@ -526,7 +526,7 @@ static func _grapple(m: Node, actor: Actor, target: Actor) -> String:
 		return "Нет цели рядом"
 	if target.grappled_by != 0:
 		return "Его уже держат"
-	Tempo.spend_main(m, actor, C.SWORD_INTERVAL)
+	Tempo.spend_blow(m, actor, C.SWORD_INTERVAL)
 	actor.channel_until = 0
 	actor.hidden = 0
 	var strong := int(target.stats["str_save"]) >= int(target.stats["dex_save"])
@@ -722,9 +722,10 @@ static func _surge(m: Node, actor: Actor) -> String:
 	if actor.surges <= 0:
 		return "Всплеск действий уже потрачен"
 	actor.surges -= 1
-	actor.surge_swings = 2
-	actor.surge_until = m.tick + C.SURGE_TICKS
-	Tempo.hurry_main(m, actor)
+	if not Tempo.by_turns(m, actor): # there it is two quick swings; a turn has its own pause between blows
+		actor.surge_swings = 2
+		actor.surge_until = m.tick + C.SURGE_TICKS
+	Tempo.one_more_action(m, actor)
 	m.emit("surge", {"actor": actor.id})
 	return ""
 

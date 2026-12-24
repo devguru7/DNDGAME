@@ -163,7 +163,7 @@ func _led(hero: Node, kind: String) -> void:
 		var name := "%s, the mouse by %s%s%s, %.2f s before" % [kind, case[0], ", upside down" if case[1] else "", ", closer" if case[2] else "", case[3]]
 		Settings.values["invert"] = case[1]
 		_view._pitch = -0.2
-		hero.attack_ready_at = 0
+		t.rest(hero)
 		var rested: int = sim.tick # a zero of an older snapshot is not this one: the last blow may still be on its way
 		await _until(func() -> bool: return _client.snap["tick"] > rested and _view._my_state()["attack_ready"] == 0, 60)
 		await _point(hero, sim.actors[GUARD], 0.0)
@@ -239,7 +239,7 @@ func _point_past(hero: Node, spot: Vector3, side: float) -> void:
 ## Presses and returns what the server has told of the blow.
 func _strike_now(hero: Node) -> Dictionary:
 	var sim: Node = _server.sim
-	hero.attack_ready_at = 0
+	t.rest(hero)
 	hero.vex_until = 0
 	hero.nick_at = sim.tick + 9999
 	sim.events.clear()

@@ -143,7 +143,7 @@ static func blade(actor: Actor) -> String:
 
 ## Hemp is always for the curved one.
 static func _slash(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String) -> String:
-	Tempo.spend_main(m, actor, int(Arms.ALL["scimitar"]["every"]))
+	Tempo.spend_blow(m, actor, int(Arms.ALL["scimitar"]["every"]))
 	var curved := to_rope or blade(actor) == "scimitar"
 	actor.combo = (actor.combo + 1) % 2
 	var clean := _cut(m, actor, target, to_rope, brace, curved)
@@ -172,7 +172,7 @@ static func _shoot(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: S
 	var mark := Shots.pointed(m, target, false, brace, aim)
 	if Shots.distance(m, actor, mark) > Arms.ALL["longbow"]["far"]:
 		return "Слишком далеко"
-	Tempo.spend_main(m, actor, int(Arms.ALL["longbow"]["every"]))
+	Tempo.spend_blow(m, actor, int(Arms.ALL["longbow"]["every"]))
 	actor.channel_until = 0
 	var clean := _loose(m, actor, mark)
 	if mark.has("flies"): # the first foe is whom the arrow has met

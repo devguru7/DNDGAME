@@ -15,7 +15,7 @@ const GUARD := 100
 const PARTIES := [["fighter", "wizard", "rogue", "priest"], ["barbarian", "bard", "druid", "monk"], ["paladin", "ranger", "sorcerer", "warlock"]]
 const FAR := Vector3(-9, 0, 6)
 const HELD := "Вас что-то держит: с места не сойти"
-const BUSY := "Действие ещё не восстановилось"
+const BUSY := "Действие этого хода уже потрачено: ещё "
 
 
 func run(tree: SceneTree) -> void:
@@ -248,7 +248,7 @@ func _refused(sim: Match) -> void:
 			if case[0] in ["prone", "work"]: # crawling away is leaving too; an action drops the work of the hands
 				t.check(why == "" and hero.channel_until == 0, "%s, %s: %s" % [kind, case[0], why])
 			else:
-				t.check(why != "" and (case[1] == "" or why == case[1]) and hero.attack_ready_at == ready and hero.disengage_until == 0 and hero.eluding_until == 0, "%s, %s: %s" % [kind, case[0], why])
+				t.check(why != "" and why.begins_with(case[1]) and hero.attack_ready_at == ready and hero.disengage_until == 0 and hero.eluding_until == 0, "%s, %s: %s" % [kind, case[0], why])
 			sim.paused = false
 			hero.flee_until = 0
 			hero.dying = false
@@ -322,7 +322,7 @@ func _surge(sim: Match) -> void:
 	var hero := _alone(sim, 1)
 	hero.surges = 1
 	_dice(sim, [2, 2])
-	t.check(sim.command(1, "attack", {"target": GUARD, "aim": sim.actors[GUARD].eye()}) == "" and sim.command(1, "withdraw", {}) == BUSY, "after a blow there is no action")
+	t.check(sim.command(1, "attack", {"target": GUARD, "aim": sim.actors[GUARD].eye()}) == "" and sim.command(1, "withdraw", {}).begins_with(BUSY), "after a blow there is no action")
 	t.check(_skill(sim, 1, 3) == "" and sim.command(1, "withdraw", {}) == "", "but the surge gives one")
 	sim.take_events()
 	t.check(not _walks_off(sim, hero), "and away")

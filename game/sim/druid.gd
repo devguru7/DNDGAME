@@ -124,7 +124,9 @@ static func maul(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: Str
 	var beast: Dictionary = Forms.ALL[actor.form]
 	var harm: String = beast["harm"]
 	var hit: int = m.Strikes.beast_blow(m, actor, target, to_rope and harm == "slashing", brace, beast["weapon"], beast["dice"], {"type": harm})
-	if beast.get("pair", false):
+	if Tempo.by_turns(m, actor):
+		Tempo.spend_blow(m, actor, C.CLAW_GAP)
+	elif beast.get("pair", false):
 		if m.tick < actor.claw_at:
 			Tempo.spend_main(m, actor, maxi(actor.claw_at - m.tick, C.CLAW_GAP))
 			actor.claw_at = 0

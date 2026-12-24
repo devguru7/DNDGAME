@@ -286,12 +286,12 @@ func _nobody(hero: Node) -> void:
 	await _until(func() -> bool: return _view.figures[GUARD].position.distance_to(sim.actors[GUARD].position) < 0.01, 90)
 	await _cover(hero, sim.actors[GUARD].position + Vector3(0, 1.0, 0))
 	t.check(_view._aim["target"] == GUARD and _view._aim["shot"]["far"] and "слишком далеко" in _view._about_foe(_view._my_state(), 0.0) and _view._hud._crosshair.modulate == Color.WHITE and not _view._hud.shot_zone.visible, "past the range: %s" % _view._aim)
-	hero.attack_ready_at = 0
+	t.rest(hero)
 	_view._controls.attack(_view._aim)
 	t.check(sim.command(hero.id, "attack", _client._last_message["data"]) == "Слишком далеко", "and it is refused")
 	await _cover(hero, Vector3(WEST + 10.0, 7.0, LANE))
 	t.check(_view._aim["shot"]["by"] == null and not _view._aim["shot"]["far"], "at the sky it may be let go: %s" % _view._aim["shot"])
-	hero.attack_ready_at = 0
+	t.rest(hero)
 	_view._controls.attack(_view._aim)
 	t.check(sim.command(hero.id, "attack", _client._last_message["data"]) == "", "and is")
 	_view._on_event({"kind": "craft", "tick": sim.tick, "data": {"actor": hero.id, "craft": ["seeking"], "cost": 1, "turned": true}})

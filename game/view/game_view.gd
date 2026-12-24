@@ -2,6 +2,7 @@ extends Node3D
 ## One participant's window: camera, input and presentation of server state.
 
 const C := preload("res://core/config.gd")
+const Turns := preload("res://core/turns.gd")
 const Clock := preload("res://core/clock.gd")
 const Arms := preload("res://core/arms.gd")
 const Combat := preload("res://core/combat.gd")
@@ -2249,7 +2250,9 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 	_hud.set_crosshair(sights, color)
 	_hud.zone.follow(self, _aim if sights and not _shown.has("shot") else {})
 	_hud.shot_zone.follow(self, sights)
-	_hud.breath_bar.follow(tick, _controls.fresh(), sights and _aiming.new_way() and phase == "running" and not state.is_empty() and state["hp"] > 0)
+	var fights: bool = sights and _aiming.new_way() and phase == "running" and not state.is_empty() and state["hp"] > 0
+	_hud.breath_bar.follow(tick, _controls.fresh(), fights)
+	_hud.turn_bar.follow(state, tick, fights)
 	_hud.block_bar.follow(self, sights)
 	_hud.answer_bar.follow(self)
 	var outcome := ""
@@ -2366,7 +2369,7 @@ func _reaction_name(state: Dictionary) -> String:
 	var chosen := HandView.chosen(state, _aiming.new_way())
 	for entry: Array in HandView.ways(state["kind"], _aiming.new_way()):
 		if entry[0] == chosen:
-			var spent: bool = state["reaction_ready"] > _estimated_tick()
+			var spent := Turns.left(state, Turns.REACTION, _estimated_tick()) > 0.0
 			return "Реакция: %s%s" % [HandView.answer(entry, _aiming.new_way()), " (восстанавливается)" if spent else ""]
 	return ""
 
@@ -2413,9 +2416,9 @@ func _resources(state: Dictionary, tick: float) -> String:
 	if state["searing"]:
 		states.append("Горит: 1d6 каждые %s, пока не удастся спасбросок ТЕЛ" % Clock.ROUND)
 	if state["smiting"]:
-		states.append("%s — в следующий удар%s" % [C.SMITES[state["smite"]]["name"], "" if state["bonus_ready"] <= tick else ", когда вернётся бонусное действие"])
+		states.append("%s — в следующий удар%s" % [C.SMITES[state["smite"]]["name"], "" if Turns.left(state, Turns.BONUS, tick) == 0.0 else ", когда вернётся бонусное действие"])
 	if state["snaring"]:
-		states.append("Лозы — в следующее попадание%s" % ("" if state["bonus_ready"] <= tick else ", когда вернётся бонусное действие"))
+		states.append("Лозы — в следующее попадание%s" % ("" if Turns.left(state, Turns.BONUS, tick) == 0.0 else ", когда вернётся бонусное действие"))
 	if state["haste"] > tick:
 		states.append("Ускорение: ещё %d с" % ceili((state["haste"] - tick) / C.TPS))
 	if state["heels"] > tick:
@@ -2468,12 +2471,10 @@ func _resources(state: Dictionary, tick: float) -> String:
 
 
 func _abilities(state: Dictionary, tick: float) -> String:
-	var wait := func(until: int) -> String:
-		return "" if until <= tick else " (%.1f с)" % ((until - tick) / C.TPS)
-	var main: String = wait.call(state["attack_ready"])
-	var bonus: String = wait.call(state["bonus_ready"])
+	var main := turn_wait(state, Turns.button(state), tick)
+	var bonus := turn_wait(state, Turns.BONUS, tick)
 	var k := skill_key
-	var dodge: String = _roll_line(state, tick) + "    " + _stance_line(state) if _aiming.new_way() else "%s Уход%s" % [Settings.key_name("dodge"), wait.call(state["dodge_ready"])]
+	var dodge: String = _roll_line(state, tick) + "    " + _stance_line(state) if _aiming.new_way() else "%s Уход%s" % [Settings.key_name("dodge"), _seconds(state["dodge_ready"] - tick)]
 	match str(state["kind"]):
 		"fighter":
 			var two: bool = state["grip"] == "two"
@@ -2518,6 +2519,15 @@ func _abilities(state: Dictionary, tick: float) -> String:
 					trick = entry[1]
 			return "ЛКМ %s%s    %s Сменить оружие    %s Отход%s (Shift — рывок)%s    %s Спрятаться    %s Скрытый удар: %s    %s" % [weapon, main, k.call(1), k.call(2), " бонусом" if _aiming.new_way() else "", bonus, k.call(3), k.call(4), trick, dodge]
 	return "ЛКМ Священное пламя%s    %s Лечащее слово (Shift — сильнее)%s    %s Благословение    %s Щит веры    %s Искра ×%d    %s" % [main, k.call(1), bonus, k.call(2), k.call(3), k.call(4), state["sparks"], dodge]
+
+
+## How long until this may be done, for the line of the keys; "" when it may. what: a word of core/turns.gd.
+static func turn_wait(state: Dictionary, what: String, tick: float) -> String:
+	return _seconds(Turns.left(state, what, tick))
+
+
+static func _seconds(wait: float) -> String:
+	return "" if wait <= 0.0 else " (%.1f с)" % (wait / C.TPS)
 
 
 ## The key of an ability as the line below calls it: the main bonus action of the class has two in the new way.

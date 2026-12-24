@@ -564,6 +564,7 @@ func _refused() -> void:
 	Powers.Ailments.cure(sim, hero, "charmed")
 	# A press a moment too early keeps its point and its moment.
 	_aloft(sim, 9.0)
+	t.rest(hero)
 	hero.attack_ready_at = sim.tick + 3
 	sim.command(1, "attack", {"target": 0, "aim": _past(sim, 9.0, 0.3), "moment": 77})
 	t.check(hero.buffered.get("moment", 0) == 77 and hero.moment != 77, "it waits: %s" % hero.buffered)

@@ -87,7 +87,7 @@ func _paid(kind: String) -> void:
 	var hero: Node = _sim.actors[1]
 	for id: int in [1, ASYA]:
 		_sim.actors[id].hp = 10
-	hero.attack_ready_at = 0
+	t.rest(hero)
 	hero.bonus_ready_at = 0
 	hero.reaction_ready_at = 0
 	_show()

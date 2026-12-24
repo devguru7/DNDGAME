@@ -1439,7 +1439,7 @@ func step() -> void:
 	Threats.step(self, ids)
 	for actor_id: int in ids:
 		var actor: Actor = actors[actor_id]
-		if not actor.buffered.is_empty() and Tempo.main_ready(self, actor) and actor.can_act():
+		if not actor.buffered.is_empty() and Tempo.button_left(self, actor) == 0 and actor.can_act():
 			var pending := actor.buffered
 			actor.buffered = {}
 			Strikes.swing(self, actor, pending)

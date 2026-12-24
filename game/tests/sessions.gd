@@ -7,6 +7,7 @@ extends SceneTree
 const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
 const Match := preload("res://sim/match.gd")
+const Tempo := preload("res://sim/tempo.gd")
 const Actor := preload("res://sim/actor.gd")
 const Kin := preload("res://core/kin.gd")
 const Conditions := preload("res://core/conditions.gd")
@@ -221,7 +222,7 @@ func _gather(hero: Actor, now: bool) -> bool:
 			for other: Actor in sim.actors.values():
 				if other.is_foe() and other.can_act() and hero.position.distance_to(other.position) < C.FLASK_RANGE - 0.8 and sim.line_clear(hero.eye(), other.eye()):
 					_face(hero, other.position)
-					if sim.tick >= hero.attack_ready_at:
+					if Tempo.button_left(sim, hero) == 0:
 						sim.command(hero.id, "item", {"do": "use", "id": thing["id"], "target": other.id, "aim": other.position})
 					return true
 	for thing: Dictionary in Gear.of(sim, hero.id): # the same with a scroll one can read
@@ -236,7 +237,7 @@ func _gather(hero: Actor, now: bool) -> bool:
 			continue
 		if facts["spell"] == "revivify" and sim.Scrolls.fresh_dead(sim, hero) == null or facts["spell"] == "cure" and hero.hp > hero.max_hp - 10:
 			continue
-		if sim.tick >= hero.attack_ready_at:
+		if Tempo.button_left(sim, hero) == 0:
 			var goal := foe.position + Vector3(0, 0.9, 0) if foe != null else hero.position
 			if sim.command(hero.id, "item", {"do": "use", "id": thing["id"], "target": foe.id if foe != null and facts["spell"] == "missiles" else 0, "aim": goal}) != "":
 				asked["%d read %d" % [hero.id, thing["id"]]] = true # not from here
@@ -386,7 +387,7 @@ func _play(hero: Actor) -> void:
 			if sim.command(hero.id, "use", {}) == "":
 				read["saddle"] = read.get("saddle", 0) + 1
 				return
-		if options["book"] != "" and sim.tick % 5 == hero.id % 5 and (sim.tick >= hero.attack_ready_at or sim.tick >= hero.bonus_ready_at) and _read(hero, foe):
+		if options["book"] != "" and sim.tick % 5 == hero.id % 5 and (Tempo.button_left(sim, hero) == 0 or sim.tick >= hero.bonus_ready_at) and _read(hero, foe):
 			return
 		if hero.kin != "" and sim.tick % 45 == hero.id:
 			_gift(hero, foe)
@@ -403,7 +404,7 @@ func _play(hero: Actor) -> void:
 			_hunt(hero, foe)
 		if hero.flat_distance(foe.position) <= (REACH[hero.kind] if hero.form == "" else 1.5) + foe.radius * 0.5 and sim.line_clear(hero.eye(), foe.eye()):
 			_face(hero, foe.position)
-			var ready := sim.tick >= hero.attack_ready_at
+			var ready := Tempo.button_left(sim, hero) == 0
 			if ready and hero.kind == "wizard" and hero.flat_distance(foe.position) > 7.0:
 				sim.command(hero.id, "skill", {"n": 1, "alt": false, "target": foe.id, "aim": foe.position + Vector3(0, 0.9, 0)})
 			elif ready and hero.kind == "sorcerer":
@@ -535,7 +536,7 @@ func _oath(hero: Actor, foe: Actor) -> void:
 		if not hero.smiting:
 			press.call(1, true)
 			press.call(1, false)
-	elif away < 9.0 and not foe.prone and sim.tick >= hero.attack_ready_at:
+	elif away < 9.0 and not foe.prone and Tempo.button_left(sim, hero) == 0:
 		press.call(4, false, foe.id)
 	elif hero.conc.is_empty() and _standing().size() > 1:
 		press.call(4, true, _standing().filter(func(one: Actor) -> bool: return one != hero)[0].id)

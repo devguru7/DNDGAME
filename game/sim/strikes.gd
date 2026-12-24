@@ -33,7 +33,7 @@ static func swing(m: Node, actor: Actor, data: Dictionary) -> String:
 	var wrong := Hand.refuses(m, data)
 	if wrong != "":
 		return wrong
-	var ready: bool = Tempo.main_ready(m, actor)
+	var ready := Tempo.button_left(m, actor) == 0
 	var reason := _attack(m, actor, data)
 	if ready and reason == "":
 		Scrolls.again(m, actor)
@@ -41,12 +41,13 @@ static func swing(m: Node, actor: Actor, data: Dictionary) -> String:
 
 
 static func _attack(m: Node, actor: Actor, data: Dictionary) -> String:
-	if not Tempo.main_ready(m, actor) and actor.beams.is_empty() and not (actor.kind == "sorcerer" and Sorcerer.hastes(actor, "sorcerous_burst")):
+	var wait := Tempo.button_left(m, actor)
+	if wait > 0 and actor.beams.is_empty() and not (actor.kind == "sorcerer" and Sorcerer.hastes(actor, "sorcerous_burst")):
 		# One press shortly before recovery is remembered.
-		if Tempo.main_left(m, actor) <= C.INPUT_BUFFER_TICKS:
+		if wait <= C.INPUT_BUFFER_TICKS:
 			actor.buffered = data.duplicate()
 			return ""
-		return "Атака ещё не восстановилась"
+		return Tempo.button_refusal(m, actor)
 	var to_rope := bool(data.get("rope", false))
 	var brace := str(data.get("brace", ""))
 	if m.mission.braces.get(brace, 0) <= 0:
@@ -76,7 +77,7 @@ static func _attack(m: Node, actor: Actor, data: Dictionary) -> String:
 				return _shillelagh(m, actor, target)
 			return _wisp(m, actor, mark)
 		"monk":
-			Tempo.spend_main(m, actor, int(Arms.ALL["fist"]["every"]))
+			Tempo.spend_blow(m, actor, int(Arms.ALL["fist"]["every"]))
 			Monk.blow(m, actor, target, brace)
 			return ""
 		"ranger":
@@ -127,7 +128,7 @@ static func _melee(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: S
 	if actor.surge_swings > 0:
 		actor.surge_swings -= 1
 		interval = C.SURGE_INTERVAL # separate swings in quick succession, never at once
-	Tempo.spend_main(m, actor, interval)
+	Tempo.spend_blow(m, actor, interval)
 	actor.channel_until = 0
 	if to_rope and Arms.cuts(key) and _at_rope(m, actor):
 		m._hit_rope(actor, weapon, count, sides, bonus, key, true)
@@ -194,8 +195,9 @@ static func _at_rope(m: Node, actor: Actor) -> bool:
 
 
 static func shove(m: Node, actor: Actor, target_id: int, knock: bool) -> String:
-	if not Tempo.main_ready(m, actor):
-		return "Атака ещё не восстановилась"
+	var early: String = Tempo.blow_refusal(m, actor, "Атака ещё не восстановилась")
+	if early != "":
+		return early
 	var target: Actor = m.actors.get(target_id)
 	if target == null or not target.is_foe() or not target.in_fight() or not m.can_touch(actor, target):
 		return "Нет цели рядом"
@@ -204,7 +206,7 @@ static func shove(m: Node, actor: Actor, target_id: int, knock: bool) -> String:
 	var firm := Footing.holds(target.prone, target.steady_until, m.tick) if knock else ""
 	if firm != "":
 		return firm
-	Tempo.spend_main(m, actor, C.SWORD_INTERVAL)
+	Tempo.spend_blow(m, actor, C.SWORD_INTERVAL)
 	actor.channel_until = 0
 	actor.face_towards(target.position)
 	var use_strength := int(target.stats["str_save"]) >= int(target.stats["dex_save"])
@@ -288,7 +290,7 @@ static func _bow(m: Node, actor: Actor, mark: Dictionary) -> String:
 	var distance := Shots.distance(m, actor, mark)
 	if distance > arm["far"]:
 		return "Слишком далеко"
-	Tempo.spend_main(m, actor, int(arm["every"]))
+	Tempo.spend_blow(m, actor, int(arm["every"]))
 	actor.arrows -= 1
 	actor.channel_until = 0
 	var shot := _arrow()

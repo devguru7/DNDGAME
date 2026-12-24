@@ -244,7 +244,7 @@ func _known() -> void:
 			sim.charms.clear()
 		hero.position = Vector3(C.ROPE_POINT.x + 1.0, 0, C.ROPE_POINT.z)
 		hero.face_towards(C.ROPE_POINT)
-		hero.attack_ready_at = 0
+		t.rest(hero)
 		hero.combo = 0
 		hero.beams = {}
 		sim.take_events()

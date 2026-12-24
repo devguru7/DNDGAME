@@ -12,6 +12,7 @@ const Skills := preload("res://core/skills.gd")
 const Reach := preload("res://core/reach.gd")
 const Actor := preload("res://sim/actor.gd")
 const Tempo := preload("res://sim/tempo.gd")
+const Turns := preload("res://core/turns.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Druid := preload("res://sim/druid.gd")
 
@@ -142,9 +143,8 @@ static func upkeep(m: Node, actor: Actor) -> void:
 
 ## The extra action takes only one attack: once a round the hands are free again at once.
 static func again(m: Node, actor: Actor) -> void:
-	if hasted(m, actor) and m.tick >= actor.haste_next and Tempo.main_left(m, actor) > C.HASTE_GAP:
-		if actor.kind in C.BLOWS or actor.form != "" or actor.kind == "warlock" and actor.weapon == "blade":
-			Tempo.hurry_main(m, actor, C.HASTE_GAP)
+	if hasted(m, actor) and m.tick >= actor.haste_next and Turns.of_action(actor.kind, actor.weapon, actor.form, actor.gifts) > 0:
+		if Tempo.one_more_blow(m, actor, C.HASTE_GAP):
 			actor.haste_next = m.tick + C.ROUND
 
 

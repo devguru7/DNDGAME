@@ -5,6 +5,7 @@ extends Node
 ## server asks (core/kin.gd, sim/kindred.gd).
 
 const C := preload("res://core/config.gd")
+const Turns := preload("res://core/turns.gd")
 const Clock := preload("res://core/clock.gd")
 const Kin := preload("res://core/kin.gd")
 const Following := preload("res://core/pets.gd")
@@ -214,8 +215,9 @@ func key_line(state: Dictionary, tick: float) -> String:
 	var now := gift(state)
 	if now == "" or state["form"] != "":
 		return ""
-	var ready_at: float = state["bonus_ready"] if Kin.GIFTS[now]["cost"] == "bonus" else tick
-	return "%s %s%s    " % [Settings.key_name("gift"), Kin.short(now), "" if ready_at <= tick else " (%.1f с)" % ((ready_at - tick) / C.TPS)]
+	var cost: String = Kin.GIFTS[now]["cost"]
+	var takes: String = Turns.BONUS if cost == "bonus" else "" if not view._aiming.new_way() else {"action": Turns.ACTION, "attack": Turns.BLOW}.get(cost, "")
+	return "%s %s%s    " % [Settings.key_name("gift"), Kin.short(now), "" if takes == "" else view.turn_wait(state, takes, tick)]
 
 
 ## Beside a clockwork box anybody may wind it.

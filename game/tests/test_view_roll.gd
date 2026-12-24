@@ -63,7 +63,7 @@ func _rested(hero: Node, at := OPEN) -> void:
 	hero.fresh_at = 0
 	hero.dodge_ready_at = 0
 	hero.dodge_until = 0
-	hero.attack_ready_at = 0
+	t.rest(hero)
 	hero.dash_until = 0
 	var since: int = _server.sim.tick
 	await _until(func() -> bool: return _client.snap["tick"] > since and _client.snap["you"]["seq"] > 0, 60)
@@ -159,6 +159,9 @@ func _breath(hero: Node) -> void:
 func _foretold(hero: Node) -> void:
 	for case: Array in [["one", [KEY_D]], ["two", [KEY_W, KEY_D]], ["back again", [KEY_W, KEY_S]], ["a leap", [KEY_D]]]:
 		await _rested(hero, Vector3(-9, 0, 5))
+		# On an even link. After a hitch of this machine the server keeps some inputs (up to INPUT_QUEUE) waiting for good, and the command
+		# overtakes them: a fault of its own, 44 in PROGRESS.md, and not what is asked here.
+		_server._seats[hero.id]["inputs"].clear()
 		_steer(KEY_W, true)
 		if case[0] == "a leap":
 			_server.sim.charms.append({"id": "jump", "by": hero.id, "n": 1, "until": _server.sim.tick + 9999, "targets": [hero.id], "keep": false, "next": 0, "at": Vector3.INF, "dir": Vector3.ZERO, "radius": 0.0, "pick": "", "left": 0, "felt": {}})
@@ -189,7 +192,9 @@ func _held_down(hero: Node) -> void:
 		await _rested(hero, Vector3(-9, 0, 5))
 		hero.yaw = PI
 		_view._yaw = PI
-		hero.attack_ready_at = 0 if able else _server.sim.tick + 9999
+		t.rest(hero)
+		if not able:
+			hero.attack_ready_at = _server.sim.tick + 9999
 		await _frames(6)
 		_steer(KEY_D, true)
 		_view._hud._toast_text = ""
@@ -206,7 +211,7 @@ func _held_down(hero: Node) -> void:
 			t.check(hero.attack_ready_at > _server.sim.tick + C.ROUND - 40, "and for the action")
 			t.check("Рывок" in _view._resources(_view._my_state(), _view._estimated_tick()), "the screen says so")
 		else:
-			t.check(_view._hud._toast_text == "Действие ещё не восстановилось", "refused, and told: " + _view._hud._toast_text)
+			t.check(_view._hud._toast_text.begins_with("Действие этого хода уже потрачено: ещё "), "refused, and told: " + _view._hud._toast_text)
 		_space(false)
 		_steer(KEY_D, false)
 		await _frames(6)

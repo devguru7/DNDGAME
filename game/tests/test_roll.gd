@@ -76,7 +76,7 @@ func _fresh(sim: Match) -> Actor:
 	hero.dodge_until = 0
 	hero.rolled_at = 0.0
 	hero.dash_until = 0
-	hero.attack_ready_at = 0
+	t.rest(hero)
 	hero.reaction_ready_at = 0
 	hero.prone = false
 	hero.stands_at = 0
@@ -389,7 +389,7 @@ func _dashes(sim: Match) -> void:
 				sim.Ailments.afflict(sim, hero, "stunned", sim.GUARD_ID, 60)
 		var before := [hero.attack_ready_at, hero.fresh_at]
 		var why := sim.command(HERO, "dash", {})
-		var words: String = {"no action": "Действие ещё не восстановилось", "no breath": "Вы запыхались: ещё 0.1 с", "standing": "Рывок — на бегу: держите ещё и направление", "prone": "Сначала встаньте", "held": "Вас что-то держит: с места не сойти"}.get(case, why)
+		var words: String = {"no action": "Действие этого хода уже потрачено: ещё 0.2 с", "no breath": "Вы запыхались: ещё 0.1 с", "standing": "Рывок — на бегу: держите ещё и направление", "prone": "Сначала встаньте", "held": "Вас что-то держит: с места не сойти"}.get(case, why)
 		t.check(why == words and why != "" and before == [hero.attack_ready_at, hero.fresh_at] and hero.dash_until <= sim.tick, "%s: %s" % [case, why])
 		sim.Ailments.cure(sim, hero, "stunned")
 		sim.Ailments.cure(sim, hero, "restrained")

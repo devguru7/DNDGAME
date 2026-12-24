@@ -93,10 +93,18 @@ func _elusive(hero: Node) -> void:
 func _no_action(hero: Node) -> void:
 	for held: bool in [false, true]:
 		await _beside(hero)
+		hero.bonus_ready_at = 0
+		hero.reaction_ready_at = 0
 		hero.attack_ready_at = _server.sim.tick + 9999
 		_view._hud._toast_text = ""
 		_steer(KEY_X, true)
 		await _frames(24 if held else 2)
 		_steer(KEY_X, false)
-		t.check(await _until(func() -> bool: return _view._hud._toast_text == "Действие ещё не восстановилось", 60) and hero.disengage_until == 0 and hero.eluding_until == 0, "held %s: refused, and told: %s" % [held, _view._hud._toast_text])
+		t.check(await _until(func() -> bool: return _view._hud._toast_text.begins_with("Действие этого хода уже потрачено: ещё "), 60) and hero.disengage_until == 0 and hero.eluding_until == 0, "held %s: refused, and told: %s" % [held, _view._hud._toast_text])
+		var bar: Control = _view._hud.turn_bar
+		t.check(bar.visible and not bar.plates[0][1] and bar.plates[1][1] and bar.plates[2][1], "held %s: the plates say what is spent: %s" % [held, bar.plates])
+		t.check(not bar.get_rect().intersects(_view._hud._abilities.get_rect()) and not bar.get_rect().intersects(_view._hud._prompt.get_rect()), "held %s: and lie on no words" % held)
+	_server.sim.combat = Combat.OLD
+	t.check(await _until(func() -> bool: return not _view._hud.turn_bar.visible, 60), "the old way has no turns to show")
+	_server.sim.combat = Combat.NEW
 	t.groups_done += 1

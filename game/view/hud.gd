@@ -23,6 +23,7 @@ const HandZone := preload("res://view/hand_zone.gd")
 const ShotZone := preload("res://view/shot_zone.gd")
 const BlockBar := preload("res://view/block_bar.gd")
 const BreathBar := preload("res://view/breath_bar.gd")
+const TurnBar := preload("res://view/turn_bar.gd")
 const AnswerBar := preload("res://view/answer_bar.gd")
 
 var _root := Control.new()
@@ -60,6 +61,7 @@ var zone := HandZone.new() # of a blow, under the crosshair; only in the new way
 var shot_zone := ShotZone.new() # of a shot, around whom it is for; the same
 var block_bar := BlockBar.new() # when to press against a blow; the same
 var breath_bar := BreathBar.new() # what is left for rolls and dashes; the same
+var turn_bar := TurnBar.new() # the action, the bonus action and the reaction; the same
 var answer_bar := AnswerBar.new() # what R would answer right now; the same
 var _invite := VBoxContainer.new()
 var _dark := ColorRect.new() # a blinded hero sees no more than this
@@ -181,6 +183,9 @@ func _arrange() -> void:
 
 	var low := room.y / 2 + Fit.BELOW
 	var floor_at := (_abilities.position.y if _abilities.visible else over) - Fit.GAP
+	if turn_bar.visible:
+		turn_bar.position = Vector2((room.x - turn_bar.size.x) / 2, floor_at - turn_bar.size.y)
+		floor_at -= turn_bar.size.y + Fit.GAP
 	var kept := 0.0 if _speech == "" else 32.0 # at least a row for whoever speaks: the journal has all of it
 	var prompt := Fit.write(_prompt, _hint, middle, floor_at - low - kept, [18, 16, 14])
 	Fit.put(_prompt, Vector2((room.x - prompt.x) / 2, low), prompt)
@@ -300,6 +305,7 @@ func setup(master: bool) -> void:
 	block_bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(breath_bar)
 	breath_bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(turn_bar)
 	_root.add_child(answer_bar)
 	answer_bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_label(_crosshair, Control.PRESET_CENTER, 24)

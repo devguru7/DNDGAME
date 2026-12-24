@@ -63,7 +63,7 @@ func run(tree: SceneTree) -> void:
 ## Everything the shot needs, once more.
 func _again(hero: Node, id: String) -> void:
 	var sim: Node = _server.sim
-	hero.attack_ready_at = 0
+	t.rest(hero)
 	hero.bonus_ready_at = 0
 	hero.slot_lock_until = 0
 	hero.slots.assign([3, 3, 3])

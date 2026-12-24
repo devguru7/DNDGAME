@@ -5,6 +5,7 @@ extends RefCounted
 ## Where the look goes is aiming.gd's, how the places are drawn is game_view.gd's.
 
 const Abilities := preload("res://core/abilities.gd")
+const Turns := preload("res://core/turns.gd")
 const C := preload("res://core/config.gd")
 const Proposals := preload("res://sim/proposals.gd")
 const Settings := preload("res://view/settings.gd")
@@ -293,7 +294,7 @@ func attack(aim: Dictionary) -> void:
 	if stroke != "":
 		data["stroke"] = stroke
 	view.client.send_command("attack", data)
-	if view._predictor.active() and view._my_state().get("attack_ready", 0) <= view._estimated_tick() and view._my_state().get("pact", {}).get("beams", 0) == 0:
+	if view._predictor.active() and _hand_free() and view._my_state().get("pact", {}).get("beams", 0) == 0:
 		view.figures[view._my_id()].swing("beam" if _beaming() else view._aiming.blade_now(aim), stroke)
 
 
@@ -311,6 +312,11 @@ func block() -> void:
 		view._hud.toast("Блок не помог: поздно")
 	if view._predictor.active():
 		view.figures[view._my_id()].block()
+
+
+func _hand_free() -> bool:
+	var state: Dictionary = view._my_state()
+	return state.is_empty() or Turns.left(state, Turns.button(state), view._estimated_tick()) == 0.0
 
 
 ## Whether the left button looses the warlock's beams.
@@ -468,7 +474,7 @@ func dash() -> void:
 		return
 	view.client.send_command("dash")
 	var tick: float = view._estimated_tick()
-	if view._predictor.active() and move_vector().length() > 0.1 and state["attack_ready"] <= tick and state["dash"] <= tick \
+	if view._predictor.active() and move_vector().length() > 0.1 and Turns.left(state, Turns.ACTION, tick) == 0.0 and state["dash"] <= tick \
 			and (state["dodge_until"] > tick - Hand.DASH_LATE or Hand.breathless(fresh(), tick, Hand.DASH_BREATH) == 0.0):
 		view._predictor.start_dash(view.client.next_input())
 

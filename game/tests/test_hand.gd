@@ -138,7 +138,7 @@ func _strokes() -> void:
 		var said := _from(sim, {"stroke": word}, [15, 4, 4, 4, 4])
 		t.check(said[0] == "" and not _of(said[1], "attack")[0]["data"].has("stroke") and sim.actors[1].stroke == "thrust", "the old way does not look at '%s': %s" % [word, said])
 	sim.actors[GUARD].position += Vector3(3, 0, 0)
-	sim.actors[1].attack_ready_at = 0
+	t.rest(sim.actors[1])
 	sim.take_events()
 	sim.command(1, "attack", {"target": GUARD, "stroke": "left"})
 	var air := _of(sim.take_events(), "whiff")
@@ -167,7 +167,7 @@ func _swings() -> void:
 		t.check(told.size() == {"barbarian": 2, "ranger": 3}.get(case[0], 1) and told.all(func(event: Dictionary) -> bool: return event["data"].get("stroke", "") == "right"), "%s: every blow of the swing: %s" % [case[0], told])
 		sim.actors[110].position += Vector3(9, 0, 0)
 		sim.actors[GUARD].position += Vector3(9, 0, 0)
-		hero.attack_ready_at = 0
+		t.rest(hero)
 		hero.combo = 0
 		sim.take_events()
 		sim.command(1, "attack", {"target": GUARD if case[0] != "ranger" else 0, "stroke": "over"})
