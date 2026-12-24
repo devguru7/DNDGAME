@@ -22,6 +22,7 @@ const Fit := preload("res://view/fit.gd")
 const HandZone := preload("res://view/hand_zone.gd")
 const ShotZone := preload("res://view/shot_zone.gd")
 const BlockBar := preload("res://view/block_bar.gd")
+const AnswerBar := preload("res://view/answer_bar.gd")
 
 var _root := Control.new()
 var _group := Label.new()
@@ -57,6 +58,7 @@ var _crosshair := Label.new()
 var zone := HandZone.new() # of a blow, under the crosshair; only in the new way of fighting
 var shot_zone := ShotZone.new() # of a shot, around whom it is for; the same
 var block_bar := BlockBar.new() # when to press against a blow; the same
+var answer_bar := AnswerBar.new() # what R would answer right now; the same
 var _invite := VBoxContainer.new()
 var _dark := ColorRect.new() # a blinded hero sees no more than this
 var _gm_panel := PanelContainer.new()
@@ -294,6 +296,8 @@ func setup(master: bool) -> void:
 	shot_zone.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(block_bar)
 	block_bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(answer_bar)
+	answer_bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_label(_crosshair, Control.PRESET_CENTER, 24)
 	_crosshair.text = "+"
 	_crosshair.grow_vertical = Control.GROW_DIRECTION_BOTH

@@ -13,6 +13,7 @@ const KinView := preload("res://view/kin_view.gd")
 const GearView := preload("res://view/gear_view.gd")
 const GrimoireView := preload("res://view/grimoire_view.gd")
 const HandView := preload("res://view/hand_view.gd")
+const Hand := preload("res://core/hand.gd")
 
 const MOUSE_SPEED := 0.0028
 const PRECISE_SPEED := 0.45 # of that with the right button down
@@ -37,7 +38,7 @@ const DEEDS := {
 	"potion": {"when": "hero", "down": "potion"}, "grip": {"when": "hero", "down": "grip"},
 	"dodge": {"when": "free", "down": "dodge"}, "use": {"when": "play", "down": "hand", "shift": true},
 	"force": {"when": "play", "down": "tear"}, "mercy": {"when": "play", "down": "mercy"},
-	"react": {"when": "hero", "down": "reaction"}, "reserve": {"when": "hero", "down": "reserve"},
+	"react": {"when": "hero", "down": "reaction", "up": "reaction_over"}, "reserve": {"when": "hero", "down": "reserve"},
 	"drop": {"when": "hero", "down": "let_spell_go"}, "propose": {"when": "fight", "down": "propose"},
 	"book": {"when": "play", "down": "book"}, "bag": {"when": "play", "down": "bag"},
 	"eyes": {"when": "any", "down": "eyes"}, "shoulder": {"when": "any", "down": "shoulder"},
@@ -51,6 +52,8 @@ const FIXED := {KEY_ESCAPE: "escape", KEY_F3: "meter", KEY_ENTER: "ready", KEY_K
 var view: Node
 var precise := false # the right button: a closer look, a slower mouse and no running
 var pressed_for := -1.0 # seconds the right button is down in the new way, -1 when it is not
+var ruling := -1.0 # seconds R is down in the new way with nothing to answer, -1 when it is not
+var ruled := false # and it has changed the setting since
 var held := 0 # the ability whose place is being shown
 var held_alt := false
 var held_for := 0.0
@@ -230,6 +233,7 @@ func act_held(delta: float) -> void:
 func forget() -> void:
 	precise = false
 	pressed_for = -1.0
+	ruling = -1.0
 	drop_held()
 	magic_down = false
 
@@ -416,14 +420,48 @@ func mercy() -> void:
 	view.client.send_command("mercy", {"value": not view._my_state().get("mercy", false)})
 
 
+## R. In the new way it answers what is asked on the screen, and held down it goes through the settings, as one press does in
+## the old way.
 func reaction() -> void:
-	var modes: Array = C.REACTIONS[view._my_state()["kind"]]
+	if not view._aiming.new_way():
+		next_rule()
+		return
+	var asked: int = view._hud.answer_bar.press()
+	if asked != 0:
+		view.client.send_command("answer", {"id": asked})
+	else:
+		ruling = 0.0
+		ruled = false
+
+
+func reaction_over() -> void:
+	if ruling >= 0.0 and not ruled and _may("fight"):
+		view._hud.toast("Сейчас отвечать не на что. Держите %s, чтобы сменить настройку" % Settings.key_name("react"))
+	ruling = -1.0
+
+
+## Every frame: R held long enough takes the next setting, and the next.
+func hold_rule(delta: float) -> void:
+	if ruling < 0.0 or not _may("hero"):
+		return
+	ruling += delta
+	if ruling >= Hand.RULE_AFTER:
+		ruling = 0.0
+		ruled = true
+		next_rule()
+
+
+func next_rule() -> void:
+	var state: Dictionary = view._my_state()
+	var new_way: bool = view._aiming.new_way()
+	var modes := HandView.ways(state["kind"], new_way)
+	var chosen := HandView.chosen(state, new_way)
 	var next := 0
 	for i in modes.size():
-		if modes[i][0] == view._my_state()["react"]:
+		if modes[i][0] == chosen:
 			next = (i + 1) % modes.size()
 	view.client.send_command("react", {"mode": modes[next][0]})
-	view._hud.toast("R · " + HandView.answer(modes[next], view._aiming.new_way()))
+	view._hud.toast(Settings.key_name("react") + " · " + ("сама: " if new_way and not modes[next][2].is_empty() else "") + HandView.answer(modes[next], new_way))
 
 
 func reserve() -> void:

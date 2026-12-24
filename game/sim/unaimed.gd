@@ -43,6 +43,15 @@ static func decide(m: Node, blow: RefCounted, bonus: int) -> void:
 		blow.told["glass"] = glass
 
 
+## The part of its damage this blow would come with now, before it is dealt: for whoever is asked about it. far: a shot;
+## more: armor on top of what there is, spoiled: disadvantage as well. Changes nothing.
+static func foreseen(m: Node, source: Actor, target: Actor, far: bool, more := 0, spoiled := false) -> float:
+	var blow: RefCounted = m.Blows.foreseen(m, source, target, {}, far)
+	blow.cover = m.Blows.cover_of(m, source, target, far)
+	blow.disadvantage = blow.disadvantage or spoiled
+	return _chance(m, blow, Hand.worth(m, source, m.Blows.bonus_of(m, blow)), more)
+
+
 static func _chance(m: Node, blow: RefCounted, worth: float, more := 0) -> float:
 	return HandRules.chance(worth, Powers.armor(m, blow.target) + blow.cover + more, blow.advantage, blow.disadvantage)
 

@@ -5,6 +5,7 @@ extends RefCounted
 const C := preload("res://core/config.gd")
 const Conditions := preload("res://core/conditions.gd")
 const Hand := preload("res://core/hand.gd")
+const Kin := preload("res://core/kin.gd")
 
 
 ## Which clip of view/motion.gd shows a stroke of a weapon, and whose is a different one: a kind or
@@ -113,8 +114,40 @@ static func blocked(data: Dictionary) -> String:
 	return "Блок не помог: " + (Hand.BLOCK_NOT[data["why"]] if data["why"] != "" else "рано на %s с" % ("%.2f" % maxf(data["early"], 0.01)).replace(".", ","))
 
 
+## The settings R goes through, rows as in C.REACTIONS, and which of them is on.
+static func ways(kind: String, new_way: bool) -> Array:
+	return Hand.ways(kind) if new_way else C.REACTIONS[kind]
+
+
+static func chosen(state: Dictionary, new_way: bool) -> String:
+	return Hand.ASK if new_way and state.get("asks", false) else str(state["react"])
+
+
+## A question to the player, see Answers.foretells: [what R would do, whom it is about and what it gives].
+## me: the hero as in the snapshot, who: the name of a number.
+static func asked(ask: Dictionary, me: Dictionary, who: Callable) -> Array[String]:
+	var what: String = ask["what"]
+	var title: String = Hand.ASKED.get(what, Hand.ASKED_AFTER.get(what, ""))
+	if what == "kin_answer":
+		title = Kin.GIFTS[KIN_ANSWERS[me["line"]]]["name"]
+	if ask["for"] != me["id"]:
+		title += ": " + str(who.call(ask["for"]))
+	var gives := "сила удара %d%% вместо %d%%" % [ask["then"], ask["now"]] if ask.has("now") else str(Hand.ANSWER_GIVES.get(what, ""))
+	var words := PackedStringArray()
+	if ask["source"] != 0:
+		words.append(("вас ранил: " if ask["after"] else "бьёт ") + str(who.call(ask["source"])))
+	if gives != "":
+		words.append(gives)
+	return [title, " · ".join(words)]
+
+
+const KIN_ANSWERS := {"storm": "thunder", "infernal": "retort"}
+
+
 ## What a setting of R is called; the careful ones mean another thing in the new way. way: a row of C.REACTIONS.
 static func answer(way: Array, new_way: bool) -> String:
+	if way[2].is_empty():
+		return way[1]
 	return Hand.ANSWERS.get(way[2][0], way[1]) if new_way and way[0] in C.REACTIONS_CAREFUL else way[1]
 
 

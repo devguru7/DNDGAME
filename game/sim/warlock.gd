@@ -472,7 +472,7 @@ static func rebuke(m: Node, actor: Actor, source: Actor) -> void:
 	if actor.kind != "warlock" or actor.slots[2] <= 0 or not m.Reactions.ready(m, actor) or not source.is_foe() or not source.in_fight():
 		return
 	if Ailments.charmed_by(actor, source) or not Ailments.sees(actor, source) or actor.eye().distance_to(source.eye()) > C.REBUKE_RANGE or not m.line_clear(actor.eye(), source.eye()) \
-			or not m.Reactions.agrees(m, actor, "rebuke", actor.hp * 2 <= actor.max_hp):
+			or not m.Reactions.agrees(m, actor, "rebuke", actor.hp * 2 <= actor.max_hp, {"source": source.id}):
 		return
 	actor.slots[2] -= 1
 	actor.pledged = true

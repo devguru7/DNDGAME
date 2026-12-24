@@ -22,7 +22,7 @@ func run(tree: SceneTree) -> void:
 ## The lookout in the sky, looking along -Z at the first of two heroes; nobody else is near.
 func _post(mode := Combat.NEW) -> Match:
 	var sim: Match = await _duel("fighter", mode)
-	sim.add_hero(2, "wizard")
+	sim.add_hero(2, "wizard").asks = false
 	sim.game_master("spawn", {"what": "lookout", "place": 1})
 	sim.brains.clear()
 	_put(sim, GUARD, SKY + FAR)

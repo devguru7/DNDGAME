@@ -353,7 +353,7 @@ func _save_checkpoint(match_node: Node) -> void:
 		bodies.append({"id": actor.id, "kind": actor.kind, "hp": actor.hp, "dead": actor.dead, "captured": actor.captured,
 			"dying": actor.dying, "stable": actor.stable, "tally": actor.tally.duplicate(), "pos": actor.position,
 			"name": actor.stats["name"], "kept": {"slots": actor.slots.duplicate(), "winds": actor.winds, "surges": actor.surges,
-				"arrows": actor.arrows, "inspiration": actor.inspiration, "weapon": actor.weapon, "react": actor.react,
+				"arrows": actor.arrows, "inspiration": actor.inspiration, "weapon": actor.weapon, "react": actor.react, "asks": actor.asks,
 				"use_inspiration": actor.use_inspiration, "grip": actor.grip, "trick": actor.trick, "sparks": actor.sparks,
 				"potions": actor.potions, "hit_dice": actor.hit_dice, "recovered": actor.recovered, "rages": actor.rages, "exhaustion": actor.exhaustion,
 				"hatchets": actor.hatchets, "reckless": actor.reckless, "verses": actor.verses, "bardic_until": actor.bardic_until,

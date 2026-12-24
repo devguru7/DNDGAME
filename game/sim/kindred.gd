@@ -518,10 +518,9 @@ static func savage(m: Node, source: Actor, type: String, spell: bool) -> bool:
 	return true
 
 
-## Stone's Endurance: less of any wound, as a reaction. Small wounds are let through.
+## Stone's Endurance: less of any wound, as a reaction. Small wounds are let through, unless the player has asked for it.
 static func endure(m: Node, target: Actor, amount: int) -> int:
-	if not _line(target, "stone") or not target.kin_ready or left(target, "endure") <= 0 or target.hp <= 0 or amount < C.KIN_ENDURE_FROM \
-			or not m.Reactions.ready(m, target) or not m.Reactions.agrees(m, target, "endure"):
+	if not may_endure(m, target) or amount < C.KIN_ENDURE_FROM and not m.Answers.pressed(m, target, "endure") or not m.Reactions.agrees(m, target, "endure"):
 		return amount
 	_count(target, "endure")
 	target.kin_ready = left(target, "endure") > 0
@@ -529,6 +528,10 @@ static func endure(m: Node, target: Actor, amount: int) -> int:
 	var held: int = mini(amount, m.dice.roll(12) + int(Kin.Skills.modifier(int(target.stats["abilities"]["con"]))))
 	m.emit("endure", {"actor": target.id, "held": held, "left": amount - held})
 	return amount - held
+
+
+static func may_endure(m: Node, target: Actor) -> bool:
+	return _line(target, "stone") and target.kin_ready and left(target, "endure") > 0 and target.hp > 0 and m.Reactions.ready(m, target)
 
 
 ## Storm's Thunder and the Hellish Rebuke of the infernal: whoever hurt them pays for it.
@@ -540,7 +543,7 @@ static func answer(m: Node, actor: Actor, source: Actor) -> void:
 		return
 	var own := left(actor, gift) > 0
 	var circle: int = m.Powers.free_slot(actor, 1, false) if gift == "retort" and not own else 0
-	if not own and circle == 0 or not m.Reactions.agrees(m, actor, "kin_answer"):
+	if not own and circle == 0 or not m.Reactions.agrees(m, actor, "kin_answer", true, {"source": source.id}):
 		return
 	if own:
 		_count(actor, gift)

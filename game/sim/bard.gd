@@ -76,9 +76,7 @@ static func cut(m: Node, foe: Actor, margin: int, mode := "save") -> int:
 	if not foe.is_foe() or (mode == "save" and margin >= C.BARDIC_DIE):
 		return 0 # not even the best die would turn it
 	for bard: Actor in m.Powers._all(m):
-		if bard.kind != "bard" or bard.verses <= 0 or not m.Reactions.ready(m, bard) \
-				or bard.eye().distance_to(foe.eye()) > C.BARD_RANGE or not Ailments.sees(bard, foe) or not m.line_clear(bard.eye(), foe.eye()) \
-				or not m.Reactions.agrees(m, bard, "cut_" + ("save" if mode == "blow" else mode)):
+		if not may_cut(m, bard, foe) or not m.Reactions.agrees(m, bard, "cut_" + ("save" if mode == "blow" else mode)):
 			continue
 		bard.verses -= 1
 		bard.hidden = 0
@@ -90,6 +88,11 @@ static func cut(m: Node, foe: Actor, margin: int, mode := "save") -> int:
 		m.emit("retort", told)
 		return extra
 	return 0
+
+
+static func may_cut(m: Node, bard: Actor, foe: Actor) -> bool:
+	return bard.kind == "bard" and bard.verses > 0 and m.Reactions.ready(m, bard) \
+		and bard.eye().distance_to(foe.eye()) <= C.BARD_RANGE and Ailments.sees(bard, foe) and m.line_clear(bard.eye(), foe.eye())
 
 
 # --- spells ----------------------------------------------------------------

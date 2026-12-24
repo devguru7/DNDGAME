@@ -1,9 +1,9 @@
 extends RefCounted
 ## The attacks of the monsters and of the lantern. Each is begun, shown for as long as C.MONSTERS says,
 ## and then comes true; what is shown on the floor lies in the match, in `hazards`. Coming true is two
-## questions, one after the other: whom it finds (`found`) and what it does to them (`land`). Whoever is
-## to be given time to answer a blow is given it between the two, in `come_true`; a block that is already
-## up meets it there. When a monster attacks is the business of sim/brain.gd, the blow itself of
+## questions, one after the other: whom it finds (`found`) and what it does to them (`land`). A block that
+## is already up meets it between the two, in `come_true`, and there sim/answers.gd may hold the blow until
+## a reaction is answered for. When a monster attacks is the business of sim/brain.gd, the blow itself of
 ## sim/blows.gd. Every function takes the match.
 
 const C := preload("res://core/config.gd")
@@ -179,6 +179,7 @@ static func drop_hazards(m: Node, owner: int, kind: String) -> void:
 
 ## A tick of the match: first the raised arms, by the numbers of the bodies, then what was on its way.
 static func step(m: Node, ids: Array) -> void:
+	m.Answers.step(m)
 	for id: int in ids:
 		var body: Actor = m.actors.get(id)
 		if body != null and body.is_foe() and not shoots(body) and body.windup_until > 0 and m.tick >= body.windup_until and body.can_act() and not hazard_of(m, id, "wave"):
@@ -217,14 +218,14 @@ static func advance(m: Node) -> void:
 static func come_true(m: Node, body: Actor, threat: Dictionary) -> void:
 	var victims := found(m, body, threat)
 	var met := Block.met(m, body, threat, victims)
-	land(m, body, threat, victims.filter(func(actor: Actor) -> bool: return actor not in met), met)
+	m.Answers.come(m, body, threat, victims.filter(func(actor: Actor) -> bool: return actor not in met), met)
 
 
 ## The blows of arms and the arrows that are on their way: [who strikes, what come_true will be given, the tick].
 static func on_their_way(m: Node) -> Array[Array]:
 	var out: Array[Array] = []
 	for body: Actor in m.actors.values():
-		if body.is_foe() and not shoots(body) and body.windup_until > m.tick and body.can_act() and not hazard_of(m, body.id, "wave"):
+		if body.is_foe() and not shoots(body) and body.windup_until > m.tick and body.can_act() and not hazard_of(m, body.id, "wave") and not m.Answers.holds(m, body.id):
 			out.append([body, SWING, body.windup_until])
 	for hazard: Dictionary in m.hazards:
 		var body: Actor = m.actors.get(hazard["owner"])

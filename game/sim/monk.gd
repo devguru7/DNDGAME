@@ -235,10 +235,14 @@ static func _renew(m: Node, actor: Actor) -> String:
 
 ## Deflect Attacks: 1d10 + 9 off a blow or a shot. Returns what was taken off.
 static func deflect(m: Node, source: Actor, target: Actor, total: int, type: String) -> int:
-	if target.kind != "monk" or total <= 0 or type not in m.Powers.HARD or not m.Reactions.ready(m, target) or not m.Reactions.agrees(m, target, "deflect"):
+	if total <= 0 or not may_deflect(m, target, type) or not m.Reactions.agrees(m, target, "deflect"):
 		return 0
 	m.Reactions.spend(m, target, "отводит удар", source.id)
 	return mini(total, m.dice.roll(10) + C.DEFLECT)
+
+
+static func may_deflect(m: Node, target: Actor, type: String) -> bool:
+	return target.kind == "monk" and type in m.Powers.HARD and m.Reactions.ready(m, target)
 
 
 ## What was stopped entirely goes back for a focus point: to the attacker if it is near.
@@ -248,7 +252,7 @@ static func give_back(m: Node, actor: Actor, source: Actor, ranged: bool, type: 
 	var far := C.RETURN_RANGE if ranged else C.REACH + source.radius
 	if not source.in_fight() or not source.is_foe() or Ailments.charmed_by(actor, source) or not Ailments.sees(actor, source) \
 			or actor.position.distance_to(source.position) > far or not m.line_clear(actor.eye(), source.eye()) \
-			or not m.Reactions.agrees(m, actor, "give_back"):
+			or not m.Reactions.agrees(m, actor, "give_back", true, {"source": source.id, "ranged": ranged, "type": type}):
 		return
 	actor.poise -= 1
 	var roll: Dictionary = m.Powers.save(m, source, "dex", C.MONK_DC)

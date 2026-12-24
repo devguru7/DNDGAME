@@ -189,6 +189,7 @@ func _swings() -> void:
 func _duel(kind: String, mode := Combat.NEW) -> Match:
 	var sim: Match = await _party([kind])
 	sim.combat = mode
+	sim.actors[1].asks = false # the settings answer, not the player: that has a suite of its own, test_answers
 	_face(sim, 0.0)
 	return sim
 

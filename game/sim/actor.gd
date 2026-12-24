@@ -67,6 +67,7 @@ var bonus_ready_at := 0
 var reaction_ready_at := 0
 var slot_lock_until := 0
 var react := "" # the chosen reaction mode
+var asks := true # in the new way of fighting the player answers by hand, and the mode above is only for what cannot be asked
 var slots: Array = [0, 0, 0]
 var winds := 0 # fighter: second wind charges
 var surges := 0 # fighter: action surge
@@ -614,7 +615,7 @@ func state() -> Dictionary:
 		"dodge_ready": dodge_ready_at, "channel": channel_until, "title": stats.get("title", stats["name"]),
 		"dodge_until": dodge_until, "dodge_dir": dodge_dir, "stands_at": stands_at,
 		"captured": captured, "channel_kind": channel_kind if channel_until > 0 else "", "mercy": mercy, "focus": focus,
-		"react": react, "slots": slots.duplicate(), "winds": winds, "surges": surges, "surge_swings": surge_swings,
+		"react": react, "asks": asks, "slots": slots.duplicate(), "winds": winds, "surges": surges, "surge_swings": surge_swings,
 		"arrows": arrows, "weapon": weapon, "bonus_ready": bonus_ready_at, "reaction_ready": reaction_ready_at,
 		"slot_lock": slot_lock_until, "shield": shield_until, "hidden": hidden > 0, "conc": conc.get("kind", ""),
 		"dash": dash_until, "disengage": disengage_until, "slowed": slowed, "falling": falling_until > 0, "away": away_until, "flying": flying, "springy": springy, "leaping": leaping,

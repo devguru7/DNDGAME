@@ -16,6 +16,8 @@ const Hand := preload("res://sim/hand.gd")
 const Flight := preload("res://sim/flight.gd")
 const Threats := preload("res://sim/threats.gd")
 const Block := preload("res://sim/block.gd")
+const Answers := preload("res://sim/answers.gd")
+const Unaimed := preload("res://sim/unaimed.gd")
 const Reactions := preload("res://sim/reactions.gd")
 const Tempo := preload("res://sim/tempo.gd")
 const Arena := preload("res://sim/arena.gd")
@@ -93,6 +95,11 @@ var charms: Array = [] # the spells of the book that last, see sim/grimoire.gd
 var next_charm := 1
 var sharing := false # a wound is being shared by a warding bond just now
 var _chased := 0 # who runs away in the boots of speed while a blow follows
+var held: Array = [] # blows that wait for a reaction, see sim/answers.gd
+var replies: Array = [] # and what a wound may be answered with
+var next_ask := 1
+var landing := {} # what has been answered to the blow that lands just now
+var away: Array = [] # seats whose player is not at the table; the server says so
 var hands_off := false # the master lets the situations go as planned, without a card
 var _offered: Dictionary = {} # hero id -> [when and in what state it was asked, the offers]
 var attended := false # somebody is at the master's place; the server says so
@@ -327,6 +334,8 @@ func _clear_world(next_phase: String) -> void:
 	next_thing = 1
 	gm_body = 0
 	hazards.clear()
+	held.clear()
+	replies.clear()
 	proposals.clear()
 	_effects.clear()
 	_offered.clear()
@@ -771,6 +780,8 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 		return ""
 	if kind == "react" and actor.is_hero():
 		var mode := str(data.get("mode", ""))
+		if combat == Combat.NEW:
+			return Answers.choose(actor, mode)
 		if not C.REACTIONS[actor.kind].any(func(entry: Array) -> bool: return entry[0] == mode):
 			return "Такой настройки нет"
 		actor.react = mode
@@ -797,6 +808,8 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 		return "Сцена не запущена"
 	if not actor.is_hero() and actor_id != gm_body:
 		return "Этим врагом управляет ИИ"
+	if kind == "answer": # whoever runs from fear still has a reaction
+		return Answers.press(self, actor, int(data.get("id", 0)))
 	if actor.flee_until > tick:
 		return "Страх гонит прочь" if actor.is_hero() else "Бежит прочь от страха"
 	if kind in ["attack", "wave"] and not actor.is_hero() and Ailments.spellbound(actor, "suggestion"):
@@ -1512,6 +1525,8 @@ func finish(outcome: String) -> void:
 	phase = "ended"
 	result = outcome
 	hazards.clear()
+	held.clear()
+	replies.clear()
 	var down: Array = []
 	for actor: Actor in _heroes():
 		if not actor.in_fight():
@@ -1622,6 +1637,7 @@ func snapshot(for_master: bool, seat: int = -1, list: Array[Dictionary] = bodies
 				snap["shot"] = Flight.foretells(self, actors[seat])
 				snap["shots"] = Flight.foretells_keys(self, actors[seat])
 				snap["block"] = Block.foretells(self, actors[seat])
+				snap["ask"] = Answers.foretells(self, actors[seat])
 			if Grimoire.G.ROOM.has(actors[seat].kind):
 				snap["book"] = {"studied": actors[seat].studied, "sealed": actors[seat].sealed, "calm": Grimoire.calm(self),
 					"prayed": _heroes().filter(func(hero: Actor) -> bool: return hero.prayed).map(func(hero: Actor) -> int: return hero.id)}

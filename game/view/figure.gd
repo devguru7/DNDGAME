@@ -864,6 +864,10 @@ func windup(seconds: float) -> void:
 	_windup = seconds
 
 
+func keep_up(seconds: float) -> void:
+	_windup = maxf(_windup, seconds)
+
+
 func _process(delta: float) -> void:
 	if data.is_empty():
 		return

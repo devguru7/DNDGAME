@@ -63,6 +63,32 @@ const BLOCK_LATE := 6
 ## Why a block would not help; the screen says it beforehand.
 const BLOCK_NOT := {"turn": "повернитесь к врагу", "prone": "лёжа не закрыться", "unseen": "врага не видно", "arrow": "стрелу держит только щит: уйдите с полосы"}
 
+# --- a reaction is asked for ----------------------------------------------------
+
+## A blow that has found somebody waits so long for whoever may answer it: 0.6 s. After it a reaction to the wound may be
+## asked for as long, and nothing waits for that. See sim/answers.gd.
+const ASK_TICKS := 18
+## What a hero is asked about, one thing at a time: the first of these that would help. The words are those of C.REACTIONS.
+## The word of a bard is one answer: asked by hand it goes against the damage, "cut_save" is for the settings alone.
+const ASKED := {
+	"protect": "прикрыть щитом", "shield": "Щит", "dodge": "уклониться", "deflect": "отвести удар", "cut_damage": "острое слово",
+	"evade": "кольцо уклонения", "endure": "стойкость камня",
+}
+## And after the blow, to whoever it has hurt; "kin_answer" is called as the gift of the kind is.
+const ASKED_AFTER := {"give_back": "вернуть удар", "rebuke": "Адское возмездие", "kin_answer": ""}
+## What it gives, on the second line. The part of a blow that comes through is told in numbers instead.
+const ANSWER_GIVES := {
+	"dodge": "половина урона", "deflect": "урон меньше на 1d10 + 9", "cut_damage": "урон меньше на 1d8", "evade": "если спасбросок не выйдет",
+	"endure": "урон меньше на 1d12 + Телосложение", "give_back": "тратит сосредоточение", "rebuke": "тратит ячейку",
+}
+## These have no choice in them and no blow to wait with: they go by themselves whenever the setting is not "off".
+const UNASKED := ["leaving", "feather", "soft_landing"]
+## The setting of R that is there only in the new way, and the first one in it: the player answers, key by key.
+const ASK := "ask"
+const ASK_WAY := [ASK, "по подсказке", []]
+## R held so many seconds goes over to the next setting, and on every so many more.
+const RULE_AFTER := 0.5
+
 # --- where a blow comes from ---------------------------------------------------
 
 ## The blade goes where the mouse goes: to the right means a stroke from the left. It changes no
@@ -210,3 +236,8 @@ static func meets(pressed: float, comes: float, wide: float) -> bool:
 ## "×0,8" for the screen.
 static func times(percent: int) -> String:
 	return "×" + String.num(percent / 100.0, 2).replace(".", ",")
+
+
+## The settings of R of this class in the new way.
+static func ways(kind: String) -> Array:
+	return [ASK_WAY] + C.REACTIONS[kind]

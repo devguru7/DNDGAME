@@ -3,8 +3,9 @@ extends RefCounted
 ## the word Shield, a step aside, the strike at whoever walks out of reach. The reactions of the other
 ## classes, of the kinds and of the things lie in their own files. All go the same way: `ready`, then
 ## what this answer needs, then `agrees`, then `spend`. Whether to react is decided in `agrees` and
-## nowhere else, and it is asked last, when there is something to answer: the place for a question to
-## the player.
+## nowhere else, and it is asked last, when there is something to answer. In the new way of fighting the
+## player has been asked before that, by sim/answers.gd, which needs to know beforehand what would help:
+## the functions called may_... say it, and change nothing.
 ## Every function takes the match.
 
 const C := preload("res://core/config.gd")
@@ -24,10 +25,13 @@ static func ready(m: Node, actor: Actor) -> bool:
 
 
 ## Whether it answers now. what: a word from the rows of C.REACTIONS, or from C.REACTIONS_ANY. worth:
-## whether the answer would change anything; the careful settings do not waste it. Changes nothing.
-static func agrees(_m: Node, actor: Actor, what: String, worth := true) -> bool:
+## whether the answer would change anything; the careful settings do not waste it. about: "source", the number of
+## whoever is answered, and what else the same call needs to be made again later. Spends nothing.
+static func agrees(m: Node, actor: Actor, what: String, worth := true, about := {}) -> bool:
 	if not actor.is_hero():
 		return true # a monster has no settings
+	if m.Answers.asks(m, actor) and m.Answers.decides(m, what):
+		return m.Answers.given(m, actor, what, about)
 	if C.REACTIONS_ANY.has(what):
 		return C.REACTIONS_ANY[what] or actor.react != "off"
 	for way: Array in C.REACTIONS[actor.kind]:
@@ -46,12 +50,15 @@ static func spend(m: Node, actor: Actor, what: String, target: int = 0) -> void:
 ## A fighter beside the victim gives the foe's roll disadvantage.
 static func protect(m: Node, source: Actor, target: Actor) -> bool:
 	for other: Actor in Powers._all(m):
-		if other == target or other.kind != "fighter" or other.grip == "two" or not ready(m, other):
-			continue
-		if Reach.near(other.position, target.position) and Ailments.sees(other, source) and m.line_clear(other.eye(), source.eye()) and agrees(m, other, "protect"):
+		if may_protect(m, other, source, target) and agrees(m, other, "protect", true, {"for": target.id}):
 			spend(m, other, "прикрывает щитом", target.id)
 			return true
 	return false
+
+
+static func may_protect(m: Node, other: Actor, source: Actor, target: Actor) -> bool:
+	return other != target and other.kind == "fighter" and other.grip != "two" and ready(m, other) \
+		and Reach.near(other.position, target.position) and Ailments.sees(other, source) and m.line_clear(other.eye(), source.eye())
 
 
 ## Shield answers a blow that lands: by default only when +5 AC turns it aside.
@@ -61,28 +68,35 @@ static func shield(m: Node, target: Actor, face: int, total: int, ac: int) -> bo
 
 ## worth: whether +5 AC would save whoever raises it.
 static func raise_shield(m: Node, target: Actor, worth: bool) -> bool:
-	if target.kind not in ["wizard", "sorcerer"] or not ready(m, target) or target.shield_until > m.tick:
+	if not may_shield(m, target) or not agrees(m, target, "shield", worth):
 		return false
-	var circle := Powers.free_slot(target, 1, false)
-	if circle == 0 or not agrees(m, target, "shield", worth):
-		return false
-	target.slots[circle - 1] -= 1 # another creature's event: the slot lock does not apply
+	target.slots[Powers.free_slot(target, 1, false) - 1] -= 1 # another creature's event: the slot lock does not apply
 	target.shield_until = m.tick + C.SHIELD_TICKS
 	target.hidden = 0
 	spend(m, target, "накрывается «Щитом»")
 	return true
 
 
+static func may_shield(m: Node, target: Actor) -> bool:
+	return target.kind in ["wizard", "sorcerer"] and ready(m, target) and target.shield_until <= m.tick and Powers.free_slot(target, 1, false) > 0
+
+
 static func dodges(m: Node, source: Actor, target: Actor) -> bool:
-	if target.kind != "rogue" or not ready(m, target):
-		return false
-	if not Ailments.sees(target, source) or not m.line_clear(target.eye(), source.eye()) or not agrees(m, target, "dodge"):
+	if not may_dodge(m, source, target) or not agrees(m, target, "dodge"):
 		return false
 	spend(m, target, "уклоняется")
 	return true
 
 
+static func may_dodge(m: Node, source: Actor, target: Actor) -> bool:
+	return target.kind == "rogue" and ready(m, target) and Ailments.sees(target, source) and m.line_clear(target.eye(), source.eye())
+
+
 # --- at whoever walks away -----------------------------------------------------
+
+## The blow of a foe at whoever leaves it, beside those of sim/threats.gd.
+const CHASE := {"kind": "chase"}
+
 
 ## Whether this creature would strike at someone walking out of its reach.
 static func guards_reach(m: Node, actor: Actor) -> bool:
@@ -97,14 +111,17 @@ static func guards_reach(m: Node, actor: Actor) -> bool:
 static func step(m: Node, before: Dictionary) -> void:
 	for id: int in before:
 		var attacker: Actor = m.actors.get(id)
-		if attacker == null or not ready(m, attacker):
+		if attacker == null or not ready(m, attacker) or m.Answers.holds(m, id, true):
 			continue
 		var mover := _leaver(m, attacker, before)
 		if mover == null or not guards_reach(m, attacker):
 			continue
 		var after := mover.position
 		mover.position = before[mover.id]
-		strike_leaving(m, attacker, mover)
+		if attacker.is_foe():
+			m.Answers.come(m, attacker, CHASE, [mover], [])
+		else:
+			strike_leaving(m, attacker, mover)
 		if mover.in_fight():
 			mover.position = after
 

@@ -1941,6 +1941,8 @@ func _process(delta: float) -> void:
 	for id: int in figures:
 		figures[id].set_first_person(_first and _controls_body() and id == _my_id() and not figures[id].data.get("dead", false))
 		figures[id].set_open(HandView.opened(figures[id].data, tick))
+		if _aiming.new_way() and C.MONSTERS.has(figures[id].kind): # a blow that waits for a reaction: the arm stays up
+			figures[id].keep_up((float(figures[id].data["windup"]) - tick) / C.TPS)
 	_measure(delta)
 	_update_camera(delta)
 	if _controls_body():
@@ -1949,6 +1951,7 @@ func _process(delta: float) -> void:
 			figures[id].set_near(id != _my_id() and int(figures[id].data.get("rider", 0)) != _my_id() and Vector2(gap.x, gap.z).length() < 1.0 and gap.y > -0.5 and gap.y < 3.0)
 	_aim = _aiming.look()
 	_controls.look_closer(delta)
+	_controls.hold_rule(delta)
 	_show_held(delta)
 	_show_focus(delta)
 	_magic.refresh()
@@ -2226,6 +2229,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 	_hud.zone.follow(self, sights and not _shown.has("shot"))
 	_hud.shot_zone.follow(self, sights)
 	_hud.block_bar.follow(self, sights)
+	_hud.answer_bar.follow(self)
 	var outcome := ""
 	if phase == "ended":
 		outcome = _epilogue(snap)
@@ -2337,8 +2341,9 @@ func _dreamer_near(me: Dictionary) -> String:
 
 
 func _reaction_name(state: Dictionary) -> String:
-	for entry: Array in C.REACTIONS[state["kind"]]:
-		if entry[0] == state["react"]:
+	var chosen := HandView.chosen(state, _aiming.new_way())
+	for entry: Array in HandView.ways(state["kind"], _aiming.new_way()):
+		if entry[0] == chosen:
 			var spent: bool = state["reaction_ready"] > _estimated_tick()
 			return "Реакция: %s%s" % [HandView.answer(entry, _aiming.new_way()), " (восстанавливается)" if spent else ""]
 	return ""

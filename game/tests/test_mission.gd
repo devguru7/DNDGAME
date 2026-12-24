@@ -546,7 +546,9 @@ func _checkpoint_and_replays() -> void:
 	_break(sim, "wicket")
 	sim.hurt(sim.actors[FIGHTER], 20, false)
 	sim.hurt(sim.actors[sim.GUARD_ID], 100, false)
+	sim.actors[FIGHTER].asks = false
 	var keeper := _finale(sim)
+	sim.actors[FIGHTER].asks = true
 	_break(sim, SOUTH)
 	sim.mission.turned[SOUTH] = true
 	sim.hurt(sim.actors[WIZARD], 500, false)
@@ -556,6 +558,7 @@ func _checkpoint_and_replays() -> void:
 	_still(sim)
 	t.check(sim.phase == "running" and sim.mission.stage == "gallery" and sim.result == "", "back before the countdown")
 	t.check(sim.actors[FIGHTER].hp == 29 and sim.actors[WIZARD].hp == 32 and sim.actors[sim.GUARD_ID].dead, "wounds as they were then")
+	t.check(not sim.actors[FIGHTER].asks and sim.actors[WIZARD].asks, "and who answers with a reaction, the player or the rule")
 	t.check(sim.mission.gate_open and sim.mission.journal(sim, FIGHTER) == [Mission.MARK] and sim.mission.turned.is_empty() and sim.mission.braces[SOUTH] == C.BRACE_HP, "progress as it was then")
 	t.check(not sim.actors.has(sim.KEEPER_ID) and sim.actors[FIGHTER].position.y > 3.9 and sim.hazards.is_empty(), "no keeper yet, heroes upstairs")
 	sim.game_master("countdown", {})
