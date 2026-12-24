@@ -759,9 +759,11 @@ func _proposals() -> void:
 	await _send(gm, "apply", {"pid": pid})
 	await _wait(1.3)
 	t.check(server.sim.cargo == "intact", "no physical consequences during pause")
-	await _send(gm, "pause")
-	await _until(func() -> bool: return server.sim.cargo != "intact", 1.0)
+	var had: int = _replies[gm]
+	gm.send_command("pause", {}) # looked at the moment it goes on: _send would wait for a quarter of the warning
+	await _until(func() -> bool: return server.sim.cargo != "intact", 1.5)
 	t.check(server.sim.cargo_hit_at - server.sim.tick > C.CARGO_FALL_TICKS - 8, "the full warning follows the resume")
+	await _until(func() -> bool: return _replies[gm] > had, 1.5)
 	await _until(func() -> bool: return _seen(wizard, "proposal_done").size() == 1)
 	t.check(_seen(wizard, "proposal_done")[0]["data"]["verdict"] == "resolved", "a hidden outcome is not announced")
 	await _send(gm, "apply", {"pid": pid})

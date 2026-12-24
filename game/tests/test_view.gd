@@ -27,9 +27,11 @@ var _view: View
 var _shots := 0 # how many snapshots the client has had
 var _linked := false
 var _main: Node
+var _port := 0
 
 
-## Half of the classes are here, the other half in test_view_more.gd, the beasts in test_view_beast.gd: they run side by side.
+## Half of the classes are here, the other half in test_view_more.gd, the beasts and
+## the lists of the casters in test_view_beast.gd and test_view_lists.gd: they run side by side.
 func run(tree: SceneTree) -> void:
 	t = tree
 	_names()
@@ -366,12 +368,51 @@ func _classes(half: Array) -> void:
 ## A druid in the window: the camera, the aim and the hints follow the body, and every
 ## place shown before a spell is the place the server will use.
 func _beast() -> void:
+	await _yard_of("druid")
+	await _forms()
+	await _hints("druid", [[2, false], [2, true], [3, false]], 75)
+	await _next("sorcerer")
+	await _surges()
+	await _hints("sorcerer", [[3, false, []], [3, true, []], [2, false, []], [3, false, ["careful"]], [3, true, ["heightened"]], [3, false, ["distant"]], [3, true, ["careful"]], [3, false, ["transmuted"]]], 80)
+	await _close()
+
+
+func _lists() -> void:
+	await _yard_of("warlock")
+	await _pact()
+	await _hints("warlock", [[2, false]], 40)
+	for way: Array in [["wizard", 1], ["bard", 3], ["ranger", 3]]:
+		await _next(way[0])
+		await _hints(way[0], [[way[1], false]], 30)
+	await _close()
+
+
+## Another player in the place of the one who was here.
+func _next(kind: String) -> void:
+	var seat := _client.seat
+	_server.sim.remove_hero(seat)
+	await _leave()
+	_server._seats.erase(seat)
+	await _join(kind, "herocode", _port)
+
+
+func _close() -> void:
+	_server.sim.remove_hero(_client.seat)
+	await _leave()
+	_server.queue_free()
+	_main.free()
+	await _frames(5)
+	t.groups_done += 1
+
+
+## The courtyard with two friends and two more foes, all of whom outlive anything done to them.
+func _yard_of(kind: String) -> void:
 	_main = Main.new()
 	_server = Server.new()
 	t.root.add_child(_server)
-	var port := 24000 + randi() % 8000
-	t.check(_server.start(port, {"gm": "mastercode", "hero": "herocode"}) == OK, "beast test server starts")
-	await _join("druid", "herocode", port)
+	_port = 24000 + randi() % 8000
+	t.check(_server.start(_port, {"gm": "mastercode", "hero": "herocode"}) == OK, "beast test server starts")
+	await _join(kind, "herocode", _port)
 	var sim: Node = _server.sim
 	var seat: int = _client.seat
 	sim.game_master("start", {"scene": "yard"})
@@ -386,6 +427,12 @@ func _beast() -> void:
 		if actor != hero:
 			actor.max_hp = 9999
 			actor.hp = 9000 if actor.is_hero() else 9999
+
+
+func _forms() -> void:
+	var sim: Node = _server.sim
+	var seat: int = _client.seat
+	var hero: Node = sim.actors[seat]
 	var guard: Node = sim.actors[100]
 	for form: String in Forms.ORDER:
 		_put(seat, Vector3(-1, 0, 6), Vector3(5, 0, 6))
@@ -425,36 +472,6 @@ func _beast() -> void:
 	hero.slots = [0, 0, 0]
 	for pair: Array in [["wild_shape", false], ["lands_aid", false], ["entangle", false], ["call_lightning", false], ["starry_wisp", true]]:
 		t.check(SpellPage.can_pay(pair[0], hero.state()) == pair[1], "the page knows what is spent: %s" % pair[0])
-
-	await _hints("druid", [[2, false], [2, true], [3, false]], 75)
-	sim.remove_hero(seat)
-	await _leave()
-	_server._seats.erase(seat)
-	await _join("sorcerer", "herocode", port)
-	await _surges()
-	await _hints("sorcerer", [[3, false, []], [3, true, []], [2, false, []], [3, false, ["careful"]], [3, true, ["heightened"]], [3, false, ["distant"]], [3, true, ["careful"]], [3, false, ["transmuted"]]], 80)
-	sim.remove_hero(_client.seat)
-	var last: int = _client.seat
-	await _leave()
-	_server._seats.erase(last)
-	await _join("warlock", "herocode", port)
-	await _pact()
-	await _hints("warlock", [[2, false]], 40)
-	sim.remove_hero(_client.seat)
-	last = _client.seat
-	await _leave()
-	_server._seats.erase(last)
-	for way: Array in [["wizard", 1], ["bard", 3], ["ranger", 3]]:
-		await _join(way[0], "herocode", port)
-		await _hints(way[0], [[way[1], false]], 30)
-		sim.remove_hero(_client.seat)
-		var gone: int = _client.seat
-		await _leave()
-		_server._seats.erase(gone)
-	_server.queue_free()
-	_main.free()
-	await _frames(5)
-	t.groups_done += 1
 
 
 ## The sorcerer's list, the words about a readied option and a breath held by a friend.

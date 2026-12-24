@@ -164,7 +164,8 @@ func _led(hero: Node, kind: String) -> void:
 		Settings.values["invert"] = case[1]
 		_view._pitch = -0.2
 		hero.attack_ready_at = 0
-		await _until(func() -> bool: return _view._my_state()["attack_ready"] == 0, 60)
+		var rested: int = sim.tick # a zero of an older snapshot is not this one: the last blow may still be on its way
+		await _until(func() -> bool: return _client.snap["tick"] > rested and _view._my_state()["attack_ready"] == 0, 60)
 		await _point(hero, sim.actors[GUARD], 0.0)
 		_view._aiming._sway.clear()
 		if case[2]:

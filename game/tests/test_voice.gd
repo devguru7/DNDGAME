@@ -340,7 +340,7 @@ func _rope(act: Callable, guard_at: Vector3) -> Array:
 
 
 ## Every lesson of the practice yard, by voice for spells and by the usual commands otherwise.
-func _yard() -> void:
+func _yard(kinds: Array) -> void:
 	Settings.path = "user://settings-test-voice-%d.cfg" % OS.get_process_id()
 	var main: Node = Main.new()
 	t.root.add_child(main)
@@ -350,7 +350,7 @@ func _yard() -> void:
 	voice.rate = 16000.0
 	voice.source = func() -> PackedVector2Array: return PackedVector2Array([Vector2(0.3, 0.3), Vector2(0.3, 0.3)])
 	voice.start()
-	for kind: String in C.CASTERS:
+	for kind: String in kinds:
 		main.practice(kind, "")
 		_view = main._screen
 		_client = main.client

@@ -8,7 +8,12 @@ extends SceneTree
 ## Loaded at run time: a script that does not compile must fail the run, not hang it.
 ## From the quickest to the slowest by the last full run, which starts them from the end: a long
 ## suite begun late would keep the whole run waiting. The run prints the seconds of each.
-const SUITES := ["test_foes", "test_tempo", "test_moves", "test_blows", "test_threats", "test_combat", "test_conditions", "test_shots", "test_round", "test_wonders", "test_abilities", "test_monk", "test_finale", "test_controls", "test_their_arrows", "test_reactions", "test_paladin", "test_ranger", "test_arms", "test_sorcerer", "test_pets", "test_gear", "test_warlock", "test_save", "test_heroes", "test_unaimed", "test_sim", "test_flight", "test_looks", "test_kin", "test_barbarian", "test_hand", "test_grimoire", "test_view_wonders", "test_bard", "test_guise", "test_situations", "test_reach", "test_keyed", "test_view_deeds", "test_druid", "test_view_grimoire", "test_view_pets", "test_view_keyed", "test_window", "test_regressions", "test_view_gear", "test_gifts", "test_mission", "test_view_flight", "test_view", "test_view_hand", "test_view_more", "test_processes", "test_view_charms_more", "test_view_charms", "test_net", "test_voice", "test_view_beast", "test_practice"]
+const SUITES := ["test_foes", "test_tempo", "test_moves", "test_blows", "test_threats", "test_combat", "test_conditions", "test_shots", "test_round", "test_wonders", "test_abilities", "test_monk", "test_finale", "test_controls", "test_their_arrows", "test_reactions", "test_paladin", "test_ranger", "test_arms", "test_sorcerer", "test_pets", "test_gear", "test_warlock", "test_save", "test_heroes", "test_unaimed", "test_sim", "test_flight", "test_looks", "test_kin", "test_barbarian", "test_hand", "test_grimoire", "test_view_wonders", "test_bard", "test_guise", "test_situations", "test_reach", "test_keyed", "test_view_deeds", "test_druid", "test_view_grimoire", "test_view_pets", "test_view_keyed", "test_window", "test_regressions", "test_view_gear", "test_gifts", "test_mission", "test_view_flight", "test_view", "test_view_hand", "test_view_more", "test_processes", "test_view_charms_more", "test_view_charms", "test_net", "test_view_lists", "test_practice_more", "test_practice", "test_view_beast", "test_voice"]
+
+## So many of the first ones, the quick, go several to a process: starting the engine and reading the
+## game takes two seconds of a core, as long as many of them last.
+const QUICK := 30
+const TOGETHER := 5
 
 ## A script error anywhere fails the run, even inside a signal handler.
 class Watch extends Logger:
@@ -23,7 +28,7 @@ var checks := 0
 var failures := 0
 # A script error silently aborts a test group, so every group has to report its end.
 var groups_done := 0
-const GROUPS := 435
+const GROUPS := 437
 
 
 func check(condition: bool, label: String) -> void:
@@ -40,6 +45,7 @@ func _initialize() -> void:
 func _run() -> void:
 	await process_frame # the root window is not in the tree before this
 	OS.add_logger(watch)
+	Engine.max_fps = 60 # as on a player's screen; without one the engine draws the window 145 times a second
 	# A part never prints the PASS line: only the whole suite counts.
 	var only := PackedStringArray()
 	for argument in OS.get_cmdline_user_args():
@@ -65,45 +71,57 @@ func _run() -> void:
 	for suite: String in SUITES:
 		if not only.is_empty() and suite not in only:
 			continue
+		var was := [checks, failures, watch.script_errors, groups_done]
+		var begun := Time.get_ticks_msec()
 		await (load("res://tests/%s.gd" % suite) as GDScript).new().run(self)
+		if not only.is_empty():
+			print("PART %s checks=%d failures=%d script_errors=%d groups=%d seconds=%.1f" % [suite, checks - was[0], failures - was[1], watch.script_errors - was[2], groups_done - was[3], (Time.get_ticks_msec() - begun) / 1000.0])
 	if not only.is_empty():
-		print("PART %s checks=%d failures=%d script_errors=%d groups=%d" % [",".join(only), checks, failures, watch.script_errors, groups_done])
 		quit(1 if failures > 0 or watch.script_errors > 0 else 0)
 		return
 	_verdict()
 
 
-## Every suite in its own process; its output is repeated here and its counts are added up.
+## The suites in processes of their own; the output is repeated here and the counts are added up.
 func _apart() -> void:
-	var waiting := SUITES.duplicate() # a constant is read-only
+	var waiting: Array[PackedStringArray] = []
+	for i in range(0, QUICK, TOGETHER):
+		waiting.append(PackedStringArray(SUITES.slice(i, mini(i + TOGETHER, QUICK))))
+	for suite: String in SUITES.slice(QUICK):
+		waiting.append(PackedStringArray([suite]))
 	waiting.reverse() # the longest are at the end of the list
-	var running := {} # process -> [suite, log file, started]
-	var seats := clampi(OS.get_processor_count() * 2, 4, 12) # they mostly wait: a third of a core each
-	var line := RegEx.create_from_string("PART (\\S+) checks=(\\d+) failures=(\\d+) script_errors=(\\d+) groups=(\\d+)")
+	var running := {} # process -> [suites, log file]
+	var seats := clampi(OS.get_processor_count() * 3, 4, 12) # they mostly wait: a third of a core each
+	var line := RegEx.create_from_string("PART (\\S+) checks=(\\d+) failures=(\\d+) script_errors=(\\d+) groups=(\\d+) seconds=(\\S+)")
 	var complaint := RegEx.create_from_string("(?m)^(SCRIPT ERROR|ERROR|Parse Error):.*$")
 	while not waiting.is_empty() or not running.is_empty():
 		while running.size() < seats and not waiting.is_empty():
-			var suite: String = waiting.pop_front()
-			var log_file := OS.get_user_data_dir().path_join("run-%d-%s.log" % [OS.get_process_id(), suite])
+			var suites: PackedStringArray = waiting.pop_front()
+			var log_file := OS.get_user_data_dir().path_join("run-%d-%s.log" % [OS.get_process_id(), suites[0]])
 			var id := OS.create_process(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"),
-				"--log-file", log_file, "--script", "res://tests/run.gd", "--", "only=" + suite])
-			running[id] = [suite, log_file, Time.get_ticks_msec()]
+				"--log-file", log_file, "--script", "res://tests/run.gd", "--", "only=" + ",".join(suites)])
+			running[id] = [suites, log_file]
 		await create_timer(0.1).timeout
 		for id: int in running.keys():
 			if OS.is_process_running(id):
 				continue
-			var suite: String = running[id][0]
+			var suites: PackedStringArray = running[id][0]
 			var text := FileAccess.get_file_as_string(running[id][1])
 			DirAccess.remove_absolute(running[id][1])
-			var found := line.search(text)
-			var clean: bool = found != null and found.get_string(1) == suite and OS.get_process_exit_code(id) == 0
-			print("%s: %.1f s" % [suite, (Time.get_ticks_msec() - running[id][2]) / 1000.0])
-			if not clean:
-				print(text.strip_edges()) # where a child has no console of its own
-			check(clean, "%s ran to the end without failures" % suite)
+			var told := {}
+			for found in line.search_all(text):
+				told[found.get_string(1)] = found
+			var ended := OS.get_process_exit_code(id) == 0
 			var noise := complaint.search(text) # the build script of the kit refuses such output too
-			check(noise == null, "%s prints an engine error: %s" % [suite, "" if noise == null else noise.get_string().left(200)])
-			if found != null:
+			if not ended or told.size() < suites.size():
+				print(text.strip_edges()) # where a child has no console of its own
+			for suite in suites:
+				var found: RegExMatch = told.get(suite)
+				check(ended and found != null, "%s ran to the end without failures" % suite)
+				check(noise == null, "%s prints an engine error: %s" % [suite, "" if noise == null else noise.get_string().left(200)])
+				if found == null:
+					continue
+				print("%s: %s s" % [suite, found.get_string(6)])
 				checks += int(found.get_string(2))
 				failures += int(found.get_string(3))
 				watch.script_errors += int(found.get_string(4))
