@@ -5,6 +5,8 @@ extends "res://tests/test_heroes.gd"
 const Rules := preload("res://core/rules.gd")
 const Save := preload("res://sim/save.gd")
 const Ailments := preload("res://sim/ailments.gd")
+const Items := preload("res://core/items.gd")
+const Magic := preload("res://sim/grimoire.gd")
 const Predictor := preload("res://view/predictor.gd")
 const HERO := 1
 const GUARD := 100
@@ -13,6 +15,7 @@ const GUARD := 100
 func run(tree: SceneTree) -> void:
 	t = tree
 	await _sheet()
+	await _limbs()
 	await _flurry()
 	await _open_hand()
 	await _pushing()
@@ -54,6 +57,45 @@ func _series(sim: Match, faces: Array, style := "topple", target := GUARD) -> Ar
 	var seen := sim.take_events()
 	seen.append_array(_steps(sim, C.FLURRY_GAP + 2))
 	return seen
+
+
+## Fist, palm, foot, both blows of a flurry and the foot at the back are one unarmed strike:
+## a giant's strength and Enlarge help each of them, Magic Weapon none.
+func _limbs() -> void:
+	var sim: Match = await _pair()
+	var hero: Actor = sim.actors[HERO]
+	var guard: Actor = sim.actors[GUARD]
+	var own := hero.stats
+	var threes := [3, 3, 3, 3, 3, 3] # whatever is thrown, it hits this guard
+	var blows := func() -> Array:
+		var seen: Array = []
+		hero.combo = 0
+		for i in 3:
+			guard.hp = guard.max_hp
+			seen.append(_hit(sim, threes))
+		seen.append_array(_of(_series(sim, threes, "addle"), "attack").map(func(event: Dictionary) -> Dictionary: return event["data"]))
+		sim.take_events()
+		_dice(sim, threes)
+		sim._strike_leaving(hero, guard)
+		seen.append(_of(sim.take_events(), "attack")[0]["data"])
+		return seen
+	guard.max_hp = 400
+	guard.stats["ac"] = 1
+	var plain: Array = blows.call()
+	t.check(plain.map(func(blow: Dictionary) -> String: return blow["weapon"]) == ["Кулак", "Ладонь", "Нога", "Шквал: кулак", "Шквал: ладонь", "Нога вдогонку"], "six blows, each by its own name: %s" % [plain.map(func(blow: Dictionary) -> String: return blow["weapon"])])
+	hero.stats = Items.fitted(own, [], {"giant": true})
+	for blow: Dictionary in blows.call():
+		t.check(blow["bonus"] == plain[0]["bonus"] + 1 and blow["damage_bonus"] == plain[0]["damage_bonus"] + 1, "%s: a giant's strength is one better than the monk's own quickness" % blow["weapon"])
+	hero.stats = own
+	Magic._hold(sim, hero, "enlarge", 2, [HERO])
+	for blow: Dictionary in blows.call():
+		t.check(blow.get("charms", []).size() == 1 and blow["charms"][0][0] == "Рост", "%s: grows with the monk" % blow["weapon"])
+	sim.charms.clear()
+	Magic._hold(sim, hero, "magic_weapon", 2, [HERO], {"left": 1})
+	for blow: Dictionary in blows.call():
+		t.check(blow["bonus"] == plain[0]["bonus"] and blow["damage_bonus"] == plain[0]["damage_bonus"], "%s: a hand is no weapon to enchant" % blow["weapon"])
+	_done(sim)
+	t.groups_done += 1
 
 
 func _sheet() -> void:

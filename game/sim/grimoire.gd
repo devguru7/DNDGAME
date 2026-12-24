@@ -1185,7 +1185,7 @@ static func _armed(source: Actor, options: Dictionary) -> bool:
 
 ## What a charmed weapon adds to the roll and to the damage. It does not add to a magic one.
 static func edge(m: Node, source: Actor, arm: String) -> int:
-	if m.charms.is_empty() or not Arms.wields(arm) or source.stats.get("gear", {}).get("edges", {}).has(Arms.thing(arm)):
+	if m.charms.is_empty() or not Arms.wields(arm) or Arms.ALL[arm].has("bare") or source.stats.get("gear", {}).get("edges", {}).has(Arms.thing(arm)):
 		return 0
 	return int(on(m, source.id, "magic_weapon").get("left", 0))
 

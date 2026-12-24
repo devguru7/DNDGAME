@@ -13,7 +13,8 @@ const C := preload("res://core/config.gd")
 ## is an arm's length (C.REACH). to_hit: instead of the attack bonus of the class. mastery:
 ## see MASTERIES. by: the abilities a weapon goes by, the better one counts; a line without it
 ## is a spell and is said aloud. as: the weapon whose magic things fit this one, if not its
-## own. arrow: it looses arrows. save: the target saves by this instead of an attack roll.
+## own. bare: a hand, there is no weapon to enchant. arrow: it looses arrows. save: the target
+## saves by this instead of an attack roll.
 ## Everybody asks for a weapon by its key; the name is only for the eyes.
 const ALL := {
 	"longsword": {"name": "Меч", "dice": [1, 8, 4], "two": 10, "harm": "slashing", "by": ["str"], "every": C.SWORD_INTERVAL, "mastery": "sap"},
@@ -26,7 +27,7 @@ const ALL := {
 	"shillelagh": {"name": "Посох", "dice": [1, 10, 4], "harm": "force", "by": ["str"], "as": "staff", "every": C.DRUID_INTERVAL}, # the same staff under the spell
 	"dagger": {"name": "Кинжал", "dice": [1, 4, 2], "harm": "piercing", "by": ["str", "dex"], "every": C.ROGUE_INTERVAL},
 	"thrown_dagger": {"name": "Брошенный кинжал", "dice": [1, C.FIST_DIE, 4], "harm": "piercing", "by": ["str", "dex"], "as": "dagger", "every": C.MONK_INTERVAL, "near": 6.0, "far": 18.0},
-	"fist": {"name": "Удар", "dice": [1, C.FIST_DIE, 4], "harm": "bludgeoning", "by": ["str", "dex"], "every": C.MONK_INTERVAL}, # which limb it is: Monk.MOVES
+	"fist": {"name": "Удар", "dice": [1, C.FIST_DIE, 4], "harm": "bludgeoning", "by": ["str", "dex"], "bare": true, "every": C.MONK_INTERVAL}, # which limb it is: Monk.MOVES
 	"pact": {"name": "Клинок договора", "dice": [1, 8, C.WARLOCK_CHARISMA], "harm": "", "by": ["cha"], "every": C.SWORD_INTERVAL},
 	"shortbow": {"name": "Лук", "dice": [1, 6, 4], "harm": "piercing", "by": ["dex"], "arrow": true, "every": C.ROGUE_INTERVAL, "near": 24.0, "far": 96.0, "mastery": "vex"},
 	"longbow": {"name": "Длинный лук", "dice": [1, 8, 4], "harm": "piercing", "by": ["dex"], "arrow": true, "every": C.RANGER_INTERVAL, "near": 45.0, "far": 180.0, "mastery": "slow"},
