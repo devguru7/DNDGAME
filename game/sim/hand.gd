@@ -38,6 +38,12 @@ static func takes(m: Node, actor: Actor, at: Vector3, data: Dictionary) -> void:
 	actor.hand_at = at
 	if m.combat == Combat.NEW:
 		actor.stroke = data.get("stroke", Hand.THRUST)
+		saw(m, actor, data)
+
+
+## The moment the player saw when they pressed: how the hands trembled then. The old way does not look at it.
+static func saw(m: Node, actor: Actor, data: Dictionary) -> void:
+	if m.combat == Combat.NEW:
 		actor.moment = data["moment"] if data.get("moment") is int else m.tick
 
 

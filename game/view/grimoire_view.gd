@@ -239,7 +239,7 @@ func press(state: Dictionary, number: int) -> bool:
 func send(number: int, alt: bool, aim: Dictionary, shown: Dictionary) -> void:
 	var state: Dictionary = view.hero()
 	var id := at_key(state, number)
-	view.client.send_command("spell", {"id": id, "alt": alt, "target": int(shown.get("target", 0)), "aim": shown["aim"], "yaw": float(shown["yaw"]), "pick": pick(state, id), "rope": aim["rope"], "brace": aim["brace"]})
+	view.client.send_command("spell", {"id": id, "alt": alt, "target": int(shown.get("target", 0)), "aim": shown["aim"], "yaw": float(shown["yaw"]), "pick": pick(state, id), "rope": aim["rope"], "brace": aim["brace"]}.merged(view._controls.seen(shown)))
 
 
 ## The circle the server will spend, 0 when there is none left.
@@ -405,6 +405,13 @@ func _place_new(shown: Dictionary, id: String, circle: int, state: Dictionary, a
 	var warm := Color(1.0, 0.7, 0.2)
 	match str(spell["shape"]):
 		"bolt", "metal", "mind":
+			if view._shots.told(id) != {}:
+				view._shots.place(shown, id, aim)
+				if id == "ice_knife" and shown["reason"] == "" and shown["shot"]["by"] is int: # it bursts beside whoever it misses, too
+					var words: String = shown["note"]
+					_burst(shown, id, view._at(view.figures[shown["shot"]["by"]], 0.9), "Осколки заденут")
+					shown["note"] = words + "\n" + str(shown["note"])
+				return
 			shown["reason"] = _foe(me, foe, spell)
 			if shown["reason"] == "" and spell["shape"] == "metal" and view.figures[foe].kind not in G.METAL:
 				shown["reason"] = "На нём нет железа"
@@ -595,6 +602,11 @@ func _place_again(shown: Dictionary, id: String, charm: Dictionary, state: Dicti
 				_point_out(shown, [friend], "Осталось ягод %d · кому" % charm["left"], _tone(shown, id))
 			return
 		"produce_flame":
+			if view._shots.told(id) != {}:
+				view._shots.place(shown, id, aim)
+				if is_same(shown["shot"]["by"], "rope") and shown["shot"]["clean"] != "":
+					shown["note"] = str(shown["note"]) + "\nверёвка загорится"
+				return
 			if foe == 0 and (aim["rope"] or aim["brace"] != ""):
 				shown["note"] = "Цель: " + ("верёвка" if aim["rope"] else str(Map.BRACES[aim["brace"]]["name"]))
 				return
@@ -706,8 +718,8 @@ func _cast(actor: int, id: String, data: Dictionary) -> void:
 		view._pets._speak(data["via"])
 	view._sfx.play(show[3], show[4])
 	var spot: Vector3 = data["at"] if (data["at"] as Vector3).is_finite() else (figure.position if figure != null else data["from"])
-	var bodies: Array = data["targets"].filter(func(who: int) -> bool: return view.figures.has(who))
-	var goals: Array = bodies.map(func(who: int) -> Vector3: return view._at(view.figures[who], 1.1)) if spell["shape"] in ["bolt", "mind", "metal", "ally", "allies", "any", "self", "auto"] else [spot]
+	var bodies: Array = data["targets"].filter(func(who: int) -> bool: return view.figures.has(who) and data.get("met", true)) # a bolt of the new way may pass by
+	var goals: Array = bodies.map(func(who: int) -> Vector3: return view._at(view.figures[who], 1.1)) if spell["shape"] in ["bolt", "mind", "metal", "ally", "allies", "any", "self", "auto"] and data.get("met", true) else [spot]
 	var late := 0.0
 	for step: Array in show[5]:
 		for goal: Vector3 in goals:
@@ -895,8 +907,8 @@ func _guard(actor: int, id: String, data: Dictionary) -> void:
 					view.add_child(Spellwork.shell(view.figures[actor].position, id))
 				view._sfx.play("book_peace", 1.3)
 		"wind_wall":
-			view._hud.add_log("Стена ветров сдувает стрелу: %s невредим" % who)
-			view._float_text(actor, "стрелу сдуло", Spellwork.light(id), Vector3.ZERO, 60)
+			view._hud.add_log("Стена ветров сдувает стрелу" + (": %s невредим" % who if actor != 0 else ""))
+			view._float_text(actor, "стрелу сдуло", Spellwork.light(id), data.get("at", Vector3.ZERO), 60)
 			view._sfx.play("book_wind", 1.4)
 		"mirror_image":
 			view._hud.add_log("Удар пришёлся по отражению: у %s осталось %d" % [who, data["left"]])

@@ -27,15 +27,15 @@ const MASTER_KINDS := ["start", "pause", "take", "release", "order", "release_ca
 	"rest", "inspire", "roll", "adjust", "afflict", "cure", "spawn", "clear", "friendly", "combat", "hands_off", "grant", "save", "load"]
 const SCHEMA := {
 	"attack": {"target": TYPE_INT, "rope": TYPE_BOOL, "brace": TYPE_STRING, "aim": TYPE_VECTOR3, "stroke": TYPE_STRING, "moment": TYPE_INT},
-	"skill": {"n": TYPE_INT, "alt": TYPE_BOOL, "target": TYPE_INT, "aim": TYPE_VECTOR3, "yaw": TYPE_FLOAT},
-	"spell": {"id": TYPE_STRING, "alt": TYPE_BOOL, "target": TYPE_INT, "aim": TYPE_VECTOR3, "yaw": TYPE_FLOAT, "pick": TYPE_STRING, "rope": TYPE_BOOL, "brace": TYPE_STRING},
+	"skill": {"n": TYPE_INT, "alt": TYPE_BOOL, "target": TYPE_INT, "aim": TYPE_VECTOR3, "yaw": TYPE_FLOAT, "moment": TYPE_INT},
+	"spell": {"id": TYPE_STRING, "alt": TYPE_BOOL, "target": TYPE_INT, "aim": TYPE_VECTOR3, "yaw": TYPE_FLOAT, "pick": TYPE_STRING, "rope": TYPE_BOOL, "brace": TYPE_STRING, "moment": TYPE_INT},
 	"study": {"list": TYPE_ARRAY},
 	"react": {"mode": TYPE_STRING}, "insp": {"value": TYPE_BOOL}, "drop": {},
 	"inspire": {"seat": TYPE_INT}, "roll": {"seat": TYPE_INT}, "friendly": {"value": TYPE_BOOL}, "combat": {"value": TYPE_STRING},
 	"adjust": {"id": TYPE_INT, "delta": TYPE_INT, "reason": TYPE_STRING},
 	"afflict": {"id": TYPE_INT, "kind": TYPE_STRING, "source": TYPE_INT, "seconds": TYPE_INT}, "cure": {"id": TYPE_INT, "kind": TYPE_STRING}, "spawn": {"what": TYPE_STRING, "place": TYPE_INT, "at": TYPE_VECTOR3},
 	"clear": {}, "rest": {}, "try": {"id": TYPE_STRING}, "hands_off": {"value": TYPE_BOOL}, "chat": {"text": TYPE_STRING}, "ping": {"at": TYPE_VECTOR3},
-	"save": {}, "load": {"slot": TYPE_STRING}, "kin": {"id": TYPE_STRING, "target": TYPE_INT, "aim": TYPE_VECTOR3, "yaw": TYPE_FLOAT},
+	"save": {}, "load": {"slot": TYPE_STRING}, "kin": {"id": TYPE_STRING, "target": TYPE_INT, "aim": TYPE_VECTOR3, "yaw": TYPE_FLOAT, "moment": TYPE_INT},
 	"item": {"do": TYPE_STRING, "id": TYPE_INT, "n": TYPE_INT, "to": TYPE_INT, "target": TYPE_INT, "aim": TYPE_VECTOR3, "rope": TYPE_BOOL, "alt": TYPE_BOOL},
 	"grant": {"what": TYPE_STRING, "seat": TYPE_INT, "at": TYPE_VECTOR3},
 	"use": {}, "wave": {}, "smite": {"kind": TYPE_STRING}, "pet": {"spell": TYPE_STRING, "order": TYPE_STRING, "target": TYPE_INT, "at": TYPE_VECTOR3}, "font": {"circle": TYPE_INT, "undo": TYPE_BOOL}, "learn": {"craft": TYPE_STRING}, "gift": {"id": TYPE_STRING}, "way": {"id": TYPE_STRING}, "mercy": {"value": TYPE_BOOL}, "focus": {"value": TYPE_BOOL},

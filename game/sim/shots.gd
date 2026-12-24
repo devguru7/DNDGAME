@@ -5,7 +5,7 @@ extends RefCounted
 ##
 ## A mark says where it is sent: {"target": the id of a foe or 0, "rope", "brace": its id or "",
 ## "aim": the point looked at}. The rope goes before a brace, a brace before a foe. In the new way of
-## fighting the shots of the left button go where the player looks instead, see sim/flight.gd.
+## fighting a shot goes where the player looks instead, see sim/flight.gd.
 
 const C := preload("res://core/config.gd")
 const Arms := preload("res://core/arms.gd")
@@ -25,7 +25,9 @@ class Shot:
 	var options := {} # for Blows.strike
 	var near := INF # metres before it falls and goes astray, and how far it gets at all; only the new way asks here
 	var far := INF
-	var past_walls := false # a brace is struck whatever stands in between: only the gifts of a species do so, see PROGRESS.md, 2
+	var things := true # whether it can harm the rope and the braces at all; only the new way asks here
+	var keeps := false # and whether it is kept until there is somebody to loose it at
+	var past_walls := false # a brace is struck whatever stands in between: only the gifts of a species do so, and only in the old way, see PROGRESS.md, 2
 
 	func _init(seen: String, weapon: String, pool: Array, more: Dictionary) -> void:
 		event = seen

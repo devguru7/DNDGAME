@@ -190,17 +190,26 @@ static func throw_blade(m: Node, actor: Actor, target: Actor, aim: Vector3, key:
 		target = null
 	if target != null and Ailments.charmed_by(actor, target):
 		return CHARMED
-	var mark := Shots.mark(target, false, "", aim)
+	var mark := Shots.pointed(m, target, false, "", aim)
 	var distance := Shots.distance(m, actor, mark)
 	if distance > arm["far"]:
 		return "Слишком далеко: до %d м" % arm["far"]
 	Tempo.spend_main(m, actor, int(arm["every"]))
 	actor.set(what["field"], int(actor.get(what["field"])) - 1)
 	actor.channel_until = 0
-	if Shots.loose(m, actor, mark, Shots.of(key, what["event"], {"dis": distance > arm["near"], "vex": Arms.masters(key, "vex")})) and actor.kind == "monk":
-		Monk.landed(m, actor, target)
+	var shot := thrown(key, what["event"])
+	shot.options["dis"] = distance > arm["near"]
+	if Shots.loose(m, actor, mark, shot) and actor.kind == "monk":
+		Monk.landed(m, actor, m.actors[mark["target"]])
 	actor.hidden = 0
 	return ""
+
+
+## The blade as it leaves the hand: it is meant for the living.
+static func thrown(key: String, event: String) -> Shots.Shot:
+	var shot := Shots.of(key, event, {"vex": Arms.masters(key, "vex")})
+	shot.things = false
+	return shot
 
 
 static func armor(m: Node, actor: Actor) -> int:

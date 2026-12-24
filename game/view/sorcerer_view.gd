@@ -190,12 +190,19 @@ func place(shown: Dictionary, number: int, alt: bool, aim: Dictionary, yaw: floa
 func _place_orb(shown: Dictionary, magic: Dictionary, eye: Vector3, aim: Dictionary, space: PhysicsDirectSpaceState3D) -> void:
 	var reach := Sorcery.reach("chromatic_orb", Sorcery.applied(magic["craft"], "chromatic_orb", magic["element"]))
 	var tone := Surge.tone(magic["element"])
+	var wrong := Sorcery.wrong_element("chromatic_orb", magic["element"])
+	if shown.has("shot"): # the way there is known already
+		shown["reason"] = wrong if wrong != "" else shown["reason"]
+		if shown["reason"] == "" and shown["target"] != 0:
+			shown["note"] += _leap(view.figures[shown["target"]], tone)
+		shown["note"] += changes("chromatic_orb", magic)
+		return
 	if not view.figures.has(aim["target"]):
 		shown["reason"] = "Наведите на врага"
 		return
 	var foe: Node3D = view.figures[aim["target"]]
 	var chest: Vector3 = foe.position + Vector3(0, 1.5, 0)
-	shown["reason"] = Sorcery.wrong_element("chromatic_orb", magic["element"])
+	shown["reason"] = wrong
 	if shown["reason"] == "" and eye.distance_to(chest) > reach:
 		shown["reason"] = "Слишком далеко: до %d м" % reach
 	elif shown["reason"] == "" and aim["blocked"]:
@@ -204,19 +211,27 @@ func _place_orb(shown: Dictionary, magic: Dictionary, eye: Vector3, aim: Diction
 	if shown["reason"] != "":
 		return
 	shown["ids"].append(aim["target"])
+	shown["note"] = "Цветная сфера · 3d8 %s" % Sorcery.ELEMENTS[magic["element"]]["by"]
+	shown["note"] += _leap(foe, tone)
+	shown["note"] += changes("chromatic_orb", magic)
+
+
+## To whom the orb leaps from this foe, "" when there is nobody.
+func _leap(foe: Node3D, tone: Color) -> String:
+	var space: PhysicsDirectSpaceState3D = view.get_world_3d().direct_space_state
+	var chest: Vector3 = foe.position + Vector3(0, 1.5, 0)
 	var next := 0
 	for id: int in view.figures:
 		var other: Node3D = view.figures[id]
-		if id == aim["target"] or not view._is_foe(other) or other.data["dead"] or other.data["captured"] or foe.position.distance_to(other.position) > C.ORB_LEAP \
+		if other == foe or not view._is_foe(other) or other.data["dead"] or other.data["captured"] or foe.position.distance_to(other.position) > C.ORB_LEAP \
 				or not Landing.clear(space, chest, other.position + Vector3(0, 1.5, 0)):
 			continue
 		if next == 0 or foe.position.distance_to(other.position) < foe.position.distance_to(view.figures[next].position):
 			next = id
-	shown["note"] = "Цветная сфера · 3d8 %s" % Sorcery.ELEMENTS[magic["element"]]["by"]
-	if next != 0:
-		view._marker.ring(view.figures[next].position, 0.45, Color(tone, 0.6))
-		shown["note"] += "\nДве одинаковые кости — перескочит: %s" % view._who(next)
-	shown["note"] += changes("chromatic_orb", magic)
+	if next == 0:
+		return ""
+	view._marker.ring(view.figures[next].position, 0.45, Color(tone, 0.6))
+	return "\nДве одинаковые кости — перескочит: %s" % view._who(next)
 
 
 func _place_ball(shown: Dictionary, magic: Dictionary, eye: Vector3, aim: Dictionary, space: PhysicsDirectSpaceState3D) -> void:

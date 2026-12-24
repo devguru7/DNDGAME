@@ -802,6 +802,8 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 		return "Ему внушили уйти: он ни на кого не нападает"
 	if kind in ["attack", "skill"] and actor.is_hero() and Grimoire.hushed(self, actor) and _speaks(actor, kind, data):
 		return Grimoire.HUSHED
+	if kind in ["skill", "spell", "kin"]:
+		Hand.saw(self, actor, data)
 	match kind:
 		"attack":
 			return Strikes.swing(self, actor, data) if actor.is_hero() else Threats.by_hand(self, actor)
@@ -1613,6 +1615,7 @@ func snapshot(for_master: bool, seat: int = -1, list: Array[Dictionary] = bodies
 			if combat == Combat.NEW:
 				snap["hand"] = Hand.foretells(self, actors[seat])
 				snap["shot"] = Flight.foretells(self, actors[seat])
+				snap["shots"] = Flight.foretells_keys(self, actors[seat])
 			if Grimoire.G.ROOM.has(actors[seat].kind):
 				snap["book"] = {"studied": actors[seat].studied, "sealed": actors[seat].sealed, "calm": Grimoire.calm(self),
 					"prayed": _heroes().filter(func(hero: Actor) -> bool: return hero.prayed).map(func(hero: Actor) -> int: return hero.id)}

@@ -30,7 +30,8 @@ func setup(game_view: Node) -> void:
 ## does not get to the one under the crosshair; "body": where that stands, "at": the point
 ## it goes to, "off": degrees aside from the middle of the body; and not of a foe the hero does not see "zone":
 ## its borders (Hand.zone), "tilt": 1 with advantage, -1 with disadvantage, "clean": how it lands, "" past the zone.
-## In the new way, when the left button sends something flying, "shot": see _flight()}.
+## In the new way, when the left button sends something flying, "shot": see _flight(), and always "from", "along"
+## and "wall": the line of the crosshair and metres to what is solid on it, for the shots of the keys}.
 func look() -> Dictionary:
 	var aim := {"target": 0, "ally": 0, "rope": false, "brace": "", "aim": Vector3.ZERO, "blocked": false}
 	var me: Node = view.figures.get(view._my_id())
@@ -91,7 +92,8 @@ func look() -> Dictionary:
 				goal = point
 	var pointed: bool = aim["rope"] or aim["brace"] != "" # else found below, by itself
 	# A blade also finds by itself what it reaches in front of the hero.
-	var blade: bool = beast != "" or picks or not Arms.ALL[arm].has("far")
+	var directs: bool = new_way() and me.data.get("pact", {}).get("beams", 0) > 0 # the button points the next ray, whatever is in the hand
+	var blade: bool = not directs and (beast != "" or picks or not Arms.ALL[arm].has("far"))
 	if blade and aim["target"] == 0 and not aim["rope"] and aim["brace"] == "":
 		var foe := foe_near(me.position)
 		if foe != 0:
@@ -120,7 +122,9 @@ func look() -> Dictionary:
 						others.append([view.figures[id].position, C.MONSTERS.get(other["kind"], Forms.of(other)).get("radius", C.ACTOR_RADIUS), Forms.height(other)])
 				if Cover.between(eye, foe.position + Vector3(0, 1.2, 0), others):
 					aim["cover"] = Cover.HALF
-	if new_way() and aim["target"] != 0:
+	if new_way():
+		aim.merge({"from": origin, "along": direction, "wall": 1e6 if wall.is_empty() else origin.distance_to(wall["position"])})
+	if new_way() and not directs and aim["target"] != 0:
 		var struck: int = aim["target"] if _by_hand(me, view.figures[aim["target"]]) else 0
 		if struck == 0 and blade and not picks: # somebody far away stands behind the one at hand
 			struck = foe_near(me.position)
@@ -128,17 +132,17 @@ func look() -> Dictionary:
 			_strikes(aim, me, struck)
 		if struck != 0 or blade and not picks: # nothing to hide behind from a blade but a wall
 			aim["cover"] = 0
-	elif new_way() and (aim["rope"] or aim["brace"] != ""):
+	elif new_way() and not directs and (aim["rope"] or aim["brace"] != ""):
 		_at_thing(aim, me, blade, pointed)
 	if new_way() and not aim.has("struck") and aim.get("thing", "") == "" and not view.client.snap.get("shot", {}).is_empty():
-		_shoots(aim, me, origin, direction, 1e6 if wall.is_empty() else origin.distance_to(wall["position"]))
+		_shoots(aim, me)
 	return aim
 
 
 ## The left button sends something flying: what comes of it is in aim["shot"] and nowhere else, so that
 ## whatever else is aimed still knows what is under the crosshair.
-func _shoots(aim: Dictionary, me: Node, origin: Vector3, direction: Vector3, wall: float) -> void:
-	var shot := _flight(me, origin, direction, wall)
+func _shoots(aim: Dictionary, me: Node) -> void:
+	var shot := _flight(view.client.snap["shot"], me, aim, way())
 	var met: Variant = shot["by"] if shot["clean"] != "" else null
 	if met is int and me.data["kind"] == "ranger" and _by_hand(me, view.figures[met]): # so near that it is the blades
 		_strikes(aim, me, met)
@@ -154,25 +158,30 @@ func _shoots(aim: Dictionary, me: Node, origin: Vector3, direction: Vector3, wal
 		aim["blocked"] = false
 
 
+## The same for another key, of which the server has told this; aim: from look(), yaw: where the hero will look.
+func foresee(told: Dictionary, aim: Dictionary, yaw: float) -> Dictionary:
+	return _flight(told, view.figures[view._my_id()], aim, Vector3(-sin(yaw), 0, -cos(yaw)))
+
+
 ## The shot as the server would reckon it now, by the same core/flight.gd: what Flight.course says, and
-## "point": what the player looks at, "tick": the moment of it, "shakes": whether the hands tremble, "far": it
-## is out of range and refused, "body": the one it says that of (Flight.body), and when that one is seen "tilt", "zone": as
+## "point": what the player looks at, "tick": the moment of it, "shakes": whether the hands tremble, "away": metres to
+## that point, "far": it is out of range and refused, "body": the one it says that of (Flight.body), and when that one is seen "tilt", "zone": as
 ## for a blow at arm's length, in metres. "low": by how much an arrow falls on the way there.
-func _flight(me: Node, origin: Vector3, direction: Vector3, wall: float) -> Dictionary:
-	var told: Dictionary = view.client.snap["shot"]
+func _flight(told: Dictionary, me: Node, aim: Dictionary, ahead: Vector3) -> Dictionary:
 	var eye: Vector3 = me.position + Vector3(0, Forms.eyes(me.data), 0)
 	var marks: Array = []
 	for id: int in view.figures:
 		var figure: Node = view.figures[id]
-		if view._is_foe(figure) and figure.data["hp"] > 0 and (figure.visible or me.position.distance_to(figure.position) <= C.EARSHOT):
+		if view._is_foe(figure) and figure.data["hp"] > 0 and id not in told["past"] and (figure.visible or me.position.distance_to(figure.position) <= C.EARSHOT):
 			marks.append(Flight.body(id, figure.kind, figure.position, figure.data["prone"]).merged({"odds": told["odds"].get(id, [])}))
 	for id: Variant in told["odds"]:
 		if id is String:
 			marks.append(Flight.thing(id, C.ROPE_POINT if id == "rope" else Map.BRACES[id]["point"]).merged({"odds": told["odds"][id]}))
-	var point := _looked_at(eye, origin, direction, wall, marks, told)
+	var point := _looked_at(eye, aim["from"], aim["along"], aim["wall"], marks, told, ahead)
 	var tick := int(view._estimated_tick())
-	var out := Flight.course(view.get_world_3d().direct_space_state, eye, Flight.way(eye, way(), point, tick if told["shakes"] else -1), told["near"], told["far"], marks, me.data["kind"], told["seeks"])
-	out.merge({"point": point, "tick": tick, "shakes": told["shakes"], "far": eye.distance_to(point) > told["far"], "low": Flight.drop(eye.distance_to(point) if out["by"] == null else out["gone"], told["near"])})
+	var out := Flight.course(view.get_world_3d().direct_space_state, eye, Flight.way(eye, ahead, point, tick if told["shakes"] else -1), told["near"], told["far"], marks, me.data["kind"], told["seeks"],
+		view._tome.charms().filter(func(charm: Dictionary) -> bool: return charm["id"] == "wind_wall") if Arms.looses(told["arm"]) else [])
+	out.merge({"point": point, "tick": tick, "shakes": told["shakes"], "away": eye.distance_to(point), "far": eye.distance_to(point) > told["far"], "low": Flight.drop(eye.distance_to(point) if out["by"] == null else out["gone"], told["near"])})
 	for mark: Dictionary in marks:
 		if is_same(mark["id"], out["by"]):
 			out["body"] = mark
@@ -186,13 +195,13 @@ func _flight(me: Node, origin: Vector3, direction: Vector3, wall: float) -> Dict
 ## The point under the crosshair: beside whoever it passes closest, since only there the way from the eyes
 ## and the look over the shoulder have to meet, else on the wall behind or as far as it flies. A falling arrow is led
 ## above the head, so the farther, the wider it is looked for.
-func _looked_at(eye: Vector3, origin: Vector3, direction: Vector3, wall: float, marks: Array, told: Dictionary) -> Vector3:
+func _looked_at(eye: Vector3, origin: Vector3, direction: Vector3, wall: float, marks: Array, told: Dictionary, look_way: Vector3) -> Vector3:
 	var best := origin + direction * minf(wall, float(told["far"]) - origin.distance_to(eye))
 	var least := INF
 	for mark: Dictionary in marks:
 		var close := Geometry3D.get_closest_points_between_segments(origin, origin + direction * minf(wall + 0.3, 1000.0), mark["low"], mark["high"])
 		var over := maxf(close[0].distance_to(close[1]) - float(mark["radius"]), 0.0)
-		var ahead := (close[0] - eye).dot(way())
+		var ahead := (close[0] - eye).dot(look_way)
 		if ahead < 0.2 or over > Hand.BESIDE + Flight.drop(ahead, told["near"]):
 			continue
 		var worth := over * 1000.0 + ahead # whom it covers, the nearest of them
@@ -260,7 +269,7 @@ func sway(turn: Vector2) -> void:
 ## blow at arm's length, and always in the old way.
 func stroke(aim: Dictionary) -> String:
 	var me: Dictionary = view._my_state()
-	if not new_way() or view.master or me.is_empty():
+	if not new_way() or view.master or me.is_empty() or aim.has("shot"):
 		return ""
 	# With nobody at hand a ranger shoots, whichever weapon was the last.
 	if not aim.has("at") and me["form"] == "" and (me["kind"] == "ranger" or Arms.ALL[Arms.left(me["kind"], me["weapon"])].has("far")):

@@ -5,6 +5,7 @@ extends RefCounted
 
 const C := preload("res://core/config.gd")
 const Forms := preload("res://core/forms.gd")
+const Grimoire := preload("res://core/grimoire.gd")
 const Hand := preload("res://core/hand.gd")
 
 const STEP := 1.5 # metres of a falling path counted as a straight line
@@ -47,26 +48,46 @@ static func thing(id: String, point: Vector3) -> Dictionary:
 	return {"id": id, "low": point - Vector3(0, 0.01, 0), "high": point + Vector3(0, 0.01, 0), "radius": Hand.THING, "dex": 0}
 
 
+## Where a wall of wind lies across this straight way, INF when none does. winds: charms, "at" and "dir" of each.
+static func gust(winds: Array, from: Vector3, to: Vector3) -> Vector3:
+	for wind: Dictionary in winds:
+		var at: Vector3 = wind["at"]
+		var dir: Vector3 = wind["dir"]
+		var across := Vector3(dir.z, 0, -dir.x)
+		var near := (from - at).dot(across)
+		var far := (to - at).dot(across)
+		if signf(near) == signf(far) or is_equal_approx(near, far):
+			continue
+		var middle := from.lerp(to, near / (near - far))
+		if absf((middle - at).dot(dir)) <= float(Grimoire.ALL["wind_wall"]["wall"]) / 2 and absf(middle.y - at.y) < 4.5:
+			return middle
+	return Vector3.INF
+
+
 ## The whole flight. marks: body() and thing(), each with "odds": [bonus, advantage, disadvantage] of this
 ## shot, [] for a foe the hero does not see. kind: who shoots, near and far: the ranges, seeks: whether
-## Seeking Spell waits for a miss.
+## Seeking Spell waits for a miss; winds: the walls of wind in its way (see gust), none for what they do not stop.
 ## Whoever is met without any forgiveness stops it, the first on the way; only when it passes
 ## everybody the bonus helps, and gives it the closest one. Returns {"by": the id of who is met or
 ## missed closely, null for nobody, "clean": how well, "" for a miss, "gap": metres from its middle, "at": the
 ## point of the path beside it, "gone": metres to there, "long": whether that is past the near range, "sought", "to": where it
-## all ends, "wall": in something solid}.
-static func course(space: PhysicsDirectSpaceState3D, eye: Vector3, dir: Vector3, near: float, far: float, marks: Array, kind: String, seeks := false) -> Dictionary:
-	var out := {"by": null, "clean": "", "gap": 0.0, "at": eye, "gone": 0.0, "long": false, "sought": false, "to": eye, "wall": false}
+## all ends, "wall": in something solid, "wind": swept away there}.
+static func course(space: PhysicsDirectSpaceState3D, eye: Vector3, dir: Vector3, near: float, far: float, marks: Array, kind: String, seeks := false, winds: Array = []) -> Dictionary:
+	var out := {"by": null, "clean": "", "gap": 0.0, "at": eye, "gone": 0.0, "long": false, "sought": false, "to": eye, "wall": false, "wind": false}
 	var passed: Array = marks.map(func(_mark: Dictionary) -> Array: return [INF, 0.0, eye, eye]) # metres aside, gone, the point of the path, of the body
 	var from := eye
 	var gone := 0.0
-	while gone < far and not out["wall"]:
+	while gone < far and not out["wall"] and not out["wind"]:
 		var next := minf(near if gone < near else gone + STEP, far)
 		var to := eye + dir * next - Vector3(0, drop(next, near), 0)
 		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, C.SOLID))
 		if not hit.is_empty():
 			to = hit["position"]
 			out["wall"] = true
+		var swept := gust(winds, from, to)
+		if swept.is_finite():
+			to = swept
+			out.merge({"wall": false, "wind": true}, true)
 		for i in marks.size():
 			var close := Geometry3D.get_closest_points_between_segments(from, to, marks[i]["low"], marks[i]["high"])
 			var aside := close[0].distance_to(close[1])
@@ -88,7 +109,7 @@ static func course(space: PhysicsDirectSpaceState3D, eye: Vector3, dir: Vector3,
 		var rank := [0, passed[i][1]] if over <= 0.0 else [1 if clean != "" else 2, over]
 		if rank[0] == 2 and (over > Hand.BESIDE or odds.is_empty()) or rank[0] > best[0] or rank[0] == best[0] and rank[1] >= best[1]:
 			continue
-		if not space.intersect_ray(PhysicsRayQueryParameters3D.create(passed[i][2] - dir * 0.05, passed[i][3], C.SOLID)).is_empty():
+		if gust(winds, passed[i][2] - dir * 0.05, passed[i][3]).is_finite() or not space.intersect_ray(PhysicsRayQueryParameters3D.create(passed[i][2] - dir * 0.05, passed[i][3], C.SOLID)).is_empty():
 			continue # it is on the other side of what has stopped the shot
 		best = rank
 		out.merge({"by": mark["id"], "clean": clean, "gap": passed[i][0], "at": passed[i][2], "gone": passed[i][1], "long": long}, true)
@@ -97,3 +118,13 @@ static func course(space: PhysicsDirectSpaceState3D, eye: Vector3, dir: Vector3,
 	if out["clean"] != "":
 		out["to"] = out["at"]
 	return out
+
+
+## Why a shot is not loosed at all, "" when it is: the server refuses by it, the screen warns by it. away:
+## metres to the point looked at. keeps: it costs too much to be loosed at nobody. things: it harms the rope and the braces, too.
+static func refusal(met: Dictionary, away: float, far: float, keeps: bool, things: bool) -> String:
+	if away > far:
+		return "Слишком далеко: до %d м" % far
+	if keeps and met["by"] == null and not met["wind"]:
+		return "Наведите на врага, верёвку или скобу" if things else "Наведите на врага"
+	return ""

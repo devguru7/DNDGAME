@@ -101,13 +101,13 @@ func press(state: Dictionary, other: bool, aim: Dictionary) -> bool:
 
 func placed(state: Dictionary) -> bool:
 	var now := gift(state)
-	return now != "" and state.get("form", "") == "" and (Kin.GIFTS[now]["aim"] in ["place", "front"] or now == "hold")
+	return now != "" and state.get("form", "") == "" and (Kin.GIFTS[now]["aim"] in ["place", "front"] or now == "hold" or not view._shots.told(now).is_empty())
 
 
 func send(state: Dictionary, shown: Dictionary, aim: Dictionary) -> void:
 	var now := gift(state)
 	var target: int = aim["ally"] if Kin.GIFTS[now]["aim"] == "ally" else aim["target"] if Kin.GIFTS[now]["aim"] == "foe" else 0
-	view.client.send_command("kin", {"id": now, "target": target, "aim": shown["aim"], "yaw": float(shown["yaw"])})
+	view.client.send_command("kin", {"id": now, "target": shown["target"] if shown.has("shot") else target, "aim": shown["aim"], "yaw": float(shown["yaw"])}.merged(view._controls.seen(shown)))
 
 
 ## Fills `shown` the way the server will act. See game_view._place.

@@ -1,7 +1,7 @@
 extends RefCounted
-## The new way of fighting, on the server: a shot of the left button goes where the player looks and
-## strikes whom it meets there. The path is core/flight.gd, its numbers core/hand.gd; a shot is made by
-## whoever looses it, see sim/shots.gd. Every function takes the match.
+## The new way of fighting, on the server: a shot, of the left button or of another key, goes where the
+## player looks and strikes whom it meets there. The path is core/flight.gd, its numbers core/hand.gd; a
+## shot is made by whoever looses it, see sim/shots.gd. Every function takes the match.
 
 const C := preload("res://core/config.gd")
 const Arms := preload("res://core/arms.gd")
@@ -11,13 +11,33 @@ const HandRules := preload("res://core/hand.gd")
 const Map := preload("res://core/map.gd")
 const Actor := preload("res://sim/actor.gd")
 const Ailments := preload("res://sim/ailments.gd")
+const Grimoire := preload("res://sim/grimoire.gd")
 const Hand := preload("res://sim/hand.gd")
 const Sorcerer := preload("res://sim/sorcerer.gd")
 
 
-## In place of the straight flight of Shots.loose, for the same mark and shot. Whom it has met is
-## left in the mark: "target", "rope", "brace", "clean": how well, and "stood", where that body was.
-static func loose(m: Node, actor: Actor, at: Dictionary, shot: RefCounted) -> bool:
+## Where this shot will go, before it is paid for: Flight.course is kept in the mark until loose(), so
+## that what the hero gives away by paying, hiding for one, changes nothing of what the screen has promised.
+static func reckon(m: Node, actor: Actor, at: Dictionary, shot: RefCounted) -> void:
+	if at.has("flies"):
+		at["course"] = _course(m, actor, at, shot)
+
+
+## The mark of a shot whose way decides whether it is loosed at all: already reckoned, and "passes" is the
+## foe it meets or misses closely, null when there is none.
+static func aimed(m: Node, actor: Actor, shot: RefCounted, aim: Vector3) -> Dictionary:
+	var at := {"target": 0, "rope": false, "brace": "", "aim": aim, "flies": true}
+	reckon(m, actor, at, shot)
+	at["passes"] = m.actors[at["course"]["by"]] if at["course"]["by"] is int else null
+	return at
+
+
+## Why such a shot is not loosed at all, or "".
+static func refuses(actor: Actor, at: Dictionary, shot: RefCounted) -> String:
+	return Flight.refusal(at["course"], actor.eye().distance_to(at["aim"]), shot.far, shot.keeps, shot.things)
+
+
+static func _course(m: Node, actor: Actor, at: Dictionary, shot: RefCounted) -> Dictionary:
 	var eye := actor.eye()
 	var odds := _odds(m, actor, shot)
 	var marks: Array = []
@@ -29,11 +49,29 @@ static func loose(m: Node, actor: Actor, at: Dictionary, shot: RefCounted) -> bo
 	var tick := -1
 	if m.Blows.hostile_adjacent(m, actor):
 		tick = actor.moment if absi(actor.moment - m.tick) <= HandRules.LATE else m.tick
-	var course := Flight.course(m.get_world_3d().direct_space_state, eye, Flight.way(eye, actor.forward(), at["aim"], tick), shot.near, shot.far, marks, actor.kind, Sorcerer.seeks(actor))
+	var out := Flight.course(m.get_world_3d().direct_space_state, eye, Flight.way(eye, actor.forward(), at["aim"], tick), shot.near, shot.far, marks, actor.kind, _seeks(actor, shot), Grimoire.winds(m) if Arms.looses(shot.arm) else [])
+	out["adv"] = out["by"] is int and odds.get(out["by"], [0, false])[1] # for the journal: hiding is over by the time of the blow
+	return out
+
+
+static func _seeks(actor: Actor, shot: RefCounted) -> bool:
+	return shot.options.has("spell") and Sorcerer.seeks(actor, shot.options["spell"])
+
+
+## In place of the straight flight of Shots.loose, for the same mark and shot. Whom it has met is
+## left in the mark: "target", "rope", "brace", "clean": how well, and "stood", where that body was.
+static func loose(m: Node, actor: Actor, at: Dictionary, shot: RefCounted) -> bool:
+	if not at.has("course"):
+		reckon(m, actor, at, shot)
+	var course: Dictionary = at["course"]
+	at.erase("course") # the next ray of a volley has a way of its own
 	var by: Variant = course["by"]
 	var met: bool = course["clean"] != ""
 	at.merge({"target": by if met and by is int else 0, "rope": met and by is String and by == "rope", "brace": by if met and by is String and by != "rope" else "", "clean": course["clean"]}, true)
-	m.emit(shot.event, {"actor": actor.id, "from": eye, "to": course["to"]}.merged(shot.told))
+	if shot.event != "":
+		m.emit(shot.event, {"actor": actor.id, "from": actor.eye(), "to": course["to"]}.merged(shot.told))
+	if course["wind"] and not met:
+		Grimoire.swept(m, actor, 0, course["to"])
 	if by == null:
 		if course["wall"]:
 			m.emit("wall", {"at": course["to"]})
@@ -49,17 +87,25 @@ static func loose(m: Node, actor: Actor, at: Dictionary, shot: RefCounted) -> bo
 		return false
 	var target: Actor = m.actors[by]
 	at["stood"] = target.position
+	flown["adv"] = course["adv"]
 	return _strike(m, actor, target, shot, flown, course["long"])
 
 
 static func _strike(m: Node, actor: Actor, target: Actor, shot: RefCounted, flown: Dictionary, long: bool) -> bool:
-	return m.Blows.strike(m, actor, target, shot.name, shot.dice[0], shot.dice[1], shot.dice[2], true, shot.options.merged({"flown": flown, "dis": long}, true))
+	shot.options.merge({"flown": flown, "dis": long}, true) # and the blow leaves its dice there
+	return m.Blows.strike(m, actor, target, shot.name, shot.dice[0], shot.dice[1], shot.dice[2], true, shot.options)
 
 
-## A second arrow that goes on by itself into somebody beside the first foe: as clean as the first.
-static func onward(m: Node, actor: Actor, target: Actor, shot: RefCounted, clean: String) -> bool:
-	m.emit(shot.event, {"actor": actor.id, "from": actor.eye(), "to": target.eye()}.merged(shot.told))
-	return _strike(m, actor, target, shot, {"clean": clean, "gap": 0}, actor.eye().distance_to(target.eye()) > shot.near)
+## What goes on by itself into somebody beside the first foe, a second arrow or a leaping orb: as clean as
+## the first was. from: where it comes from, if not from the hands.
+static func onward(m: Node, actor: Actor, target: Actor, shot: RefCounted, clean: String, from := Vector3.INF) -> bool:
+	from = from if from.is_finite() else actor.eye()
+	var swept := Flight.gust(Grimoire.winds(m) if Arms.looses(shot.arm) else [], from, target.eye())
+	m.emit(shot.event, {"actor": actor.id, "from": from, "to": swept if swept.is_finite() else target.eye()}.merged(shot.told))
+	if swept.is_finite():
+		Grimoire.swept(m, actor, 0, swept)
+		return false
+	return _strike(m, actor, target, shot, {"clean": clean, "gap": 0}, from.distance_to(target.eye()) > shot.near)
 
 
 ## A ray nobody has pointed anywhere since goes the way of the one before it, after the same body.
@@ -72,15 +118,49 @@ static func follow(m: Node, actor: Actor, at: Dictionary) -> void:
 
 ## For the player's screen, before the shot: the ranges of what the left button would loose now, whether the
 ## hands tremble, whether a miss will be turned back, and for everything it may meet, the number of a foe,
-## "rope" or the name of a brace, [the bonus, advantage, disadvantage]. {} when the left button looses nothing.
-## Nothing is spent. A foe the hero does not see is not in it.
+## "rope" or the name of a brace, [the bonus, advantage, disadvantage]; "past": whom it goes past, those the hero is
+## charmed by. {} when the left button looses nothing. Nothing is spent. A foe the hero does not see is not in it.
 static func foretells(m: Node, hero: Actor) -> Dictionary:
-	if m.combat != Combat.NEW or not hero.can_act():
-		return {}
-	var shot: RefCounted = m.Strikes.from_afar(m, hero)
-	if shot == null:
-		return {}
-	return {"arm": shot.arm, "near": shot.near, "far": shot.far, "shakes": m.Blows.hostile_adjacent(m, hero), "seeks": Sorcerer.seeks(hero), "odds": _odds(m, hero, shot)}
+	var shot: RefCounted = m.Strikes.from_afar(m, hero) if m.combat == Combat.NEW and hero.can_act() else null
+	return _told(m, hero, shot) if shot != null else {}
+
+
+## The same of every shot of the other keys: the ability, the gift or the spell of the book -> as above.
+static func foretells_keys(m: Node, hero: Actor) -> Dictionary:
+	var out := {}
+	var shots := keys(m, hero) if m.combat == Combat.NEW and hero.can_act() else {}
+	for id: String in shots:
+		out[id] = _told(m, hero, shots[id])
+	return out
+
+
+static func _told(m: Node, hero: Actor, shot: RefCounted) -> Dictionary:
+	return {"arm": shot.arm, "near": shot.near, "far": shot.far, "shakes": m.Blows.hostile_adjacent(m, hero), "seeks": _seeks(hero, shot), "keeps": shot.keeps, "things": shot.things, "odds": _odds(m, hero, shot),
+		"past": m.actors.values().filter(func(foe: Actor) -> bool: return Ailments.charmed_by(hero, foe)).map(func(foe: Actor) -> int: return foe.id)}
+
+
+## What the other keys would send flying now, each made by whoever looses it: id -> the shot. What there is
+## nothing left for is not here, and the server says why at the press.
+static func keys(m: Node, hero: Actor) -> Dictionary:
+	var out := {}
+	if hero.form != "":
+		return out
+	match hero.kind:
+		"barbarian":
+			if hero.hatchets > 0:
+				out["hatchet"] = m.Powers.thrown("handaxe", "hatchet")
+		"monk":
+			if hero.daggers > 0:
+				out["dagger"] = m.Powers.thrown("thrown_dagger", "dagger")
+		"sorcerer":
+			out["chromatic_orb"] = Sorcerer.orb(m, hero)
+		"warlock":
+			var rays: RefCounted = m.Warlock.by_key(hero)
+			if rays != null:
+				out["scorching_ray"] = rays
+	out.merge(m.Kindred.darts(hero))
+	out.merge(Grimoire.bolts(m, hero))
+	return out
 
 
 ## What speaks for this shot and against it, whoever it meets: id -> [the bonus, advantage, disadvantage].
@@ -97,10 +177,11 @@ static func _odds(m: Node, actor: Actor, shot: RefCounted) -> Dictionary:
 	return out
 
 
-## The rope and the braces this shot can harm: an arrow only goes through hemp, poison and thought do nothing to either.
+## The rope and the braces this shot can harm: an arrow only goes through hemp, poison and thought do nothing
+## to either, and some shots are meant for the living alone.
 static func _things(m: Node, shot: RefCounted) -> Array[String]:
 	var out: Array[String] = []
-	if shot.options.get("type", "") in ["poison", "psychic"]:
+	if not shot.things or shot.options.get("type", "") in ["poison", "psychic"]:
 		return out
 	if m.cargo == "intact" and not Arms.looses(shot.arm):
 		out.append("rope")

@@ -5,6 +5,8 @@ extends RefCounted
 
 const C := preload("res://core/config.gd")
 const Arms := preload("res://core/arms.gd")
+const Combat := preload("res://core/combat.gd")
+const Flight := preload("res://sim/flight.gd")
 const Rules := preload("res://core/rules.gd")
 const Cover := preload("res://core/cover.gd")
 const Sorcery := preload("res://core/sorcery.gd")
@@ -18,7 +20,7 @@ const Bard := preload("res://sim/bard.gd")
 static func skill(m: Node, actor: Actor, number: int, alt: bool, target: Actor, aim: Vector3) -> String:
 	match [number, alt]:
 		[1, false]:
-			return _orb(m, actor, target)
+			return _orb(m, actor, target, aim)
 		[1, true]:
 			return _next_element(actor)
 		[2, false]:
@@ -185,9 +187,9 @@ static func seek(m: Node, actor: Actor, face: int, bonus: int, armor: int) -> in
 
 
 ## The same where the player's hand decides (sim/flight.gd): the shot that misses closely turns to
-## the foe, and only grazes them.
-static func seeks(actor: Actor) -> bool:
-	return "seeking" in actor.craft and actor.points >= 1
+## the foe, and only grazes them. The other options readied for this spell are paid for first.
+static func seeks(actor: Actor, spell: String) -> bool:
+	return "seeking" in actor.craft and actor.points - Sorcery.price(Sorcery.applied(actor.craft, spell, actor.element)) >= 1
 
 
 static func sought(m: Node, actor: Actor) -> void:
@@ -227,8 +229,10 @@ static func attack(m: Node, actor: Actor, mark: Dictionary) -> String:
 		return "Слишком далеко"
 	if (mark["rope"] or mark["brace"] != "") and plan["element"] in ["poison", "psychic"]:
 		return "Пеньке и железу это не вредит: смените стихию"
+	var shot := _burst(m, actor, plan["craft"])
+	Flight.reckon(m, actor, mark, shot)
 	_commit(m, actor, plan)
-	Shots.loose(m, actor, mark, _burst(m, actor, plan["craft"]))
+	Shots.loose(m, actor, mark, shot)
 	return ""
 
 
@@ -249,10 +253,12 @@ const NAMES := {"sorcerous_burst": Arms.ALL["sorcerous_burst"]["name"], "chromat
 
 
 ## Chromatic Orb: two dice alike, and it leaps to somebody else, as often as its circle.
-static func _orb(m: Node, actor: Actor, target: Actor) -> String:
+static func _orb(m: Node, actor: Actor, target: Actor, aim: Vector3) -> String:
 	var plan := _plan(m, actor, "chromatic_orb")
 	if plan["reason"] != "":
 		return plan["reason"]
+	if m.combat == Combat.NEW:
+		return _throw_orb(m, actor, plan, aim)
 	if target == null or not target.is_foe() or not target.in_fight():
 		return "Наведите на врага"
 	if Ailments.charmed_by(actor, target):
@@ -277,6 +283,39 @@ static func _orb(m: Node, actor: Actor, target: Actor) -> String:
 		next = _leap_to(m, actor, next, struck)
 	actor.hidden = 0
 	return ""
+
+
+## The same where the player's hand decides: it leaps by itself, as clean as it has struck the first.
+static func _throw_orb(m: Node, actor: Actor, plan: Dictionary, aim: Vector3) -> String:
+	var shot := orb(m, actor, plan["circle"])
+	var mark := Flight.aimed(m, actor, shot, aim)
+	var reason := Flight.refuses(actor, mark, shot)
+	if reason != "":
+		return reason
+	_commit(m, actor, plan)
+	var struck: Array[int] = []
+	var next: Actor = mark["passes"]
+	var from := actor.eye()
+	while next != null:
+		struck.append(next.id)
+		shot.told.merge({"target": next.id, "leap": struck.size() - 1}, true)
+		if not (Shots.loose(m, actor, mark, shot) if struck.size() == 1 else Flight.onward(m, actor, next, shot, mark["clean"], from)) \
+				or struck.size() > int(plan["circle"]) or not _alike(shot.options.get("rolled", [])):
+			break
+		from = next.eye()
+		next = _leap_to(m, actor, next, struck)
+	return ""
+
+
+## The orb as it would leave now, from a slot of this circle.
+static func orb(m: Node, actor: Actor, circle := 1) -> Shots.Shot:
+	var element := actor.element
+	var shot := Shots.Shot.new("orb", NAMES["chromatic_orb"], [2 + circle, 8, 0], {"type": element, "spell": "chromatic_orb", "adv": surging(m, actor)})
+	shot.told = {"element": element}
+	shot.far = Sorcery.reach("chromatic_orb", Sorcery.applied(actor.craft, "chromatic_orb", element))
+	shot.things = false
+	shot.keeps = true
+	return shot
 
 
 static func _alike(faces: Array) -> bool:

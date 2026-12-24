@@ -461,10 +461,10 @@ func _beams() -> void:
 		t.check((told[0]["data"]["clean"] if not told.is_empty() else "") == course["clean"], "a ray pressed at %d: %s: %s" % [moment, course["clean"], told])
 	t.check(clean.values().has("") and clean.values().any(func(how: String) -> bool: return how != ""), "and the moments differ: %s" % clean)
 	other.position = SKY + Vector3(3, 0, -9)
-	# The rays of a spell are the d20's until 2.2.2, and the button that points them says nothing of the path.
+	# The rays of a spell go by the same button, and their path is told as well; more of them in test_keyed.gd.
 	ready.call()
-	hero.beams = {"kind": "rays", "left": 2, "shot": 1, "goal": {"target": GUARD, "rope": false, "brace": "", "aim": SKY}, "aimed": false, "at": sim.tick + 9, "soon": sim.tick, "until": sim.tick + 99}
-	t.check(_shown(sim).is_empty() and sim.command(1, "attack", {"target": GUARD, "aim": SKY}) == "" and _of(sim.take_events(), "attack")[0]["data"].has("face"), "the rays")
+	hero.beams = {"kind": "rays", "left": 2, "shot": 1, "goal": {"target": GUARD, "rope": false, "brace": "", "aim": SKY, "flies": true}, "aimed": false, "at": sim.tick + 9, "soon": sim.tick, "until": sim.tick + 99}
+	t.check(_shown(sim)["odds"].has(GUARD) and sim.command(1, "attack", {"target": GUARD, "aim": _past(sim, 9.0, 0.0)}) == "" and _of(sim.take_events(), "attack")[0]["data"]["clean"] == "perfect", "the rays")
 	_done(sim)
 	t.groups_done += 1
 

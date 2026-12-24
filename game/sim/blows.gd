@@ -81,9 +81,10 @@ class Blow:
 ## knows it; "arrow" for a shot of somebody without one; "dis" extra disadvantage, "sneak", "vex",
 ## "reaction" for an opportunity attack, "hand" for a blow that goes where the player points,
 ## "follows" for a second foe under the same swing: how cleanly it has met the first, which the blow
-## leaves behind in "clean" ("" in the old way), "flown" for a shot of the new way: how it has passed.
+## leaves behind in "clean" ("" in the old way), "flown" for a shot of the new way: how it has passed,
+## and in "adv" whether it had advantage when it left.
 static func strike(m: Node, source: Actor, target: Actor, weapon: String, count: int, sides: int, bonus: int, ranged: bool, options: Dictionary = {}) -> bool:
-	if Grimoire.guard(m, source, target, Arms.looses(options.get("arm", "")) or options.get("arrow", false)) != "":
+	if Grimoire.guard(m, source, target, not options.has("flown") and (Arms.looses(options.get("arm", "")) or options.get("arrow", false))) != "": # what has flown has met the wind on its way
 		source.hidden = 0
 		return false
 	var blow := Blow.new(source, target, weapon, count, sides, bonus, ranged, options)
@@ -115,7 +116,7 @@ static func odds(m: Node, blow: Blow) -> void:
 	var states := Ailments.on_attack(m, source, target)
 	var charmed := Grimoire.tilt(m, source, target)
 	var reckless: bool = source.reckless_until > m.tick or _dares(blow)
-	var advantage: bool = states[0] or bool(options.get("adv", false)) or (target.prone and blow.near) or source.hidden > 0 or reckless or target.reckless_until > m.tick
+	var advantage: bool = states[0] or bool(options.get("adv", false)) or bool(options.get("flown", {}).get("adv", false)) or (target.prone and blow.near) or source.hidden > 0 or reckless or target.reckless_until > m.tick
 	var disadvantage: bool = states[1] or (target.prone and not blow.near) or (blow.ranged and hostile_adjacent(m, source)) \
 		or target.hidden > 0 or target.id == m._chased or charmed[1] or bool(options.get("dis", false))
 	if source.form == "wolf" and ally_beside(m, source, target): # Pack Tactics
@@ -362,13 +363,14 @@ static func aftermath(m: Node, blow: Blow) -> void:
 
 
 ## An attack on a thing: the state of the attacker weighs as in a fight. arm: the key of
-## core/arms.gd; whatever has none goes the way the hero's left button does. at: where the thing is,
+## core/arms.gd; whatever has none goes the way the hero's left button does, and in the new way as what it is:
+## a spell or a splash, which a foe at hand does not spoil. at: where the thing is,
 ## by_hand: a blow that goes where the player points, flown: a shot that has gone there. Returns the damage.
 static func hit_thing(m: Node, actor: Actor, what: Dictionary, at: Vector3, armor: int, weapon: String, count: int, sides: int, bonus: int, arm: String, by_hand := false, flown := {}) -> int:
 	var strong := actor.kind == "barbarian"
 	if strong and actor.reckless:
 		actor.reckless_until = m.tick + C.RECKLESS_TICKS
-	var ranged: bool = Arms.shoots(arm) if arm != "" else m._shoots(actor)
+	var ranged: bool = Arms.shoots(arm) if arm != "" else not flown.is_empty() if m.combat == Combat.NEW else m._shoots(actor)
 	var plus := thing_bonus(m, actor, arm, ranged)
 	bonus += plus[1]
 	var odds := thing_odds(m, actor, ranged)

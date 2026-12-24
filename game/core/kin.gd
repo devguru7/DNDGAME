@@ -3,6 +3,7 @@ extends RefCounted
 ## the class. The server, the prediction, the menu and the screen read the same table. An
 ## empty species is a hero from an old save: a human body without any traits.
 
+const Arms := preload("res://core/arms.gd")
 const Skills := preload("res://core/skills.gd")
 
 const PB := 3 # proficiency bonus at level 5: how often most gifts may be used
@@ -111,6 +112,14 @@ const GIFTS := {
 	"enfeeble": {"name": "Луч слабости", "cost": "action", "times": 1, "circle": 2, "aim": "foe", "keep": true},
 	"cone": {"name": "Дыхание конусом", "cost": "attack", "times": PB, "aim": "front", "pool": "breath"},
 	"line": {"name": "Дыхание полосой", "cost": "attack", "times": PB, "aim": "front", "pool": "breath"},
+}
+
+## What a gift sends flying: its dice, its harm, how many metres it gets. The last one is a touch.
+const DARTS := {
+	"fire_bolt": Arms.ALL["fire_bolt"],
+	"spray": {"dice": [2, 12], "harm": "poison", "far": 9.0},
+	"sickness": {"dice": [2, 8], "harm": "poison", "far": 18.0},
+	"touch": {"dice": [2, 10], "harm": "necrotic", "far": 0.0},
 }
 
 ## The first of these that the class does not teach is what a species adds.

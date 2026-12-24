@@ -45,8 +45,8 @@ static func landing(clean: String) -> String:
 	return "мимо: удар уйдёт в воздух" if clean == "" else "удар: " + share(clean)
 
 
-## What the left button would send flying right now. foe: whom it meets or misses closely as in the
-## snapshot, {} for a rope, a brace or nobody; ac: the armor of that. shot: aim["shot"] of Aiming.look().
+## What the left button, or the key held down, would send flying right now. foe: whom it meets or misses closely as in the
+## snapshot, {} for a rope, a brace or nobody; ac: the armor of that. shot: see Aiming.
 static func promise_shot(shot: Dictionary, foe: Dictionary, ac: int, tick: float) -> String:
 	if shot["far"]:
 		return "слишком далеко: не долетит"
@@ -56,6 +56,8 @@ static func promise_shot(shot: Dictionary, foe: Dictionary, ac: int, tick: float
 	if shot["low"] >= 0.05:
 		more.append("упадёт на %s м: берите выше" % metres(shot["low"]))
 	var hands := "" if more.is_empty() else "\n" + " · ".join(more)
+	if shot["wind"] and shot["clean"] == "":
+		return "Стена ветров снесёт стрелу" + hands
 	if shot["by"] == null:
 		return "мимо" + hands
 	if not shot.has("zone"):

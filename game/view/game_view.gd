@@ -49,6 +49,7 @@ const Grimoire := preload("res://core/grimoire.gd")
 const GrimoireView := preload("res://view/grimoire_view.gd")
 const Hand := preload("res://core/hand.gd")
 const HandView := preload("res://view/hand_view.gd")
+const KeyedShots := preload("res://view/keyed_shots.gd")
 const PetsView := preload("res://view/pets_view.gd")
 const Situations := preload("res://core/situations.gd")
 const Warlock := preload("res://core/pact.gd")
@@ -82,6 +83,7 @@ var _hud := Hud.new()
 var _sfx := Sfx.new()
 var _predictor := Predictor.new()
 var _aiming := Aiming.new()
+var _shots := KeyedShots.new()
 var _controls := Controls.new()
 var _magic := SorcererView.new()
 var _abyss := WarlockView.new()
@@ -145,6 +147,7 @@ func setup(main_node: Node, client_node: Node, host_info: Dictionary) -> void:
 	add_child(_floats)
 	_floats.setup(figures, _camera)
 	_aiming.setup(self)
+	_shots.setup(self)
 	_controls.setup(self)
 	add_child(_spoken)
 	_spoken.setup(self)
@@ -1444,6 +1447,8 @@ func perform(id: String, alt: bool, aim: Dictionary, yaw: float) -> void:
 
 
 func _placed_ability(kind: String, number: int, alt: bool) -> bool:
+	if number > 0 and _shots.at_key(number, alt) != "":
+		return true
 	if number == KinView.GIFT:
 		return _blood.placed(_my_state())
 	if number == GearView.HAND:
@@ -1519,6 +1524,12 @@ func _place(number: int, alt: bool, aim: Dictionary, yaw: float) -> Dictionary:
 	var eye := me.position + Vector3(0, Forms.eyes(state), 0)
 	var space := get_world_3d().direct_space_state
 	var shown := {"aim": aim["aim"], "reason": "", "note": "", "friends": PackedStringArray(), "ids": [], "yaw": yaw}
+	var flies := _shots.at_key(number, alt)
+	if flies != "" and number < GrimoireView.FIRST: # the book has a line of its own to say, and the orb leaps on
+		_shots.place(shown, flies, aim, KeyedShots.name_of(flies, number))
+		if flies == "chromatic_orb":
+			_magic.place(shown, number, alt, aim, yaw)
+		return shown
 	if number == KinView.GIFT:
 		_blood.place(shown, aim, yaw)
 		return shown
@@ -2187,11 +2198,12 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 	_hud.set_status(status)
 	_hud.show_page(state if not master and phase == "running" else {}, _spoken)
 	_hud.set_texts(top, "\n".join(group), mine, abilities, prompt)
-	var marked: bool = _aim["shot"]["clean"] != "" and not _aim["shot"]["far"] if _aim.has("shot") else _aim["ally"] != 0 and state.get("kind", "") in MENDERS and state.get("form", "") == "" or _aim["target"] != 0 and _aim.get("clean", "" if _aim.has("struck") else "clean") != "" or (_aim["rope"] or _aim["brace"] != "") and _aim.get("clean", "" if _aim.has("thing") or _aim.has("struck") else "clean") != ""
-	var color := Color(1.0, 0.3, 0.2) if _aim["blocked"] else (Color(1.0, 0.75, 0.35) if marked else Color.WHITE)
+	var shot := shot_now()
+	var marked: bool = shot["clean"] != "" and not shot["far"] and _shown.get("reason", "") == "" if not shot.is_empty() else _aim["ally"] != 0 and state.get("kind", "") in MENDERS and state.get("form", "") == "" or _aim["target"] != 0 and _aim.get("clean", "" if _aim.has("struck") else "clean") != "" or (_aim["rope"] or _aim["brace"] != "") and _aim.get("clean", "" if _aim.has("thing") or _aim.has("struck") else "clean") != ""
+	var color := Color(1.0, 0.3, 0.2) if _aim["blocked"] and not _shown.has("shot") else (Color(1.0, 0.75, 0.35) if marked else Color.WHITE)
 	var sights: bool = not master and not _gear.panel.visible and not _tome.open()
 	_hud.set_crosshair(sights, color)
-	_hud.zone.follow(self, sights)
+	_hud.zone.follow(self, sights and not _shown.has("shot"))
 	_hud.shot_zone.follow(self, sights)
 	var outcome := ""
 	if phase == "ended":
@@ -2201,6 +2213,11 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			_capture(false)
 	_hud.set_result(outcome, mission.get("checkpoint", false))
+
+
+## The shot to be drawn: of the key held down, else of the left button; {} for neither.
+func shot_now() -> Dictionary:
+	return _shown.get("shot", _aim.get("shot", {}))
 
 
 ## The foe under the crosshair, and what the left button would do now.
@@ -2223,15 +2240,19 @@ func _about_thing(name: String, ac: int, hp: int, tick: float) -> String:
 ## What the left button would do now where the hand decides, "" where the d20 does.
 func _about_blow(tick: float) -> String:
 	if _aim.has("shot"):
-		var by: Variant = _aim["shot"]["by"]
-		var foe: Dictionary = figures[by].data if by is int else {}
-		var here: Variant = _aim["target"] if _aim["target"] != 0 else "rope" if _aim["rope"] else _aim["brace"]
-		var name: String = "" if by == null or is_same(by, here) else str(foe["name"]) + ": " if by is int else ("Верёвка" if by == "rope" else str(Map.BRACES[by]["name"]).capitalize()) + ": "
-		return name + HandView.promise_shot(_aim["shot"], foe, foe["ac"] if by is int else C.ROPE_AC if by == "rope" else C.BRACE_AC, tick)
+		return _about_shot(_aim["shot"], _aim["target"] if _aim["target"] != 0 else "rope" if _aim["rope"] else _aim["brace"], tick)
 	if _aim.has("struck"):
 		var foe: Dictionary = figures[_aim["struck"]].data
 		return ("" if _aim["struck"] == _aim["target"] else str(foe["name"]) + ": ") + HandView.promise(_aim, foe, tick)
 	return HandView.promise_thing(_aim, C.ROPE_AC if _aim["rope"] else C.BRACE_AC)
+
+
+## What a shot would do now. here: who is already named above, null for nobody.
+func _about_shot(shot: Dictionary, here: Variant, tick: float) -> String:
+	var by: Variant = shot["by"]
+	var foe: Dictionary = figures[by].data if by is int else {}
+	var name: String = "" if by == null or is_same(by, here) else str(foe["name"]) + ": " if by is int else ("Верёвка" if by == "rope" else str(Map.BRACES[by]["name"]).capitalize()) + ": "
+	return name + HandView.promise_shot(shot, foe, foe["ac"] if by is int else C.ROPE_AC if by == "rope" else C.BRACE_AC, tick)
 
 
 ## For those who shove: why Shift with it would not throw this foe down, on a line of its own.

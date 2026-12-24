@@ -6,6 +6,7 @@ extends RefCounted
 
 const C := preload("res://core/config.gd")
 const Arms := preload("res://core/arms.gd")
+const Combat := preload("res://core/combat.gd")
 const Rules := preload("res://core/rules.gd")
 const Pact := preload("res://core/pact.gd")
 const Kin := preload("res://core/kin.gd")
@@ -29,7 +30,7 @@ static func skill(m: Node, actor: Actor, number: int, alt: bool, target: Actor, 
 		[2, true]:
 			return _suggest(m, actor, target)
 		[3, false]:
-			if actor.weapon == "blade" and "smite" in actor.gifts:
+			if _smites(actor):
 				return _ready_smite(actor)
 			return _rays(m, actor, target, aim)
 		[3, true]:
@@ -247,6 +248,11 @@ static func _rays(m: Node, actor: Actor, target: Actor, aim: Vector3) -> String:
 	var reason := _can_cast(m, actor)
 	if reason != "":
 		return reason
+	if m.combat == Combat.NEW:
+		var shot := beam(actor, "rays")
+		var goal := Flight.aimed(m, actor, shot, aim)
+		reason = Flight.refuses(actor, goal, shot)
+		return reason if reason != "" else _volley(m, actor, "rays", goal)
 	if foe == null:
 		return "Наведите на врага"
 	if Ailments.charmed_by(actor, foe):
@@ -270,7 +276,7 @@ static func _volley(m: Node, actor: Actor, kind: String, goal: Dictionary) -> St
 
 ## Sends the next beam at somebody else, or at the same one without waiting.
 static func direct(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String, aim: Vector3) -> String:
-	var goal := Shots.pointed(m, target, to_rope, brace, aim) if actor.beams["kind"] == "blast" else Shots.mark(target, to_rope, brace, aim)
+	var goal := Shots.pointed(m, target, to_rope, brace, aim)
 	if Shots.distance(m, actor, goal) > Pact.VOLLEYS[actor.beams["kind"]]["far"]:
 		return "Слишком далеко"
 	actor.beams["goal"] = goal
@@ -315,6 +321,18 @@ static func _loose(m: Node, actor: Actor) -> void:
 	actor.hidden = 0
 
 
+## What the key of the rays would loose: those still to come go first, whichever they are; null when there is
+## nothing to cast them with, or the key readies the smite.
+static func by_key(actor: Actor) -> Shots.Shot:
+	if not actor.beams.is_empty():
+		return beam(actor, actor.beams["kind"])
+	return beam(actor, "rays") if actor.slots[2] > 0 and not _smites(actor) else null
+
+
+static func _smites(actor: Actor) -> bool:
+	return actor.weapon == "blade" and "smite" in actor.gifts
+
+
 static func beam(actor: Actor, kind: String) -> Shots.Shot:
 	var facts: Dictionary = Pact.VOLLEYS[kind]
 	var key := "eldritch_blast" if kind == "blast" else ""
@@ -322,6 +340,7 @@ static func beam(actor: Actor, kind: String) -> Shots.Shot:
 	var shot := Shots.Shot.new("ray", facts["name"], [facts["dice"][0], facts["dice"][1], bonus], {"type": facts["harm"], "arm": key})
 	shot.arm = key
 	shot.far = facts["far"]
+	shot.keeps = kind == "rays" and actor.beams.is_empty() # the slot is spent: the rest may go anywhere
 	return shot
 
 

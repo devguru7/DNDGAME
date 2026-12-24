@@ -297,7 +297,12 @@ func use_place(number: int, alt: bool, aim: Dictionary, shown: Dictionary) -> vo
 		return
 	var kind: String = view._my_state()["kind"]
 	view.client.send_command("skill", {"n": number, "alt": alt or (kind == "wizard" and number == 2),
-		"target": view._aiming.meant(Abilities.pressed(kind, number, alt), aim), "aim": shown["aim"], "yaw": float(shown["yaw"])})
+		"target": shown["target"] if shown.has("shot") else view._aiming.meant(Abilities.pressed(kind, number, alt), aim), "aim": shown["aim"], "yaw": float(shown["yaw"])}.merged(seen(shown)))
+
+
+## In the new way a shot also says when it was seen so: the hands tremble by it.
+static func seen(shown: Dictionary) -> Dictionary:
+	return {"moment": shown["moment"]} if shown.has("shot") else {}
 
 
 ## A prepared spell of the book: shown while the key is down, cast when it is let go.

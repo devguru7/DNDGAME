@@ -6,16 +6,19 @@ extends RefCounted
 
 const C := preload("res://core/config.gd")
 const Arms := preload("res://core/arms.gd")
+const Combat := preload("res://core/combat.gd")
 const G := preload("res://core/grimoire.gd")
 const Rules := preload("res://core/rules.gd")
 const Map := preload("res://core/map.gd")
 const Cover := preload("res://core/cover.gd")
+const Path := preload("res://core/flight.gd")
 const Reach := preload("res://core/reach.gd")
 const Skills := preload("res://core/skills.gd")
 const Sorcery := preload("res://core/sorcery.gd")
 const Actor := preload("res://sim/actor.gd")
 const Tempo := preload("res://sim/tempo.gd")
 const Shots := preload("res://sim/shots.gd")
+const Flight := preload("res://sim/flight.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Bard := preload("res://sim/bard.gd")
 const Druid := preload("res://sim/druid.gd")
@@ -77,19 +80,16 @@ static func hushed(m: Node, actor: Actor) -> bool:
 
 ## A shot does not get through a wall of wind.
 static func windswept(m: Node, from: Vector3, to: Vector3) -> bool:
-	for charm: Dictionary in m.charms:
-		if charm["id"] != "wind_wall":
-			continue
-		var dir: Vector3 = charm["dir"]
-		var across := Vector3(dir.z, 0, -dir.x)
-		var near := (from - (charm["at"] as Vector3)).dot(across)
-		var far := (to - (charm["at"] as Vector3)).dot(across)
-		if signf(near) == signf(far) or is_equal_approx(near, far):
-			continue
-		var middle := from.lerp(to, near / (near - far))
-		if absf((middle - (charm["at"] as Vector3)).dot(dir)) <= float(G.ALL["wind_wall"]["wall"]) / 2 and absf(middle.y - (charm["at"] as Vector3).y) < 4.5:
-			return true
-	return false
+	return Path.gust(winds(m), from, to).is_finite()
+
+
+static func winds(m: Node) -> Array:
+	return m.charms.filter(func(charm: Dictionary) -> bool: return charm["id"] == "wind_wall")
+
+
+## An arrow has met the wind. target: whom it was for, 0 and "at" when only the place is known.
+static func swept(m: Node, source: Actor, target: int, at := Vector3.INF) -> void:
+	m.emit("grim_guard", {"spell": "wind_wall", "actor": target, "source": source.id}.merged({"at": at} if at.is_finite() else {}))
 
 
 ## Whether a monster should rather not stand here. Only what hurts or holds foes counts.
@@ -212,6 +212,13 @@ static func _plan(m: Node, actor: Actor, id: String, circle: int, target: Actor,
 	var plan := {"reason": "", "targets": [], "at": Vector3.INF, "dir": actor.forward(), "rope": false, "braces": []}
 	match str(spell["shape"]):
 		"bolt":
+			if m.combat == Combat.NEW and not spell.get("touch", false):
+				var shot := _missile(m, actor, id, circle)
+				var mark := Flight.aimed(m, actor, shot, aim)
+				plan["reason"] = Flight.refuses(actor, mark, shot)
+				plan["targets"] = [mark["passes"]]
+				plan["flight"] = [mark, shot]
+				return plan
 			plan["reason"] = _foe(m, actor, target, spell)
 			plan["targets"] = [target]
 		"metal":
@@ -535,8 +542,8 @@ static func _beside(m: Node, actor: Actor, at: Vector3) -> Actor:
 static func _bolt(m: Node, actor: Actor, id: String, circle: int, target: Actor, plan: Dictionary) -> void:
 	var spell: Dictionary = G.ALL[id]
 	var pool := G.pool(id, circle)
-	plan["at"] = target.at_height(1.2)
-	_shown(m, actor, id, circle, plan)
+	plan["at"] = target.at_height(1.2) if not plan.has("flight") else plan["flight"][0]["course"]["to"]
+	_shown(m, actor, id, circle, plan, {} if not plan.has("flight") else {"met": plan["flight"][0]["course"]["clean"] != ""})
 	var options := _aimed(m, actor, spell["harm"])
 	if plan.has("via"):
 		options.merge({"near": true, "from": plan["via"].eye()})
@@ -553,7 +560,7 @@ static func _bolt(m: Node, actor: Actor, id: String, circle: int, target: Actor,
 		options["blade"] = pact
 		m.Blows.strike(m, actor, target, arm["name"], arm["dice"][0], arm["dice"][1], _skill(actor), false, options)
 		return
-	hit = m.Blows.strike(m, actor, target, spell["name"], pool[0], pool[1], 0, ranged, options)
+	hit = m.Blows.strike(m, actor, target, spell["name"], pool[0], pool[1], 0, ranged, options) if not plan.has("flight") else Shots.loose(m, actor, plan["flight"][0], plan["flight"][1])
 	match id:
 		"ray_of_frost":
 			if hit and target.in_fight():
@@ -574,6 +581,37 @@ static func _bolt(m: Node, actor: Actor, id: String, circle: int, target: Actor,
 		"vampiric_touch":
 			_hold(m, actor, id, circle, [actor.id])
 			_drain(m, actor, hit, options)
+
+
+## A bolt of the book as it would leave now: it is meant for the living.
+static func _missile(m: Node, actor: Actor, id: String, circle: int) -> Shots.Shot:
+	var spell: Dictionary = G.ALL[id]
+	var pool := G.pool(id, circle)
+	var shot := Shots.Shot.new("", spell["name"], [pool[0], pool[1], 0], _aimed(m, actor, spell["harm"])) # "grimoire" tells of it
+	shot.far = spell["range"]
+	shot.things = false
+	shot.keeps = true
+	return shot
+
+
+## The flame in the hand: it may be thrown at a thing as well.
+static func _flame(m: Node, actor: Actor) -> Shots.Shot:
+	var shot := _missile(m, actor, "produce_flame", 0)
+	shot.things = true
+	return shot
+
+
+## What the book of this hero would send flying: the spell -> the shot.
+static func bolts(m: Node, actor: Actor) -> Dictionary:
+	var out := {}
+	if not G.ROOM.has(actor.kind):
+		return out
+	for id: String in G.ready(actor.kind, actor.studied):
+		if G.ALL[id]["shape"] == "bolt" and not G.ALL[id].get("touch", false):
+			out[id] = _missile(m, actor, id, G.ALL[id]["circle"])
+	if not mine(m, actor.id, "produce_flame").is_empty():
+		out["produce_flame"] = _flame(m, actor)
+	return out
 
 
 static func _drain(m: Node, actor: Actor, hit: bool, options: Dictionary) -> void:
@@ -886,6 +924,19 @@ static func _hammer(m: Node, actor: Actor, charm: Dictionary, victim: Actor) -> 
 
 
 static func _throw_flame(m: Node, actor: Actor, spell: Dictionary, target: Actor, aim: Vector3, data: Dictionary) -> String:
+	if m.combat == Combat.NEW:
+		var shot := _flame(m, actor)
+		var mark := Flight.aimed(m, actor, shot, aim)
+		var why := Flight.refuses(actor, mark, shot)
+		if why != "":
+			return why
+		_took(m, actor, "main")
+		m.emit("grim_again", {"actor": actor.id, "spell": "produce_flame", "from": actor.eye(), "at": mark["course"]["to"]})
+		Shots.loose(m, actor, mark, shot)
+		actor.hidden = 0
+		if mark["rope"]:
+			m.ignite(C.ROPE_POINT, 0.5)
+		return ""
 	var brace := str(data.get("brace", ""))
 	if m.mission.braces.get(brace, 0) <= 0:
 		brace = ""
@@ -1159,7 +1210,7 @@ static func guard(m: Node, source: Actor, target: Actor, arrow: bool) -> String:
 				m.brains[source.id].shun(target.id, m.tick + C.ROUND)
 			return "sanctuary"
 	if arrow and windswept(m, source.eye(), target.eye()):
-		m.emit("grim_guard", {"spell": "wind_wall", "actor": target.id, "source": source.id})
+		swept(m, source, target.id)
 		return "wind_wall"
 	return ""
 

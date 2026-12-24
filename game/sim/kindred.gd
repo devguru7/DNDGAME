@@ -4,7 +4,7 @@ extends RefCounted
 ## this (SRD 5.2.1, page 42). Every function takes the match.
 
 const C := preload("res://core/config.gd")
-const Arms := preload("res://core/arms.gd")
+const Combat := preload("res://core/combat.gd")
 const Kin := preload("res://core/kin.gd")
 const Map := preload("res://core/map.gd")
 const Rules := preload("res://core/rules.gd")
@@ -15,6 +15,7 @@ const Reach := preload("res://core/reach.gd")
 const Actor := preload("res://sim/actor.gd")
 const Tempo := preload("res://sim/tempo.gd")
 const Shots := preload("res://sim/shots.gd")
+const Flight := preload("res://sim/flight.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Bard := preload("res://sim/bard.gd")
 const Ranger := preload("res://sim/ranger.gd")
@@ -148,15 +149,8 @@ static func _do(m: Node, actor: Actor, gift: String, target: Actor, aim: Vector3
 			actor.temp_hp = amount
 			m.emit("bolster", {"actor": actor.id, "amount": amount})
 			return ""
-		"fire_bolt":
-			var bolt: Dictionary = Arms.ALL["fire_bolt"]
-			return _shoot(m, actor, target, aim, gift, bolt["far"], bolt["dice"][0], bolt["dice"][1], bolt["harm"], true)
-		"spray":
-			return _shoot(m, actor, target, aim, gift, 9.0, 2, 12, "poison", true)
-		"sickness":
-			return _shoot(m, actor, target, aim, gift, C.HOLD_RANGE, 2, 8, "poison", true)
-		"touch":
-			return _shoot(m, actor, target, aim, gift, C.REACH, 2, 10, "necrotic", false)
+		"fire_bolt", "spray", "sickness", "touch":
+			return _shoot(m, actor, target, aim, gift) if gift == "touch" or m.combat != Combat.NEW else _point(m, actor, aim, gift)
 		"enfeeble":
 			return _enfeeble(m, actor, target)
 		"cone", "line":
@@ -172,9 +166,10 @@ static func _pay(m: Node, actor: Actor, gift: String) -> void:
 # --- magic -------------------------------------------------------------------------------
 
 ## A bolt, a spray, a ray or a touch: a spell attack with the best of the three minds.
-static func _shoot(m: Node, actor: Actor, target: Actor, aim: Vector3, gift: String, reach: float, count: int, sides: int, type: String, ranged: bool) -> String:
-	var weapon: String = Kin.GIFTS[gift]["name"]
-	var things := type == "fire"
+static func _shoot(m: Node, actor: Actor, target: Actor, aim: Vector3, gift: String) -> String:
+	var reach: float = Kin.DARTS[gift]["far"]
+	var ranged := gift != "touch"
+	var things: bool = Kin.DARTS[gift]["harm"] == "fire"
 	var rope: bool = things and target == null and m.cargo == "intact" and aim.distance_to(C.ROPE_POINT) < 0.35
 	var brace := ""
 	if things and target == null:
@@ -194,18 +189,60 @@ static func _shoot(m: Node, actor: Actor, target: Actor, aim: Vector3, gift: Str
 		return "Слишком далеко: до %d м" % reach
 	if gift == "sickness":
 		_pay(m, actor, "sickness")
-	var shot := Shots.Shot.new("dart" if ranged else "", weapon, [count, sides, 0], {"type": type, "to_hit": skill(actor)})
-	shot.told = {"element": type}
+	var shot := _dart(actor, gift)
+	shot.past_walls = true
+	if Shots.loose(m, actor, mark, shot):
+		_sting(m, actor, target, gift)
+	return ""
+
+
+## The same where the player's hand decides: the bolt of fire costs nothing and may be let go at anything,
+## the poisons are kept until somebody is there.
+static func _point(m: Node, actor: Actor, aim: Vector3, gift: String) -> String:
+	var shot := _dart(actor, gift)
+	var mark := Flight.aimed(m, actor, shot, aim)
+	var reason := Flight.refuses(actor, mark, shot)
+	if reason != "":
+		return reason
+	if gift == "sickness":
+		_pay(m, actor, "sickness")
+	if Shots.loose(m, actor, mark, shot):
+		_sting(m, actor, mark["passes"], gift)
+	actor.hidden = 0
+	return ""
+
+
+static func _dart(actor: Actor, gift: String) -> Shots.Shot:
+	var facts: Dictionary = Kin.DARTS[gift]
+	var ranged := gift != "touch"
+	var shot := Shots.Shot.new("dart" if ranged else "", Kin.GIFTS[gift]["name"], [facts["dice"][0], facts["dice"][1], 0], {"type": facts["harm"], "to_hit": skill(actor)})
+	shot.told = {"element": facts["harm"]}
 	shot.arm = gift
 	shot.ranged = ranged
-	shot.past_walls = true
-	if Shots.loose(m, actor, mark, shot) and target.in_fight():
-		if gift == "sickness":
-			Ailments.afflict(m, target, "poisoned", actor.id, C.ROUND)
-		elif gift == "touch":
-			target.chilled_until = m.tick + C.ROUND
-			m.emit("chilled", {"actor": target.id})
-	return ""
+	shot.far = facts["far"]
+	shot.things = facts["harm"] == "fire"
+	shot.keeps = not shot.things
+	return shot
+
+
+## What the gifts of this hero would send flying: the gift -> the shot.
+static func darts(actor: Actor) -> Dictionary:
+	var out := {}
+	for gift: String in Kin.gifts(actor.kin, actor.line):
+		if Kin.DARTS.has(gift) and gift != "touch":
+			out[gift] = _dart(actor, gift)
+	return out
+
+
+## What follows a hit.
+static func _sting(m: Node, actor: Actor, target: Actor, gift: String) -> void:
+	if not target.in_fight():
+		return
+	if gift == "sickness":
+		Ailments.afflict(m, target, "poisoned", actor.id, C.ROUND)
+	elif gift == "touch":
+		target.chilled_until = m.tick + C.ROUND
+		m.emit("chilled", {"actor": target.id})
 
 
 ## Faerie Fire: a square of six metres. Whoever does not leap aside glows and is easier to

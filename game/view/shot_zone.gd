@@ -1,5 +1,5 @@
 extends Control
-## Around whom a shot of the left button is for, in the new way of fighting: how far from the middle of
+## Around whom a shot is for, of the left button or of the key held down, in the new way of fighting: how far from the middle of
 ## the body it is still perfect, clean and forgiven, and the mark where it will pass or end. The mark
 ## moves away from the crosshair as the arrow falls and the hands tremble; its colour is what the server will answer.
 
@@ -21,7 +21,7 @@ func _init() -> void:
 
 ## view: the window of the game; on: whether there is a crosshair at all.
 func follow(view: Node, on: bool) -> void:
-	var shot: Dictionary = view._aim.get("shot", {})
+	var shot: Dictionary = view.shot_now()
 	var camera: Camera3D = view._camera
 	bands = []
 	visible = on and not shot.is_empty() and not shot["far"] and not camera.is_position_behind(shot["to"])

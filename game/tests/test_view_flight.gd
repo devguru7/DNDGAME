@@ -54,7 +54,7 @@ func run(tree: SceneTree) -> void:
 
 func _said() -> void:
 	var foe := {"open": 50, "dead": false, "captured": false, "ac": 15}
-	var shot := {"by": 100, "clean": "clean", "gap": 0.3, "sought": false, "long": false, "low": 0.0, "shakes": false, "far": false, "tilt": 0, "zone": [0.1, 0.4, 0.6]}
+	var shot := {"by": 100, "clean": "clean", "gap": 0.3, "sought": false, "long": false, "low": 0.0, "shakes": false, "far": false, "wind": false, "tilt": 0, "zone": [0.1, 0.4, 0.6]}
 	for case: Array in [
 			[{}, "выстрел: чисто\nброня средняя: урон ×0,8"],
 			[{"clean": "perfect", "tilt": 1}, "выстрел: идеально ×1,3\nброня средняя: урон ×0,8 · преимущество: зона шире"],

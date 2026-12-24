@@ -246,7 +246,7 @@ static func from_afar(m: Node, actor: Actor) -> Shots.Shot:
 		"sorcerer":
 			return Sorcerer.burst(m, actor)
 		"warlock":
-			return Warlock.beam(actor, "blast") if actor.weapon == "beam" and actor.beams.get("kind", "blast") == "blast" else null # the button points the rays of the spell, too
+			return Warlock.beam(actor, actor.beams.get("kind", "blast")) if actor.weapon == "beam" or not actor.beams.is_empty() else null # the button points what is still to come, whatever is in the hand
 	return null
 
 
