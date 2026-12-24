@@ -5,6 +5,7 @@ extends "res://tests/test_view.gd"
 const Settings := preload("res://view/settings.gd")
 const SettingsPanel := preload("res://view/settings_panel.gd")
 const Landing := preload("res://core/landing.gd")
+const Combat := preload("res://core/combat.gd")
 const Conditions := preload("res://core/conditions.gd")
 const Kin := preload("res://core/kin.gd")
 const Menu := preload("res://view/menu.gd")
@@ -35,6 +36,7 @@ func run(tree: SceneTree) -> void:
 	await _hero_window(port)
 	await _master_window(port)
 	await _condition_buttons(port)
+	await _way_of_fighting(port)
 	_server.queue_free()
 	_main.free()
 	Settings.values = Settings.DEFAULTS.duplicate()
@@ -423,5 +425,36 @@ func _condition_buttons(port: int) -> void:
 	t.check(refused.is_empty(), "nothing is refused: %s" % [refused])
 	sim.game_master("lobby", {})
 	sim.remove_hero(9)
+	await _leave()
+	t.groups_done += 1
+
+
+## The master's list of the two ways of fighting, and the words every player reads.
+func _way_of_fighting(port: int) -> void:
+	var warning: String = Combat.ALL[Combat.NEW]["note"]
+	t.check(warning != "" and Combat.title(Combat.NEW).contains(warning), "the unfinished way says so itself")
+	await _join("fighter", "mastercode", port)
+	var hud: Node = _view._hud
+	var list: OptionButton = hud._combat
+	await _frames(6)
+	t.check(list.is_visible_in_tree() and list.item_count == 2 and list.get_selected_metadata() == Combat.OLD, "the room offers both ways, the old one is chosen")
+	t.check(hud._goal.contains(Combat.title(Combat.OLD)), "the room says which: %s" % hud._goal)
+	_pick(list, 1)
+	t.check(await _until(func() -> bool: return _server.sim.combat == Combat.NEW and hud._goal.contains(Combat.title(Combat.NEW))), "the list changes it on the server, the warning is on the screen: %s" % hud._goal)
+	t.check("\n".join(hud._lines).contains(warning), "and in the journal")
+	_server.sim.game_master("start", {"scene": "yard"})
+	t.check(await _until(func() -> bool: return not list.is_visible_in_tree()), "after the start the list is gone")
+	t.check(hud._heading.contains((Combat.ALL[Combat.NEW]["name"] as String).to_lower()), "the heading names the unfinished way: %s" % hud._heading)
+	await _leave()
+
+	# A hero has no list, but reads the same.
+	await _join("fighter", "herocode", port)
+	t.check(await _until(func() -> bool: return _view._hud._heading.contains((Combat.ALL[Combat.NEW]["name"] as String).to_lower())), "a hero reads it in a fight: %s" % _view._hud._heading)
+	_server.sim.game_master("lobby", {})
+	t.check(await _until(func() -> bool: return _view._hud._goal.contains(warning)), "and in the room: %s" % _view._hud._goal)
+	t.check(not _view._hud._combat.is_visible_in_tree(), "and cannot choose")
+	_server.sim.game_master("combat", {"value": Combat.OLD})
+	_server.sim.game_master("start", {"scene": "yard"})
+	t.check(await _until(func() -> bool: return _view.client.snap["phase"] == "running") and not _view._hud._heading.contains("бой ("), "the old way is not announced in a fight: %s" % _view._hud._heading)
 	await _leave()
 	t.groups_done += 1

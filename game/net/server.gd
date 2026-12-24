@@ -24,14 +24,14 @@ const AUTOSAVE_TICKS := 60 * C.TPS
 const MASTER_KINDS := ["start", "pause", "take", "release", "order", "release_cargo", "replay", "lobby",
 	"allow", "reject", "check", "apply", "cancel",
 	"say", "stance", "persuade", "retry_talk", "skip", "countdown", "checkpoint", "lens",
-	"rest", "inspire", "roll", "adjust", "afflict", "cure", "spawn", "clear", "friendly", "hands_off", "grant", "save", "load"]
+	"rest", "inspire", "roll", "adjust", "afflict", "cure", "spawn", "clear", "friendly", "combat", "hands_off", "grant", "save", "load"]
 const SCHEMA := {
 	"attack": {"target": TYPE_INT, "rope": TYPE_BOOL, "brace": TYPE_STRING, "aim": TYPE_VECTOR3},
 	"skill": {"n": TYPE_INT, "alt": TYPE_BOOL, "target": TYPE_INT, "aim": TYPE_VECTOR3, "yaw": TYPE_FLOAT},
 	"spell": {"id": TYPE_STRING, "alt": TYPE_BOOL, "target": TYPE_INT, "aim": TYPE_VECTOR3, "yaw": TYPE_FLOAT, "pick": TYPE_STRING, "rope": TYPE_BOOL, "brace": TYPE_STRING},
 	"study": {"list": TYPE_ARRAY},
 	"react": {"mode": TYPE_STRING}, "insp": {"value": TYPE_BOOL}, "drop": {},
-	"inspire": {"seat": TYPE_INT}, "roll": {"seat": TYPE_INT}, "friendly": {"value": TYPE_BOOL},
+	"inspire": {"seat": TYPE_INT}, "roll": {"seat": TYPE_INT}, "friendly": {"value": TYPE_BOOL}, "combat": {"value": TYPE_STRING},
 	"adjust": {"id": TYPE_INT, "delta": TYPE_INT, "reason": TYPE_STRING},
 	"afflict": {"id": TYPE_INT, "kind": TYPE_STRING, "source": TYPE_INT, "seconds": TYPE_INT}, "cure": {"id": TYPE_INT, "kind": TYPE_STRING}, "spawn": {"what": TYPE_STRING, "place": TYPE_INT, "at": TYPE_VECTOR3},
 	"clear": {}, "rest": {}, "try": {"id": TYPE_STRING}, "hands_off": {"value": TYPE_BOOL}, "chat": {"text": TYPE_STRING}, "ping": {"at": TYPE_VECTOR3},

@@ -1,7 +1,7 @@
 extends RefCounted
 ## Shared constants. One world unit is one metre; the server runs 30 ticks per second.
 
-const VERSION := "0.7-q"
+const VERSION := "0.7-r"
 const PORT := 7777
 const TPS := 30
 ## The length of a round of the rules, and with it of a turn: the one number to change. Everything the

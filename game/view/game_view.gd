@@ -4,6 +4,7 @@ extends Node3D
 const C := preload("res://core/config.gd")
 const Clock := preload("res://core/clock.gd")
 const Arms := preload("res://core/arms.gd")
+const Combat := preload("res://core/combat.gd")
 const Conditions := preload("res://core/conditions.gd")
 const Arena := preload("res://sim/arena.gd")
 const Figure := preload("res://view/figure.gd")
@@ -379,6 +380,7 @@ func _show_master(snap: Dictionary) -> void:
 			notes.append("%s%s" % [state["name"], _condition(state, _estimated_tick())])
 	_hud.set_gm_info("\n".join(notes))
 	var phase: String = snap["phase"]
+	_hud.show_combat(snap["combat"], phase == "lobby")
 	_hud.gm_buttons["start"].disabled = phase != "lobby"
 	_hud.gm_buttons["start_mission"].disabled = phase != "lobby"
 	_hud.gm_buttons["pause"].disabled = phase != "running"
@@ -700,6 +702,8 @@ func _on_event(event: Dictionary) -> void:
 			if data["slot"] == "manual":
 				_hud.toast("Сохранено")
 				_sfx.play("chain")
+		"combat":
+			_hud.add_log("Мастер выбрал. " + Combat.title(data["value"]))
 		"link":
 			_hud.add_log("%s: связь потеряна, герой остаётся в мире" % _who(actor) if data["lost"] else "%s снова в игре" % _who(actor))
 		"reaction":
@@ -2042,13 +2046,15 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 	var top := {"lobby": "Комната ожидания", "running": place, "ended": "Сцена завершена"}[phase] as String
 	if practice != null:
 		top = "Тренировочный двор"
+	elif phase != "lobby" and snap["combat"] != Combat.OLD:
+		top += " · " + (Combat.ALL[snap["combat"]]["name"] as String).to_lower()
 	if snap["paused"]:
 		top += " · ПАУЗА"
 	var countdown := ""
 	if phase == "running" and mission.get("stage", "") == "finale":
 		var left := int(ceil(float(mission.get("time_left", 0)) / C.TPS))
 		countdown = "До третьего звона %d:%02d" % [left / 60, left % 60]
-	_hud.set_mission(practice.text() if practice != null else {"running": _objective(mission), "lobby": "Сцену начинает мастер"}.get(phase, ""), countdown)
+	_hud.set_mission(practice.text() if practice != null else {"running": _objective(mission), "lobby": "Сцену начинает мастер\n" + Combat.title(snap["combat"])}.get(phase, ""), countdown)
 	var group := PackedStringArray()
 	var ready := 0
 	var heroes := 0

@@ -5,6 +5,7 @@ extends Node3D
 const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
 const Rules := preload("res://core/rules.gd")
+const Combat := preload("res://core/combat.gd")
 const Arms := preload("res://core/arms.gd")
 const Landing := preload("res://core/landing.gd")
 const Reach := preload("res://core/reach.gd")
@@ -84,6 +85,7 @@ var glooms: Array = [] # balls of magical darkness: [centre, radius]; the bodies
 var trails: Dictionary = {} # foe id -> where it has walked, for whoever reads tracks
 var burn_at := 0 # the next tick the burning rope takes fire damage
 var friendly_fire := true # chosen by the master before the fight
+var combat := Combat.OLD # the way of fighting, chosen in the room; replays and the way back to it keep the choice
 var charms: Array = [] # the spells of the book that last, see sim/grimoire.gd
 var next_charm := 1
 var sharing := false # a wound is being shared by a warding bond just now
@@ -439,6 +441,7 @@ func load_state(data: Dictionary) -> void:
 		if body.has("brain"):
 			Save._give(minds[id] if minds.has(id) else brains[id], Save.BRAIN_FIELDS, body["brain"])
 	Save._give(self, Save.MATCH_FIELDS, data["match"])
+	combat = Combat.of_save(data["match"]) # what this room had chosen does not pass to an older file
 	Save._give(proposals, Save.PROPOSAL_FIELDS, data["proposals"])
 	_heroes().map(func(actor: Actor) -> void: Gear.refit(self, actor))
 	dice.load_state(data["dice"])
@@ -669,6 +672,15 @@ func game_master(kind: String, data: Dictionary) -> String:
 			if phase != "lobby":
 				return "Это решают до боя"
 			friendly_fire = bool(data.get("value", true))
+		"combat":
+			var mode := str(data.get("value", ""))
+			if phase != "lobby":
+				return "Вид боя выбирают в комнате, до начала сцены"
+			if not Combat.ALL.has(mode):
+				return "Неизвестный вид боя"
+			if mode != combat:
+				combat = mode
+				emit("combat", {"value": mode})
 		"replay":
 			reset("running")
 		"lobby":
@@ -1572,7 +1584,7 @@ func snapshot(for_master: bool, seat: int = -1, list: Array[Dictionary] = bodies
 				"width": C.STORM_RADIUS, "until": caster.conc["until"], "rise": 0.0, "locked": true})
 	var snap := {
 		"epoch": epoch, "ctl": ctl_for(for_master), "tick": tick, "phase": phase, "paused": paused, "result": result,
-		"cargo": cargo, "cargo_hit_at": cargo_hit_at, "actors": list, "friendly": friendly_fire,
+		"cargo": cargo, "cargo_hit_at": cargo_hit_at, "actors": list, "friendly": friendly_fire, "combat": combat,
 		"burning": burn_at > 0, "toys": toys, "bones": bones, "ground": Gear.ground(self),
 		"charms": charms.map(func(charm: Dictionary) -> Array: return [charm["n"], charm["id"], charm["by"], charm["until"], charm["targets"], charm["at"], charm["dir"], charm["radius"], charm["pick"], charm["left"]]),
 		"mission": {"scene": mission.scene, "stage": mission.stage, "time_left": mission.time_left(tick),

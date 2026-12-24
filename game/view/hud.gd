@@ -12,6 +12,7 @@ const Tools := preload("res://view/gm_tools.gd")
 const Saves := preload("res://view/save_panel.gd")
 const Wardrobe := preload("res://view/wardrobe.gd")
 const Creator := preload("res://view/creator.gd")
+const Combat := preload("res://core/combat.gd")
 const Kin := preload("res://core/kin.gd")
 const Guise := preload("res://core/guise.gd")
 const Settings := preload("res://view/settings.gd")
@@ -82,6 +83,7 @@ var _foe_scroll := ScrollContainer.new() # up to eight enemies must still fit a 
 var _info_scroll := ScrollContainer.new()
 var _foe_buttons: Dictionary = {}
 var _restore: Button
+var _combat := OptionButton.new() # the way of fighting, the master's choice in the room
 var _director := Director.new()
 var _tools := Tools.new()
 var _saves := Saves.new()
@@ -294,6 +296,13 @@ func setup(master: bool) -> void:
 	var column := VBoxContainer.new()
 	column.custom_minimum_size = Vector2(250, 0)
 	_gm_panel.add_child(column)
+	for mode: String in Combat.ALL:
+		_combat.add_item(Combat.ALL[mode]["name"])
+		_combat.set_item_metadata(-1, mode)
+		_combat.set_item_tooltip(-1, Combat.title(mode))
+	_combat.focus_mode = Control.FOCUS_NONE
+	_combat.item_selected.connect(func(index: int) -> void: ruling.emit("combat", {"value": _combat.get_item_metadata(index)}))
+	column.add_child(_combat)
 	for entry: Array in [["start_mission", "Начать: миссия «Маяк»"], ["start", "Начать: свободный бой"], ["pause", "Пауза / продолжить"]]:
 		gm_buttons[entry[0]] = _button(column, entry[1], entry[0])
 	column.add_child(_foe_scroll)
@@ -611,6 +620,13 @@ func show_saves(snap: Dictionary) -> void:
 func show_tools(snap: Dictionary, heroes: Array, monsters: Array) -> void:
 	if _tools.visible:
 		_tools.refresh(snap, heroes, monsters)
+
+
+## Only in the room: in a fight the panel has no line to spare, and the heading names the new way.
+func show_combat(mode: String, open: bool) -> void:
+	_combat.select(Combat.ALL.keys().find(mode))
+	_combat.tooltip_text = Combat.title(mode)
+	_combat.visible = open
 
 
 func show_mission_controls(snap: Dictionary, heroes: Array) -> void:

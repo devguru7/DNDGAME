@@ -3,6 +3,7 @@ extends PanelContainer
 
 signal ruling(kind: String, data: Dictionary)
 
+const Combat := preload("res://core/combat.gd")
 const TITLES := {"manual": "Моё сохранение", "auto": "Автосохранение"}
 const PLACES := {"pier": "причал", "yard": "двор", "gallery": "галерея", "finale": "финал", "": "свободный бой"}
 
@@ -64,5 +65,5 @@ func refresh(snap: Dictionary) -> void:
 		var zone: int = Time.get_time_zone_from_system()["bias"] * 60
 		var at := Time.get_datetime_dict_from_unix_time(int(info["at"]) + zone)
 		var place: String = PLACES.get(info["stage"], str(info["stage"]))
-		(_infos[slot] as Label).text = "%s — %02d.%02d %02d:%02d, %s, %d-я секунда\n%s" % [TITLES[slot],
-			at["day"], at["month"], at["hour"], at["minute"], place, int(info["seconds"]), info["heroes"]]
+		(_infos[slot] as Label).text = "%s — %02d.%02d %02d:%02d, %s, %d-я секунда, %s\n%s" % [TITLES[slot],
+			at["day"], at["month"], at["hour"], at["minute"], place, int(info["seconds"]), (Combat.ALL[info["combat"]]["name"] as String).to_lower(), info["heroes"]]

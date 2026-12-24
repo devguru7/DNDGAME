@@ -27,7 +27,7 @@
 | Где | Что |
 | --- | --- |
 | `game/main.gd`, `main.tscn` | вход: меню, хост, клиент, выделенный сервер, тренировка |
-| `game/core/` | таблицы и чистые правила без сцен: `config` (классы, враги, числа, длина хода), `clock` (сроки словами), `arms` (чем бьют герои), `reach` (достаёт ли рука), `abilities` (реестр умений), `grimoire`, `wonders` (заклинания), `items`, `situations`, `map`, `kin` (виды), `guise` (внешность), `conditions`, `cover`, `dice`, `rules`, `skills`, `forms`, `pets` и другие |
+| `game/core/` | таблицы и чистые правила без сцен: `config` (классы, враги, числа, длина хода), `clock` (сроки словами), `arms` (чем бьют герои), `reach` (достаёт ли рука), `abilities` (реестр умений), `grimoire`, `wonders` (заклинания), `items`, `situations`, `map`, `kin` (виды), `guise` (внешность), `conditions`, `cover`, `dice`, `rules`, `skills`, `forms`, `pets`, `combat` (старый или новый бой) и другие |
 | `game/sim/` | логика на сервере: `match` (партия и такт), `actor` (тело), `strikes` (левая кнопка героя), `shots` (полёт стрелы, снаряда, луча), `threats` (атаки врагов и луч маяка: замах, предупреждение, удар), `blows` (удар по шагам), `reactions` (реакции и удар вдогонку), `tempo` (темп: часы действия, бонусного действия и реакции), `arena`, `brain` (ИИ), `mission`, `proposals` (заявки мастеру), `powers`, `grimoire`, `gear`, `situations`, `ailments`, `kindred`, `pets`, `hound`, `scrolls`, `wonders`, `save`, файлы классов |
 | `game/net/` | `server` (места, права, проверка команд), `client`, `transport` (ENet и DTLS), `invite`, `identity` |
 | `game/view/` | только показ и ввод: `game_view`, `hud`, `figure`, панели мастера, меню, эффекты, звук, `*_view` по механикам |
@@ -81,7 +81,7 @@ godot --headless --path game --script res://tests/sessions.gd -- party=fighter,w
 godot --headless --path game --script res://tests/perf.gd                         # такт сервера; minutes=8 — память
 ```
 
-На Windows — `tools\build.ps1` (ещё не запускался). Прогон длится около трёх минут, `cloud.py` обрывает его через 240 с: не запускай рядом ничего тяжёлого.
+На Windows — `tools\build.ps1` (ещё не запускался). Прогон длится около двух с половиной минут, `cloud.py` обрывает его через 240 с: не запускай рядом ничего тяжёлого.
 
 ## Порядок работы
 

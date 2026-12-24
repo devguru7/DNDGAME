@@ -6,13 +6,14 @@ extends RefCounted
 
 const C := preload("res://core/config.gd")
 const Kin := preload("res://core/kin.gd")
+const Combat := preload("res://core/combat.gd")
 
 const SCHEMA := 2 # raise it when an old file can no longer be read as it is
 const READABLE := [1, 2] # 1: before the looks, heroes get the first one of their class
 const MAGIC := "THIRDBELL-SAVE"
 
 const MATCH_FIELDS := ["tick", "result", "cargo", "rope_hp", "cargo_hit_at", "settle_at", "burn_at",
-	"friendly_fire", "hands_off", "hazards", "charms", "next_charm", "_effects", "_next_hazard", "placed", "trails", "toys", "things", "next_thing", "bones"]
+	"friendly_fire", "combat", "hands_off", "hazards", "charms", "next_charm", "_effects", "_next_hazard", "placed", "trails", "toys", "things", "next_thing", "bones"]
 # Rebuilt, saved in their own part, or tied to this launch of the server.
 const MATCH_SKIPPED := ["dice", "_legs", "actors", "brains", "minds", "mission", "proposals", "arena", "events", "epoch",
 	"ctrl_ver", "guard_ver", "phase", "paused", "gm_body", "attended", "_offered", "_chased", "sharing", "guard_spawn", "guard_attacks", "_next_event", "_seats", "glooms"]
@@ -164,4 +165,4 @@ static func describe(path: String) -> Dictionary:
 	var mission: Dictionary = data["mission"]
 	var file := path + ".bak" if result["backup"] else path
 	return {"at": int(FileAccess.get_modified_time(file)), "scene": mission["scene"], "stage": mission["stage"],
-		"heroes": ", ".join(names), "seconds": int(data["match"]["tick"]) / C.TPS}
+		"heroes": ", ".join(names), "seconds": int(data["match"]["tick"]) / C.TPS, "combat": Combat.of_save(data["match"])}
