@@ -101,7 +101,7 @@ func _bird(port: int) -> void:
 	full.merge({"target": FOE, "aim": sim.actors[FOE].position}, true)
 	_view.perform("familiar_attack", false, full, 0.0)
 	await _until(func() -> bool: return sim.actors[bird].order == "attack")
-	t.check(sim.actors[bird].order == "attack" and sim.actors[bird].quarry == FOE, "«Помощник, мешай»")
+	t.check(sim.actors[bird].order == "attack" and sim.actors[bird].quarry == FOE, "«Помощник, отвлеки»")
 	full.merge({"target": 0, "aim": CENTRE + Vector3(3, 0.05, 2)}, true)
 	_view.perform("familiar_go", false, full, 0.0)
 	await _until(func() -> bool: return sim.actors[bird].order != "attack")

@@ -11,6 +11,7 @@ const Voice := preload("res://voice/voice.gd")
 const Settings := preload("res://view/settings.gd")
 const VoicePanel := preload("res://view/voice_panel.gd")
 const Powers := preload("res://sim/powers.gd")
+const Following := preload("res://sim/pets.gd")
 
 
 class Ear extends RefCounted:
@@ -173,6 +174,19 @@ func _book() -> void:
 		t.check(one_each.values().all(func(ids: Array) -> bool: return ids.size() == 1), "%s: one order, one phrase: %s" % [kind, one_each.values().filter(func(ids: Array) -> bool: return ids.size() > 1)])
 		for text: String in FileAccess.get_file_as_string("res://tests/voice_negatives.txt").split("\n", false):
 			t.check(Phrases.judge(kind, _said(text), [], able)["verdict"] == "none", "%s with the whole book: «%s» does nothing" % [kind, text])
+	# In a loud battle «Мёртвые, взять» was once heard as «Мёртвые, ждать»: two orders to the same
+	# companion that begin alike may not rhyme.
+	var orders := Abilities.ALL.keys().filter(func(id: String) -> bool: return Abilities.ALL[id]["class"] == "pet")
+	for id: String in orders:
+		for other: String in orders:
+			if id != other and Abilities.ALL[id]["spell"] == Abilities.ALL[other]["spell"]:
+				for phrase: String in Abilities.ALL[id]["voice"]:
+					for rival: String in Abilities.ALL[other]["voice"]:
+						if phrase.get_slice(",", 0) == rival.get_slice(",", 0):
+							t.check(_tail(phrase).length() < 2 or _tail(phrase) != _tail(rival), "«%s» and «%s» do not rhyme" % [phrase, rival])
+	# Talk that was heard as an order is known as talk, but only while there is somebody to order.
+	for pair: Array in [["dead_stay", "мертвецы на месте"], ["dead_heel", "мертвецы ко мне лезут"], ["familiar_attack", "дух отвлёкся"], ["familiar_attack", "дух захватывает"]]:
+		t.check(pair[1] in Phrases.grammar("wizard", Callable(), [pair[0]]) and pair[1] not in Phrases.grammar("wizard"), "«%s» is talk, not an order" % pair[1])
 	for id: String in Grimoire.ALL:
 		for phrase: String in Phrases._ways(id):
 			t.check(not Array(Abilities.normal(phrase).split(" ")).any(func(word: String) -> bool: return word in Phrases.NOT), "%s: «%s» has no «не» in it" % [id, phrase])
@@ -182,6 +196,15 @@ func _book() -> void:
 	var grammar := Phrases.grammar("wizard", Callable(), ["web"])
 	t.check("нити свяжите" in grammar and "молния ударь" in grammar and grammar.size() < 700, "the narrow recogniser knows them all: %d phrases" % grammar.size())
 	t.groups_done += 1
+
+
+## How a phrase ends for the ear, from its last vowel: «взять» and «ждать» both end in «ать».
+static func _tail(phrase: String) -> String:
+	var heard := Abilities.normal(phrase).replace("я", "а").replace("ю", "у")
+	var from := heard.length() - 1
+	while from > 0 and heard[from] not in "аеиоуыэ":
+		from -= 1
+	return heard.substr(from)
 
 
 func _listener() -> Voice:
@@ -628,6 +651,27 @@ func _window() -> void:
 	t.check(sim.charms.size() == 1 and sim.charms[0]["id"] == "web" and wizard.slots[1] == full[1] - 1 and sim.charms[0]["at"].distance_to(guard.position) < 2.5, "the web falls where the hero looked: %s" % [sim.charms])
 	sim.Powers.end_concentration(sim, wizard, "")
 	_rest(wizard)
+
+	# A companion hears its master as long as it is here, and nobody else's words.
+	_heard.clear()
+	await _say("дух отвлеки")
+	t.check(_kinds("pet").is_empty() and _view._spoken.note != "" and sim.actors[seat].slots == full, "an order to nobody is only talk: " + _view._spoken.note)
+	wizard.studied.append("find_familiar")
+	var bird: Node = Following.make(sim, wizard, "familiar", "owl")
+	bird.order = "heel"
+	Following.settle(sim, bird, wizard, wizard.position, true)
+	await _until(func() -> bool: return "familiar_attack" in _view.quick_spells())
+	await _point_at(guard.position + Vector3(0, 1.1, 0))
+	for word: Array in [["дух отвлеки", "attack"], ["помощник ко мне", "heel"], ["помощник отвлеки", "attack"], ["дух ко мне", "heel"]]:
+		_rest(wizard)
+		await _say(word[0])
+		await _until(func() -> bool: return bird.order == word[1])
+		t.check(bird.order == word[1] and (word[1] == "heel" or bird.quarry == 100), "said aloud «%s», it does: %s" % [word[0], bird.order])
+	_rest(wizard)
+	await _say("дух отвлеки", "не дух отвлеки")
+	await _say("скакун бей")
+	await _say("мёртвые взять")
+	t.check(bird.order == "heel" and wizard.slots == full, "«не» and the orders of others move nobody: " + bird.order)
 
 	await _say("щит прикрой")
 	t.check(sim.actors[seat].react == "first" and sim.actors[seat].slots == full, "«Щит» only sets the reaction: " + sim.actors[seat].react)

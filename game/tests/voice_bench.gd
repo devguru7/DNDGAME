@@ -6,7 +6,9 @@ extends SceneTree
 ##     --script res://tests/voice_bench.gd -- slice=0/4 snr=10
 ##
 ## list.json: [[file without .wav, ability or "" for talk, class, text, speaker, spells on the
-## four quick keys (may be left out)], ...].
+## four quick keys and orders to companions who are here (may be left out)], ...].
+## tools/voice/clips.py makes both out of what plan=<path> writes: everything the game listens
+## for, as [[ability or "" for talk, class, text, spells and orders], ...]; plan needs no sound.
 ## snr=N mixes in the game's own battle sounds N decibels below the voice. live=1 feeds
 ## the sound at the speed of speech and measures the wait from the end of the phrase.
 ## mic=<sink> plays the clips into that PulseAudio sink instead, and the game listens to the
@@ -19,6 +21,10 @@ extends SceneTree
 const Voice := preload("res://voice/voice.gd")
 const Sfx := preload("res://view/sfx.gd")
 const Phrases := preload("res://voice/phrases.gd")
+const Abilities := preload("res://core/abilities.gd")
+const Grimoire := preload("res://core/grimoire.gd")
+const GrimoireView := preload("res://view/grimoire_view.gd")
+const C := preload("res://core/config.gd")
 
 var _voice: Voice
 var _queue := PackedVector2Array()
@@ -35,7 +41,10 @@ func _option(name: String, other: String) -> String:
 
 
 func _initialize() -> void:
-	if _option("replay", "") != "":
+	if _option("plan", "") != "":
+		FileAccess.open(_option("plan", ""), FileAccess.WRITE).store_string(JSON.stringify(_plan()))
+		quit(0)
+	elif _option("replay", "") != "":
 		_replay(_option("replay", ""))
 	else:
 		_run()
@@ -53,6 +62,26 @@ func _replay(files: String) -> void:
 	for note: Array in notes:
 		print("  ", note)
 	quit(0)
+
+
+## Every formula with the longest list of others it can meet in a real game, and the talk of
+## voice_negatives.txt for every class with all its companions around.
+static func _plan() -> Array:
+	var out := []
+	for kind: String in C.CASTERS:
+		var laid: Array = GrimoireView.LAID.get(kind, [])
+		var able := Grimoire.list_of(kind).filter(func(id: String) -> bool: return Grimoire.ALL[id]["shape"] != "auto")
+		var orders := Abilities.ALL.keys().filter(func(id: String) -> bool: return Abilities.ALL[id]["class"] == "pet" and Abilities.ALL[id]["spell"] in able)
+		for id: String in Phrases.spoken(kind, able + orders):
+			var keys: Array = laid
+			if id in able and id not in laid:
+				var from := able.find(id)
+				keys = range(Grimoire.KEYS).map(func(step: int) -> String: return able[(from + step * 3) % able.size()])
+			for text: String in Phrases.entry(id)["voice"]:
+				out.append([id, kind, text, keys + orders])
+		for text: String in FileAccess.get_file_as_string("res://tests/voice_negatives.txt").split("\n", false):
+			out.append(["", kind, text, laid + orders])
+	return out
 
 
 static func _keys(clip: Array) -> Array:
