@@ -373,7 +373,7 @@ func press(other: bool) -> bool:
 			_warned = Time.get_ticks_msec() / 1000.0
 			view._hud.toast("В огне окажутся: %s. Ещё раз — всё равно читать" % ", ".join(caught))
 			return false
-	view.client.send_command("item", {"do": "use", "id": thing["id"], "target": view._thirsty() if use == "drink" or spell == "cure" else aim["ally"] if spell in ["bless", "haste"] else aim["target"], "rope": aim["rope"], "aim": aim["aim"]})
+	view.client.send_command("item", {"do": "use", "id": thing["id"], "target": view._aiming.thirsty(aim) if use == "drink" or spell == "cure" else aim["ally"] if spell in ["bless", "haste"] else aim["target"], "rope": aim["rope"], "aim": aim["aim"]})
 	return false
 
 

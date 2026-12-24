@@ -23,8 +23,8 @@ const Marker := preload("res://view/marker.gd")
 const Landing := preload("res://core/landing.gd")
 const Reach := preload("res://core/reach.gd")
 const Abilities := preload("res://core/abilities.gd")
+const Aiming := preload("res://view/aiming.gd")
 const Spoken := preload("res://view/spoken.gd")
-const Cover := preload("res://core/cover.gd")
 const Footing := preload("res://core/footing.gd")
 const Bard := preload("res://sim/bard.gd") # only the shape of the pattern: the page and the server must agree
 const Druid := preload("res://sim/druid.gd") # and of the druid's places, for the same reason
@@ -78,6 +78,7 @@ var figures: Dictionary = {}
 var _hud := Hud.new()
 var _sfx := Sfx.new()
 var _predictor := Predictor.new()
+var _aiming := Aiming.new()
 var _magic := SorcererView.new()
 var _abyss := WarlockView.new()
 var _blood := KinView.new()
@@ -145,6 +146,7 @@ func setup(main_node: Node, client_node: Node, host_info: Dictionary) -> void:
 	add_child(_marker)
 	add_child(_floats)
 	_floats.setup(figures, _camera)
+	_aiming.setup(self)
 	add_child(_spoken)
 	_spoken.setup(self)
 	add_child(_magic)
@@ -251,21 +253,6 @@ func _my_id() -> int:
 
 func _is_foe(figure: Node) -> bool:
 	return C.MONSTERS.has(figure.data.get("kind", "")) and not figure.data["dead"] and not figure.data["captured"]
-
-
-## Living enemy closest to a point and at arm's length from it.
-func _foe_near(at: Vector3) -> int:
-	var best := 0
-	var nearest := INF
-	for id: int in figures:
-		var figure: Node = figures[id]
-		if not _is_foe(figure) or not Reach.near(at, figure.position, _tome._body(figure)):
-			continue
-		var distance := Reach.flat(at, figure.position) - _tome._body(figure)
-		if distance < nearest:
-			best = id
-			nearest = distance
-	return best
 
 
 func _my_state() -> Dictionary:
@@ -1462,7 +1449,7 @@ func _key(event: InputEventKey) -> void:
 			_gift(event.shift_pressed)
 		"potion":
 			if playing and not _my_state().is_empty():
-				client.send_command("skill", {"n": 5, "alt": false, "target": _thirsty(), "aim": Vector3.ZERO})
+				client.send_command("skill", {"n": 5, "alt": false, "target": _aiming.thirsty(_aim), "aim": Vector3.ZERO})
 		"item":
 			if playing and not _my_state().is_empty() and client.snap.get("phase", "") == "running":
 				if _gear.press(event.shift_pressed):
@@ -1630,51 +1617,12 @@ func _strike() -> void:
 func _attack(aim: Dictionary) -> void:
 	client.send_command("attack", {"target": aim["target"], "rope": aim["rope"], "brace": aim["brace"], "aim": aim["aim"]})
 	if _predictor.active() and _my_state().get("attack_ready", 0) <= _estimated_tick() and _my_state().get("pact", {}).get("beams", 0) == 0:
-		figures[_my_id()].swing("beam" if _beaming() else _blade_now(aim))
+		figures[_my_id()].swing("beam" if _beaming() else _aiming.blade_now(aim))
 
 
 ## Whether the left button looses the warlock's beams.
 func _beaming() -> bool:
 	return _my_state()["kind"] == "warlock" and _my_state()["weapon"] == "beam"
-
-
-## Which of the ranger's blades the server is about to use, or "" for the bow and for others.
-func _blade_now(aim: Dictionary) -> String:
-	var state := _my_state()
-	if state["kind"] != "ranger" or not _at_blades(state, aim):
-		return ""
-	return "curved" if aim["rope"] or int(state["combo"]) % 2 == 1 else "straight"
-
-
-## Whether the ranger's blades get to what is aimed at: the server asks the same of core/reach.gd.
-func _at_blades(state: Dictionary, aim: Dictionary) -> bool:
-	var at: Vector3 = state["pos"]
-	if figures.has(aim["target"]):
-		var foe: Node = figures[aim["target"]]
-		return Reach.strikes(get_world_3d().direct_space_state, at, _eye_at(state), _way(), foe.position, _tome._eye(foe), _tome._body(foe))
-	if aim["rope"]:
-		return Reach.rope(at)
-	return aim["brace"] != "" and Reach.thing(at, Map.BRACES[aim["brace"]]["point"])
-
-
-## Whom a healing touch is for: the aimed companion, then one lying within reach, then the
-## hero, and when the hero is whole, the worst wounded of those within reach.
-func _touched(aim: Dictionary) -> int:
-	if aim["ally"] != 0:
-		return aim["ally"]
-	var near := _lying()
-	if near != 0:
-		return near
-	var mine := _my_state()
-	var best := _my_id()
-	if mine["hp"] >= mine["max_hp"]:
-		var missing := 0
-		for id: int in figures:
-			var data: Dictionary = figures[id].data
-			if id != _my_id() and C.HEROES.has(data["kind"]) and data["hp"] > 0 and data["max_hp"] - data["hp"] > missing and Reach.near(mine["pos"], data["pos"]):
-				missing = data["max_hp"] - data["hp"]
-				best = id
-	return best
 
 
 ## An ability that needs no place on the floor.
@@ -1684,11 +1632,11 @@ func _use(number: int, alt: bool, aim: Dictionary) -> void:
 	if kind == "priest" and number == 4 and target == 0:
 		target = aim["target"]
 	if kind == "druid" and number == 4 or kind == "paladin" and number == 2 and not alt or kind == "ranger" and number == 4 and alt:
-		target = _touched(aim)
+		target = _aiming.touched(aim)
 	elif kind == "paladin" and number == 4 and alt or kind == "ranger" and number == 2 and alt:
 		target = aim["ally"]
 	if (kind == "fighter" or kind in ["barbarian", "monk"] and number == 1) and target == 0:
-		target = _foe_near(figures[_my_id()].position)
+		target = _aiming.foe_near(figures[_my_id()].position)
 	client.send_command("skill", {"n": number, "alt": alt, "target": target, "aim": aim["aim"]})
 
 
@@ -1824,22 +1772,6 @@ func _drop_held() -> void:
 	_marker.finish()
 
 
-## Whom a potion is for: a companion on the floor beside the hero, then the aimed one.
-func _thirsty() -> int:
-	var near := _lying()
-	return near if near != 0 else _aim["ally"]
-
-
-## A companion on the ground at arm's length, or 0.
-func _lying() -> int:
-	var me := _my_state()
-	for id: int in figures:
-		var other: Dictionary = figures[id].data
-		if id != _my_id() and C.HEROES.has(other["kind"]) and not other["dead"] and other["hp"] <= 0 and Reach.near(me["pos"], other["pos"]):
-			return id
-	return 0
-
-
 ## The player's own book rises at once; the others see it through the server.
 func _show_focus(delta: float) -> void:
 	var state := hero()
@@ -1890,7 +1822,7 @@ func _show_spoken(id: String, aim: Dictionary, yaw: float) -> void:
 	_shown = {}
 	var friend: int = aim["ally"] if entry["aim"] in ["ally", "any", "friend"] else 0
 	if entry["aim"] == "ally" and friend == 0:
-		friend = _touched(aim) if id in ["cure_wounds", "lay_on_hands", "ranger_healing"] else _my_id()
+		friend = _aiming.touched(aim) if id in ["cure_wounds", "lay_on_hands", "ranger_healing"] else _my_id()
 	var target: int = friend if friend != 0 else (aim["target"] if entry["aim"] in ["foe", "any"] else 0)
 	if figures.has(target):
 		_marker.ring(figures[target].position, 0.6, Color(0.6, 0.95, 1.0) if target == friend else Color(1.0, 0.7, 0.2))
@@ -2287,102 +2219,6 @@ func _physics_process(_delta: float) -> void:
 
 # --- per frame ----------------------------------------------------------------
 
-## What the crosshair points at. The server checks reach and line of fire again.
-func _update_aim() -> void:
-	_aim = {"target": 0, "ally": 0, "rope": false, "brace": "", "aim": Vector3.ZERO, "blocked": false}
-	var me: Node = figures.get(_my_id())
-	if me == null or master:
-		return
-	var origin := _camera.global_position
-	var direction := -_camera.global_basis.z
-	var space := get_world_3d().direct_space_state
-	# Both cameras reach equally far: distances count from the hero, not from the lens.
-	var behind := origin.distance_to(me.position + Vector3(0, Forms.eyes(me.data) + 0.1, 0))
-	var beast: String = me.data.get("form", "")
-	var sight := float(Arms.ALL["shortbow"]["far"]) + behind
-	var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(origin, origin + direction * sight, C.SOLID))
-	_aim["aim"] = origin + direction * (40.0 + behind) if wall.is_empty() else wall["position"]
-	var end := origin + direction * (sight if wall.is_empty() else origin.distance_to(wall["position"]) + 0.3)
-	var goal := Vector3.ZERO
-	var nearest := INF
-	for id: int in figures:
-		var figure: Node = figures[id]
-		if not _is_foe(figure) or not figure.visible and me.position.distance_to(figure.position) > C.EARSHOT: # in magical darkness only the nearest are heard
-			continue
-		var body: Dictionary = C.MONSTERS[figure.data["kind"]]
-		var top: float = 3.0 if figure.data["kind"] == "keeper" else 1.8
-		var near := Geometry3D.get_closest_points_between_segments(origin, end, figure.position + Vector3(0, 0.3, 0), figure.position + Vector3(0, top, 0))
-		if near[0].distance_to(near[1]) < float(body["radius"]) + 0.15 and origin.distance_to(near[0]) < nearest:
-			nearest = origin.distance_to(near[0])
-			_aim["target"] = id
-			goal = figure.position + Vector3(0, 1.5, 0)
-	var closest := INF
-	for id: int in figures:
-		var figure: Node = figures[id]
-		if id == _my_id() or C.MONSTERS.has(figure.data.get("kind", "")) or figure.data["dead"] or _pets.underfoot(figure):
-			continue
-		var low: bool = figure.data["prone"]
-		var small: bool = figure.kind == "familiar" # looked straight at, or it is not meant
-		var near := Geometry3D.get_closest_points_between_segments(origin, end, figure.position + Vector3(0, 0.2, 0), figure.position + Vector3(0, 0.4 if low else Forms.height(figure.data), 0))
-		if small:
-			var middle: Vector3 = figure.eyes_at(0.2)
-			near = PackedVector3Array([Geometry3D.get_closest_point_to_segment(middle, origin, end), middle])
-		if near[0].distance_to(near[1]) < (0.3 if small else 1.0 if low else 0.6) and origin.distance_to(near[0]) < closest:
-			closest = origin.distance_to(near[0])
-			_aim["ally"] = id
-	var mission: Dictionary = client.snap.get("mission", {})
-	var braces: Dictionary = mission.get("braces", {})
-	var rope_there: bool = client.snap.get("cargo", "") == "intact"
-	var arm := Arms.left(me.data["kind"], me.data["weapon"]) if beast == "" else ""
-	var picks: bool = me.data["kind"] == "ranger" # between blade and bow, by the distance
-	var spoken: bool = arm != "" and Arms.ALL[arm].has("save") # holy light and words ignore cover and hemp
-	var hemp: bool = Forms.ALL[beast]["harm"] == "slashing" if beast != "" else not spoken and Arms.ALL[arm]["harm"] != "bludgeoning" # fists and a bite in passing cannot hurt it either
-	if _aim["target"] == 0 and rope_there and hemp and Geometry3D.get_closest_point_to_segment(C.ROPE_POINT, origin, end).distance_to(C.ROPE_POINT) < 0.55:
-		_aim["rope"] = true
-		goal = C.ROPE_POINT
-	if _aim["target"] == 0 and not _aim["rope"]:
-		for id: String in braces:
-			var point: Vector3 = Map.BRACES[id]["point"]
-			if braces[id] > 0 and Geometry3D.get_closest_point_to_segment(point, origin, end).distance_to(point) < 0.45:
-				_aim["brace"] = id
-				goal = point
-	# A sword also finds the one reachable thing in front of the hero.
-	var blade: bool = beast != "" or picks or not Arms.ALL[arm].has("far")
-	if blade and _aim["target"] == 0 and not _aim["rope"] and _aim["brace"] == "":
-		var foe := _foe_near(me.position)
-		if foe != 0 and (not picks or Reach.ahead(me.position, _way(), figures[foe].position)): # an arrow is not spent on whoever stands behind
-			_aim["target"] = foe
-			goal = figures[foe].position + Vector3(0, 1.5, 0)
-		elif rope_there and hemp and Reach.rope(me.position):
-			_aim["rope"] = true
-			goal = C.ROPE_POINT
-		else:
-			for id: String in braces:
-				var point: Vector3 = Map.BRACES[id]["point"]
-				if braces[id] > 0 and Reach.thing(me.position, point):
-					_aim["brace"] = id
-					goal = point
-	if goal != Vector3.ZERO:
-		var eye: Vector3 = me.position + Vector3(0, Forms.eyes(me.data), 0)
-		_aim["blocked"] = not space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, goal, C.SOLID)).is_empty()
-		if figures.has(_aim["target"]) and not _aim["blocked"] and not spoken:
-			var foe: Node3D = figures[_aim["target"]]
-			_aim["cover"] = Cover.behind(space, eye, foe.position, 1.5 if foe.kind == "keeper" else 1.0)
-			if _aim["cover"] == 0 and (not _at_blades(me.data, _aim) if picks else Arms.shoots(arm)):
-				var others: Array = []
-				for id: int in figures:
-					var other: Dictionary = figures[id].data
-					if id != _my_id() and id != _aim["target"] and other["hp"] > 0 and not other["dead"] and not other["captured"] and not other["prone"]:
-						others.append([figures[id].position, C.MONSTERS.get(other["kind"], Forms.of(other)).get("radius", C.ACTOR_RADIUS), Forms.height(other)])
-				if Cover.between(eye, foe.position + Vector3(0, 1.2, 0), others):
-					_aim["cover"] = Cover.HALF
-
-
-## Where the hero looks, over the floor.
-func _way() -> Vector3:
-	return Vector3(-sin(_yaw), 0, -cos(_yaw))
-
-
 ## The eyes of a body where the server has it.
 func _eye_at(state: Dictionary) -> Vector3:
 	return state["pos"] + Vector3(0, Forms.eyes(state), 0)
@@ -2415,7 +2251,7 @@ func _process(delta: float) -> void:
 		for id: int in figures:
 			var gap: Vector3 = _camera.global_position - figures[id].position
 			figures[id].set_near(id != _my_id() and int(figures[id].data.get("rider", 0)) != _my_id() and Vector2(gap.x, gap.z).length() < 1.0 and gap.y > -0.5 and gap.y < 3.0)
-	_update_aim()
+	_aim = _aiming.look()
 	_show_held(delta)
 	_show_focus(delta)
 	_magic.refresh()
@@ -2882,7 +2718,7 @@ func _abilities(state: Dictionary, tick: float) -> String:
 		"ranger":
 			var dog: Dictionary = figures[C.HOUND_ID + _my_id()].data if figures.has(C.HOUND_ID + _my_id()) else {}
 			return "ЛКМ %s%s    %s Метка%s    %s Лозы: %s (Shift — Скороход)    %s Шипы (Shift — тихо)    %s Пёс%s (Shift — лечить)    %s" % [
-				"Клинки" if _at_blades(state, _aim) else "Лук ×%d" % state["arrows"], main, k.call(1), bonus, k.call(2), "ДА" if state["snaring"] else "нет", k.call(3), k.call(4),
+				"Клинки" if _aiming.at_blades(state, _aim) else "Лук ×%d" % state["arrows"], main, k.call(1), bonus, k.call(2), "ДА" if state["snaring"] else "нет", k.call(3), k.call(4),
 				"" if dog.is_empty() else " лежит" if dog["hp"] <= 0 else ": взять" if _aim["target"] != 0 else ": ждать" if dog["order"] == "heel" else ": ко мне", dodge]
 		"paladin":
 			return "ЛКМ %s%s    %s %s кара: %s (Shift — другая)    %s Руки: %d HP%s    %s Освятить    %s Приказ (Shift — Щит веры)    %s" % [Arms.ALL["longsword"]["name"], main, k.call(1), str(C.SMITES[state["smite"]]["short"]).capitalize(),

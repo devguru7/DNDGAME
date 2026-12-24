@@ -422,7 +422,7 @@ func _place_new(shown: Dictionary, id: String, circle: int, state: Dictionary, a
 		"ally":
 			var friend: int = aim["ally"] if aim["ally"] != 0 else state["id"]
 			if aim["ally"] == 0 and (spell.get("other", false) or spell.get("dying", false)):
-				friend = view._lying() if spell.get("dying", false) and view._lying() != 0 else friend
+				friend = view._aiming.lying() if spell.get("dying", false) and view._aiming.lying() != 0 else friend
 			shown["target"] = friend
 			shown["reason"] = _friend(me, friend, spell, id)
 			if shown["reason"] == "":

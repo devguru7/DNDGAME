@@ -101,7 +101,7 @@ func _blades() -> void:
 		var aim := {"target": GUARD, "ally": 0, "rope": false, "brace": "", "aim": guard.eye(), "blocked": false}
 		_view._aim = aim
 		var said: String = _view._abilities(_view._my_state(), 0.0)
-		var blade: String = _view._blade_now(aim)
+		var blade: String = _view._aiming.blade_now(aim)
 		hero.attack_ready_at = 0
 		hero.arrows = 9
 		var why: String = sim.command(hero.id, "attack", aim)
@@ -146,7 +146,7 @@ func _hands() -> void:
 		t.check(sim.mission.key_beside(sim, hero) == case[1] and words.call().contains("ключи стража") == case[1], "the keys %s away: '%s'" % [case[0], words.call()])
 		await _stand(GUARD, here + Vector3(0, 0, 5))
 		await _stand(9, here + case[0])
-		t.check((sim.Powers.dying_beside(sim, hero) == friend) == case[1] and _view._dying_near(_view._my_state()) == case[1] and (_view._lying() == 9) == case[1], "the dying %s away: %s" % [case[0], _view._dying_near(_view._my_state())])
+		t.check((sim.Powers.dying_beside(sim, hero) == friend) == case[1] and _view._dying_near(_view._my_state()) == case[1] and (_view._aiming.lying() == 9) == case[1], "the dying %s away: %s" % [case[0], _view._dying_near(_view._my_state())])
 	sim.remove_hero(9)
 	sim.things.clear() # whatever the mission has laid by the gate
 	var corner := Vector3(-12, 0, Map.GATE_HALF)

@@ -196,16 +196,16 @@ func _healing_touch(actor: Node) -> void:
 	var seen := func(id: int, hp: int) -> bool: return _view.figures.has(id) and _view.figures[id].data["hp"] == hp
 	actor.hp = actor.max_hp
 	await _until(func() -> bool: return seen.call(9, 1) and seen.call(8, 12) and seen.call(actor.id, actor.max_hp))
-	t.check(_view._touched(nobody) == 8, "%s, whole: the touch goes to the worst wounded within reach (%d)" % [actor.kind, _view._touched(nobody)])
-	t.check(_view._touched({"ally": 7, "target": 0}) == 7, "whoever is aimed at comes first")
+	t.check(_view._aiming.touched(nobody) == 8, "%s, whole: the touch goes to the worst wounded within reach (%d)" % [actor.kind, _view._aiming.touched(nobody)])
+	t.check(_view._aiming.touched({"ally": 7, "target": 0}) == 7, "whoever is aimed at comes first")
 	actor.hp -= 1
 	await _until(func() -> bool: return seen.call(actor.id, actor.max_hp - 1))
-	t.check(_view._touched(nobody) == actor.id, "a scratched healer without an aim still means himself")
+	t.check(_view._aiming.touched(nobody) == actor.id, "a scratched healer without an aim still means himself")
 	sim.actors[7].hp = 0
 	sim.actors[7].dying = true
 	sim.actors[7].next_death_save = sim.tick + 9999
 	await _until(func() -> bool: return seen.call(7, 0))
-	t.check(_view._touched(nobody) == 7, "but never before somebody who is dying")
+	t.check(_view._aiming.touched(nobody) == 7, "but never before somebody who is dying")
 	for id in [7, 8, 9]:
 		sim.remove_hero(id)
 	await _frames(6)
