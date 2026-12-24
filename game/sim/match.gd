@@ -1568,6 +1568,8 @@ func snapshot(for_master: bool, seat: int = -1, list: Array[Dictionary] = bodies
 		warnings.append({"id": hazard["id"], "kind": hazard["kind"], "from": hazard["from"], "dir": hazard["dir"],
 			"length": hazard["length"], "width": hazard["width"], "until": hazard["until"], "rise": hazard.get("rise", 0.0),
 			"locked": tick >= int(hazard.get("lock_at", 0))})
+		if hazard.has("climb"):
+			warnings[-1]["climb"] = hazard["climb"]
 	for actor_id: int in ids:
 		var caster: Actor = actors[actor_id]
 		if caster.conc.get("kind", "") == "ice":

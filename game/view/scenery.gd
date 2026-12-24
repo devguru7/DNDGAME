@@ -131,6 +131,30 @@ func _clipped(from: Vector3, dir: Vector3, length: float) -> float:
 	return length if hit.is_empty() else start.distance_to(hit["position"])
 
 
+## The middle of the strip under an arrow, from the feet of the shooter on. Where that would sink into the floor it
+## lies on the floor: the arrow is still over it.
+static func strip(from: Vector3, way: Vector3, length: float) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var parts := maxi(1, ceili(length / 0.5))
+	for i in parts + 1:
+		var point := from + way * (length * i / parts)
+		point.y = maxf(point.y, Map.height_at(point.x, point.z)) + 0.08
+		out.append(point)
+	return out
+
+
+func _ribbon(middle: PackedVector3Array, side: Vector3) -> ArrayMesh:
+	var points := PackedVector3Array()
+	for point: Vector3 in middle:
+		points.append_array([point - side, point + side])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLE_STRIP, arrays)
+	return mesh
+
+
 func _fan(radius: float, degrees: float) -> ArrayMesh:
 	var points := PackedVector3Array()
 	var steps := 12
@@ -183,6 +207,10 @@ func _draw_hazards(list: Array) -> void:
 		mark.rotation = Vector3(0, atan2(-dir.z, dir.x), 0)
 		if kind == "sector":
 			mark.position = from + Vector3(0, 0.08, 0)
+			continue
+		if hazard.has("climb"): # the new way: as wide as it is dangerous, as long as the arrow flies
+			mark.transform = Transform3D.IDENTITY
+			mark.mesh = _ribbon(strip(from, Vector3(dir.x, hazard["climb"], dir.z).normalized(), length), Vector3(-dir.z, 0, dir.x) * width / 2)
 			continue
 		if kind == "aim":
 			length = _clipped(from, dir, length)

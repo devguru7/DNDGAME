@@ -8,6 +8,7 @@ extends RefCounted
 
 const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
+const Combat := preload("res://core/combat.gd")
 const Rules := preload("res://core/rules.gd")
 const Reach := preload("res://core/reach.gd")
 const Cover := preload("res://core/cover.gd")
@@ -17,6 +18,7 @@ const Tempo := preload("res://sim/tempo.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Blows := preload("res://sim/blows.gd")
 const Powers := preload("res://sim/powers.gd")
+const Flight := preload("res://sim/flight.gd")
 const Hand := preload("res://sim/hand.gd")
 const Gear := preload("res://sim/gear.gd")
 const Kindred := preload("res://sim/kindred.gd")
@@ -108,7 +110,30 @@ static func start_aim(m: Node, body: Actor, target: Actor) -> void:
 	_warn(m, {"kind": move["warns"], "owner": body.id, "from": body.position, "dir": body.forward(), "length": move["length"], "width": move["width"],
 		"until": body.windup_until, "lock_at": body.windup_until - int(move["lock"]), "target": target.id if target != null else 0,
 		"rise": (target.position.y - body.position.y) if target != null else 0.0})
+	_points(m, body, m.hazards[-1], target)
 	m.emit("aim", {"actor": body.id, "until": body.windup_until})
+
+
+## In the new way an arrow has a height, and the strip on the floor tells the truth of it. "flies": where the arrow goes,
+## from eye to eye, "climb": how many metres up a metre along the floor the strip goes, from feet to feet. target:
+## null for nobody, straight ahead then.
+static func _points(m: Node, body: Actor, hazard: Dictionary, target: Actor) -> void:
+	if m.combat != Combat.NEW:
+		return
+	var off := maxf(body.flat_distance(target.position), 0.5) if target != null else 1.0
+	hazard["climb"] = (target.position.y - body.position.y) / off if target != null else 0.0
+	hazard["flies"] = (hazard["dir"] + Vector3(0, (Flight.sights(target).y - body.eye().y) / off if target != null else 0.0, 0)).normalized()
+	_measure(m, body, hazard)
+
+
+## The strip is as long as the arrow would fly now: a wall and a wall of wind stop both.
+static func _measure(m: Node, body: Actor, hazard: Dictionary) -> void:
+	hazard["length"] = body.eye().distance_to(_past_all(m, body, hazard)["to"])
+
+
+## The way of the arrow when nobody is in it.
+static func _past_all(m: Node, body: Actor, threat: Dictionary) -> Dictionary:
+	return Flight.arrow(m, body, threat["flies"], body.move("attack")["length"], [])
 
 
 static func start_wave(m: Node, body: Actor, direction: Vector3, target: int) -> void:
@@ -172,6 +197,10 @@ static func advance(m: Node) -> void:
 			if target != null and target.in_fight():
 				body.face_towards(target.position)
 				hazard["dir"] = body.forward()
+				if hazard["kind"] == "aim":
+					_points(m, body, hazard, target)
+		if hazard.has("flies"): # a wall of wind may rise after it is fixed
+			_measure(m, body, hazard)
 		if m.tick >= hazard["until"] and hazard["kind"] != "sector":
 			due.append(hazard)
 		else:
@@ -225,10 +254,18 @@ static func _in_arc(m: Node, body: Actor) -> Array[Actor]:
 	return out
 
 
-## The first one on the line; whoever has charmed the shooter stops the arrow too, unhurt.
+## The first one on the line. In the old way it has no height, and whoever has charmed the shooter stops the arrow
+## too, unhurt. In the new way the arrow flies: whoever stands above it or below it is not met, nor anybody behind a
+## wall of wind.
 static func _in_line(m: Node, body: Actor, threat: Dictionary) -> Array[Actor]:
 	var move := body.move("attack")
 	var out: Array[Actor] = []
+	if m.combat == Combat.NEW:
+		var seen: Array = m._party().filter(func(actor: Actor) -> bool: return m.line_clear(body.eye(), actor.eye()))
+		var met: Variant = Flight.arrow(m, body, threat["flies"], move["length"], seen, move["width"] / 2)["by"]
+		if met != null:
+			out.append(m.actors[met])
+		return out
 	var nearest: float = move["length"]
 	for actor: Actor in m._party():
 		var at: Vector2 = m.along(body.position, threat["dir"], actor.position)
@@ -280,12 +317,27 @@ static func _arrow(m: Node, body: Actor, threat: Dictionary, victims: Array[Acto
 	body.windup_until = 0
 	var move := body.move("attack")
 	var victim: Actor = null if victims.is_empty() else victims[0]
+	if m.combat == Combat.NEW:
+		var past := _past_all(m, body, threat) if victim == null else {}
+		m.emit("arrow", {"actor": body.id, "from": body.eye(), "to": past["to"] if victim == null else Flight.sights(victim)})
+		if victim == null:
+			Flight.lost(m, body, past)
+		else:
+			_wounds(m, body, victim, {}) # the wind has had its chance on the way
+		return
 	var to: Vector3 = victim.eye() if victim != null else body.eye() + (threat["dir"] as Vector3) * float(move["length"])
 	var wall: Dictionary = m.ray(body.eye(), to)
 	m.emit("arrow", {"actor": body.id, "from": body.eye(), "to": to if wall.is_empty() else wall["position"]})
-	if victim != null and m.guard_attacks and not Ailments.charmed_by(body, victim):
+	if victim != null and not Ailments.charmed_by(body, victim):
+		_wounds(m, body, victim, {"arrow": true})
+
+
+## The arrow has got there. options: for Blows.strike.
+static func _wounds(m: Node, body: Actor, victim: Actor, options: Dictionary) -> void:
+	if m.guard_attacks:
+		var move := body.move("attack")
 		var dice_set: Array = move["dice"]
-		Blows.strike(m, body, victim, move["name"], dice_set[0], dice_set[1], dice_set[2], true, {"arrow": true})
+		Blows.strike(m, body, victim, move["name"], dice_set[0], dice_set[1], dice_set[2], true, options)
 
 
 static func _wave(m: Node, body: Actor, threat: Dictionary, victims: Array[Actor]) -> void:

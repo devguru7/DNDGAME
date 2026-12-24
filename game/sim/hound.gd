@@ -4,6 +4,8 @@ extends "res://sim/brain.gd"
 ## when there is no way, and comes back by itself.
 
 const Ranger := preload("res://sim/ranger.gd")
+const Arms := preload("res://core/arms.gd")
+const Combat := preload("res://core/combat.gd")
 const Pets := preload("res://core/pets.gd")
 
 const NEAR := 2.2 # it rests this close to its owner
@@ -163,7 +165,14 @@ func _blow(m: Node, body: Actor, prey: Actor, shoots: bool) -> void:
 		m.Blows.strike(m, body, prey, "Удар копытом", dice[0], dice[1], dice[2], false,
 			{"type": Pets.SPIRITS[body.look]["harm"], "to_hit": m.Scrolls.skill_of(m.actors[body.owner_id]) + m.Skills.PROFICIENCY})
 		return
-	if shoots:
+	if shoots and m.combat == Combat.NEW: # the first foe in its way takes the arrow, and the wind may have it
+		var course: Dictionary = m.Flight.arrow(m, body, (m.Flight.sights(prey) - body.eye()).normalized(), Arms.ALL["shortbow"]["far"], m.actors.values().filter(func(actor: Actor) -> bool: return actor.is_foe()))
+		m.emit("shot", {"actor": body.id, "from": body.eye(), "to": course["to"]})
+		m.Flight.lost(m, body, course)
+		if course["by"] == null:
+			return
+		prey = m.actors[course["by"]]
+	elif shoots:
 		m.emit("shot", {"actor": body.id, "from": body.eye(), "to": prey.at_height(1.2)})
 	m.Blows.strike(m, body, prey, body.stats["bow"] if shoots else body.stats["weapon"], dice[0], dice[1], dice[2], shoots,
 		{"type": "piercing"} if shoots else {"type": body.stats["harm"], "arm": body.stats.get("arm", "")})

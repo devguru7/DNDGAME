@@ -2,6 +2,7 @@ extends RefCounted
 ## The new way of fighting (core/combat.gd): the path of whatever a hero sends flying where the
 ## player looks, and whom it meets. The server decides with it and the screen promises by it before the
 ## shot, with the same bodies, the same fall and the same trembling hand. Its numbers are in core/hand.gd.
+## The arrows of the lookout and of the raised dead go the same way, only nobody's hand points them.
 
 const C := preload("res://core/config.gd")
 const Forms := preload("res://core/forms.gd")
@@ -41,6 +42,12 @@ static func body(id: Variant, kind: String, foot: Vector3, prone: bool) -> Dicti
 	var tall: float = LYING if prone else float(stats.get("stature", Forms.TALL))
 	return {"id": id, "low": foot + Vector3(0, minf(radius, tall / 2 - 0.01), 0), "high": foot + Vector3(0, maxf(tall - radius, tall / 2 + 0.01), 0),
 		"radius": radius, "dex": int(stats["dex_save"])}
+
+
+## The same of a hero or of whoever follows one, before an arrow that is not pointed by a hand: aside,
+## metres from the whole body, as tall as it is now, that are still a hit.
+static func figure(id: int, foot: Vector3, tall: float, prone: bool, aside: float) -> Dictionary:
+	return {"id": id, "low": foot, "high": foot + Vector3(0, LYING if prone else tall, 0), "radius": aside, "dex": 0}
 
 
 ## The same of a rope or a lock.
