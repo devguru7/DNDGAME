@@ -270,7 +270,7 @@ func _known() -> void:
 	Magic._hold(sim, sim.actors[HERO], "wind_wall", 3, [], {"at": sim.actors[HERO].position + Vector3(0.6, 0, 0), "dir": Vector3(0, 0, 1)})
 	sim.take_events()
 	sim.actors[GUARD].stats["moves"] = C.MONSTERS["lookout"]["moves"] # the guard with a borrowed bow
-	sim._loose(sim.actors[GUARD], {"dir": Vector3(-1, 0, 0)})
+	sim.Threats.come_true(sim, sim.actors[GUARD], {"kind": "aim", "dir": Vector3(-1, 0, 0)})
 	t.check(_told(sim, "grim_guard").get("spell", "") == "wind_wall", "the arrow of a lookout is an arrow too")
 	sim.get_parent().queue_free()
 	t.groups_done += 1

@@ -118,12 +118,12 @@ func _parties() -> void:
 		sim.brains.clear()
 		sim.hazards.clear()
 		keeper = _still(sim, keeper)
-		sim.start_swing(keeper, sim.actors[1])
+		sim.Threats.start_swing(sim, keeper, sim.actors[1])
 		sim.dice.script_faces([19, 4, 4])
 		var blow: Dictionary = _steps(sim, 34).filter(func(event: Dictionary) -> bool: return event["kind"] == "attack")[0]["data"]
 		t.check(blow["damage"] == wanted[2] and blow.get("might", 100) == Finale.odds(heroes)["might"], "%d heroes: 4+4+3 from the anchor is %d" % [heroes, blow["damage"]])
 		keeper = _still(sim, keeper)
-		sim.start_wave(keeper, sim.actors[1].position - keeper.position, 1)
+		sim.Threats.start_wave(sim, keeper, sim.actors[1].position - keeper.position, 1)
 		sim.dice.script_faces([4, 4, 4, 1])
 		var wave: Dictionary = _steps(sim, C.WAVE_WARNING).filter(func(event: Dictionary) -> bool: return event["kind"] == "wave")[0]["data"]
 		t.check(wave["total"] == wanted[3] and wave["victims"][0]["damage"] == wanted[3], "%d heroes: 4+4+4 from the wave is %d" % [heroes, wave["total"]])

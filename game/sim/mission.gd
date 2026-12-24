@@ -428,7 +428,7 @@ func step(match_node: Node) -> void:
 	if elapsed % C.BELL_TICKS <= 1:
 		beam_lead = C.BEAM_WARNING + (C.FOREWARNED if _known("bells") else 0)
 	if elapsed % C.BELL_TICKS == C.BELL_TICKS - beam_lead and elapsed < C.FINALE_TICKS - C.BELL_TICKS:
-		match_node.start_beam(elapsed / C.BELL_TICKS)
+		match_node.Threats.start_beam(match_node, elapsed / C.BELL_TICKS)
 	var keeper: Actor = match_node.actors.get(match_node.KEEPER_ID)
 	if keeper == null or not keeper.in_fight():
 		return
@@ -438,7 +438,7 @@ func step(match_node: Node) -> void:
 		match_node.emit("phase2", {})
 	# The reinforcement is called once the current attack is over.
 	var over: bool = turned.size() == Map.MIRRORS.size() or match_node.tick - finale_start >= C.FINALE_TICKS
-	if phase2 and not reinforced and match_node.tick >= jammed_until and not over and keeper.windup_until <= match_node.tick and not match_node.hazard_of(keeper.id, "wave"):
+	if phase2 and not reinforced and match_node.tick >= jammed_until and not over and keeper.windup_until <= match_node.tick and not match_node.Threats.hazard_of(match_node, keeper.id, "wave"):
 		reinforced = true
 		match_node.spawn_reinforcement()
 

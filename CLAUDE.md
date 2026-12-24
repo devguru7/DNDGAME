@@ -28,7 +28,7 @@
 | --- | --- |
 | `game/main.gd`, `main.tscn` | вход: меню, хост, клиент, выделенный сервер, тренировка |
 | `game/core/` | таблицы и чистые правила без сцен: `config` (классы, враги, числа), `arms` (чем бьют герои), `reach` (достаёт ли рука), `abilities` (реестр умений), `grimoire`, `wonders` (заклинания), `items`, `situations`, `map`, `kin` (виды), `guise` (внешность), `conditions`, `cover`, `dice`, `rules`, `skills`, `forms`, `pets` и другие |
-| `game/sim/` | логика на сервере: `match` (партия и такт), `actor` (тело), `strikes` (левая кнопка героя), `shots` (полёт стрелы, снаряда, луча), `blows` (удар по шагам), `arena`, `brain` (ИИ), `mission`, `proposals` (заявки мастеру), `powers`, `grimoire`, `gear`, `situations`, `ailments`, `kindred`, `pets`, `hound`, `scrolls`, `wonders`, `save`, файлы классов |
+| `game/sim/` | логика на сервере: `match` (партия и такт), `actor` (тело), `strikes` (левая кнопка героя), `shots` (полёт стрелы, снаряда, луча), `threats` (атаки врагов и луч маяка: замах, предупреждение, удар), `blows` (удар по шагам), `arena`, `brain` (ИИ), `mission`, `proposals` (заявки мастеру), `powers`, `grimoire`, `gear`, `situations`, `ailments`, `kindred`, `pets`, `hound`, `scrolls`, `wonders`, `save`, файлы классов |
 | `game/net/` | `server` (места, права, проверка команд), `client`, `transport` (ENet и DTLS), `invite`, `identity` |
 | `game/view/` | только показ и ввод: `game_view`, `hud`, `figure`, панели мастера, меню, эффекты, звук, `*_view` по механикам |
 | `game/voice/` | разбор фраз и связь с распознавателем; без папки `voice` рядом с игрой всё работает с клавиш |

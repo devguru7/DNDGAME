@@ -49,15 +49,15 @@ func _rage() -> void:
 	t.check(hurt["damage"] == 5 and hurt["resisted"] and hero.hp == 50, "8+3 from a hammer becomes 5: %s" % [hurt])
 	hero.hp = hero.max_hp
 	_dice(sim, [1, 1])
-	sim._area([hero], 27, 15, true, {}, "bludgeoning")
+	sim.Threats.area(sim, [hero], 27, 15, true, {}, "bludgeoning")
 	t.check(hero.hp == 55 - 13, "a failed save against a wave: 27 becomes 13 (%d)" % hero.hp)
 	hero.hp = hero.max_hp
 	_dice(sim, [20, 20])
-	sim._area([hero], 27, 15, true, {}, "bludgeoning")
+	sim.Threats.area(sim, [hero], 27, 15, true, {}, "bludgeoning")
 	t.check(hero.hp == 55 - 6, "saved first, resisted after: 27, 13, 6 (%d)" % hero.hp)
 	hero.hp = hero.max_hp
 	_dice(sim, [1, 1])
-	sim._area([hero], 27, 15, false)
+	sim.Threats.area(sim, [hero], 27, 15, false)
 	t.check(hero.hp == 55 - 27, "light and fire burn in full")
 
 	# It ends on the tick, and an attack or the bonus action carries it on.

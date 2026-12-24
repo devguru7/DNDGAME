@@ -387,7 +387,7 @@ static func _suggest(m: Node, actor: Actor, target: Actor) -> String:
 		why = Ailments.afflict(m, target, "charmed", actor.id, C.HEX_TICKS, {"spell": "suggestion"})
 		if why == "":
 			target.windup_until = 0
-			m._drop_hazards(target.id, "sector")
+			m.Threats.drop_hazards(m, target.id, "sector")
 			if m.brains.has(target.id):
 				m.brains[target.id].take_order(m, target, "retreat")
 		else:

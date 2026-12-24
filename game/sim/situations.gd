@@ -272,14 +272,14 @@ static func _succeed(m: Node, actor: Actor, id: String, foe: Actor, near: Array,
 			actor.hide_serial += 1
 		"vow":
 			foe.windup_until = 0
-			m._drop_hazards(foe.id, "sector")
-			m._drop_hazards(foe.id, "wave")
+			m.Threats.drop_hazards(m, foe.id, "sector")
+			m.Threats.drop_hazards(m, foe.id, "wave")
 			m.brains[foe.id].listens_until = m.tick + C.VOW_TICKS
 		"order":
 			m.brains[foe.id].send_off(m, foe, Vector3(-22.5, 0, 0), C.ERRAND_TICKS)
 		"aside":
 			foe.windup_until = 0
-			m._drop_hazards(foe.id, "aim")
+			m.Threats.drop_hazards(m, foe.id, "aim")
 			if not m.Bard.run_from(m, foe, actor, 14.0): # nowhere to go: he drops the bow and thinks
 				foe.attack_ready_at = m.tick + C.ROUND
 		"yield":

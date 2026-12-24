@@ -621,7 +621,7 @@ func _hound_words() -> void:
 	_put(sim, HOUND, FREE + Vector3(-1, 0, -4))
 	_put(sim, GUARD, hound.position + Vector3(3, 0, 0))
 	sim.actors[GUARD].stats["moves"] = C.MONSTERS["keeper"]["moves"] # the guard with a borrowed wave
-	sim.start_wave(sim.actors[GUARD], Vector3(-1, 0, 0), 0)
+	sim.Threats.start_wave(sim, sim.actors[GUARD], Vector3(-1, 0, 0), 0)
 	spot = hound.position
 	_steps(sim, 30)
 	t.check(absf(hound.position.z - spot.z) >= 1.0, "off the line of a wave: %.2f m" % absf(hound.position.z - spot.z))

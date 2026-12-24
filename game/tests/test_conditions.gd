@@ -244,7 +244,7 @@ func _minds() -> void:
 	guard.position = fighter.position + Vector3(1.2, 0, 0)
 	sim.guard_attacks = true
 	guard.attack_ready_at = 0
-	sim.start_swing(guard, fighter)
+	sim.Threats.start_swing(sim, guard, fighter)
 	Ailments.afflict(sim, guard, "incapacitated", 2, 90)
 	t.check(guard.windup_until == 0 and _of(_steps(sim, 60), "attack").is_empty(), "a raised hammer never falls")
 	Ailments.afflict(sim, guard, "petrified", 0, 600)

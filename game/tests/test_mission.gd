@@ -247,7 +247,7 @@ func _talk_and_locks() -> void:
 	var striker := _at(sim, sim.GUARD_ID, Vector3(5.5, 0, -7.9), Map.BRACES["wicket"]["point"])
 	var bait := _at(sim, FIGHTER, Vector3(5.5, 0, -6.6))
 	striker.face_towards(Map.BRACES["wicket"]["point"])
-	sim.start_swing(striker, null)
+	sim.Threats.start_swing(sim, striker, null)
 	log = _steps(sim, C.GUARD_WINDUP + 1)
 	t.check(sim.mission.gate_open and bait.hp == 49, "the guard's missed blow knocks out the bolt")
 	_done(sim)
@@ -283,7 +283,7 @@ func _mirrors() -> void:
 	keeper.position = Vector3(at.x - 1.6, 4, -11.0)
 	keeper.face_towards(at)
 	keeper.attack_ready_at = 0
-	sim.start_swing(keeper, null)
+	sim.Threats.start_swing(sim, keeper, null)
 	t.check(sim.snapshot(false, FIGHTER)["mission"]["hazards"].any(func(hazard: Dictionary) -> bool: return hazard["kind"] == "sector"), "the anchor's sector is shown to everyone")
 	_steps(sim, int(C.MONSTERS["keeper"]["moves"]["attack"]["windup"]) + 1)
 	t.check(sim.mission.braces[NORTH] == 0, "a strike into the sector breaks the brace")
@@ -304,7 +304,7 @@ func _keeper() -> void:
 	var wizard := _at(sim, WIZARD, Map.ring_point(100.0))
 	keeper.position = Map.ring_point(0.0)
 	# Wave: a warned strip, direction fixed 0.8 s before, save halves and holds ground.
-	sim.start_wave(keeper, fighter.position - keeper.position, FIGHTER)
+	sim.Threats.start_wave(sim, keeper, fighter.position - keeper.position, FIGHTER)
 	var warning: Dictionary = sim.snapshot(false, FIGHTER)["mission"]["hazards"][0]
 	t.check(warning["kind"] == "wave" and warning["until"] - sim.tick == C.WAVE_WARNING, "the wave is warned 1.5 s ahead")
 	_steps(sim, C.WAVE_WARNING - C.WAVE_LOCK - 2)
@@ -328,7 +328,7 @@ func _keeper() -> void:
 	keeper.position = Map.ring_point(20.0)
 	var hidden := column + (column - keeper.position).normalized() * 1.3
 	_at(sim, FIGHTER, hidden)
-	sim.start_wave(keeper, fighter.position - keeper.position, 0)
+	sim.Threats.start_wave(sim, keeper, fighter.position - keeper.position, 0)
 	var hp := fighter.hp
 	sim.dice.script_faces([4, 4, 4])
 	log = _steps(sim, C.WAVE_WARNING)
@@ -340,7 +340,7 @@ func _keeper() -> void:
 	keeper.face_towards(Map.ring_point(0.0) + Vector3(0, 0, 1))
 	keeper.face_towards(fighter.position)
 	keeper.attack_ready_at = 0
-	sim.start_swing(keeper, fighter)
+	sim.Threats.start_swing(sim, keeper, fighter)
 	sim.dice.script_faces([2])
 	log = _steps(sim, int(C.MONSTERS["keeper"]["moves"]["attack"]["windup"]) + 1)
 	t.check(_of(log, "attack").size() == 1, "behind the sector is safe")
@@ -487,7 +487,7 @@ func _endings() -> void:
 	sim.guard_attacks = true
 	var fighter := _at(sim, FIGHTER, Map.ring_point(100.0))
 	var wizard := _at(sim, WIZARD, Map.ring_point(250.0))
-	sim.start_beam(0)
+	sim.Threats.start_beam(sim, 0)
 	sim.dice.script_faces([5, 5, 2])
 	_steps(sim, C.BEAM_WARNING)
 	t.check(fighter.hp == 49 - 10 and wizard.hp == 32, "2d6 radiant on the lit strip: %d/%d" % [fighter.hp, wizard.hp])

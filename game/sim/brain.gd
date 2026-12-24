@@ -239,7 +239,7 @@ func _guard(match_node: Node, body: Actor, target: Actor, tick: int) -> void:
 		if in_range(body, target):
 			intent = "бьёт: %s" % target.stats["name"]
 			if tick >= body.attack_ready_at:
-				match_node.start_swing(body, target)
+				match_node.Threats.start_swing(match_node, body, target)
 			return
 		goal = target.position
 		intent = "идёт к цели: %s" % target.stats["name"]
@@ -280,7 +280,7 @@ func choose_post(match_node: Node, body: Actor, focus: Vector3) -> Vector3:
 	var best_score := -INF
 	var liked: float = body.move("attack")["stand"][0]
 	for spot: Vector3 in Map.posts(body.position.y > 2.0):
-		if not match_node.line_clear(spot + Vector3(0, 1.5, 0), focus + Vector3(0, 1.5, 0)) or match_node.post_taken(body.id, spot) or match_node.Grimoire.harmful(match_node, spot):
+		if not match_node.line_clear(spot + Vector3(0, 1.5, 0), focus + Vector3(0, 1.5, 0)) or match_node.Threats.post_taken(match_node, body.id, spot) or match_node.Grimoire.harmful(match_node, spot):
 			continue
 		var distance := Vector2(spot.x - focus.x, spot.z - focus.z).length()
 		var score := -absf(distance - liked) - body.flat_distance(spot) * 0.3
@@ -297,7 +297,7 @@ func _lookout(match_node: Node, body: Actor, target: Actor, tick: int) -> void:
 		if in_range(body, target) and tick >= body.attack_ready_at:
 			intent = "целится: %s" % target.stats["name"]
 			post = body.position
-			match_node.start_aim(body, target)
+			match_node.Threats.start_aim(match_node, body, target)
 			return
 		if distance < move["decide"][0] or distance > move["stand"][1]:
 			if not post.is_finite() or body.flat_distance(post) < 0.5 or tick % 30 == 0:
@@ -318,7 +318,7 @@ func _lookout(match_node: Node, body: Actor, target: Actor, tick: int) -> void:
 
 
 func _keeper(match_node: Node, body: Actor, target: Actor, tick: int) -> void:
-	if match_node.hazard_of(body.id, "wave"):
+	if match_node.Threats.hazard_of(match_node, body.id, "wave"):
 		intent = "поднимает волну"
 		return
 	if target == null:
@@ -328,12 +328,12 @@ func _keeper(match_node: Node, body: Actor, target: Actor, tick: int) -> void:
 	if tick >= wave_at and match_node.mission.wave_allowed(tick):
 		wave_at = tick + int(body.move("wave")["every"])
 		intent = "поднимает волну"
-		match_node.start_wave(body, target.position - body.position, target.id)
+		match_node.Threats.start_wave(match_node, body, target.position - body.position, target.id)
 		return
 	if in_range(body, target) and Reach.level(body.position.y, target.position.y):
 		intent = "замахивается якорем: %s" % target.stats["name"]
 		if tick >= body.attack_ready_at:
-			match_node.start_swing(body, target)
+			match_node.Threats.start_swing(match_node, body, target)
 		return
 	intent = "идёт к цели: %s" % target.stats["name"]
 	_walk(match_node, body, target.position, tick, false)

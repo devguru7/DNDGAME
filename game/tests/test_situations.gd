@@ -352,7 +352,7 @@ func _changes() -> void:
 		var lead := C.BEAM_WARNING + (C.FOREWARNED if wise else 0)
 		t.check(flashes == [C.BELL_TICKS, 2 * C.BELL_TICKS] and warned == [C.BELL_TICKS - lead, 2 * C.BELL_TICKS - lead], "beams on the bell, warned %d ticks ahead: %s, %s" % [lead, warned, flashes])
 		var keeper: Actor = sim.actors[sim.KEEPER_ID]
-		sim.start_wave(keeper, Vector3(-1, 0, 0), HERO)
+		sim.Threats.start_wave(sim, keeper, Vector3(-1, 0, 0), HERO)
 		t.check(keeper.windup_until - sim.tick == C.WAVE_WARNING + (C.FOREWARNED if wise else 0), "the wave too")
 		keeper.windup_until = 0
 		sim.hazards.clear()

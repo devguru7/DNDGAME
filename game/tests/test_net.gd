@@ -904,7 +904,7 @@ func _mission() -> void:
 	t.check(wizard.snap["mission"]["time_left"] > 2000 and wizard.snap["actors"].size() == 5, "the countdown and the keeper are visible")
 	var keeper: Node = server.sim.actors[server.sim.KEEPER_ID]
 	t.check(keeper.max_hp == 260, "HP fixed by the party at the start")
-	server.sim.start_wave(keeper, Vector3(-1, 0, 0), 0)
+	server.sim.Threats.start_wave(server.sim, keeper, Vector3(-1, 0, 0), 0)
 	await _until(func() -> bool: return not fighter.snap["mission"]["hazards"].is_empty(), 1.0)
 	t.check(not fighter.snap["mission"]["hazards"].is_empty(), "the warning reaches a hero's screen")
 	await _send(gm, "pause")

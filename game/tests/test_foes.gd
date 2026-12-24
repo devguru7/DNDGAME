@@ -89,15 +89,15 @@ func _strike(sim: Match, foe: Actor, spot: Vector3, faces: Array) -> Array[Dicti
 	var hero: Actor = sim.actors[HERO]
 	hero.position = HIGH + spot
 	if foe.kind == "lookout":
-		sim.start_aim(foe, null)
+		sim.Threats.start_aim(sim, foe, null)
 	else:
-		sim.start_swing(foe, null)
+		sim.Threats.start_swing(sim, foe, null)
 		foe.windup_target = HERO
 	sim.dice.script_faces(faces)
 	if foe.kind == "lookout":
-		sim._loose(foe, sim.hazards[0])
+		sim.Threats.come_true(sim, foe, sim.hazards[0])
 	else:
-		sim._resolve_swing(foe)
+		sim.Threats.come_true(sim, foe, sim.Threats.SWING)
 	return sim.take_events()
 
 
@@ -157,9 +157,9 @@ func _judge(sim: Match, foe: Actor, wanted: Dictionary) -> void:
 	# What everybody sees on the floor is what will be struck.
 	_clean(sim, foe)
 	if line:
-		sim.start_aim(foe, null)
+		sim.Threats.start_aim(sim, foe, null)
 	else:
-		sim.start_swing(foe, null)
+		sim.Threats.start_swing(sim, foe, null)
 	t.check(foe.windup_until - sim.tick == wanted["windup"], "%s: raised for %d ticks" % [label, foe.windup_until - sim.tick])
 	t.check(sim.hazards.size() == (1 if move.has("warns") else 0), "%s: a warning on the floor if it has a shape" % label)
 	for hazard: Dictionary in sim.hazards:
@@ -270,14 +270,14 @@ func _wave(sim: Match) -> void:
 		for spot: Vector3 in [Vector3(wave["length"] - 0.02, 0, 0), Vector3(wave["length"] + 0.02, 0, 0), Vector3(4, 0, side - 0.02), Vector3(4, 0, -side - 0.02)]:
 			_clean(sim, keeper)
 			hero.position = HIGH + spot
-			sim.start_wave(keeper, Vector3.RIGHT, 0)
+			sim.Threats.start_wave(sim, keeper, Vector3.RIGHT, 0)
 			var hazard: Dictionary = sim.hazards[0]
 			t.check(hazard["length"] == wave["length"] and hazard["width"] == wave["width"] and hazard["until"] - hazard["lock_at"] == wave["lock"] and hazard["until"] - sim.tick == 45, "the strip is drawn as it strikes: %s" % hazard)
 			var faces: Array = []
 			for i: int in wave["dice"][0]:
 				faces.append(4)
 			sim.dice.script_faces(faces + [12 - int(hero.stats["dex_save"])]) # a 12: enough against 11, not against 14
-			sim._break_wave(keeper, hazard)
+			sim.Threats.come_true(sim, keeper, hazard)
 			var data: Dictionary = sim.take_events().filter(func(event: Dictionary) -> bool: return event["kind"] == "wave")[0]["data"]
 			var inside: bool = spot.x < wave["length"] and absf(spot.z) < side
 			t.check(data["victims"].size() == (1 if inside else 0) and data["total"] == faces.size() * 4 + wave["dice"][2] and data["dc"] == wave["dc"], "the wave at %s: %s" % [spot, data])
@@ -295,7 +295,7 @@ func _wave(sim: Match) -> void:
 		hero.position = HIGH + Vector3(6, 0, 0)
 		sim.brains[keeper.id] = mind
 		mind.think(sim, keeper, sim.tick)
-		t.check(sim.hazard_of(keeper.id, "wave") and mind.wave_at - sim.tick == wave["every"], "and the same when it is left to itself: %s" % mind.intent)
+		t.check(sim.Threats.hazard_of(sim, keeper.id, "wave") and mind.wave_at - sim.tick == wave["every"], "and the same when it is left to itself: %s" % mind.intent)
 	keeper.stats["moves"] = C.MONSTERS["keeper"]["moves"]
 	# On the real deck: the push.
 	for metres: float in [3.0, 1.0]:
@@ -305,16 +305,16 @@ func _wave(sim: Match) -> void:
 		_clean(sim, keeper)
 		keeper.position = Vector3(-6, 0, 6)
 		hero.position = Vector3(-3, 0, 6)
-		sim.start_wave(keeper, Vector3.RIGHT, 0)
+		sim.Threats.start_wave(sim, keeper, Vector3.RIGHT, 0)
 		sim.dice.script_faces([4, 4, 4, 1])
-		sim._break_wave(keeper, sim.hazards[0])
+		sim.Threats.come_true(sim, keeper, sim.hazards[0])
 		t.check(absf(hero.position.x + 3.0 - metres) < 0.2, "thrown back by %.0f m: %.2f" % [metres, hero.position.x + 3.0])
 	keeper.stats["moves"] = C.MONSTERS["keeper"]["moves"]
 	# The lantern is nobody's body: its numbers are beside its other ones.
 	_clean(sim, keeper)
-	sim.start_beam(0)
+	sim.Threats.start_beam(sim, 0)
 	sim.dice.script_faces([5, 6])
-	sim._flash(sim.hazards[0])
+	sim.Threats.come_true(sim, null, sim.hazards[0])
 	t.check(sim.take_events().any(func(event: Dictionary) -> bool: return event["kind"] == "beam" and event["data"]["total"] == 11), "2d6 from the lantern")
 	t.groups_done += 1
 
@@ -330,7 +330,7 @@ func _braces(sim: Match) -> void:
 			sim.mission.braces[id] = C.BRACE_HP
 			foe.position = point + Vector3(0, -1.0, case[0])
 			foe.face_towards(foe.position + Vector3(0, 0, -1).rotated(Vector3.UP, deg_to_rad(case[1])))
-			sim.start_swing(foe, null)
-			sim._resolve_swing(foe)
+			sim.Threats.start_swing(sim, foe, null)
+			sim.Threats.come_true(sim, foe, sim.Threats.SWING)
 			t.check((sim.mission.braces[id] == 0) == case[2], "%s: the brace at %.2f m and %.0f degrees" % [kind, case[0], case[1]])
 	t.groups_done += 1
