@@ -8,7 +8,7 @@ extends SceneTree
 ## Loaded at run time: a script that does not compile must fail the run, not hang it.
 ## From the quickest to the slowest by the last full run, which starts them from the end: a long
 ## suite begun late would keep the whole run waiting. The run prints the seconds of each.
-const SUITES := ["test_moves", "test_controls", "test_arms", "test_blows", "test_shots", "test_threats", "test_reactions", "test_tempo", "test_round", "test_foes", "test_pets", "test_wonders", "test_sorcerer", "test_save", "test_finale", "test_warlock", "test_looks", "test_paladin", "test_ranger", "test_reach", "test_gear", "test_kin", "test_monk", "test_conditions", "test_heroes", "test_guise", "test_sim", "test_barbarian", "test_view_wonders", "test_grimoire", "test_window", "test_bard", "test_situations", "test_view_deeds", "test_view_grimoire", "test_druid", "test_view_pets", "test_gifts", "test_view_gear", "test_view", "test_view_more", "test_mission", "test_regressions", "test_net", "test_processes", "test_view_charms_more", "test_voice", "test_view_charms", "test_view_beast", "test_practice"]
+const SUITES := ["test_foes", "test_tempo", "test_moves", "test_conditions", "test_blows", "test_threats", "test_controls", "test_pets", "test_monk", "test_shots", "test_wonders", "test_round", "test_finale", "test_reactions", "test_paladin", "test_sorcerer", "test_arms", "test_gear", "test_ranger", "test_warlock", "test_heroes", "test_save", "test_sim", "test_barbarian", "test_kin", "test_looks", "test_grimoire", "test_view_wonders", "test_bard", "test_guise", "test_situations", "test_reach", "test_view_deeds", "test_druid", "test_view_grimoire", "test_view_pets", "test_window", "test_view_gear", "test_gifts", "test_regressions", "test_mission", "test_view", "test_view_more", "test_processes", "test_view_charms_more", "test_view_charms", "test_net", "test_voice", "test_view_beast", "test_practice"]
 
 ## A script error anywhere fails the run, even inside a signal handler.
 class Watch extends Logger:
@@ -40,21 +40,24 @@ func _initialize() -> void:
 func _run() -> void:
 	await process_frame # the root window is not in the tree before this
 	OS.add_logger(watch)
-	# Nothing is worth running if something does not compile; stop at once.
+	# A part never prints the PASS line: only the whole suite counts.
+	var only := PackedStringArray()
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("only="):
+			only = argument.trim_prefix("only=").split(",")
+	# Nothing is worth running if something does not compile; stop at once. The whole run looks at
+	# every suite before it starts one, a part only at its own: compiling all of them takes seven
+	# seconds of a core, and fifty processes doing that over again were half of the whole run.
 	var paths: Array[String] = ["res://main.gd", "res://sim/match.gd", "res://net/server.gd", "res://view/game_view.gd"]
 	for suite: String in SUITES:
-		paths.append("res://tests/%s.gd" % suite)
+		if only.is_empty() or suite in only:
+			paths.append("res://tests/%s.gd" % suite)
 	for path in paths:
 		var script := load(path) as GDScript
 		if script == null or not script.can_instantiate():
 			printerr("FAIL " + path + " does not compile")
 			quit(1)
 			return
-	# A part never prints the PASS line: only the whole suite counts.
-	var only := PackedStringArray()
-	for argument in OS.get_cmdline_user_args():
-		if argument.begins_with("only="):
-			only = argument.trim_prefix("only=").split(",")
 	if only.is_empty() and "serial" not in OS.get_cmdline_user_args():
 		await _apart()
 		_verdict()
