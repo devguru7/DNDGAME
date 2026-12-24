@@ -9,6 +9,7 @@ const Landing := preload("res://core/landing.gd")
 const Reach := preload("res://core/reach.gd")
 const Map := preload("res://core/map.gd")
 const Actor := preload("res://sim/actor.gd")
+const Tempo := preload("res://sim/tempo.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Bard := preload("res://sim/bard.gd")
 const Kindred := preload("res://sim/kindred.gd")
@@ -25,7 +26,7 @@ static func skill(m: Node, actor: Actor, number: int, alt: bool, target: Actor, 
 		return shift(m, actor) if actor.form == "" else leave(m, actor)
 	if actor.form != "":
 		if number == 2 and not alt: # what any beast can do, with its action
-			var reason: String = m.Powers._main_ready(m, actor)
+			var reason: String = Tempo.main_refusal(m, actor)
 			return reason if reason != "" else m.Powers._hide(m, actor, true)
 		if number == 3 and actor.conc.get("kind", "") == "storm": # the cloud obeys a beast as well
 			return _bolt(m, actor, aim)
@@ -62,7 +63,7 @@ static func _fit(m: Node, actor: Actor, radius: float, tall: float, farthest: fl
 static func shift(m: Node, actor: Actor) -> String:
 	var reason: String = m.Pets.Table.reins(actor.mount, "shape")
 	if reason == "":
-		reason = m.Powers._bonus_ready(m, actor)
+		reason = Tempo.bonus_refusal(m, actor)
 	if reason != "":
 		return reason
 	var circle := 0
@@ -80,7 +81,7 @@ static func shift(m: Node, actor: Actor) -> String:
 	else:
 		actor.shapes -= 1
 	actor.stray = actor.shape == "cat" and not m.Powers.seen_by_foe(m, actor)
-	actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+	Tempo.spend_bonus(m, actor)
 	actor.channel_until = 0
 	actor.claw_at = 0
 	actor.form_until = m.tick + C.SHAPE_LASTS
@@ -94,7 +95,7 @@ static func shift(m: Node, actor: Actor) -> String:
 ## Back on two feet: a bonus action, or at once when the beast falls or its time is up.
 static func leave(m: Node, actor: Actor, forced := false) -> String:
 	if not forced:
-		var reason: String = m.Powers._bonus_ready(m, actor)
+		var reason: String = Tempo.bonus_refusal(m, actor)
 		if reason != "":
 			return reason
 	var spot: Variant = _fit(m, actor, C.ACTOR_RADIUS, Forms.TALL, 2.7 if forced else 0.45)
@@ -103,7 +104,7 @@ static func leave(m: Node, actor: Actor, forced := false) -> String:
 			return "Здесь не выпрямиться: выйдите туда, где есть место"
 		spot = actor.position
 	if not forced:
-		actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+		Tempo.spend_bonus(m, actor)
 	actor.position = spot
 	actor.wear("")
 	actor.form_until = 0
@@ -125,13 +126,13 @@ static func maul(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: Str
 	var hit: int = m.Strikes.beast_blow(m, actor, target, to_rope and harm == "slashing", brace, beast["weapon"], beast["dice"], {"type": harm})
 	if beast.get("pair", false):
 		if m.tick < actor.claw_at:
-			actor.attack_ready_at = maxi(actor.claw_at, m.tick + C.CLAW_GAP)
+			Tempo.spend_main(m, actor, maxi(actor.claw_at - m.tick, C.CLAW_GAP))
 			actor.claw_at = 0
 		else:
-			actor.attack_ready_at = m.tick + C.CLAW_GAP
+			Tempo.spend_main(m, actor, C.CLAW_GAP)
 			actor.claw_at = m.tick + int(beast["interval"])
 	else:
-		actor.attack_ready_at = m.tick + int(beast["interval"])
+		Tempo.spend_main(m, actor, int(beast["interval"]))
 	if hit == 1 and actor.form == "wolf" and target.in_fight() and not target.prone and target.radius < 0.6 and m.tick >= actor.trip_at:
 		actor.trip_at = m.tick + C.TRIP_TICKS
 		target.fall_out()
@@ -144,7 +145,7 @@ static func maul(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: Str
 
 ## Entangle: roots over a square of six metres; everyone else in it tries to break out.
 static func _entangle(m: Node, actor: Actor, aim: Vector3) -> String:
-	var reason: String = m.Powers._main_ready(m, actor)
+	var reason: String = Tempo.main_refusal(m, actor)
 	if reason != "":
 		return reason
 	var slot: Dictionary = m.Powers._slot(m, actor, 1, false)
@@ -157,7 +158,7 @@ static func _entangle(m: Node, actor: Actor, aim: Vector3) -> String:
 		return "Корням нужна земля: цельтесь в пол"
 	var dir := actor.forward()
 	m.Powers._spend(m, actor, slot["circle"])
-	actor.attack_ready_at = m.tick + C.DRUID_INTERVAL
+	Tempo.spend_main(m, actor, C.DRUID_INTERVAL)
 	m.Powers._concentrate(m, actor, {"kind": "entangle", "until": m.tick + C.ENTANGLE_TICKS, "targets": [], "zone": {"at": center, "dir": dir}})
 	var victims: Array[Dictionary] = []
 	var caught: Array[Actor] = []
@@ -208,13 +209,13 @@ static func struggle(m: Node, actor: Actor) -> String:
 	for entry: Dictionary in actor.ailments:
 		if entry.get("spell", "") == spell:
 			dc = entry.get("bond", dc)
-	var reason: String = m.Powers._main_ready(m, actor)
+	var reason: String = Tempo.main_refusal(m, actor)
 	if reason != "":
 		return reason
 	if m.tick < actor.escape_at:
 		return "Нужно собраться с силами"
 	actor.escape_at = m.tick + C.ESCAPE_TICKS
-	actor.attack_ready_at = m.tick + int(actor.stats.get("interval", C.SWORD_INTERVAL))
+	Tempo.spend_main(m, actor, int(actor.stats.get("interval", C.SWORD_INTERVAL)))
 	actor.channel_until = 0
 	var roll := {}
 	if actor.is_hero():
@@ -233,7 +234,7 @@ static func struggle(m: Node, actor: Actor) -> String:
 
 ## Call Lightning: a cloud for ten minutes, the first bolt falls at once.
 static func _storm(m: Node, actor: Actor, aim: Vector3) -> String:
-	var reason: String = m.Powers._main_ready(m, actor)
+	var reason: String = Tempo.main_refusal(m, actor)
 	if reason != "":
 		return reason
 	var slot: Dictionary = m.Powers._slot(m, actor, 3, false)
@@ -251,7 +252,7 @@ static func _storm(m: Node, actor: Actor, aim: Vector3) -> String:
 
 ## Another bolt from the same cloud: an action, but no slot and no words.
 static func _bolt(m: Node, actor: Actor, aim: Vector3) -> String:
-	var reason: String = m.Powers._main_ready(m, actor)
+	var reason: String = Tempo.main_refusal(m, actor)
 	if reason != "":
 		return reason
 	var point := _seen_point(m, actor, aim)
@@ -270,7 +271,7 @@ static func _seen_point(m: Node, actor: Actor, aim: Vector3) -> Vector3:
 
 
 static func _strike(m: Node, actor: Actor, point: Vector3) -> void:
-	actor.attack_ready_at = m.tick + C.DRUID_INTERVAL
+	Tempo.spend_main(m, actor, C.DRUID_INTERVAL)
 	actor.channel_until = 0
 	actor.hidden = 0
 	actor.stray = false
@@ -297,7 +298,7 @@ static func in_bolt(point: Vector3, at: Vector3, radius: float) -> bool:
 ## Circle of the Land: a use of Wild Shape becomes thorns for the foes and flowers for the
 ## most wounded companion in the same three metres. The druid chooses, so nobody else suffers.
 static func _lands_aid(m: Node, actor: Actor, aim: Vector3) -> String:
-	var reason: String = m.Powers._main_ready(m, actor)
+	var reason: String = Tempo.main_refusal(m, actor)
 	if reason != "":
 		return reason
 	if actor.shapes <= 0:
@@ -318,7 +319,7 @@ static func _lands_aid(m: Node, actor: Actor, aim: Vector3) -> String:
 	if foes.is_empty() and friend == null:
 		return "Там некого лечить и ранить"
 	actor.shapes -= 1
-	actor.attack_ready_at = m.tick + C.DRUID_INTERVAL
+	Tempo.spend_main(m, actor, C.DRUID_INTERVAL)
 	actor.channel_until = 0
 	actor.hidden = 0
 	var total: int = Rules.total(m.dice.rolls(2, 6))
@@ -343,7 +344,7 @@ static func in_gift(center: Vector3, middle: Vector3, radius: float) -> bool:
 
 ## Cure Wounds: an action and a touch, 2d8 for every circle of the slot. A ranger knows it too.
 static func cure_wounds(m: Node, actor: Actor, target: Actor, highest: bool, wisdom := 4, interval := C.DRUID_INTERVAL) -> String:
-	var reason: String = m.Powers._main_ready(m, actor)
+	var reason: String = Tempo.main_refusal(m, actor)
 	if reason != "":
 		return reason
 	var ally := target if target != null and not target.is_foe() else actor
@@ -358,7 +359,7 @@ static func cure_wounds(m: Node, actor: Actor, target: Actor, highest: bool, wis
 		return slot["reason"]
 	var circle: int = slot["circle"]
 	m.Powers._spend(m, actor, circle)
-	actor.attack_ready_at = m.tick + interval
+	Tempo.spend_main(m, actor, interval)
 	var healed: int = m.Powers.heal(m, ally, m.Powers.mend(m, ally, 2 * circle, 8) + wisdom)
 	m.Pets.bond(m, ally, healed)
 	m.emit("heal", {"actor": actor.id, "target": ally.id, "amount": healed, "what": "Лечение ран %s" % ["I", "II", "III"][circle - 1]})

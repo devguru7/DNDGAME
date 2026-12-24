@@ -12,6 +12,7 @@ const Arms := preload("res://core/arms.gd")
 const Forms := preload("res://core/forms.gd")
 const Reach := preload("res://core/reach.gd")
 const Actor := preload("res://sim/actor.gd")
+const Tempo := preload("res://sim/tempo.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Monk := preload("res://sim/monk.gd")
 const Powers := preload("res://sim/powers.gd")
@@ -19,7 +20,7 @@ const Powers := preload("res://sim/powers.gd")
 
 ## Able to act, and has not reacted for a while.
 static func ready(m: Node, actor: Actor) -> bool:
-	return actor.can_act() and m.tick >= actor.reaction_ready_at
+	return actor.can_act() and Tempo.reaction_ready(m, actor)
 
 
 ## Whether it answers now. what: a word from the rows of C.REACTIONS, or from C.REACTIONS_ANY. worth:
@@ -36,7 +37,7 @@ static func agrees(_m: Node, actor: Actor, what: String, worth := true) -> bool:
 
 
 static func spend(m: Node, actor: Actor, what: String, target: int = 0) -> void:
-	actor.reaction_ready_at = m.tick + C.REACTION_TICKS
+	Tempo.spend_reaction(m, actor)
 	m.emit("reaction", {"actor": actor.id, "what": what, "target": target})
 
 

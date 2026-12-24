@@ -13,6 +13,7 @@ const Blows := preload("res://sim/blows.gd")
 const Strikes := preload("res://sim/strikes.gd")
 const Threats := preload("res://sim/threats.gd")
 const Reactions := preload("res://sim/reactions.gd")
+const Tempo := preload("res://sim/tempo.gd")
 const Arena := preload("res://sim/arena.gd")
 const Actor := preload("res://sim/actor.gd")
 const Brain := preload("res://sim/brain.gd")
@@ -1094,9 +1095,9 @@ func _break_by_force(actor: Actor) -> String:
 		return "Верёвка уже порвана"
 	if not Reach.within(actor.position, C.ROPE_POINT, Reach.SPARE) or not line_clear(actor.eye(), C.ROPE_POINT):
 		return "Подойдите к верёвке"
-	if tick < actor.attack_ready_at:
+	if not Tempo.main_ready(self, actor):
 		return "Подождите"
-	actor.attack_ready_at = tick + C.SWORD_INTERVAL
+	Tempo.spend_main(self, actor, C.SWORD_INTERVAL)
 	var roll := Powers.check(self, actor, "athletics", mission.rope_dc())
 	emit("check", {"actor": actor.id, "skill": "Сила (Атлетика)", "face": roll["face"], "bonus": roll["bonus"], "dc": mission.rope_dc(), "success": roll["success"]})
 	if roll["success"]:
@@ -1384,7 +1385,7 @@ func step() -> void:
 	Threats.step(self, ids)
 	for actor_id: int in ids:
 		var actor: Actor = actors[actor_id]
-		if not actor.buffered.is_empty() and tick >= actor.attack_ready_at and actor.can_act():
+		if not actor.buffered.is_empty() and Tempo.main_ready(self, actor) and actor.can_act():
 			var pending := actor.buffered
 			actor.buffered = {}
 			Strikes.swing(self, actor, pending)

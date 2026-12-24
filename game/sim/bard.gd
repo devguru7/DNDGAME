@@ -7,6 +7,7 @@ const Arms := preload("res://core/arms.gd")
 const Rules := preload("res://core/rules.gd")
 const Reach := preload("res://core/reach.gd")
 const Actor := preload("res://sim/actor.gd")
+const Tempo := preload("res://sim/tempo.gd")
 const Ailments := preload("res://sim/ailments.gd")
 
 
@@ -20,7 +21,7 @@ static func holds_die(m: Node, actor: Actor) -> bool:
 static func inspire(m: Node, actor: Actor, target: Actor, alt: bool) -> String:
 	if alt:
 		return _refill(m, actor)
-	var reason: String = m.Powers._bonus_ready(m, actor)
+	var reason: String = Tempo.bonus_refusal(m, actor)
 	if reason != "":
 		return reason
 	if actor.verses <= 0:
@@ -36,7 +37,7 @@ static func inspire(m: Node, actor: Actor, target: Actor, alt: bool) -> String:
 	if holds_die(m, target):
 		return "У героя уже есть кость вдохновения"
 	actor.verses -= 1
-	actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+	Tempo.spend_bonus(m, actor)
 	actor.channel_until = 0
 	actor.hidden = 0
 	target.bardic_until = m.tick + C.BARDIC_LASTS
@@ -109,7 +110,7 @@ static func mock(m: Node, actor: Actor, target: Actor) -> String:
 	var reason := _reach(m, actor, target, actor.has("deafened"), arm["far"])
 	if reason != "":
 		return reason
-	actor.attack_ready_at = m.tick + int(arm["every"])
+	Tempo.spend_main(m, actor, int(arm["every"]))
 	actor.channel_until = 0
 	actor.hidden = 0
 	var roll: Dictionary = m.Powers.save(m, target, arm["save"], C.SPELL_DC)
@@ -125,7 +126,7 @@ static func mock(m: Node, actor: Actor, target: Actor) -> String:
 
 ## Dissonant Whispers: 3d6, and whoever fails spends the reaction on running away.
 static func whispers(m: Node, actor: Actor, target: Actor, highest: bool) -> String:
-	var reason: String = m.Powers._main_ready(m, actor)
+	var reason: String = Tempo.main_refusal(m, actor)
 	if reason == "":
 		reason = _reach(m, actor, target, true)
 	if reason != "":
@@ -134,7 +135,7 @@ static func whispers(m: Node, actor: Actor, target: Actor, highest: bool) -> Str
 	if slot["reason"] != "":
 		return slot["reason"]
 	m.Powers._spend(m, actor, slot["circle"])
-	actor.attack_ready_at = m.tick + C.BARD_INTERVAL
+	Tempo.spend_main(m, actor, C.BARD_INTERVAL)
 	var total := Rules.total(m.dice.rolls(2 + int(slot["circle"]), 6))
 	var roll: Dictionary = m.Powers.save(m, target, "wis", C.SPELL_DC)
 	var amount: int = m.Powers.soak(m, target, Rules.half(total) if roll["saved"] else total, "psychic")
@@ -150,9 +151,9 @@ static func whispers(m: Node, actor: Actor, target: Actor, highest: bool) -> Str
 
 
 static func _drive_off(m: Node, target: Actor, from: Actor) -> bool:
-	if m.tick < target.reaction_ready_at or not run_from(m, target, from, C.FLEE_RANGE):
+	if not Tempo.reaction_ready(m, target) or not run_from(m, target, from, C.FLEE_RANGE):
 		return false
-	target.reaction_ready_at = m.tick + C.REACTION_TICKS
+	Tempo.spend_reaction(m, target)
 	return true
 
 
@@ -185,7 +186,7 @@ static func run_from(m: Node, target: Actor, from: Actor, far: float) -> bool:
 
 ## Hypnotic Pattern: a square of nine metres, turned the way the bard looks.
 static func pattern(m: Node, actor: Actor, aim: Vector3) -> String:
-	var reason: String = m.Powers._main_ready(m, actor)
+	var reason: String = Tempo.main_refusal(m, actor)
 	if reason != "":
 		return reason
 	var slot: Dictionary = m.Powers._slot(m, actor, 3, false)
@@ -198,7 +199,7 @@ static func pattern(m: Node, actor: Actor, aim: Vector3) -> String:
 	if in_square(center, dir, actor.position):
 		return "Вы сами окажетесь в узоре: цельтесь дальше"
 	m.Powers._spend(m, actor, slot["circle"])
-	actor.attack_ready_at = m.tick + C.BARD_INTERVAL
+	Tempo.spend_main(m, actor, C.BARD_INTERVAL)
 	m.Powers._concentrate(m, actor, {"kind": "hypnotic", "until": m.tick + C.PATTERN_TICKS, "targets": []})
 	var victims: Array[Dictionary] = []
 	var caught: Array[Actor] = []
@@ -242,10 +243,10 @@ static func dreamer_beside(m: Node, actor: Actor, reach := C.REACH) -> Actor:
 
 
 static func shake(m: Node, actor: Actor, other: Actor) -> String:
-	var reason: String = m.Powers._main_ready(m, actor)
+	var reason: String = Tempo.main_refusal(m, actor)
 	if reason != "":
 		return reason
-	actor.attack_ready_at = m.tick + int(actor.stats.get("interval", C.SWORD_INTERVAL))
+	Tempo.spend_main(m, actor, int(actor.stats.get("interval", C.SWORD_INTERVAL)))
 	actor.channel_until = 0
 	m.emit("shaken", {"actor": actor.id, "target": other.id})
 	Ailments.lift(m, other, "hypnotic")

@@ -10,6 +10,7 @@ const Rules := preload("res://core/rules.gd")
 const Skills := preload("res://core/skills.gd")
 const Reach := preload("res://core/reach.gd")
 const Actor := preload("res://sim/actor.gd")
+const Tempo := preload("res://sim/tempo.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Druid := preload("res://sim/druid.gd")
 
@@ -47,7 +48,7 @@ static func read(m: Node, actor: Actor, thing: Dictionary, target: Actor, aim: V
 		m.emit("deciphered", {"actor": actor.id, "kind": thing["kind"], "face": face, "bonus": bonus, "dc": 10 + circle, "success": read_well})
 		if not read_well:
 			_spend(m, thing)
-			actor.attack_ready_at = m.tick + C.FLASK_INTERVAL
+			Tempo.spend_main(m, actor, C.FLASK_INTERVAL)
 			actor.channel_until = 0
 			return ""
 	actor.lent = circle
@@ -94,7 +95,7 @@ static func hasted(m: Node, actor: Actor) -> bool:
 
 
 static func _haste(m: Node, actor: Actor, target: Actor, only_ask: bool) -> String:
-	var reason: String = m.Powers._main_ready(m, actor)
+	var reason: String = Tempo.main_refusal(m, actor)
 	if reason != "":
 		return reason
 	var ally := target if target != null and target.is_hero() and target.in_fight() else actor
@@ -105,7 +106,7 @@ static func _haste(m: Node, actor: Actor, target: Actor, only_ask: bool) -> Stri
 	if only_ask:
 		return ""
 	m.Powers._spend(m, actor, 3)
-	actor.attack_ready_at = m.tick + C.FIREBOLT_INTERVAL
+	Tempo.spend_main(m, actor, C.FIREBOLT_INTERVAL)
 	m.Powers._concentrate(m, actor, {"kind": "haste", "until": m.tick + C.HASTE_TICKS, "targets": [ally.id]})
 	quicken(m, ally, actor.id)
 	return ""
@@ -140,9 +141,9 @@ static func upkeep(m: Node, actor: Actor) -> void:
 
 ## The extra action takes only one attack: once a round the hands are free again at once.
 static func again(m: Node, actor: Actor) -> void:
-	if hasted(m, actor) and m.tick >= actor.haste_next and actor.attack_ready_at > m.tick + C.HASTE_GAP:
+	if hasted(m, actor) and m.tick >= actor.haste_next and Tempo.main_left(m, actor) > C.HASTE_GAP:
 		if actor.kind in C.BLOWS or actor.form != "" or actor.kind == "warlock" and actor.weapon == "blade":
-			actor.attack_ready_at = m.tick + C.HASTE_GAP
+			Tempo.hurry_main(m, actor, C.HASTE_GAP)
 			actor.haste_next = m.tick + C.ROUND
 
 
@@ -160,7 +161,7 @@ static func fresh_dead(m: Node, actor: Actor) -> Actor:
 
 
 static func _revivify(m: Node, actor: Actor, only_ask: bool) -> String:
-	var reason: String = m.Powers._main_ready(m, actor)
+	var reason: String = Tempo.main_refusal(m, actor)
 	if reason != "":
 		return reason
 	var fallen := fresh_dead(m, actor)
@@ -169,7 +170,7 @@ static func _revivify(m: Node, actor: Actor, only_ask: bool) -> String:
 	if only_ask:
 		return ""
 	m.Powers._spend(m, actor, 3)
-	actor.attack_ready_at = m.tick + C.FIREBOLT_INTERVAL
+	Tempo.spend_main(m, actor, C.FIREBOLT_INTERVAL)
 	fallen.rise()
 	m.emit("revived", {"actor": fallen.id, "by": actor.id})
 	return ""

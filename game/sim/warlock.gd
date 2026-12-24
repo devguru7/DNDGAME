@@ -10,6 +10,7 @@ const Rules := preload("res://core/rules.gd")
 const Pact := preload("res://core/pact.gd")
 const Kin := preload("res://core/kin.gd")
 const Actor := preload("res://sim/actor.gd")
+const Tempo := preload("res://sim/tempo.gd")
 const Shots := preload("res://sim/shots.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Bard := preload("res://sim/bard.gd")
@@ -66,12 +67,12 @@ static func use_gift(m: Node, actor: Actor, gift: String) -> String:
 			actor.wound = Pact.next_of(Pact.HARMS.keys(), actor.wound)
 			return ""
 		"vigor":
-			var reason: String = m.Powers._main_ready(m, actor)
+			var reason: String = Tempo.main_refusal(m, actor)
 			if reason != "":
 				return reason
 			if actor.temp_hp >= C.VIGOR:
 				return "Мощь исчадия уже с вами"
-			actor.attack_ready_at = m.tick + C.WARLOCK_INTERVAL
+			Tempo.spend_main(m, actor, C.WARLOCK_INTERVAL)
 			actor.pledged = true
 			actor.temp_hp = C.VIGOR
 			m.emit("vigor", {"actor": actor.id, "amount": C.VIGOR})
@@ -89,10 +90,10 @@ static func take_up(m: Node, actor: Actor, next: String) -> String:
 	if next not in Pact.ways(actor.gifts):
 		return "Ваш договор этого не даёт: Shift+4" if Pact.WAYS.has(next) else "Такого оружия нет"
 	if next == "blade" and not actor.forged: # called once with a bonus action, it stays within reach
-		var reason: String = m.Powers._bonus_ready(m, actor)
+		var reason: String = Tempo.bonus_refusal(m, actor)
 		if reason != "":
 			return reason
-		actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+		Tempo.spend_bonus(m, actor)
 		actor.forged = true
 		m.emit("forge", {"actor": actor.id})
 	actor.weapon = next
@@ -108,16 +109,16 @@ static func _begin_rite(m: Node, actor: Actor) -> String:
 		return "Обряд уже был: нужен долгий отдых"
 	if actor.slots[2] >= C.PACT_SLOTS:
 		return "Обе ячейки договора целы"
-	var reason: String = m.Powers._main_ready(m, actor)
+	var reason: String = Tempo.main_refusal(m, actor)
 	if reason != "":
 		return reason
-	actor.rite = {"until": m.tick + C.RITE_TICKS, "main": actor.attack_ready_at, "bonus": actor.bonus_ready_at, "hp": actor.hp}
+	actor.rite = {"until": m.tick + C.RITE_TICKS, "hp": actor.hp}.merged(Tempo.stamp(actor))
 	m.emit("rite", {"actor": actor.id, "state": "begun"})
 	return ""
 
 
 static func _rite(m: Node, actor: Actor) -> void:
-	if not actor.can_act() or actor.attack_ready_at != actor.rite["main"] or actor.bonus_ready_at != actor.rite["bonus"] or actor.hp < actor.rite["hp"]:
+	if not actor.can_act() or not Tempo.idle_since(actor, actor.rite) or actor.hp < actor.rite["hp"]:
 		actor.rite = {}
 		m.emit("rite", {"actor": actor.id, "state": "broken"})
 	elif m.tick >= int(actor.rite["until"]):
@@ -144,7 +145,7 @@ static func _boon(m: Node, actor: Actor) -> void:
 
 ## Why this spell cannot be cast now, or "". Every slot of the pact is of circle III.
 static func _can_cast(m: Node, actor: Actor, bonus := false) -> String:
-	var reason: String = m.Powers._bonus_ready(m, actor) if bonus else m.Powers._main_ready(m, actor)
+	var reason: String = Tempo.bonus_refusal(m, actor) if bonus else Tempo.main_refusal(m, actor)
 	return reason if reason != "" else str(m.Powers._slot(m, actor, 1, false)["reason"]).replace("Нет свободных ячеек", "Ячейки договора пусты: их вернёт короткий отдых")
 
 
@@ -153,9 +154,9 @@ static func _pay(m: Node, actor: Actor, bonus := false) -> void:
 	m.Powers._spend(m, actor, 3 if actor.kind == "warlock" else int(m.Powers._slot(m, actor, 2, false)["circle"]))
 	actor.pledged = actor.kind == "warlock"
 	if bonus:
-		actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+		Tempo.spend_bonus(m, actor)
 	else:
-		actor.attack_ready_at = m.tick + C.WARLOCK_INTERVAL
+		Tempo.spend_main(m, actor, C.WARLOCK_INTERVAL)
 
 
 ## A foe that can be pointed at from here, or why not.
@@ -186,7 +187,7 @@ static func _hex(m: Node, actor: Actor, target: Actor) -> String:
 	var held: bool = actor.conc.get("kind", "") == "hex"
 	var old: Actor = m.actors.get(actor.conc["targets"][0]) if held else null
 	var moves := held and (old == null or not old.in_fight())
-	var reason: String = m.Powers._bonus_ready(m, actor) if moves else _can_cast(m, actor, true)
+	var reason: String = Tempo.bonus_refusal(m, actor) if moves else _can_cast(m, actor, true)
 	if reason == "":
 		reason = _foe(m, actor, target, C.HEX_RANGE)
 	if reason != "":
@@ -195,7 +196,7 @@ static func _hex(m: Node, actor: Actor, target: Actor) -> String:
 		return "Сглаз уже на этой цели"
 	if moves:
 		actor.conc["targets"] = [target.id]
-		actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+		Tempo.spend_bonus(m, actor)
 	else:
 		_pay(m, actor, true)
 		m.Powers._concentrate(m, actor, {"kind": "hex", "until": m.tick + C.HEX_TICKS, "targets": [target.id], "ability": actor.hexing})
@@ -258,7 +259,7 @@ static func _volley(m: Node, actor: Actor, kind: String, goal: Dictionary) -> St
 	if kind == "rays":
 		_pay(m, actor)
 	else:
-		actor.attack_ready_at = m.tick + int(Pact.VOLLEYS[kind]["every"])
+		Tempo.spend_main(m, actor, int(Pact.VOLLEYS[kind]["every"]))
 		actor.pledged = true
 	actor.channel_until = 0
 	actor.beams = {"kind": kind, "left": Pact.VOLLEYS[kind]["beams"], "shot": 0, "goal": goal, "aimed": false, "at": m.tick, "soon": m.tick, "until": m.tick + C.BEAM_HOLD}
@@ -329,7 +330,7 @@ static func _repel(m: Node, actor: Actor, target: Actor) -> void:
 
 static func _slash(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String) -> String:
 	var arm: Dictionary = Arms.ALL["pact"]
-	actor.attack_ready_at = m.tick + int(arm["every"]) * (1 if "thirsting" in actor.gifts else 2)
+	Tempo.spend_main(m, actor, int(arm["every"]) * (1 if "thirsting" in actor.gifts else 2))
 	actor.pledged = true
 	actor.combo = (actor.combo + 1) % 2
 	m.Strikes.beast_blow(m, actor, target, to_rope, brace, arm["name"], arm["dice"], {"type": actor.wound, "arm": "pact", "blade": true})
@@ -474,10 +475,10 @@ static func fading(m: Node, actor: Actor) -> Actor:
 
 
 static func spare(m: Node, actor: Actor, ally: Actor) -> String:
-	var reason: String = m.Powers._main_ready(m, actor)
+	var reason: String = Tempo.main_refusal(m, actor)
 	if reason != "":
 		return reason
-	actor.attack_ready_at = m.tick + C.PRIEST_INTERVAL
+	Tempo.spend_main(m, actor, C.PRIEST_INTERVAL)
 	actor.pledged = true
 	actor.hidden = 0
 	ally.dying = false

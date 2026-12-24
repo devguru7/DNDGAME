@@ -14,6 +14,7 @@ const Reach := preload("res://core/reach.gd")
 const Skills := preload("res://core/skills.gd")
 const Sorcery := preload("res://core/sorcery.gd")
 const Actor := preload("res://sim/actor.gd")
+const Tempo := preload("res://sim/tempo.gd")
 const Shots := preload("res://sim/shots.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Bard := preload("res://sim/bard.gd")
@@ -152,7 +153,7 @@ static func cast(m: Node, actor: Actor, id: String, data: Dictionary) -> String:
 		return _again(m, actor, held, target, aim, data)
 	if not spell.get("mute", false) and hushed(m, actor):
 		return HUSHED
-	var reason: String = m.Powers._bonus_ready(m, actor) if spell.get("time", "main") == "bonus" else m.Powers._main_ready(m, actor)
+	var reason: String = Tempo.bonus_refusal(m, actor) if spell.get("time", "main") == "bonus" else Tempo.main_refusal(m, actor)
 	if reason != "":
 		return reason
 	var circle := 0
@@ -182,15 +183,15 @@ static func _lend_hand(m: Node, actor: Actor, spell: Dictionary, plan: Dictionar
 		if spell.get("touch", false) and other != actor and not _by_hand(m, actor, other, Reach.SPARE):
 			var pet: Actor = m.Pets.hand(m, actor, other, spell)
 			if pet != null:
-				pet.reaction_ready_at = m.tick + C.ROUND
+				Tempo.spend_reaction(m, pet)
 				plan["via"] = pet
 
 
 static func _took(m: Node, actor: Actor, time: String) -> void:
 	if time == "bonus":
-		actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+		Tempo.spend_bonus(m, actor)
 	elif time == "main":
-		actor.attack_ready_at = m.tick + int(ACTION.get(actor.kind, C.PRIEST_INTERVAL))
+		Tempo.spend_main(m, actor, int(ACTION.get(actor.kind, C.PRIEST_INTERVAL)))
 
 
 static func _skill(actor: Actor) -> int:
@@ -559,7 +560,7 @@ static func _bolt(m: Node, actor: Actor, id: String, circle: int, target: Actor,
 				target.lamed_until = maxi(target.lamed_until, m.tick + C.ROUND)
 		"shocking_grasp":
 			if hit and target.in_fight():
-				target.reaction_ready_at = maxi(target.reaction_ready_at, m.tick + C.ROUND)
+				Tempo.delay_reaction(m, target, C.ROUND)
 		"guiding_bolt":
 			if hit and target.in_fight():
 				target.shaken_until = m.tick + C.ROUND
@@ -793,7 +794,7 @@ static func _again(m: Node, actor: Actor, charm: Dictionary, target: Actor, aim:
 	var id: String = charm["id"]
 	var spell: Dictionary = G.ALL[id]
 	var cost: String = spell["again"]
-	var reason: String = m.Powers._bonus_ready(m, actor) if cost == "bonus" else (m.Powers._main_ready(m, actor) if cost == "main" else "")
+	var reason: String = Tempo.bonus_refusal(m, actor) if cost == "bonus" else (Tempo.main_refusal(m, actor) if cost == "main" else "")
 	if reason != "":
 		return reason
 	if cost == "free" and m.tick < int(charm["left"]):
@@ -980,7 +981,7 @@ static func _tend(m: Node, charm: Dictionary, caster: Actor) -> void:
 				other.springy = m.tick >= int(charm["felt"].get(who, 0))
 			"slow": # half the pace and no blows out of turn
 				other.mired = true
-				other.reaction_ready_at = maxi(other.reaction_ready_at, m.tick + 2)
+				Tempo.delay_reaction(m, other, 2)
 	if id == "warding_bond":
 		var friend: Actor = m.actors[there[0]]
 		if caster.hp <= 0 or caster.position.distance_to(friend.position) > BOND_REACH:
@@ -1011,7 +1012,7 @@ static func _beat(m: Node, charm: Dictionary, caster: Actor, other: Actor) -> vo
 		"phantasmal_force":
 			_wound(m, caster, other, Rules.total(m.dice.rolls(2, 8)), "psychic", id)
 			if other.in_fight() and m.phase == "running": # it spends an action on looking closer
-				other.attack_ready_at = maxi(other.attack_ready_at, m.tick + C.GUARD_INTERVAL)
+				Tempo.delay_main(m, other, C.GUARD_INTERVAL)
 				var roll := _save(m, caster, other, "int", Vector3.INF)
 				m.emit("grim_touch", _row(m, caster, other, id, roll, 0))
 				if roll["saved"]:
@@ -1026,7 +1027,7 @@ static func _beat(m: Node, charm: Dictionary, caster: Actor, other: Actor) -> vo
 				var roll := _save(m, caster, other, "wis", Vector3.INF)
 				if not roll["saved"]:
 					other.windup_until = 0
-					other.attack_ready_at = maxi(other.attack_ready_at, m.tick + C.ROUND)
+					Tempo.delay_main(m, other, C.ROUND)
 				m.emit("grim_touch", _row(m, caster, other, id, roll, 0))
 		"sleep":
 			if not Ailments.spellbound(other, id, caster.id) or other.has("unconscious"):
@@ -1118,8 +1119,8 @@ static func _touch(m: Node, charm: Dictionary, other: Actor) -> void:
 			Ailments.afflict(m, other, "restrained", caster.id, int(charm["until"]) - m.tick, {"spell": id, "bond": Wonders.dc(m, caster)})
 		"stinking_cloud": # neither an action nor a bonus action while it lasts
 			if Ailments.afflict(m, other, "poisoned", caster.id, C.ROUND, {"spell": id}) == "":
-				other.attack_ready_at = maxi(other.attack_ready_at, m.tick + C.ROUND)
-				other.bonus_ready_at = maxi(other.bonus_ready_at, m.tick + C.ROUND)
+				Tempo.delay_main(m, other, C.ROUND)
+				Tempo.delay_bonus(m, other, C.ROUND)
 				other.windup_until = 0
 				other.channel_until = 0
 		"gust_of_wind":
@@ -1326,7 +1327,7 @@ static func feather(m: Node, fallen: Actor) -> bool:
 	for other: Actor in m.Powers._all(m):
 		if not other.is_hero() or not G.ROOM.has(other.kind) or "feather_fall" not in G.ready(other.kind, other.studied) or other.form != "":
 			continue
-		var able: bool = m.Reactions.ready(m, other) if other != fallen else other.hp > 0 and not other.under("no_act") and m.tick >= other.reaction_ready_at
+		var able: bool = m.Reactions.ready(m, other) if other != fallen else other.hp > 0 and not other.under("no_act") and Tempo.reaction_ready(m, other)
 		var circle: int = m.Powers.free_slot(other, 1, false)
 		if not able or circle == 0 or hushed(m, other) or other != fallen and other.position.distance_to(fallen.position) > float(G.ALL["feather_fall"]["range"]) + 6.0 \
 				or not m.Reactions.agrees(m, other, "feather"):

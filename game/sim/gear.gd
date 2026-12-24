@@ -10,6 +10,7 @@ const Reach := preload("res://core/reach.gd")
 const Rules := preload("res://core/rules.gd")
 const Skills := preload("res://core/skills.gd")
 const Actor := preload("res://sim/actor.gd")
+const Tempo := preload("res://sim/tempo.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Scrolls := preload("res://sim/scrolls.gd")
 const Grimoire := preload("res://sim/grimoire.gd")
@@ -182,7 +183,7 @@ static func _take(m: Node, actor: Actor, thing: Dictionary) -> String:
 	var moved := _stow(m, actor, thing, thing["n"])
 	if moved == 0:
 		return "Больше не унести: %s" % Items.ALL[kind]["name"] if Items.ALL[kind].has("belt") else "Сумка полна: %d из %d" % [Items.BAG, Items.BAG]
-	actor.attack_ready_at = maxi(actor.attack_ready_at, m.tick + C.PICK_TICKS)
+	Tempo.delay_main(m, actor, C.PICK_TICKS)
 	actor.channel_until = 0
 	m.emit("took", {"actor": actor.id, "kind": kind, "n": moved, "at": actor.position})
 	return ""
@@ -226,12 +227,12 @@ static func _wear(m: Node, actor: Actor, thing: Dictionary) -> String:
 		reason = _bond_free(m, actor, thing)
 	if reason != "":
 		return reason
-	if m.tick < actor.attack_ready_at:
+	if not Tempo.main_ready(m, actor):
 		return "Руки ещё заняты"
 	if Items.ALL[thing["kind"]].get("bond", false): # the thing has to get used to its new owner
 		m.mission._channel(m, actor, "don:%d" % thing["id"], C.BOND_TICKS)
 		return ""
-	actor.attack_ready_at = m.tick + C.DON_TICKS
+	Tempo.spend_main(m, actor, C.DON_TICKS)
 	_put_on(m, actor, thing)
 	return ""
 
@@ -271,9 +272,9 @@ static func _take_off(m: Node, actor: Actor, thing: Dictionary) -> String:
 		return "И так не надето"
 	if of(m, actor.id, false).size() >= Items.BAG:
 		return "Сумка полна: снять некуда"
-	if m.tick < actor.attack_ready_at:
+	if not Tempo.main_ready(m, actor):
 		return "Руки ещё заняты"
-	actor.attack_ready_at = m.tick + C.DON_TICKS
+	Tempo.spend_main(m, actor, C.DON_TICKS)
 	thing["worn"] = false
 	refit(m, actor)
 	m.emit("doffed", {"actor": actor.id, "kind": thing["kind"]})
@@ -308,8 +309,8 @@ static func _spend(m: Node, thing: Dictionary) -> void:
 
 
 static func _drink(m: Node, actor: Actor, thing: Dictionary, target: Actor) -> String:
-	if m.tick < actor.bonus_ready_at:
-		return "Бонусное действие ещё не восстановилось"
+	if not Tempo.bonus_ready(m, actor):
+		return Tempo.bonus_refusal(m, actor)
 	var facts: Dictionary = Items.ALL[thing["kind"]]
 	var drinker := actor
 	if target != null and target != actor and target.is_hero() and not target.dead and not target.gone() and _reaches(m, actor, target.position):
@@ -340,7 +341,7 @@ static func _drink(m: Node, actor: Actor, thing: Dictionary, target: Actor) -> S
 				drinker.brews[facts["brew"]] = true
 		refit(m, drinker)
 	_spend(m, thing)
-	actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+	Tempo.spend_bonus(m, actor)
 	actor.channel_until = 0
 	m.emit("drank", {"actor": actor.id, "target": drinker.id, "kind": thing["kind"], "amount": amount})
 	return ""
@@ -352,8 +353,8 @@ static func flask_dc(actor: Actor) -> int:
 
 ## A flask replaces a blow: the target saves by Dexterity or takes all of it.
 static func _throw(m: Node, actor: Actor, thing: Dictionary, target: Actor, at_rope: bool) -> String:
-	if m.tick < actor.attack_ready_at:
-		return "Действие ещё не восстановилось"
+	if not Tempo.main_ready(m, actor):
+		return Tempo.main_refusal(m, actor)
 	at_rope = at_rope and m.cargo == "intact"
 	if not at_rope and (target == null or not target.is_foe() or not target.in_fight()):
 		return "Наведите на врага или на верёвку"
@@ -369,7 +370,7 @@ static func _throw(m: Node, actor: Actor, thing: Dictionary, target: Actor, at_r
 	var kind: String = thing["kind"]
 	var facts: Dictionary = Items.ALL[kind]
 	_spend(m, thing)
-	actor.attack_ready_at = m.tick + C.FLASK_INTERVAL
+	Tempo.spend_main(m, actor, C.FLASK_INTERVAL)
 	actor.channel_until = 0
 	actor.hidden = 0
 	Ailments.broke_cover(m, actor)
@@ -395,14 +396,14 @@ static func _throw(m: Node, actor: Actor, thing: Dictionary, target: Actor, at_r
 
 
 static func _scatter(m: Node, actor: Actor, thing: Dictionary) -> String:
-	if m.tick < actor.attack_ready_at:
-		return "Действие ещё не восстановилось"
+	if not Tempo.main_ready(m, actor):
+		return Tempo.main_refusal(m, actor)
 	var spot: Vector3 = actor.position + actor.forward() * 1.2
 	spot.y = Map.height_at(spot.x, spot.z)
 	if not Map.walkable(spot.x, spot.z) or not m.line_clear(actor.eye(), spot + Vector3(0, 0.3, 0)):
 		return "Здесь не рассыпать"
 	_spend(m, thing)
-	actor.attack_ready_at = m.tick + C.FLASK_INTERVAL
+	Tempo.spend_main(m, actor, C.FLASK_INTERVAL)
 	actor.channel_until = 0
 	var laid := add(m, "caltrops", 0, spot)
 	laid["spread"] = {actor.id: m.tick + C.ROUND} # not under one's own feet at once
@@ -414,15 +415,15 @@ static func _scatter(m: Node, actor: Actor, thing: Dictionary) -> String:
 static func _heels(m: Node, actor: Actor, thing: Dictionary) -> String:
 	if not thing["worn"]:
 		return "Сначала настройтесь: надеть"
-	if m.tick < actor.bonus_ready_at:
-		return "Бонусное действие ещё не восстановилось"
+	if not Tempo.bonus_ready(m, actor):
+		return Tempo.bonus_refusal(m, actor)
 	var on: bool = actor.heels_until <= m.tick
 	if on and thing["left"] <= 0:
 		return "Сапоги отдали силу до завтра"
 	if on:
 		thing["left"] -= 1
 	actor.heels_until = m.tick + C.HEELS_TICKS if on else 0
-	actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+	Tempo.spend_bonus(m, actor)
 	m.emit("heels", {"actor": actor.id, "on": on, "left": thing["left"]})
 	return ""
 
@@ -432,14 +433,14 @@ static func _pearl(m: Node, actor: Actor, thing: Dictionary) -> String:
 		return "Сначала настройтесь: надеть"
 	if thing["left"] <= 0:
 		return "Жемчужина отдала силу и погасла до завтра"
-	if m.tick < actor.attack_ready_at:
-		return "Действие ещё не восстановилось"
+	if not Tempo.main_ready(m, actor):
+		return Tempo.main_refusal(m, actor)
 	var full := C.slots_of(actor.kind)
 	for circle: int in [3, 2, 1]:
 		if actor.slots[circle - 1] < full[circle - 1]:
 			actor.slots[circle - 1] += 1
 			thing["left"] -= 1
-			actor.attack_ready_at = m.tick + C.FLASK_INTERVAL
+			Tempo.spend_main(m, actor, C.FLASK_INTERVAL)
 			actor.channel_until = 0
 			m.emit("pearl", {"actor": actor.id, "circle": circle})
 			return ""
@@ -485,7 +486,7 @@ static func evades(m: Node, actor: Actor) -> bool:
 	if ring.is_empty() or not m.Reactions.agrees(m, actor, "evade"):
 		return false
 	ring["left"] -= 1
-	actor.reaction_ready_at = m.tick + C.ROUND
+	Tempo.spend_reaction(m, actor)
 	m.emit("evaded", {"actor": actor.id, "left": ring["left"]})
 	return true
 
@@ -504,9 +505,9 @@ static func douse(m: Node, actor: Actor, by := "") -> String:
 	if actor.ablaze == 0:
 		return "Вы не горите"
 	if by == "":
-		if m.tick < actor.attack_ready_at:
-			return "Действие ещё не восстановилось"
-		actor.attack_ready_at = m.tick + C.FLASK_INTERVAL
+		if not Tempo.main_ready(m, actor):
+			return Tempo.main_refusal(m, actor)
+		Tempo.spend_main(m, actor, C.FLASK_INTERVAL)
 		actor.channel_until = 0
 		actor.dodge_until = 0
 		actor.prone = true
@@ -550,7 +551,7 @@ static func _burn(m: Node, actor: Actor) -> void:
 	m.emit("scorched", {"actor": actor.id, "damage": amount})
 	m.hurt(actor, amount, false)
 	if actor.kind in ["guard", "lookout"] and actor.can_act() and actor.windup_until <= m.tick and actor.id != m.gm_body:
-		actor.attack_ready_at = mini(actor.attack_ready_at, m.tick)
+		Tempo.hurry_main(m, actor)
 		douse(m, actor)
 
 

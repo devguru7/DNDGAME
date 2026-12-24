@@ -7,6 +7,7 @@ const Map := preload("res://core/map.gd")
 const Reach := preload("res://core/reach.gd")
 const Rules := preload("res://core/rules.gd")
 const Actor := preload("res://sim/actor.gd")
+const Tempo := preload("res://sim/tempo.gd")
 const Ailments := preload("res://sim/ailments.gd")
 
 ## A dog is a nuisance, its master is the danger; a bird is hardly worth a blow. In metres.
@@ -212,7 +213,7 @@ func think(match_node: Node, body: Actor, tick: int) -> void:
 		intent = "будит: %s" % dreamer.stats["name"]
 		if not Reach.within(body.position, dreamer.position, dreamer.radius):
 			_walk(match_node, body, dreamer.position, tick, false)
-		elif tick >= body.attack_ready_at:
+		elif Tempo.main_ready(match_node, body):
 			match_node.Bard.shake(match_node, body, dreamer)
 		return
 	match body.kind:
@@ -238,7 +239,7 @@ func _guard(match_node: Node, body: Actor, target: Actor, tick: int) -> void:
 	if target != null:
 		if in_range(body, target):
 			intent = "бьёт: %s" % target.stats["name"]
-			if tick >= body.attack_ready_at:
+			if Tempo.main_ready(match_node, body):
 				match_node.Threats.start_swing(match_node, body, target)
 			return
 		goal = target.position
@@ -294,7 +295,7 @@ func _lookout(match_node: Node, body: Actor, target: Actor, tick: int) -> void:
 	if target != null:
 		var distance := body.flat_distance(target.position)
 		var move := body.move("attack")
-		if in_range(body, target) and tick >= body.attack_ready_at:
+		if in_range(body, target) and Tempo.main_ready(match_node, body):
 			intent = "целится: %s" % target.stats["name"]
 			post = body.position
 			match_node.Threats.start_aim(match_node, body, target)
@@ -332,7 +333,7 @@ func _keeper(match_node: Node, body: Actor, target: Actor, tick: int) -> void:
 		return
 	if in_range(body, target) and Reach.level(body.position.y, target.position.y):
 		intent = "замахивается якорем: %s" % target.stats["name"]
-		if tick >= body.attack_ready_at:
+		if Tempo.main_ready(match_node, body):
 			match_node.Threats.start_swing(match_node, body, target)
 		return
 	intent = "идёт к цели: %s" % target.stats["name"]

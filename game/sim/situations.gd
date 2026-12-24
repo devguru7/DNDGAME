@@ -10,6 +10,7 @@ const Rules := preload("res://core/rules.gd")
 const Skills := preload("res://core/skills.gd")
 const S := preload("res://core/situations.gd")
 const Actor := preload("res://sim/actor.gd")
+const Tempo := preload("res://sim/tempo.gd")
 const Ailments := preload("res://sim/ailments.gd")
 
 const FAR := "Подойдите ближе"
@@ -178,10 +179,10 @@ static func begin(m: Node, actor: Actor, id: String) -> String:
 		return "Мастер ещё не ответил на прошлое предложение"
 	var entry: Dictionary = S.ALL[id]
 	if entry.has("action"):
-		reason = m.Powers._main_ready(m, actor)
+		reason = Tempo.main_refusal(m, actor)
 		if reason != "":
 			return reason
-		actor.attack_ready_at = m.tick + C.ROUND
+		Tempo.spend_main(m, actor, C.ROUND)
 		actor.channel_until = 0
 	if entry.has("ticks"):
 		m.mission._channel(m, actor, "sit:" + id, entry["ticks"])
@@ -281,7 +282,7 @@ static func _succeed(m: Node, actor: Actor, id: String, foe: Actor, near: Array,
 			foe.windup_until = 0
 			m.Threats.drop_hazards(m, foe.id, "aim")
 			if not m.Bard.run_from(m, foe, actor, 14.0): # nowhere to go: he drops the bow and thinks
-				foe.attack_ready_at = m.tick + C.ROUND
+				Tempo.spend_main(m, foe, C.ROUND)
 		"yield":
 			m.give_up(foe)
 		"call":
@@ -319,12 +320,12 @@ static func _fail(m: Node, actor: Actor, id: String, foe: Actor) -> void:
 			_bruise(m, actor, 1, 1, "piercing")
 		"vow":
 			m.brains[foe.id].wave_at = m.tick
-			foe.attack_ready_at = mini(foe.attack_ready_at, m.tick)
+			Tempo.hurry_main(m, foe)
 		"order", "aside", "yield": # it goes for whoever has spoken, and at once
 			var brain: RefCounted = m.brains[foe.id]
 			brain.target_id = actor.id
 			brain.held_since = m.tick
-			foe.attack_ready_at = mini(foe.attack_ready_at, m.tick)
+			Tempo.hurry_main(m, foe)
 		"figure":
 			m.mission.deeds[id] = {"state": "lost", "by": actor.id}
 			m.spawn_reinforcement()

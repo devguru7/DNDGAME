@@ -9,6 +9,7 @@ const Rules := preload("res://core/rules.gd")
 const Map := preload("res://core/map.gd")
 const Reach := preload("res://core/reach.gd")
 const Actor := preload("res://sim/actor.gd")
+const Tempo := preload("res://sim/tempo.gd")
 const Shots := preload("res://sim/shots.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Bard := preload("res://sim/bard.gd")
@@ -51,7 +52,7 @@ static func marked(actor: Actor) -> int:
 ## A new mark costs a free casting or a slot. When its bearer has fallen, the same mark
 ## goes on to the next prey for nothing but the bonus action.
 static func _mark(m: Node, actor: Actor, target: Actor) -> String:
-	var reason: String = m.Powers._bonus_ready(m, actor)
+	var reason: String = Tempo.bonus_refusal(m, actor)
 	if reason != "":
 		return reason
 	if target == null or not target.is_foe() or not target.in_fight():
@@ -70,7 +71,7 @@ static func _mark(m: Node, actor: Actor, target: Actor) -> String:
 	var prey: Actor = m.actors.get(old)
 	if old != 0 and (prey == null or not prey.in_fight()):
 		actor.conc["targets"] = [target.id]
-		actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+		Tempo.spend_bonus(m, actor)
 		m.emit("mark", {"actor": actor.id, "target": target.id, "moved": true})
 		return ""
 	var circle := 0
@@ -84,7 +85,7 @@ static func _mark(m: Node, actor: Actor, target: Actor) -> String:
 			return slot["reason"]
 		circle = slot["circle"]
 		m.Powers._spend(m, actor, circle)
-	actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+	Tempo.spend_bonus(m, actor)
 	m.Powers._concentrate(m, actor, {"kind": "mark", "until": m.tick + C.MARK_TICKS, "targets": [target.id]})
 	m.emit("mark", {"actor": actor.id, "target": target.id, "moved": false, "circle": circle})
 	return ""
@@ -135,7 +136,7 @@ static func attack(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: S
 
 ## The short sword and the scimitar take turns; hemp is always for the curved one.
 static func _slash(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String) -> String:
-	actor.attack_ready_at = m.tick + int(Arms.ALL["scimitar"]["every"])
+	Tempo.spend_main(m, actor, int(Arms.ALL["scimitar"]["every"]))
 	var curved := to_rope or actor.combo % 2 == 1
 	actor.combo = (actor.combo + 1) % 2
 	_cut(m, actor, target, to_rope, brace, curved)
@@ -161,7 +162,7 @@ static func _shoot(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: S
 	var mark := Shots.mark(target, false, brace, aim)
 	if Shots.distance(m, actor, mark) > Arms.ALL["longbow"]["far"]:
 		return "Слишком далеко"
-	actor.attack_ready_at = m.tick + int(Arms.ALL["longbow"]["every"])
+	Tempo.spend_main(m, actor, int(Arms.ALL["longbow"]["every"]))
 	actor.channel_until = 0
 	_loose(m, actor, mark)
 	if target != null and brace == "":
@@ -237,14 +238,14 @@ static func _ready_snare(actor: Actor) -> String:
 ## Asked after every hit. Paid for only here: a miss, a foe who fell, and a bonus action
 ## or a slot not yet back cost nothing, and the vines stay ready.
 static func bind(m: Node, actor: Actor, target: Actor) -> void:
-	if actor.kind != "ranger" or not actor.snaring or not target.in_fight() or m.tick < actor.bonus_ready_at:
+	if actor.kind != "ranger" or not actor.snaring or not target.in_fight() or not Tempo.bonus_ready(m, actor):
 		return
 	var slot: Dictionary = m.Powers._slot(m, actor, 1, false)
 	if slot["reason"] != "":
 		actor.snaring = actor.slots.max() > 0
 		return
 	actor.snaring = false
-	actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+	Tempo.spend_bonus(m, actor)
 	m.Powers._spend(m, actor, slot["circle"])
 	var roll: Dictionary = m.Powers.save(m, target, "str", C.RANGER_DC, 0, target.radius >= 0.6) # the large tear free more easily
 	m.emit("snare", {"actor": actor.id, "target": target.id, "face": roll["face"], "bonus": roll["bonus"] + roll["bless"], "dc": C.RANGER_DC, "saved": roll["saved"]})
@@ -256,7 +257,7 @@ static func bind(m: Node, actor: Actor, target: Actor) -> void:
 
 
 static func _thorns(m: Node, actor: Actor, aim: Vector3) -> String:
-	var reason: String = m.Powers._main_ready(m, actor)
+	var reason: String = Tempo.main_refusal(m, actor)
 	if reason != "":
 		return reason
 	var slot: Dictionary = m.Powers._slot(m, actor, 2, false)
@@ -268,7 +269,7 @@ static func _thorns(m: Node, actor: Actor, aim: Vector3) -> String:
 	if not center.is_finite():
 		return "Шипам нужна земля: цельтесь в пол"
 	m.Powers._spend(m, actor, slot["circle"])
-	actor.attack_ready_at = m.tick + C.RANGER_INTERVAL
+	Tempo.spend_main(m, actor, C.RANGER_INTERVAL)
 	m.Powers._concentrate(m, actor, {"kind": "spikes", "until": m.tick + C.SPIKE_TICKS, "targets": [], "zone": {"at": center}})
 	m.emit("spikes", {"actor": actor.id, "at": center})
 	return ""
@@ -306,14 +307,14 @@ static func tread(m: Node, before: Dictionary) -> void:
 # --- the party on the march ------------------------------------------------------
 
 static func _trackless(m: Node, actor: Actor) -> String:
-	var reason: String = m.Powers._main_ready(m, actor)
+	var reason: String = Tempo.main_refusal(m, actor)
 	if reason != "":
 		return reason
 	var slot: Dictionary = m.Powers._slot(m, actor, 2, false)
 	if slot["reason"] != "":
 		return slot["reason"]
 	m.Powers._spend(m, actor, slot["circle"])
-	actor.attack_ready_at = m.tick + C.RANGER_INTERVAL
+	Tempo.spend_main(m, actor, C.RANGER_INTERVAL)
 	m.Powers._concentrate(m, actor, {"kind": "trackless", "until": m.tick + C.TRACKLESS_TICKS, "targets": []})
 	m.emit("trackless", {"actor": actor.id})
 	return ""
@@ -326,7 +327,7 @@ static func hush(m: Node, actor: Actor) -> int:
 
 
 static func _stride(m: Node, actor: Actor, target: Actor) -> String:
-	var reason: String = m.Powers._main_ready(m, actor)
+	var reason: String = Tempo.main_refusal(m, actor)
 	if reason != "":
 		return reason
 	var ally := target if target != null and not target.is_foe() else actor
@@ -340,7 +341,7 @@ static func _stride(m: Node, actor: Actor, target: Actor) -> String:
 	if slot["reason"] != "":
 		return slot["reason"]
 	m.Powers._spend(m, actor, slot["circle"])
-	actor.attack_ready_at = m.tick + C.RANGER_INTERVAL
+	Tempo.spend_main(m, actor, C.RANGER_INTERVAL)
 	ally.stride_until = m.tick + C.STRIDE_TICKS
 	m.emit("stride", {"actor": actor.id, "target": ally.id})
 	return ""
@@ -390,7 +391,7 @@ static func _resample(path: PackedVector3Array) -> PackedVector3Array:
 static func read_tracks(m: Node, actor: Actor) -> String:
 	if actor.has("blinded"):
 		return "Вы ничего не видите"
-	var reason: String = m.Powers._main_ready(m, actor)
+	var reason: String = Tempo.main_refusal(m, actor)
 	if reason != "":
 		return reason
 	var found: Array = []
@@ -402,7 +403,7 @@ static func read_tracks(m: Node, actor: Actor) -> String:
 		if trail.size() >= 3 and Array(trail).any(func(point: Vector3) -> bool: return point.distance_to(actor.position) <= C.TRACK_REACH):
 			found.append({"id": foe.id, "points": trail, "what": STEPS.get(foe.kind, "чужие следы")})
 			hunted = hunted or marked(actor) == foe.id
-	actor.attack_ready_at = m.tick + C.ROUND
+	Tempo.spend_main(m, actor, C.ROUND)
 	actor.channel_until = 0
 	if found.is_empty():
 		m.emit("tracks", {"actor": actor.id, "found": [], "success": false, "face": 0, "bonus": 0, "dc": 0})
@@ -439,10 +440,10 @@ static func hurt_hound(m: Node, actor: Actor) -> Actor:
 static func tend(m: Node, actor: Actor, hound: Actor) -> String:
 	if actor.form != "":
 		return Druid.PAWS
-	var reason: String = m.Powers._main_ready(m, actor)
+	var reason: String = Tempo.main_refusal(m, actor)
 	if reason != "":
 		return reason
-	actor.attack_ready_at = m.tick + C.SWORD_INTERVAL
+	Tempo.spend_main(m, actor, C.SWORD_INTERVAL)
 	actor.hidden = 0
 	m.emit("heal", {"actor": actor.id, "target": hound.id, "amount": m.Powers.heal(m, hound, 1), "what": "Перевязка"})
 	return ""

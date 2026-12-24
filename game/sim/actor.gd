@@ -32,6 +32,7 @@ var kin := "" # the species and the branch of it, see core/kin.gd
 var line := ""
 
 # Every deadline is an absolute simulation tick: ready when tick >= value.
+# The clocks of the action, the bonus action and the reaction are moved by sim/tempo.gd alone.
 var attack_ready_at := 0
 var dodge_ready_at := 0
 var dodge_until := 0

@@ -12,6 +12,7 @@ const Skills := preload("res://core/skills.gd")
 const G := preload("res://core/grimoire.gd")
 const Table := preload("res://core/pets.gd")
 const Actor := preload("res://sim/actor.gd")
+const Tempo := preload("res://sim/tempo.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Scrolls := preload("res://sim/scrolls.gd")
 const Hound := preload("res://sim/hound.gd")
@@ -89,7 +90,7 @@ static func cast(m: Node, actor: Actor, id: String, data: Dictionary, target: Ac
 			return _pocket(m, actor, mine[0])
 		return told(m, actor, mine, target, aim, bool(data.get("alt", false)))
 	var spell: Dictionary = G.ALL[id]
-	var reason: String = m.Powers._main_ready(m, actor)
+	var reason: String = Tempo.main_refusal(m, actor)
 	if reason != "":
 		return reason
 	if id == "find_familiar" and actor.pocket != "": # no words are needed to open the pocket
@@ -224,7 +225,7 @@ static func stall(space: PhysicsDirectSpaceState3D, from: Vector3, eye: Vector3,
 
 ## Into the pocket between the worlds, and out of danger.
 static func _pocket(m: Node, actor: Actor, pet: Actor) -> String:
-	var reason: String = m.Powers._main_ready(m, actor)
+	var reason: String = Tempo.main_refusal(m, actor)
 	if reason != "":
 		return reason
 	m.Grimoire._took(m, actor, "main")
@@ -272,10 +273,10 @@ static func order(m: Node, actor: Actor, pets: Array, word: String, target: Acto
 			return "Туда не послать: наведите на пол ближе 36 м"
 		at = spot
 	if facts["spell"] == "animate_dead" or kind == "hound" and word == "attack": # the dead need a will behind them every time
-		var reason: String = m.Powers._bonus_ready(m, actor)
+		var reason: String = Tempo.bonus_refusal(m, actor)
 		if reason != "":
 			return reason
-		actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+		Tempo.spend_bonus(m, actor)
 	for pet: Actor in near:
 		pet.order = "stay" if word == "go" else word
 		pet.quarry = target.id if word == "attack" else 0
@@ -289,10 +290,10 @@ static func order(m: Node, actor: Actor, pets: Array, word: String, target: Acto
 static func _special(m: Node, actor: Actor, pet: Actor, target: Actor, at: Vector3) -> String:
 	match pet.kind:
 		"familiar":
-			var reason: String = m.Powers._bonus_ready(m, actor)
+			var reason: String = Tempo.bonus_refusal(m, actor)
 			if reason != "":
 				return reason
-			actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+			Tempo.spend_bonus(m, actor)
 			actor.eyes_until = m.tick + C.ROUND
 			m.emit("pet_eyes", {"actor": actor.id, "pet": pet.id, "until": actor.eyes_until})
 			return ""
@@ -379,7 +380,7 @@ static func hand(m: Node, actor: Actor, target: Actor, spell: Dictionary) -> Act
 	if not spell.has("school") or not spell.get("touch", false) or spell.get("own", false):
 		return null
 	var pet := one(m, actor.id, "find_familiar")
-	if pet == null or pet == target or not pet.can_act() or pet.reaction_ready_at > m.tick or actor.position.distance_to(pet.position) > float(Table.KINDS["familiar"]["range"]):
+	if pet == null or pet == target or not pet.can_act() or not Tempo.reaction_ready(m, pet) or actor.position.distance_to(pet.position) > float(Table.KINDS["familiar"]["range"]):
 		return null
 	var there: bool = Reach.near(pet.position, target.position, target.radius + Reach.SPARE) and m.line_clear(pet.eye(), target.at_height(0.8))
 	return pet if there else null

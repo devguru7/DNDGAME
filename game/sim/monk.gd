@@ -6,6 +6,7 @@ const C := preload("res://core/config.gd")
 const Arms := preload("res://core/arms.gd")
 const Rules := preload("res://core/rules.gd")
 const Actor := preload("res://sim/actor.gd")
+const Tempo := preload("res://sim/tempo.gd")
 const Ailments := preload("res://sim/ailments.gd")
 
 const SPENT := "Сосредоточение кончилось: нужен отдых"
@@ -94,7 +95,7 @@ static func _in_reach(m: Node, actor: Actor, wanted: Actor) -> Actor:
 ## One focus point and one bonus action buy two blows, whatever becomes of them. Without
 ## focus the bonus action still gives one.
 static func _flurry(m: Node, actor: Actor, target: Actor) -> String:
-	var reason: String = m.Powers._bonus_ready(m, actor)
+	var reason: String = Tempo.bonus_refusal(m, actor)
 	if reason != "":
 		return reason
 	if target != null and Ailments.charmed_by(actor, target):
@@ -105,7 +106,7 @@ static func _flurry(m: Node, actor: Actor, target: Actor) -> String:
 	var paid := actor.poise > 0
 	if paid:
 		actor.poise -= 1
-	actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+	Tempo.spend_bonus(m, actor)
 	m.emit("flurry", {"actor": actor.id, "target": foe.id, "blows": 2 if paid else 1})
 	actor.flurry = {"left": 2 if paid else 1, "at": m.tick, "target": foe.id, "hits": 0, "paid": paid}
 	_next_blow(m, actor)
@@ -154,7 +155,7 @@ static func _next_blow(m: Node, actor: Actor) -> void:
 ## Open Hand Technique, one effect for every blow of the flurry that landed.
 static func _impose(m: Node, actor: Actor, foe: Actor) -> bool:
 	if actor.style == "addle":
-		foe.reaction_ready_at = maxi(foe.reaction_ready_at, m.tick + C.ROUND)
+		Tempo.delay_reaction(m, foe, C.ROUND)
 		m.emit("open_hand", {"actor": actor.id, "target": foe.id, "style": "addle", "saved": false})
 		return true
 	if actor.style == "topple" and foe.prone:
@@ -186,7 +187,7 @@ static func _wind_step(m: Node, actor: Actor) -> String:
 		actor.poise -= 1
 		actor.disengage_until = m.tick + C.CUNNING_TICKS
 	actor.dash_until = m.tick + C.CUNNING_TICKS
-	actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+	Tempo.spend_bonus(m, actor)
 	m.emit("wind_step", {"actor": actor.id, "clean": clean})
 	return ""
 
@@ -201,7 +202,7 @@ static func _patience(m: Node, actor: Actor) -> String:
 		actor.poise -= 1
 		actor.patient_until = m.tick + C.ROUND
 	actor.disengage_until = m.tick + C.CUNNING_TICKS
-	actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+	Tempo.spend_bonus(m, actor)
 	m.emit("patience", {"actor": actor.id, "full": full})
 	return ""
 
@@ -209,7 +210,7 @@ static func _patience(m: Node, actor: Actor) -> String:
 static func _footwork(m: Node, actor: Actor) -> String:
 	if actor.prone:
 		return "Сначала встаньте"
-	return m.Powers._bonus_ready(m, actor)
+	return Tempo.bonus_refusal(m, actor)
 
 
 ## Dodge: gone as soon as its bearer is held or cannot act.

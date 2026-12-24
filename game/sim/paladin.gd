@@ -7,6 +7,7 @@ const C := preload("res://core/config.gd")
 const Rules := preload("res://core/rules.gd")
 const Reach := preload("res://core/reach.gd")
 const Actor := preload("res://sim/actor.gd")
+const Tempo := preload("res://sim/tempo.gd")
 const Ailments := preload("res://sim/ailments.gd")
 
 const EMPTY_HANDS := "Сила в руках кончилась до долгого отдыха"
@@ -80,7 +81,7 @@ static func _next_smite(_m: Node, actor: Actor) -> String:
 ## dice of the smite, or nothing: a miss, a thing, a blow that fells anyway and a bonus
 ## action or a slot not yet back cost nothing, and the smite stays ready.
 static func smite(m: Node, actor: Actor, target: Actor, damage: int, critical: bool) -> Dictionary:
-	if actor.kind != "paladin" or not actor.smiting or m.tick < actor.bonus_ready_at or damage >= target.hp + target.temp_hp:
+	if actor.kind != "paladin" or not actor.smiting or not Tempo.bonus_ready(m, actor) or damage >= target.hp + target.temp_hp:
 		return {}
 	var kind := actor.smite
 	var free := kind == "divine" and actor.smite_free
@@ -95,7 +96,7 @@ static func smite(m: Node, actor: Actor, target: Actor, damage: int, critical: b
 	else:
 		actor.smite_free = false
 	actor.smiting = false
-	actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+	Tempo.spend_bonus(m, actor)
 	var count: int = circle + (1 if kind == "divine" else 0)
 	if kind == "divine" and target.stats.get("type", "") in ["fiend", "undead"]:
 		count += 1
@@ -170,7 +171,7 @@ static func harm(m: Node, actor: Actor, target: Actor, amount: int, type: String
 ## The touch heals the chosen portion of the pool, never more than is missing. Poison
 ## goes first and takes five points that heal nothing.
 static func _lay(m: Node, actor: Actor, target: Actor) -> String:
-	var reason: String = m.Powers._bonus_ready(m, actor)
+	var reason: String = Tempo.bonus_refusal(m, actor)
 	if reason != "":
 		return reason
 	if actor.lay <= 0:
@@ -183,7 +184,7 @@ static func _lay(m: Node, actor: Actor, target: Actor) -> String:
 	var poisoned := ally.has("poisoned") and actor.lay >= C.LAY_CURE
 	if ally.hp >= ally.max_hp and not poisoned:
 		return "%s и так цел" % ally.stats["name"] if not ally.has("poisoned") else "От яда нужно %d очков в руках" % C.LAY_CURE
-	actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+	Tempo.spend_bonus(m, actor)
 	actor.channel_until = 0
 	if poisoned:
 		actor.lay -= C.LAY_CURE
@@ -196,7 +197,7 @@ static func _lay(m: Node, actor: Actor, target: Actor) -> String:
 
 ## Command, of the five words always "Grovel": down on the ground, and the turn is gone.
 static func _command(m: Node, actor: Actor, target: Actor) -> String:
-	var reason: String = m.Powers._main_ready(m, actor)
+	var reason: String = Tempo.main_refusal(m, actor)
 	if reason != "":
 		return reason
 	if target == null or not target.is_foe() or not target.in_fight():
@@ -213,7 +214,7 @@ static func _command(m: Node, actor: Actor, target: Actor) -> String:
 	if slot["reason"] != "":
 		return slot["reason"]
 	m.Powers._spend(m, actor, slot["circle"])
-	actor.attack_ready_at = m.tick + C.PRIEST_INTERVAL
+	Tempo.spend_main(m, actor, C.PRIEST_INTERVAL)
 	var roll: Dictionary = m.Powers.save(m, target, "wis", C.PALADIN_DC)
 	m.emit("command", {"actor": actor.id, "target": target.id, "face": roll["face"], "bonus": roll["bonus"], "dc": C.PALADIN_DC, "saved": roll["saved"]})
 	if not roll["saved"] and Ailments.afflict(m, target, "incapacitated", actor.id, C.ROUND, {"spell": "command"}) == "":
@@ -223,7 +224,7 @@ static func _command(m: Node, actor: Actor, target: Actor) -> String:
 
 
 static func _sense(m: Node, actor: Actor) -> String:
-	var reason: String = m.Powers._bonus_ready(m, actor)
+	var reason: String = Tempo.bonus_refusal(m, actor)
 	if reason != "":
 		return reason
 	if actor.sense_until > m.tick:
@@ -231,7 +232,7 @@ static func _sense(m: Node, actor: Actor) -> String:
 	if actor.sparks <= 0:
 		return NO_CHANNEL
 	actor.sparks -= 1
-	actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+	Tempo.spend_bonus(m, actor)
 	actor.sense_until = m.tick + C.BLADE_TICKS
 	m.emit("sense", {"actor": actor.id, "found": sensed(m, actor)}, actor.seat)
 	return ""

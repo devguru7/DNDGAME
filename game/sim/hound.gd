@@ -127,7 +127,7 @@ func _close(m: Node, body: Actor, prey: Actor, tick: int) -> bool:
 		intent = ("мешает: %s" if body.kind == "familiar" else "стреляет: %s" if shoots else "кусает: %s" if body.kind == "hound" else "бьёт: %s") % prey.stats["name"]
 		lost = 0
 		body.face_towards(prey.position)
-		if tick >= body.attack_ready_at:
+		if Tempo.main_ready(m, body):
 			if body.kind == "hound":
 				bite(m, body, prey)
 			elif body.kind == "familiar":
@@ -149,7 +149,7 @@ func _next_prey(m: Node, body: Actor, master: Actor) -> Actor:
 
 ## A familiar cannot strike, but wings in the face open a man to the next blow of a friend.
 func _distract(m: Node, body: Actor, prey: Actor) -> void:
-	body.attack_ready_at = m.tick + int(body.stats["interval"])
+	Tempo.spend_main(m, body, int(body.stats["interval"]))
 	body.helping_until = m.tick + C.ROUND
 	body.quarry = prey.id
 	m.emit("pet_help", {"actor": body.owner_id, "pet": body.id, "target": prey.id})
@@ -157,7 +157,7 @@ func _distract(m: Node, body: Actor, prey: Actor) -> void:
 
 ## Hooves, dead fists, a short sword or a short bow.
 func _blow(m: Node, body: Actor, prey: Actor, shoots: bool) -> void:
-	body.attack_ready_at = m.tick + int(body.stats["interval"])
+	Tempo.spend_main(m, body, int(body.stats["interval"]))
 	var dice: Array = body.stats["dice"]
 	if body.kind == "steed":
 		m.Blows.strike(m, body, prey, "Удар копытом", dice[0], dice[1], dice[2], false,
@@ -171,7 +171,7 @@ func _blow(m: Node, body: Actor, prey: Actor, shoots: bool) -> void:
 
 ## Teeth: a hit throws anybody of a man's size down, as in the stat block.
 static func bite(m: Node, body: Actor, prey: Actor) -> void:
-	body.attack_ready_at = m.tick + int(body.stats["interval"])
+	Tempo.spend_main(m, body, int(body.stats["interval"]))
 	var teeth: Array = body.stats["dice"]
 	if m.Blows.strike(m, body, prey, "Укус", teeth[0], teeth[1], teeth[2], false, {"type": "piercing"}) and prey.in_fight() and not prey.prone and prey.radius < 0.6:
 		prey.fall_out()

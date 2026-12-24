@@ -13,6 +13,7 @@ const Sorcery := preload("res://core/sorcery.gd")
 const Landing := preload("res://core/landing.gd")
 const Reach := preload("res://core/reach.gd")
 const Actor := preload("res://sim/actor.gd")
+const Tempo := preload("res://sim/tempo.gd")
 const Shots := preload("res://sim/shots.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Bard := preload("res://sim/bard.gd")
@@ -64,9 +65,9 @@ static func use(m: Node, actor: Actor, gift: String, target: Actor, aim: Vector3
 	var reason := ""
 	match entry["cost"]:
 		"bonus":
-			reason = m.Powers._bonus_ready(m, actor)
+			reason = Tempo.bonus_refusal(m, actor)
 		"action", "attack":
-			reason = m.Powers._main_ready(m, actor)
+			reason = Tempo.main_refusal(m, actor)
 	if reason != "":
 		return reason
 	var times: int = entry["times"]
@@ -82,7 +83,6 @@ static func use(m: Node, actor: Actor, gift: String, target: Actor, aim: Vector3
 			var slot: Dictionary = m.Powers._slot(m, actor, entry["circle"], false)
 			if slot["reason"] != "":
 				return "Дар уже использован, а %s" % str(slot["reason"]).to_lower()
-	var bonus_at := actor.bonus_ready_at
 	reason = _do(m, actor, gift, target, aim)
 	actor.lent = 0
 	if reason != "":
@@ -91,11 +91,11 @@ static func use(m: Node, actor: Actor, gift: String, target: Actor, aim: Vector3
 		_count(actor, gift)
 	match entry["cost"]:
 		"bonus":
-			actor.bonus_ready_at = maxi(bonus_at, m.tick + C.BONUS_TICKS)
+			Tempo.spend_bonus(m, actor)
 		"action":
-			actor.attack_ready_at = m.tick + pace(actor)
+			Tempo.spend_main(m, actor, pace(actor))
 		"attack":
-			actor.attack_ready_at = m.tick + pace(actor, false)
+			Tempo.spend_main(m, actor, pace(actor, false))
 	actor.channel_until = 0
 	if gift not in ["hide", "toy", "stone_sense", "rush"]:
 		actor.hidden = 0
@@ -422,10 +422,10 @@ static func toy_beside(m: Node, actor: Actor) -> int:
 
 ## Anybody may wind it: a bonus action and a touch.
 static func wind(m: Node, actor: Actor, index: int) -> String:
-	var reason: String = m.Powers._bonus_ready(m, actor)
+	var reason: String = Tempo.bonus_refusal(m, actor)
 	if reason != "":
 		return reason
-	actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+	Tempo.spend_bonus(m, actor)
 	var at: Vector3 = m.toys[index]["at"]
 	m.emit("sound", {"actor": actor.id, "at": at, "what": "toy", "heard": lure(m, at)})
 	return ""

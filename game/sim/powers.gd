@@ -12,6 +12,7 @@ const Reach := preload("res://core/reach.gd")
 const Cover := preload("res://core/cover.gd")
 const Skills := preload("res://core/skills.gd")
 const Actor := preload("res://sim/actor.gd")
+const Tempo := preload("res://sim/tempo.gd")
 const Shots := preload("res://sim/shots.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Bard := preload("res://sim/bard.gd")
@@ -149,17 +150,17 @@ static func end_rage(m: Node, actor: Actor) -> void:
 
 
 static func _rage(m: Node, actor: Actor) -> String:
-	var reason := _bonus_ready(m, actor)
+	var reason := Tempo.bonus_refusal(m, actor)
 	if reason != "":
 		return reason
 	if raging(m, actor): # the bonus action keeps it burning without a new use
 		prolong(m, actor)
-		actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+		Tempo.spend_bonus(m, actor)
 		return ""
 	if actor.rages <= 0:
 		return "Ярость иссякла: нужен отдых"
 	actor.rages -= 1
-	actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+	Tempo.spend_bonus(m, actor)
 	actor.rage_ends = m.tick + C.RAGE_LONGEST
 	actor.rage_until = m.tick + C.RAGE_TICKS
 	actor.hidden = 0
@@ -180,7 +181,7 @@ static func _hatchet(m: Node, actor: Actor, target: Actor, aim: Vector3) -> Stri
 ## key: the thrown thing in core/arms.gd. what: the field with the supply, the word when it is empty, the event.
 static func throw_blade(m: Node, actor: Actor, target: Actor, aim: Vector3, key: String, what: Dictionary) -> String:
 	var arm: Dictionary = Arms.ALL[key]
-	var reason := _main_ready(m, actor)
+	var reason := Tempo.main_refusal(m, actor)
 	if reason != "":
 		return reason
 	if int(actor.get(what["field"])) <= 0:
@@ -193,7 +194,7 @@ static func throw_blade(m: Node, actor: Actor, target: Actor, aim: Vector3, key:
 	var distance := Shots.distance(m, actor, mark)
 	if distance > arm["far"]:
 		return "Слишком далеко: до %d м" % arm["far"]
-	actor.attack_ready_at = m.tick + int(arm["every"])
+	Tempo.spend_main(m, actor, int(arm["every"]))
 	actor.set(what["field"], int(actor.get(what["field"])) - 1)
 	actor.channel_until = 0
 	if Shots.loose(m, actor, mark, Shots.of(key, what["event"], {"dis": distance > arm["near"], "vex": Arms.masters(key, "vex")})) and actor.kind == "monk":
@@ -233,14 +234,6 @@ static func free_slot(actor: Actor, minimum: int, highest: bool) -> int:
 		if circle >= minimum and actor.slots[circle - 1] > 0:
 			return circle
 	return 0
-
-
-static func _main_ready(m: Node, actor: Actor) -> String:
-	return "" if m.tick >= actor.attack_ready_at else "Действие ещё не восстановилось"
-
-
-static func _bonus_ready(m: Node, actor: Actor) -> String:
-	return "" if m.tick >= actor.bonus_ready_at else "Бонусное действие ещё не восстановилось"
 
 
 ## A spell cast with an action or a bonus action locks further slots for a while.
@@ -369,7 +362,7 @@ static func _held(m: Node, foe: Actor) -> void:
 		return
 	if m.phase == "running" and m.tick >= foe.escape_at and foe.windup_until <= m.tick and foe.can_act():
 		foe.escape_at = m.tick + C.ESCAPE_TICKS
-		foe.attack_ready_at = maxi(foe.attack_ready_at, m.tick + C.GUARD_INTERVAL) # its action
+		Tempo.delay_main(m, foe, C.GUARD_INTERVAL) # its action
 		var strong := int(foe.stats["athletics"]) >= int(foe.stats["dex_save"])
 		var face := Rules.d20(m.dice, false, Ailments.weak(m, foe, "str" if strong else "dex") or strong and Kindred.enfeebled(m, foe))
 		var bonus := maxi(int(foe.stats["athletics"]), int(foe.stats["dex_save"])) - Ailments.burden(foe)
@@ -497,12 +490,12 @@ static func skill(m: Node, actor: Actor, number: int, alt: bool, target: Actor, 
 
 ## Both hands on the hilt: 1d10 instead of 1d8, no shield and one hand free to grab.
 static func _change_grip(m: Node, actor: Actor) -> String:
-	var reason := _main_ready(m, actor)
+	var reason := Tempo.main_refusal(m, actor)
 	if reason != "":
 		return reason
 	release(m, actor)
 	actor.grip = "" if actor.grip == "two" else "two"
-	actor.attack_ready_at = m.tick + C.SWORD_INTERVAL # strapping a shield on or off is an action
+	Tempo.spend_main(m, actor, C.SWORD_INTERVAL) # strapping a shield on or off is an action
 	m.emit("grip", {"actor": actor.id, "grip": actor.grip})
 	return ""
 
@@ -513,7 +506,7 @@ static func _grapple(m: Node, actor: Actor, target: Actor) -> String:
 		return ""
 	if actor.grip != "two":
 		return "Нужна свободная рука: смените хват"
-	var reason := _main_ready(m, actor)
+	var reason := Tempo.main_refusal(m, actor)
 	if reason != "":
 		return reason
 	if target != null and Ailments.charmed_by(actor, target):
@@ -522,7 +515,7 @@ static func _grapple(m: Node, actor: Actor, target: Actor) -> String:
 		return "Нет цели рядом"
 	if target.grappled_by != 0:
 		return "Его уже держат"
-	actor.attack_ready_at = m.tick + C.SWORD_INTERVAL
+	Tempo.spend_main(m, actor, C.SWORD_INTERVAL)
 	actor.channel_until = 0
 	actor.hidden = 0
 	var strong := int(target.stats["str_save"]) >= int(target.stats["dex_save"])
@@ -536,7 +529,7 @@ static func _grapple(m: Node, actor: Actor, target: Actor) -> String:
 
 ## Three darts of 1d4+1 and one more for every higher circle. They cannot miss.
 static func _missiles(m: Node, actor: Actor, target: Actor, highest: bool) -> String:
-	var reason := _main_ready(m, actor)
+	var reason := Tempo.main_refusal(m, actor)
 	if reason != "":
 		return reason
 	if target == null or not target.is_foe() or not target.in_fight():
@@ -553,7 +546,7 @@ static func _missiles(m: Node, actor: Actor, target: Actor, highest: bool) -> St
 	if slot["reason"] != "":
 		return slot["reason"]
 	_spend(m, actor, slot["circle"])
-	actor.attack_ready_at = m.tick + C.FIREBOLT_INTERVAL
+	Tempo.spend_main(m, actor, C.FIREBOLT_INTERVAL)
 	var faces: Array[int] = m.dice.rolls(2 + int(slot["circle"]), 4)
 	var total := soak(m, target, Rules.total(faces) + faces.size(), "force")
 	m.emit("missiles", {"actor": actor.id, "target": target.id, "from": actor.eye(), "faces": faces, "damage": total})
@@ -590,7 +583,7 @@ static func cunning_strike(m: Node, actor: Actor, target: Actor, trick: String) 
 
 ## Channel Divinity. Light mends a friend or burns a foe for 1d8+4.
 static func _divine_spark(m: Node, actor: Actor, target: Actor) -> String:
-	var reason := _main_ready(m, actor)
+	var reason := Tempo.main_refusal(m, actor)
 	if reason != "":
 		return reason
 	if actor.sparks <= 0:
@@ -607,7 +600,7 @@ static func _divine_spark(m: Node, actor: Actor, target: Actor) -> String:
 	if goal != actor and not Ailments.sees(actor, goal):
 		return UNSEEN
 	actor.sparks -= 1
-	actor.attack_ready_at = m.tick + C.PRIEST_INTERVAL
+	Tempo.spend_main(m, actor, C.PRIEST_INTERVAL)
 	actor.channel_until = 0
 	actor.hidden = 0
 	var amount: int = (m.dice.roll(8) if goal.is_foe() else mend(m, goal, 1, 8)) + 4
@@ -625,7 +618,7 @@ static func _divine_spark(m: Node, actor: Actor, target: Actor) -> String:
 
 ## A healing potion: a bonus action for oneself or a companion within reach.
 static func _potion(m: Node, actor: Actor, target: Actor) -> String:
-	var reason := _bonus_ready(m, actor)
+	var reason := Tempo.bonus_refusal(m, actor)
 	if reason != "":
 		return reason
 	if actor.potions <= 0:
@@ -637,7 +630,7 @@ static func _potion(m: Node, actor: Actor, target: Actor) -> String:
 	if drinker.hp >= drinker.max_hp:
 		return "%s и так цел" % drinker.stats["name"]
 	actor.potions -= 1
-	actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+	Tempo.spend_bonus(m, actor)
 	actor.channel_until = 0
 	m.emit("heal", {"actor": actor.id, "target": drinker.id, "amount": heal(m, drinker, mend(m, drinker, 2, 4) + 2), "what": "Зелье лечения"})
 	return ""
@@ -699,7 +692,7 @@ static func rest(m: Node, only: Array = []) -> void:
 
 
 static func _second_wind(m: Node, actor: Actor) -> String:
-	var reason := _bonus_ready(m, actor)
+	var reason := Tempo.bonus_refusal(m, actor)
 	if reason != "":
 		return reason
 	if actor.winds <= 0:
@@ -707,7 +700,7 @@ static func _second_wind(m: Node, actor: Actor) -> String:
 	if actor.hp >= actor.max_hp:
 		return "Вы и так целы"
 	actor.winds -= 1
-	actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+	Tempo.spend_bonus(m, actor)
 	var healed := heal(m, actor, mend(m, actor, 1, 10) + 5)
 	actor.disengage_until = m.tick + C.TPS # a step back that provokes nobody
 	m.emit("heal", {"actor": actor.id, "target": actor.id, "amount": healed, "what": "Второе дыхание"})
@@ -720,13 +713,13 @@ static func _surge(m: Node, actor: Actor) -> String:
 	actor.surges -= 1
 	actor.surge_swings = 2
 	actor.surge_until = m.tick + 90
-	actor.attack_ready_at = m.tick
+	Tempo.hurry_main(m, actor)
 	m.emit("surge", {"actor": actor.id})
 	return ""
 
 
 static func _fireball(m: Node, actor: Actor, aim: Vector3) -> String:
-	var reason := _main_ready(m, actor)
+	var reason := Tempo.main_refusal(m, actor)
 	if reason != "":
 		return reason
 	var slot := _slot(m, actor, 3, false)
@@ -735,7 +728,7 @@ static func _fireball(m: Node, actor: Actor, aim: Vector3) -> String:
 	if actor.eye().distance_to(aim) > C.FIREBALL_RANGE:
 		return "Слишком далеко"
 	_spend(m, actor, slot["circle"])
-	actor.attack_ready_at = m.tick + C.FIREBOLT_INTERVAL
+	Tempo.spend_main(m, actor, C.FIREBOLT_INTERVAL)
 	explode(m, actor, aim, Rules.total(m.dice.rolls(8, 6)), C.SPELL_DC)
 	return ""
 
@@ -778,7 +771,7 @@ static func explode(m: Node, actor: Actor, aim: Vector3, total: int, dc: int, el
 ## A short teleport: it needs a visible, free spot and passes nobody's blade.
 ## exact: the player was shown this very point, so no other one will do.
 static func _misty_step(m: Node, actor: Actor, aim: Vector3, exact := false) -> String:
-	var reason := _bonus_ready(m, actor)
+	var reason := Tempo.bonus_refusal(m, actor)
 	if reason != "":
 		return reason
 	var slot := _slot(m, actor, 2, false)
@@ -791,7 +784,7 @@ static func _misty_step(m: Node, actor: Actor, aim: Vector3, exact := false) -> 
 	if reason != "":
 		return reason
 	_spend(m, actor, slot["circle"])
-	actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+	Tempo.spend_bonus(m, actor)
 	m.emit("misty", {"actor": actor.id, "from": actor.position, "to": place["goal"]})
 	actor.position = place["goal"]
 	actor.dodge_until = 0
@@ -799,7 +792,7 @@ static func _misty_step(m: Node, actor: Actor, aim: Vector3, exact := false) -> 
 
 
 static func _ice(m: Node, actor: Actor) -> String:
-	var reason := _main_ready(m, actor)
+	var reason := Tempo.main_refusal(m, actor)
 	if reason != "":
 		return reason
 	var slot := _slot(m, actor, 2, false)
@@ -813,7 +806,7 @@ static func _ice(m: Node, actor: Actor) -> String:
 	if not wall.is_empty():
 		length = start.distance_to(wall["position"])
 	_spend(m, actor, slot["circle"])
-	actor.attack_ready_at = m.tick + C.FIREBOLT_INTERVAL
+	Tempo.spend_main(m, actor, C.FIREBOLT_INTERVAL)
 	_concentrate(m, actor, {"kind": "ice", "until": m.tick + C.ICE_TICKS, "targets": [], "zone": {"from": from, "dir": dir, "length": length}})
 	m.emit("ice", {"actor": actor.id})
 	return ""
@@ -821,16 +814,16 @@ static func _ice(m: Node, actor: Actor) -> String:
 
 static func _swap(m: Node, actor: Actor) -> String:
 	actor.weapon = "sword" if actor.weapon == "bow" else "bow"
-	actor.attack_ready_at = maxi(actor.attack_ready_at, m.tick + C.SWAP_TICKS) # no free extra attack
+	Tempo.delay_main(m, actor, C.SWAP_TICKS) # no free extra attack
 	m.emit("swap", {"actor": actor.id, "weapon": actor.weapon})
 	return ""
 
 
 static func _cunning(m: Node, actor: Actor, dash: bool) -> String:
-	var reason := _bonus_ready(m, actor)
+	var reason := Tempo.bonus_refusal(m, actor)
 	if reason != "":
 		return reason
-	actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+	Tempo.spend_bonus(m, actor)
 	if dash:
 		actor.dash_until = m.tick + C.CUNNING_TICKS
 	else:
@@ -851,7 +844,7 @@ static func seen_by_foe(m: Node, actor: Actor) -> bool:
 static func _hide(m: Node, actor: Actor, with_action := false) -> String:
 	var reason: String = m.Pets.Table.reins(actor.mount, "hide")
 	if reason == "" and not with_action:
-		reason = _bonus_ready(m, actor)
+		reason = Tempo.bonus_refusal(m, actor)
 	if reason != "":
 		return reason
 	if actor.hidden > 0:
@@ -859,9 +852,9 @@ static func _hide(m: Node, actor: Actor, with_action := false) -> String:
 	if seen_by_foe(m, actor):
 		return "Вас видят: уйдите за полное укрытие"
 	if with_action:
-		actor.attack_ready_at = m.tick + C.DRUID_INTERVAL
+		Tempo.spend_main(m, actor, C.DRUID_INTERVAL)
 	else:
-		actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+		Tempo.spend_bonus(m, actor)
 	var roll := check(m, actor, "stealth", C.HIDE_DC)
 	if roll["success"]:
 		actor.hidden = roll["face"] + roll["bonus"] + int(actor.stats.get("gear", {}).get("blur", 0))
@@ -871,7 +864,7 @@ static func _hide(m: Node, actor: Actor, with_action := false) -> String:
 
 
 static func _healing_word(m: Node, actor: Actor, target: Actor, highest: bool) -> String:
-	var reason := _bonus_ready(m, actor)
+	var reason := Tempo.bonus_refusal(m, actor)
 	if reason != "":
 		return reason
 	var ally := target if target != null and not target.is_foe() else actor
@@ -887,7 +880,7 @@ static func _healing_word(m: Node, actor: Actor, target: Actor, highest: bool) -
 	if slot["reason"] != "":
 		return slot["reason"]
 	_spend(m, actor, slot["circle"])
-	actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+	Tempo.spend_bonus(m, actor)
 	var circle: int = slot["circle"]
 	var healed := heal(m, ally, mend(m, ally, 2 * circle, 4) + 4)
 	m.Pets.bond(m, ally, healed)
@@ -897,7 +890,7 @@ static func _healing_word(m: Node, actor: Actor, target: Actor, highest: bool) -
 
 ## The aimed ally first, then the priest, then whoever stands nearest.
 static func _bless(m: Node, actor: Actor, target: Actor, highest: bool) -> String:
-	var reason := _main_ready(m, actor)
+	var reason := Tempo.main_refusal(m, actor)
 	if reason != "":
 		return reason
 	var slot := _slot(m, actor, 1, highest)
@@ -914,7 +907,7 @@ static func _bless(m: Node, actor: Actor, target: Actor, highest: bool) -> Strin
 	chosen.append_array(near)
 	chosen = chosen.slice(0, 2 + slot["circle"])
 	_spend(m, actor, slot["circle"])
-	actor.attack_ready_at = m.tick + C.PRIEST_INTERVAL
+	Tempo.spend_main(m, actor, C.PRIEST_INTERVAL)
 	var ids: Array = chosen.map(func(other: Actor) -> int: return other.id)
 	_concentrate(m, actor, {"kind": "bless", "until": m.tick + C.BLESS_TICKS, "targets": ids})
 	m.emit("bless", {"actor": actor.id, "targets": ids})
@@ -922,7 +915,7 @@ static func _bless(m: Node, actor: Actor, target: Actor, highest: bool) -> Strin
 
 
 static func _shield_of_faith(m: Node, actor: Actor, target: Actor) -> String:
-	var reason := _bonus_ready(m, actor)
+	var reason := Tempo.bonus_refusal(m, actor)
 	if reason != "":
 		return reason
 	var ally := target if target != null and not target.is_foe() and not target.dead else actor
@@ -932,7 +925,7 @@ static func _shield_of_faith(m: Node, actor: Actor, target: Actor) -> String:
 	if slot["reason"] != "":
 		return slot["reason"]
 	_spend(m, actor, slot["circle"])
-	actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+	Tempo.spend_bonus(m, actor)
 	_concentrate(m, actor, {"kind": "faith", "until": m.tick + C.FAITH_TICKS, "targets": [ally.id]})
 	m.emit("faith", {"actor": actor.id, "target": ally.id})
 	return ""
@@ -951,10 +944,10 @@ static func dying_beside(m: Node, actor: Actor) -> Actor:
 static func first_aid(m: Node, actor: Actor, ally: Actor) -> String:
 	if actor.form != "":
 		return Druid.PAWS
-	var reason := _main_ready(m, actor)
+	var reason := Tempo.main_refusal(m, actor)
 	if reason != "":
 		return reason
-	actor.attack_ready_at = m.tick + C.SWORD_INTERVAL
+	Tempo.spend_main(m, actor, C.SWORD_INTERVAL)
 	actor.hidden = 0
 	var dressed := Gear.dress(m, actor)
 	if not dressed:

@@ -9,6 +9,7 @@ const Rules := preload("res://core/rules.gd")
 const Cover := preload("res://core/cover.gd")
 const Sorcery := preload("res://core/sorcery.gd")
 const Actor := preload("res://sim/actor.gd")
+const Tempo := preload("res://sim/tempo.gd")
 const Shots := preload("res://sim/shots.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Bard := preload("res://sim/bard.gd")
@@ -88,20 +89,20 @@ static func font(m: Node, actor: Actor, circle: int, undo: bool) -> String:
 		actor.points = mini(C.SORCERY_POINTS, actor.points + circle)
 		m.emit("font", {"actor": actor.id, "circle": circle, "points": actor.points - before})
 		return ""
-	var reason: String = m.Powers._bonus_ready(m, actor)
+	var reason: String = Tempo.bonus_refusal(m, actor)
 	if reason != "":
 		return reason
 	if actor.points < Sorcery.SLOT_PRICE[circle - 1]:
 		return "Нужно очков чародейства: %d" % Sorcery.SLOT_PRICE[circle - 1]
 	actor.points -= Sorcery.SLOT_PRICE[circle - 1]
 	actor.slots[circle - 1] += 1
-	actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+	Tempo.spend_bonus(m, actor)
 	m.emit("font", {"actor": actor.id, "circle": circle, "points": -Sorcery.SLOT_PRICE[circle - 1]})
 	return ""
 
 
 static func _unleash(m: Node, actor: Actor) -> String:
-	var reason: String = m.Powers._bonus_ready(m, actor)
+	var reason: String = Tempo.bonus_refusal(m, actor)
 	if reason != "":
 		return reason
 	if surging(m, actor):
@@ -110,7 +111,7 @@ static func _unleash(m: Node, actor: Actor) -> String:
 		return "Врождённая магия иссякла: нужен отдых"
 	actor.innates -= 1
 	actor.innate_until = m.tick + C.INNATE_TICKS
-	actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+	Tempo.spend_bonus(m, actor)
 	m.emit("unleash", {"actor": actor.id, "element": actor.element})
 	return ""
 
@@ -129,7 +130,7 @@ static func _plan(m: Node, actor: Actor, spell: String, bonus_action := false) -
 		actor.craft.clear()
 		return {"reason": "Не хватает очков чародейства: приём снят"}
 	var quick := bonus_action or "quickened" in used
-	var reason: String = m.Powers._bonus_ready(m, actor) if quick else m.Powers._main_ready(m, actor)
+	var reason: String = Tempo.bonus_refusal(m, actor) if quick else Tempo.main_refusal(m, actor)
 	if reason == "":
 		reason = Sorcery.wrong_element(spell, actor.element)
 	if reason != "":
@@ -154,9 +155,9 @@ static func _commit(m: Node, actor: Actor, plan: Dictionary) -> void:
 	if plan["circle"] > 0 or "quickened" in used: # after a quickened spell no slot is spent for a round, and the other way round
 		actor.slot_lock_until = m.tick + C.SLOT_LOCK_TICKS
 	if plan["quick"]:
-		actor.bonus_ready_at = m.tick + C.BONUS_TICKS
+		Tempo.spend_bonus(m, actor)
 	else:
-		actor.attack_ready_at = m.tick + int(Arms.ALL.get(plan["spell"], {}).get("every", C.SORCERER_INTERVAL))
+		Tempo.spend_main(m, actor, int(Arms.ALL.get(plan["spell"], {}).get("every", C.SORCERER_INTERVAL)))
 	actor.channel_until = 0
 	if "subtle" not in used:
 		actor.hidden = 0 # the words give the caster away
@@ -321,10 +322,10 @@ static func exhale(m: Node, actor: Actor) -> String:
 	var caster := breath_of(m, actor)
 	if caster == null:
 		return "Дыхания дракона на вас нет"
-	var reason: String = m.Powers._main_ready(m, actor)
+	var reason: String = Tempo.main_refusal(m, actor)
 	if reason != "":
 		return reason
-	actor.attack_ready_at = m.tick + C.SORCERER_INTERVAL
+	Tempo.spend_main(m, actor, C.SORCERER_INTERVAL)
 	actor.channel_until = 0
 	actor.hidden = 0
 	Ailments.broke_cover(m, actor)
@@ -401,7 +402,7 @@ static func _dread(m: Node, actor: Actor) -> String:
 static func _run(m: Node, actor: Actor, victim: Actor) -> void:
 	actor.conc["turns"][victim.id] = m.tick + C.ROUND
 	if Bard.run_from(m, victim, actor, C.DREAD_RUN):
-		victim.attack_ready_at = maxi(victim.attack_ready_at, m.tick + C.ROUND)
+		Tempo.delay_main(m, victim, C.ROUND)
 
 
 static func upkeep(m: Node, actor: Actor) -> void:

@@ -7,6 +7,7 @@ const C := preload("res://core/config.gd")
 const Book := preload("res://core/wonders.gd")
 const Kin := preload("res://core/kin.gd")
 const Actor := preload("res://sim/actor.gd")
+const Tempo := preload("res://sim/tempo.gd")
 const Sorcerer := preload("res://sim/sorcerer.gd")
 
 const MARK := "wonder:" # how concentration on such a spell is called
@@ -71,9 +72,9 @@ static func cast(m: Node, actor: Actor, item: Dictionary) -> String:
 	actor.hidden = 0
 	actor.channel_until = 0
 	if spell["time"] == "бонусное":
-		actor.bonus_ready_at = maxi(actor.bonus_ready_at, m.tick + C.BONUS_TICKS)
+		Tempo.delay_bonus(m, actor, C.BONUS_TICKS)
 	else:
-		actor.attack_ready_at = maxi(actor.attack_ready_at, m.tick + C.FIREBOLT_INTERVAL)
+		Tempo.delay_main(m, actor, C.FIREBOLT_INTERVAL)
 	if spell["keep"]:
 		m.Powers._concentrate(m, actor, {"kind": MARK + id, "until": m.tick + int(LASTS.get(spell["lasts"], 108000)), "targets": []})
 	item["paid"] = circle

@@ -11,6 +11,7 @@ const Arms := preload("res://core/arms.gd")
 const Footing := preload("res://core/footing.gd")
 const Reach := preload("res://core/reach.gd")
 const Actor := preload("res://sim/actor.gd")
+const Tempo := preload("res://sim/tempo.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Blows := preload("res://sim/blows.gd")
 const Shots := preload("res://sim/shots.gd")
@@ -27,7 +28,7 @@ const Warlock := preload("res://sim/warlock.gd")
 
 ## An attack, and the one more that Haste gives each round. data: the command of the client.
 static func swing(m: Node, actor: Actor, data: Dictionary) -> String:
-	var ready: bool = m.tick >= actor.attack_ready_at
+	var ready: bool = Tempo.main_ready(m, actor)
 	var reason := _attack(m, actor, data)
 	if ready and reason == "":
 		Scrolls.again(m, actor)
@@ -35,9 +36,9 @@ static func swing(m: Node, actor: Actor, data: Dictionary) -> String:
 
 
 static func _attack(m: Node, actor: Actor, data: Dictionary) -> String:
-	if m.tick < actor.attack_ready_at and actor.beams.is_empty() and not (actor.kind == "sorcerer" and Sorcerer.hastes(actor, "sorcerous_burst")):
+	if not Tempo.main_ready(m, actor) and actor.beams.is_empty() and not (actor.kind == "sorcerer" and Sorcerer.hastes(actor, "sorcerous_burst")):
 		# One press shortly before recovery is remembered.
-		if actor.attack_ready_at - m.tick <= C.INPUT_BUFFER_TICKS:
+		if Tempo.main_left(m, actor) <= C.INPUT_BUFFER_TICKS:
 			actor.buffered = data.duplicate()
 			return ""
 		return "Атака ещё не восстановилась"
@@ -69,7 +70,7 @@ static func _attack(m: Node, actor: Actor, data: Dictionary) -> String:
 				return _shillelagh(m, actor, target)
 			return _wisp(m, actor, mark)
 		"monk":
-			actor.attack_ready_at = m.tick + int(Arms.ALL["fist"]["every"])
+			Tempo.spend_main(m, actor, int(Arms.ALL["fist"]["every"]))
 			Monk.blow(m, actor, target, brace)
 			return ""
 		"ranger":
@@ -96,7 +97,7 @@ static func _melee(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: S
 	if actor.surge_swings > 0:
 		actor.surge_swings -= 1
 		interval = C.SURGE_INTERVAL # separate swings in quick succession, never at once
-	actor.attack_ready_at = m.tick + interval
+	Tempo.spend_main(m, actor, interval)
 	actor.channel_until = 0
 	if to_rope and Arms.cuts(key) and _at_rope(m, actor):
 		m._hit_rope(actor, weapon, count, sides, bonus, key)
@@ -131,7 +132,7 @@ static func _cleave(m: Node, actor: Actor, first: Actor, key: String) -> void:
 ## The staff under its spell; without a foe at hand the same button sends the wisp.
 static func _shillelagh(m: Node, actor: Actor, target: Actor) -> String:
 	var arm: Dictionary = Arms.ALL["shillelagh"]
-	actor.attack_ready_at = m.tick + int(arm["every"])
+	Tempo.spend_main(m, actor, int(arm["every"]))
 	actor.channel_until = 0
 	Blows.strike(m, actor, target, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], false, {"type": arm["harm"], "arm": "shillelagh"})
 	return ""
@@ -158,7 +159,7 @@ static func _at_rope(m: Node, actor: Actor) -> bool:
 
 
 static func shove(m: Node, actor: Actor, target_id: int, knock: bool) -> String:
-	if m.tick < actor.attack_ready_at:
+	if not Tempo.main_ready(m, actor):
 		return "Атака ещё не восстановилась"
 	var target: Actor = m.actors.get(target_id)
 	if target == null or not target.is_foe() or not target.in_fight() or not m.can_touch(actor, target):
@@ -168,7 +169,7 @@ static func shove(m: Node, actor: Actor, target_id: int, knock: bool) -> String:
 	var firm := Footing.holds(target.prone, target.steady_until, m.tick) if knock else ""
 	if firm != "":
 		return firm
-	actor.attack_ready_at = m.tick + C.SWORD_INTERVAL
+	Tempo.spend_main(m, actor, C.SWORD_INTERVAL)
 	actor.channel_until = 0
 	actor.face_towards(target.position)
 	var use_strength := int(target.stats["str_save"]) >= int(target.stats["dex_save"])
@@ -197,7 +198,7 @@ static func _firebolt(m: Node, actor: Actor, mark: Dictionary) -> String:
 	var arm: Dictionary = Arms.ALL["fire_bolt"]
 	if Shots.distance(m, actor, mark) > arm["far"]:
 		return "Слишком далеко"
-	actor.attack_ready_at = m.tick + int(arm["every"])
+	Tempo.spend_main(m, actor, int(arm["every"]))
 	Shots.loose(m, actor, mark, Shots.of("fire_bolt", "bolt"))
 	actor.hidden = 0
 	return ""
@@ -208,7 +209,7 @@ static func _wisp(m: Node, actor: Actor, mark: Dictionary) -> String:
 	var arm: Dictionary = Arms.ALL["starry_wisp"]
 	if Shots.distance(m, actor, mark) > arm["far"]:
 		return "Слишком далеко: до %d м" % arm["far"]
-	actor.attack_ready_at = m.tick + int(arm["every"])
+	Tempo.spend_main(m, actor, int(arm["every"]))
 	actor.channel_until = 0
 	if Shots.loose(m, actor, mark, Shots.of("starry_wisp", "wisp")):
 		var target: Actor = m.actors[mark["target"]]
@@ -227,7 +228,7 @@ static func _bow(m: Node, actor: Actor, mark: Dictionary) -> String:
 	var distance := Shots.distance(m, actor, mark)
 	if distance > arm["far"]:
 		return "Слишком далеко"
-	actor.attack_ready_at = m.tick + int(arm["every"])
+	Tempo.spend_main(m, actor, int(arm["every"]))
 	actor.arrows -= 1
 	actor.channel_until = 0
 	Shots.loose(m, actor, mark, Shots.of("shortbow", "shot", {"dis": distance > arm["near"], "sneak": true, "vex": Arms.masters("shortbow", "vex")}))
@@ -246,10 +247,10 @@ static func sacred_flame(m: Node, actor: Actor, target: Actor) -> String:
 		return "Преграда на пути"
 	if not Ailments.sees(actor, target):
 		return Powers.UNSEEN
-	actor.attack_ready_at = m.tick + int(arm["every"])
-	if actor.react == "on": # the mace goes back to the belt to free a hand
+	var stows: bool = actor.react == "on" # the mace goes back to the belt to free a hand
+	Tempo.spend_main(m, actor, int(arm["every"]) + (C.SWAP_TICKS if stows else 0))
+	if stows:
 		actor.react = "off"
-		actor.attack_ready_at += C.SWAP_TICKS
 		m.emit("stowed", {"actor": actor.id})
 	actor.channel_until = 0
 	actor.hidden = 0

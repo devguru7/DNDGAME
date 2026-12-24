@@ -13,6 +13,7 @@ const Reach := preload("res://core/reach.gd")
 const Cover := preload("res://core/cover.gd")
 const Finale := preload("res://core/finale.gd")
 const Actor := preload("res://sim/actor.gd")
+const Tempo := preload("res://sim/tempo.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Blows := preload("res://sim/blows.gd")
 const Powers := preload("res://sim/powers.gd")
@@ -65,7 +66,7 @@ static func post_taken(m: Node, id: int, spot: Vector3) -> bool:
 
 
 static func _busy(m: Node, body: Actor) -> bool:
-	return m.tick < body.attack_ready_at or body.windup_until > m.tick or body.prone
+	return not Tempo.main_ready(m, body) or body.windup_until > m.tick or body.prone
 
 
 ## angle: the whole arc in degrees.
@@ -86,7 +87,7 @@ static func start_swing(m: Node, body: Actor, target: Actor) -> void:
 	if target != null:
 		body.face_towards(target.position)
 	var move := body.move("attack")
-	body.attack_ready_at = m.tick + int(body.stats["interval"])
+	Tempo.spend_main(m, body, int(body.stats["interval"]))
 	body.windup_until = m.tick + int(move["windup"])
 	body.windup_target = target.id if target != null else 0
 	if move.has("warns"):
@@ -101,7 +102,7 @@ static func start_aim(m: Node, body: Actor, target: Actor) -> void:
 	if target != null:
 		body.face_towards(target.position)
 	var move := body.move("attack")
-	body.attack_ready_at = m.tick + int(body.stats["interval"])
+	Tempo.spend_main(m, body, int(body.stats["interval"]))
 	body.windup_until = m.tick + int(move["windup"])
 	_warn(m, {"kind": move["warns"], "owner": body.id, "from": body.position, "dir": body.forward(), "length": move["length"], "width": move["width"],
 		"until": body.windup_until, "lock_at": body.windup_until - int(move["lock"]), "target": target.id if target != null else 0,
