@@ -193,10 +193,6 @@ func word(by: int, to: int) -> void:
 
 # --- where it would land ----------------------------------------------------------------
 
-func placed(number: int, alt: bool) -> bool:
-	return number == 2 and not alt or number == 3 and alt
-
-
 ## Fills `shown` the way the server will act. See game_view._place.
 func place(shown: Dictionary, number: int, aim: Dictionary) -> void:
 	var state: Dictionary = view.hero()

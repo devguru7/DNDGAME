@@ -162,10 +162,6 @@ func ready_line(state: Dictionary) -> String:
 
 # --- where it would land ----------------------------------------------------------------
 
-func placed(state: Dictionary, number: int) -> bool:
-	return number in [1, 3] or number == 2 and breathing(state)
-
-
 func breathing(state: Dictionary) -> bool:
 	return state["conc"] == "breath" and state.get("breath", "") != ""
 

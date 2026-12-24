@@ -198,6 +198,7 @@ func _healing_touch(actor: Node) -> void:
 	await _until(func() -> bool: return seen.call(9, 1) and seen.call(8, 12) and seen.call(actor.id, actor.max_hp))
 	t.check(_view._aiming.touched(nobody) == 8, "%s, whole: the touch goes to the worst wounded within reach (%d)" % [actor.kind, _view._aiming.touched(nobody)])
 	t.check(_view._aiming.touched({"ally": 7, "target": 0}) == 7, "whoever is aimed at comes first")
+	t.check(_view._aiming.meant("cure_wounds", nobody) == 8 and _view._aiming.meant("healing_word", nobody) == 0, "the key of a touch sends it there, a word finds nobody by itself")
 	actor.hp -= 1
 	await _until(func() -> bool: return seen.call(actor.id, actor.max_hp - 1))
 	t.check(_view._aiming.touched(nobody) == actor.id, "a scratched healer without an aim still means himself")
@@ -520,6 +521,16 @@ func _surges() -> void:
 	shown = _view._place(1, false, {"aim": Vector3(0.4, 1.2, 6), "target": 0, "ally": 0, "blocked": false}, 0.0)
 	t.check(shown["reason"] != "", "and is not thrown at nothing")
 	hero.craft.clear()
+	for case: Array in [["dragon_breath", _view.figures[hero.id].position], ["innate_sorcery", null], ["sorcerous_burst", _view.figures[100].position]]:
+		_view._marker.begin()
+		_view._show_spoken(case[0], {"aim": Vector3(0.4, 1.2, 6), "target": 100, "ally": 0, "rope": false}, 0.0)
+		var rings: Array = _view._marker._parts.slice(0, _view._marker._used)
+		t.check(rings.is_empty() if case[1] == null else rings.size() == 1 and Vector2(rings[0].position.x - case[1].x, rings[0].position.z - case[1].z).length() < 0.01, "%s, said aloud: the ring is under whom it is for" % case[0])
+	t.check(not _view._placed_ability("sorcerer", 2, false), "the breath is lent by a touch")
+	hero.conc = {"kind": "breath", "until": sim.tick + 900, "targets": [hero.id], "circle": 2, "element": "fire"}
+	await _until(func() -> bool: return magic.breathing(_view.hero()))
+	t.check(_view._placed_ability("sorcerer", 2, false) and not _view._placed_ability("sorcerer", 2, true), "and its cone is shown before the hero breathes out")
+	hero.conc = {}
 	# The breath of another sorcerer, lent to this hero: E is offered and works.
 	sim.add_hero(12, "sorcerer")
 	sim.actors[12].conc = {"kind": "breath", "until": sim.tick + 900, "targets": [hero.id], "circle": 2, "element": "acid"}

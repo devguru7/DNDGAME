@@ -5,6 +5,7 @@ extends RefCounted
 ## What to do with it and which key does it is controls.gd's.
 
 const C := preload("res://core/config.gd")
+const Abilities := preload("res://core/abilities.gd")
 const Arms := preload("res://core/arms.gd")
 const Cover := preload("res://core/cover.gd")
 const Forms := preload("res://core/forms.gd")
@@ -154,6 +155,23 @@ func at_blades(state: Dictionary, aim: Dictionary) -> bool:
 	if aim["rope"]:
 		return Reach.rope(at)
 	return aim["brace"] != "" and Reach.thing(at, Map.BRACES[aim["brace"]]["point"])
+
+
+## Whom this ability is for, by the way it is aimed in the table: what the key sends and the
+## ring under a spoken word shows. 0: nobody, or the point and the look say it all.
+func meant(id: String, aim: Dictionary) -> int:
+	match Abilities.ALL[id]["aim"]:
+		"foe", "foes":
+			return aim["target"]
+		"beside":
+			return aim["target"] if aim["target"] != 0 else foe_near(view.figures[view._my_id()].position, Reach.AROUND)
+		"ally", "friend", "allies":
+			return aim["ally"]
+		"touch":
+			return touched(aim)
+		"any":
+			return aim["ally"] if aim["ally"] != 0 else aim["target"]
+	return 0
 
 
 ## Whom a healing touch is for: the aimed companion, then one lying within reach, then the

@@ -6,7 +6,8 @@ extends RefCounted
 ## shape: bolt (an attack roll), burst, cone, line, cube (from the hero), mind (saves of
 ## chosen foes), ally, allies, self, zone (stays where it was put), aura (goes with the hero),
 ## servant (a thing that is sent), auto (a reaction that comes by itself), call (somebody
-## comes and then takes orders, see core/pets.gd).
+## comes and then takes orders, see core/pets.gd). It is also how the spell is aimed.
+## play: the game of the hands, only where it is not the way the class casts, see plays.gd.
 ## dice, more: the pool and what every circle above the lowest adds. half: a save halves.
 ## aims: how many foes or friends; wider: one more for every circle above. keep: needs
 ## concentration. calm: only while nobody looks for the party. ritual: takes no slot, and a
@@ -65,7 +66,7 @@ const ALL := {
 		"text": "удары вашим оружием +1d4 светом", "voice": ["Божественное благоволение", "Небо, помоги"]},
 	"expeditious_retreat": {"name": "Поспешное отступление", "page": 129, "school": "transmutation", "circle": 1, "who": ["sorcerer", "warlock", "wizard"], "shape": "self", "time": "bonus", "lasts": 10 * MINUTE, "keep": true, "again": "bonus",
 		"text": "рывок сейчас и ещё раз каждым бонусным действием", "voice": ["Поспешное отступление", "Ноги, бегите"]},
-	"feather_fall": {"name": "Падение пёрышком", "page": 130, "school": "transmutation", "circle": 1, "who": ["bard", "sorcerer", "wizard"], "shape": "auto", "range": 18.0,
+	"feather_fall": {"name": "Падение пёрышком", "page": 130, "school": "transmutation", "circle": 1, "who": ["bard", "sorcerer", "wizard"], "shape": "auto", "play": "window", "range": 18.0,
 		"text": "реакцией, само: упавший с галереи рядом с вами не ранен и сразу на ногах", "voice": []},
 	"find_familiar": {"name": "Поиск фамильяра", "page": 130, "school": "conjuration", "circle": 1, "who": ["wizard"], "shape": "call", "range": 3.0, "calm": true, "ritual": true, "pick": "familiar",
 		"text": "дух-помощник: мешает врагу под чужой удар, переносит ваши касания, видит за вас", "voice": ["Поиск помощника", "Верный дух, явись"]},
@@ -132,7 +133,7 @@ const ALL := {
 		"text": "жжёт стоящих в столбе света; ещё раз — передвинуть", "voice": ["Лунный луч", "Луна, спустись"]},
 	"phantasmal_force": {"name": "Воображаемая сила", "page": 151, "school": "illusion", "circle": 2, "who": ["bard", "sorcerer", "wizard"], "shape": "mind", "range": 18.0, "aims": 1, "save": "int", "dice": [2, 8], "harm": "psychic", "lasts": MINUTE, "keep": true,
 		"text": "призрак ранит каждый раунд, пока враг его не разгадает", "voice": ["Воображаемая сила", "Кошмар, явись"]},
-	"prayer_of_healing": {"name": "Молитва лечения", "page": 154, "school": "abjuration", "circle": 2, "who": ["priest", "paladin"], "shape": "allies", "range": 9.0, "aims": 5, "heal": [2, 8], "more": 1, "calm": true,
+	"prayer_of_healing": {"name": "Молитва лечения", "page": 154, "school": "abjuration", "circle": 2, "who": ["priest", "paladin"], "shape": "allies", "play": "hold", "range": 9.0, "aims": 5, "heal": [2, 8], "more": 1, "calm": true,
 		"text": "вне боя: короткий отдых всем рядом; каждому раз за вылазку", "voice": ["Молитва лечения", "Свет, исцели"]},
 	"protection_from_poison": {"name": "Защита от яда", "page": 157, "school": "abjuration", "circle": 2, "who": ["priest", "druid", "paladin", "ranger"], "shape": "ally", "touch": true, "lasts": HOUR,
 		"text": "снимает отравление; яд вполовину, спасброски от него с преимуществом", "voice": ["Защита от яда", "Яд, отступи"]},

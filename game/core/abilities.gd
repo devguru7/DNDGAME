@@ -5,65 +5,82 @@ extends RefCounted
 ##
 ## key: 0 is the left button, 1-4 the ability keys; alt: together with Shift. voice: the game name and the short
 ## formula of a spell; both mean the same action. heard: how the recogniser writes the same
-## words, because its dictionary lacks some of them. aim: what has to be pointed at; "ally"
-## falls back to the hero, "friend" is somebody else. with: a spell without a key of its own
-## is reached through this one.
+## words, because its dictionary lacks some of them. aim: how it is aimed, a line of AIMS; the
+## spells of the book call the same "shape". play: the game of the hands in the new way of
+## fighting, only where it is not the way the class casts, see plays.gd. with: a spell without a
+## key of its own is reached through this one.
 
 const C := preload("res://core/config.gd")
 const Clock := preload("res://core/clock.gd")
 const Arms := preload("res://core/arms.gd")
 
+## What has to be under the crosshair, and whether the place or the bodies are shown while the key
+## is down and the thing happens when it is let go. The screen draws and the keys send by this.
+const AIMS := {
+	"self": false, # nobody: the hero, or what the hero is about to do
+	"foe": false,
+	"beside": false, # a foe the hands reach; with nobody under the crosshair, the nearest around
+	"foes": true, # a foe, and the game finds whom else it takes
+	"ally": false, # a companion, or else the hero
+	"friend": false, # a companion and never the hero
+	"touch": false, # a companion; or else whoever lies at arm's length, the hero, the worst wounded beside
+	"any": false, # a companion is helped, a foe is hurt
+	"allies": true, # the hero and those around, the one under the crosshair first
+	"place": true, # a point of the floor, or the foe under the crosshair
+	"line": true, # a strip or a cone from the hero, wherever they look
+}
+
 const ALL := {
-	"sword": {"class": "fighter", "key": 0, "name": "Удар мечом", "aim": "foe"},
-	"shove": {"class": "fighter", "key": 1, "name": "Толкнуть", "aim": "foe"},
-	"second_wind": {"class": "fighter", "key": 2, "name": "Второе дыхание", "aim": "self"},
-	"action_surge": {"class": "fighter", "key": 3, "name": "Всплеск действий", "aim": "self"},
-	"grapple": {"class": "fighter", "key": 4, "name": "Захват", "aim": "foe"},
-	"rogue_strike": {"class": "rogue", "key": 0, "name": "Выстрел или укол", "aim": "foe"},
-	"swap_weapon": {"class": "rogue", "key": 1, "name": "Сменить оружие", "aim": "self"},
-	"cunning_action": {"class": "rogue", "key": 2, "name": "Отход или рывок", "aim": "self"},
-	"hide": {"class": "rogue", "key": 3, "name": "Спрятаться", "aim": "self"},
-	"cunning_strike": {"class": "rogue", "key": 4, "name": "Скрытый удар", "aim": "self"},
-	"great_axe": {"class": "barbarian", "key": 0, "name": "Удар секирой", "aim": "foe"},
-	"heave": {"class": "barbarian", "key": 1, "name": "Отбросить", "aim": "foe"},
-	"rage": {"class": "barbarian", "key": 2, "name": "Ярость", "aim": "self"},
-	"reckless": {"class": "barbarian", "key": 3, "name": "Безрассудная атака", "aim": "self"},
-	"hatchet": {"class": "barbarian", "key": 4, "name": "Метнуть топорик", "aim": "foe"},
+	"sword": {"class": "fighter", "key": 0, "name": "Удар мечом", "aim": "foe", "play": "aim"},
+	"shove": {"class": "fighter", "key": 1, "name": "Толкнуть", "aim": "beside", "play": "none"},
+	"second_wind": {"class": "fighter", "key": 2, "name": "Второе дыхание", "aim": "self", "play": "none"},
+	"action_surge": {"class": "fighter", "key": 3, "name": "Всплеск действий", "aim": "self", "play": "none"},
+	"grapple": {"class": "fighter", "key": 4, "name": "Захват", "aim": "beside", "play": "rhythm"},
+	"rogue_strike": {"class": "rogue", "key": 0, "name": "Выстрел или укол", "aim": "foe", "play": "aim"},
+	"swap_weapon": {"class": "rogue", "key": 1, "name": "Сменить оружие", "aim": "self", "play": "none"},
+	"cunning_action": {"class": "rogue", "key": 2, "name": "Отход или рывок", "aim": "self", "play": "none"},
+	"hide": {"class": "rogue", "key": 3, "name": "Спрятаться", "aim": "self", "play": "none"},
+	"cunning_strike": {"class": "rogue", "key": 4, "name": "Скрытый удар", "aim": "self", "play": "none"},
+	"great_axe": {"class": "barbarian", "key": 0, "name": "Удар секирой", "aim": "foe", "play": "aim"},
+	"heave": {"class": "barbarian", "key": 1, "name": "Отбросить", "aim": "beside", "play": "none"},
+	"rage": {"class": "barbarian", "key": 2, "name": "Ярость", "aim": "self", "play": "rhythm"},
+	"reckless": {"class": "barbarian", "key": 3, "name": "Безрассудная атака", "aim": "self", "play": "none"},
+	"hatchet": {"class": "barbarian", "key": 4, "name": "Метнуть топорик", "aim": "foe", "play": "aim"},
 
-	"fists": {"class": "monk", "key": 0, "name": "Удар рукой или ногой", "aim": "foe"},
-	"flurry": {"class": "monk", "key": 1, "name": "Шквал ударов", "aim": "foe"},
-	"flurry_style": {"class": "monk", "key": 1, "alt": true, "name": "Приём шквала", "aim": "self"},
-	"wind_step": {"class": "monk", "key": 2, "name": "Поступь ветра", "aim": "self"},
-	"patience": {"class": "monk", "key": 2, "alt": true, "name": "Терпеливая оборона", "aim": "self"},
-	"stunning_strike": {"class": "monk", "key": 3, "name": "Оглушающий удар", "aim": "self"},
-	"renewal": {"class": "monk", "key": 3, "alt": true, "name": "Собраться с духом", "aim": "self"},
-	"dagger": {"class": "monk", "key": 4, "name": "Метнуть кинжал", "aim": "foe"},
+	"fists": {"class": "monk", "key": 0, "name": "Удар рукой или ногой", "aim": "foe", "play": "aim"},
+	"flurry": {"class": "monk", "key": 1, "name": "Шквал ударов", "aim": "beside", "play": "notes"},
+	"flurry_style": {"class": "monk", "key": 1, "alt": true, "name": "Приём шквала", "aim": "self", "play": "none"},
+	"wind_step": {"class": "monk", "key": 2, "name": "Поступь ветра", "aim": "self", "play": "none"},
+	"patience": {"class": "monk", "key": 2, "alt": true, "name": "Терпеливая оборона", "aim": "self", "play": "none"},
+	"stunning_strike": {"class": "monk", "key": 3, "name": "Оглушающий удар", "aim": "self", "play": "aim"},
+	"renewal": {"class": "monk", "key": 3, "alt": true, "name": "Собраться с духом", "aim": "self", "play": "none"},
+	"dagger": {"class": "monk", "key": 4, "name": "Метнуть кинжал", "aim": "foe", "play": "aim"},
 
-	"oath_sword": {"class": "paladin", "key": 0, "name": "Удар мечом", "aim": "foe"},
-	"smite": {"class": "paladin", "key": 1, "name": "Кара наготове", "aim": "self"},
-	"smite_choice": {"class": "paladin", "key": 1, "alt": true, "name": "Выбрать кару", "aim": "self"},
-	"divine_smite": {"class": "paladin", "key": -1, "with": 1, "name": "Божественная кара", "aim": "self", "circle": 1,
+	"oath_sword": {"class": "paladin", "key": 0, "name": "Удар мечом", "aim": "foe", "play": "aim"},
+	"smite": {"class": "paladin", "key": 1, "name": "Кара наготове", "aim": "self", "play": "window"},
+	"smite_choice": {"class": "paladin", "key": 1, "alt": true, "name": "Выбрать кару", "aim": "self", "play": "none"},
+	"divine_smite": {"class": "paladin", "key": -1, "with": 1, "name": "Божественная кара", "aim": "self", "play": "window", "circle": 1,
 		"voice": ["Божественная кара", "Свет, карай"], "heard": []},
-	"searing_smite": {"class": "paladin", "key": -2, "with": 1, "name": "Жгучая кара", "aim": "self", "circle": 1,
+	"searing_smite": {"class": "paladin", "key": -2, "with": 1, "name": "Жгучая кара", "aim": "self", "play": "window", "circle": 1,
 		"voice": ["Жгучая кара", "Огонь, карай"], "heard": []},
-	"shining_smite": {"class": "paladin", "key": -3, "with": 1, "name": "Сияющая кара", "aim": "self", "circle": 2,
+	"shining_smite": {"class": "paladin", "key": -3, "with": 1, "name": "Сияющая кара", "aim": "self", "play": "window", "circle": 2,
 		"voice": ["Сияющая кара", "Заря, карай"], "heard": []},
-	"lay_on_hands": {"class": "paladin", "key": 2, "name": "Наложение рук", "aim": "ally",
+	"lay_on_hands": {"class": "paladin", "key": 2, "name": "Наложение рук", "aim": "touch", "play": "hold",
 		"voice": ["Наложение рук", "Руки, лечите"], "heard": []},
-	"portion": {"class": "paladin", "key": 2, "alt": true, "name": "Сколько отдать", "aim": "self"},
-	"sacred_weapon": {"class": "paladin", "key": 3, "name": "Священное оружие", "aim": "self",
+	"portion": {"class": "paladin", "key": 2, "alt": true, "name": "Сколько отдать", "aim": "self", "play": "none"},
+	"sacred_weapon": {"class": "paladin", "key": 3, "name": "Священное оружие", "aim": "self", "play": "hold",
 		"voice": ["Священное оружие", "Сталь, сияй"], "heard": []},
-	"divine_sense": {"class": "paladin", "key": 3, "alt": true, "name": "Божественное чутьё", "aim": "self"},
-	"command": {"class": "paladin", "key": 4, "name": "Властный приказ", "aim": "foe", "circle": 1,
+	"divine_sense": {"class": "paladin", "key": 3, "alt": true, "name": "Божественное чутьё", "aim": "self", "play": "none"},
+	"command": {"class": "paladin", "key": 4, "name": "Властный приказ", "aim": "foe", "play": "word", "circle": 1,
 		"voice": ["Властный приказ", "Враг, повинуйся"], "heard": []},
 	"vow_faith": {"class": "paladin", "key": 4, "alt": true, "name": "Щит веры", "aim": "ally", "circle": 1,
 		"voice": ["Щит веры", "Вера, храни"], "heard": ["веры храни"]},
 
-	"ranger_weapons": {"class": "ranger", "key": 0, "name": "Лук и клинки", "aim": "foe"},
+	"ranger_weapons": {"class": "ranger", "key": 0, "name": "Лук и клинки", "aim": "foe", "play": "draw"},
 	"hunters_mark": {"class": "ranger", "key": 1, "name": "Метка охотника", "aim": "foe", "circle": 1,
 		"voice": ["Метка охотника", "Добыча, беги"], "heard": []},
-	"hunters_prey": {"class": "ranger", "key": 1, "alt": true, "name": "Приём охотника", "aim": "self"},
-	"ensnare": {"class": "ranger", "key": 2, "name": "Цепкие лозы", "aim": "self", "circle": 1,
+	"hunters_prey": {"class": "ranger", "key": 1, "alt": true, "name": "Приём охотника", "aim": "self", "play": "none"},
+	"ensnare": {"class": "ranger", "key": 2, "name": "Цепкие лозы", "aim": "self", "play": "window", "circle": 1,
 		"voice": ["Цепкие лозы", "Лозы, держите"], "heard": []},
 	"longstrider": {"class": "ranger", "key": 2, "alt": true, "name": "Скороход", "aim": "ally", "circle": 1,
 		"voice": ["Скороход", "Попутный ветер"], "heard": []},
@@ -71,39 +88,39 @@ const ALL := {
 		"voice": ["Заросли шипов", "Шипы, растите"], "heard": []},
 	"trackless": {"class": "ranger", "key": 3, "alt": true, "name": "Тихий шаг", "aim": "self", "circle": 2,
 		"voice": ["Тихий шаг", "Шаги, тише"], "heard": []},
-	"hound": {"class": "ranger", "key": 4, "name": "Команда собаке", "aim": "foe"},
-	"hound_attack": {"class": "ranger", "key": -1, "with": 4, "name": "Собака: взять", "aim": "foe",
+	"hound": {"class": "ranger", "key": 4, "name": "Команда собаке", "aim": "foe", "play": "none"},
+	"hound_attack": {"class": "ranger", "key": -1, "with": 4, "name": "Собака: взять", "aim": "foe", "play": "none",
 		"voice": ["Пёс, взять", "Взять его"], "heard": []},
-	"hound_heel": {"class": "ranger", "key": -2, "with": 4, "name": "Собака: рядом", "aim": "self",
+	"hound_heel": {"class": "ranger", "key": -2, "with": 4, "name": "Собака: рядом", "aim": "self", "play": "none",
 		"voice": ["Пёс, рядом", "Пёс, ко мне"], "heard": []},
-	"hound_stay": {"class": "ranger", "key": -3, "with": 4, "name": "Собака: место", "aim": "self",
+	"hound_stay": {"class": "ranger", "key": -3, "with": 4, "name": "Собака: место", "aim": "self", "play": "none",
 		"voice": ["Пёс, место", "Пёс, сидеть"], "heard": []},
-	"ranger_healing": {"class": "ranger", "key": 4, "alt": true, "name": "Лечение ран", "aim": "ally", "circle": 1,
+	"ranger_healing": {"class": "ranger", "key": 4, "alt": true, "name": "Лечение ран", "aim": "touch", "play": "hold", "circle": 1,
 		"voice": ["Лечение ран", "Раны, затянитесь"], "heard": ["раны затяните с", "раны затяните"]},
 
 	# Orders to whoever came at a call; heard only while that companion lives (see game_view.gd).
-	"familiar_attack": {"class": "pet", "key": -4, "spell": "find_familiar", "order": "attack", "name": "Помощник: мешать", "aim": "foe",
+	"familiar_attack": {"class": "pet", "key": -4, "spell": "find_familiar", "order": "attack", "name": "Помощник: мешать", "aim": "foe", "play": "none",
 		"voice": ["Помощник, отвлеки", "Дух, отвлеки"], "heard": []},
-	"familiar_heel": {"class": "pet", "key": -5, "spell": "find_familiar", "order": "heel", "name": "Помощник: ко мне", "aim": "self",
+	"familiar_heel": {"class": "pet", "key": -5, "spell": "find_familiar", "order": "heel", "name": "Помощник: ко мне", "aim": "self", "play": "none",
 		"voice": ["Помощник, ко мне", "Дух, ко мне"], "heard": []},
-	"familiar_go": {"class": "pet", "key": -6, "spell": "find_familiar", "order": "go", "name": "Помощник: туда", "aim": "place",
+	"familiar_go": {"class": "pet", "key": -6, "spell": "find_familiar", "order": "go", "name": "Помощник: туда", "aim": "place", "play": "none",
 		"voice": ["Помощник, туда", "Дух, разведай"], "heard": []},
-	"familiar_eyes": {"class": "pet", "key": -7, "spell": "find_familiar", "order": "special", "name": "Помощник: его глазами", "aim": "self",
+	"familiar_eyes": {"class": "pet", "key": -7, "spell": "find_familiar", "order": "special", "name": "Помощник: его глазами", "aim": "self", "play": "none",
 		"voice": ["Помощник, покажи", "Дух, покажи"], "heard": []},
-	"steed_attack": {"class": "pet", "key": -8, "spell": "find_steed", "order": "attack", "name": "Скакун: бить", "aim": "foe",
+	"steed_attack": {"class": "pet", "key": -8, "spell": "find_steed", "order": "attack", "name": "Скакун: бить", "aim": "foe", "play": "none",
 		"voice": ["Скакун, бей", "Верный друг, вперёд"], "heard": []},
-	"steed_heel": {"class": "pet", "key": -9, "spell": "find_steed", "order": "heel", "name": "Скакун: ко мне", "aim": "self",
+	"steed_heel": {"class": "pet", "key": -9, "spell": "find_steed", "order": "heel", "name": "Скакун: ко мне", "aim": "self", "play": "none",
 		"voice": ["Скакун, ко мне", "Верный друг, ко мне"], "heard": []},
-	"steed_stay": {"class": "pet", "key": -10, "spell": "find_steed", "order": "stay", "name": "Скакун: ждать", "aim": "self",
+	"steed_stay": {"class": "pet", "key": -10, "spell": "find_steed", "order": "stay", "name": "Скакун: ждать", "aim": "self", "play": "none",
 		"voice": ["Скакун, стой", "Верный друг, стой"], "heard": []},
-	"dead_attack": {"class": "pet", "key": -11, "spell": "animate_dead", "order": "attack", "name": "Мертвецы: взять", "aim": "foe",
+	"dead_attack": {"class": "pet", "key": -11, "spell": "animate_dead", "order": "attack", "name": "Мертвецы: взять", "aim": "foe", "play": "none",
 		"voice": ["Мертвецы, взять", "Мёртвые, взять"], "heard": []},
-	"dead_heel": {"class": "pet", "key": -12, "spell": "animate_dead", "order": "heel", "name": "Мертвецы: ко мне", "aim": "self",
+	"dead_heel": {"class": "pet", "key": -12, "spell": "animate_dead", "order": "heel", "name": "Мертвецы: ко мне", "aim": "self", "play": "none",
 		"voice": ["Мертвецы, ко мне", "Мёртвые, ко мне"], "heard": []},
-	"dead_stay": {"class": "pet", "key": -13, "spell": "animate_dead", "order": "stay", "name": "Мертвецы: ждать", "aim": "self",
+	"dead_stay": {"class": "pet", "key": -13, "spell": "animate_dead", "order": "stay", "name": "Мертвецы: ждать", "aim": "self", "play": "none",
 		"voice": ["Мертвецы, место", "Мёртвые, стойте"], "heard": []},
 
-	"fire_bolt": {"class": "wizard", "key": 0, "name": "Огненный снаряд", "aim": "foe", "circle": 0, "word": "снаряд",
+	"fire_bolt": {"class": "wizard", "key": 0, "name": "Огненный снаряд", "aim": "foe", "play": "aim", "circle": 0, "word": "снаряд",
 		"voice": ["Огненный снаряд", "Искра, лети"], "heard": []},
 	"fireball": {"class": "wizard", "key": 1, "name": "Огненный шар", "aim": "place", "circle": 3, "word": "шар",
 		"voice": ["Огненный шар", "Пламя, взорвись"],
@@ -114,46 +131,46 @@ const ALL := {
 		"voice": ["Ледяная полоса", "Лёд, стелись"], "heard": ["лёд стели", "лёд стели с"]},
 	"magic_missile": {"class": "wizard", "key": 4, "name": "Волшебная стрела", "aim": "foe", "circle": 1,
 		"voice": ["Волшебная стрела", "Стрелы, вперёд"], "heard": []},
-	"shield": {"class": "wizard", "key": -1, "name": "Щит", "aim": "self", "circle": 1,
+	"shield": {"class": "wizard", "key": -1, "name": "Щит", "aim": "self", "play": "window", "circle": 1,
 		"voice": ["Щит", "Щит, прикрой"], "heard": []},
 
-	"sorcerous_burst": {"class": "sorcerer", "key": 0, "name": "Вспышка силы", "aim": "foe", "circle": 0, "word": "вспышка",
+	"sorcerous_burst": {"class": "sorcerer", "key": 0, "name": "Вспышка силы", "aim": "foe", "play": "aim", "circle": 0, "word": "вспышка",
 		"voice": ["Вспышка силы", "Стихия, бей"], "heard": []},
-	"chromatic_orb": {"class": "sorcerer", "key": 1, "name": "Цветная сфера", "aim": "foe", "circle": 1,
+	"chromatic_orb": {"class": "sorcerer", "key": 1, "name": "Цветная сфера", "aim": "foes", "circle": 1,
 		"voice": ["Цветная сфера", "Сфера, скачи"], "heard": []},
-	"element": {"class": "sorcerer", "key": 1, "alt": true, "name": "Сменить стихию", "aim": "self"},
+	"element": {"class": "sorcerer", "key": 1, "alt": true, "name": "Сменить стихию", "aim": "self", "play": "none"},
 	"dragon_breath": {"class": "sorcerer", "key": 2, "name": "Дыхание дракона", "aim": "ally", "circle": 2,
 		"voice": ["Дыхание дракона", "Дракон, дыши"], "heard": []},
-	"innate_sorcery": {"class": "sorcerer", "key": 2, "alt": true, "name": "Врождённая магия", "aim": "self",
+	"innate_sorcery": {"class": "sorcerer", "key": 2, "alt": true, "name": "Врождённая магия", "aim": "self", "play": "none",
 		"voice": ["Врождённая магия", "Кровь, проснись"], "heard": []},
 	"sorcerer_fireball": {"class": "sorcerer", "key": 3, "name": "Огненный шар", "aim": "place", "circle": 3, "word": "шар",
 		"voice": ["Огненный шар", "Пламя, взорвись"],
 		"heard": ["пламя взорви", "пламя взорви с", "пламя взорвите", "пламя зори с"]},
 	"dread": {"class": "sorcerer", "key": 3, "alt": true, "name": "Ужас", "aim": "line", "circle": 3,
 		"voice": ["Волна ужаса", "Ужас, гони"], "heard": []},
-	"metamagic": {"class": "sorcerer", "key": 4, "name": "Приём метамагии", "aim": "self"},
-	"font_of_magic": {"class": "sorcerer", "key": 4, "alt": true, "name": "Источник магии", "aim": "self"},
-	"sorcerer_shield": {"class": "sorcerer", "key": -1, "name": "Щит", "aim": "self", "circle": 1,
+	"metamagic": {"class": "sorcerer", "key": 4, "name": "Приём метамагии", "aim": "self", "play": "none"},
+	"font_of_magic": {"class": "sorcerer", "key": 4, "alt": true, "name": "Источник магии", "aim": "self", "play": "hold"},
+	"sorcerer_shield": {"class": "sorcerer", "key": -1, "name": "Щит", "aim": "self", "play": "window", "circle": 1,
 		"voice": ["Щит", "Щит, прикрой"], "heard": []},
 
-	"eldritch_blast": {"class": "warlock", "key": 0, "name": "Мистический заряд", "aim": "foe", "circle": 0, "word": "заряд",
+	"eldritch_blast": {"class": "warlock", "key": 0, "name": "Мистический заряд", "aim": "foe", "play": "aim", "circle": 0, "word": "заряд",
 		"voice": ["Мистический заряд", "Бездна, ударь"], "heard": []},
 	"hex": {"class": "warlock", "key": 1, "name": "Сглаз", "aim": "foe", "circle": 3,
 		"voice": ["Сглаз", "Дурной глаз"], "heard": []},
-	"hex_ability": {"class": "warlock", "key": 1, "alt": true, "name": "Чему мешает сглаз", "aim": "self"},
+	"hex_ability": {"class": "warlock", "key": 1, "alt": true, "name": "Чему мешает сглаз", "aim": "self", "play": "none"},
 	"darkness": {"class": "warlock", "key": 2, "name": "Тьма", "aim": "place", "circle": 3,
 		"voice": ["Тьма, накрой", "Ночь, опустись"], "heard": []},
 	"suggestion": {"class": "warlock", "key": 2, "alt": true, "name": "Внушение", "aim": "foe", "circle": 3,
 		"voice": ["Внушение", "Уходи и забудь"], "heard": []},
 	"scorching_ray": {"class": "warlock", "key": 3, "name": "Палящие лучи", "aim": "foe", "circle": 3,
 		"voice": ["Палящий луч", "Лучи, жгите"], "heard": []},
-	"hold_person": {"class": "warlock", "key": 3, "alt": true, "name": "Удержание личности", "aim": "foe", "circle": 3,
+	"hold_person": {"class": "warlock", "key": 3, "alt": true, "name": "Удержание личности", "aim": "foes", "circle": 3,
 		"voice": ["Удержание личности", "Замри, человек"], "heard": []},
-	"pact_way": {"class": "warlock", "key": 4, "name": "Сменить оружие договора", "aim": "self"},
-	"pact_panel": {"class": "warlock", "key": 4, "alt": true, "name": "Договор и воззвания", "aim": "self"},
-	"hellish_rebuke": {"class": "warlock", "key": -1, "name": "Адское возмездие", "aim": "self", "circle": 3,
+	"pact_way": {"class": "warlock", "key": 4, "name": "Сменить оружие договора", "aim": "self", "play": "none"},
+	"pact_panel": {"class": "warlock", "key": 4, "alt": true, "name": "Договор и воззвания", "aim": "self", "play": "none"},
+	"hellish_rebuke": {"class": "warlock", "key": -1, "name": "Адское возмездие", "aim": "self", "play": "window", "circle": 3,
 		"voice": ["Адское возмездие", "Пламя, отомсти"], "heard": []},
-	"pact_blade": {"class": "warlock", "key": -2, "with": 4, "name": "Клинок договора", "aim": "self", "way": "blade",
+	"pact_blade": {"class": "warlock", "key": -2, "with": 4, "name": "Клинок договора", "aim": "self", "play": "none", "way": "blade",
 		"voice": ["Клинок договора", "Клинок, явись"], "heard": []},
 	"tome_flame": {"class": "warlock", "key": -3, "with": 4, "name": "Священное пламя", "aim": "foe", "circle": 0, "way": "flame",
 		"voice": ["Священное пламя", "Свет, порази"], "heard": []},
@@ -169,12 +186,12 @@ const ALL := {
 		"voice": ["Благословение", "Свет, направляй"], "heard": []},
 	"shield_of_faith": {"class": "priest", "key": 3, "name": "Щит веры", "aim": "ally", "circle": 1,
 		"voice": ["Щит веры", "Вера, храни"], "heard": ["веры храни"]},
-	"divine_spark": {"class": "priest", "key": 4, "name": "Божественная искра", "aim": "any",
+	"divine_spark": {"class": "priest", "key": 4, "name": "Божественная искра", "aim": "any", "play": "aim",
 		"voice": ["Божественная искра", "Искра, гори"], "heard": []},
 
-	"vicious_mockery": {"class": "bard", "key": 0, "name": "Злая насмешка", "aim": "foe", "circle": 0,
+	"vicious_mockery": {"class": "bard", "key": 0, "name": "Злая насмешка", "aim": "foe", "play": "word", "circle": 0,
 		"voice": ["Злая насмешка", "Хохот, порази"], "heard": []},
-	"bardic_inspiration": {"class": "bard", "key": 1, "name": "Вдохновение", "aim": "friend",
+	"bardic_inspiration": {"class": "bard", "key": 1, "name": "Вдохновение", "aim": "friend", "play": "notes",
 		"voice": ["Вдохновение", "Песня, веди"], "heard": []},
 	"dissonant_whispers": {"class": "bard", "key": 2, "name": "Шёпот разлада", "aim": "foe", "circle": 1,
 		"voice": ["Шёпот разлада", "Страх, гони"], "heard": []},
@@ -184,17 +201,17 @@ const ALL := {
 		"voice": ["Лечащее слово", "Раны, затянитесь"],
 		"heard": ["лечащий слово", "лечащего слово", "раны затяните с", "раны затяните"]},
 
-	"starry_wisp": {"class": "druid", "key": 0, "name": "Звёздный огонёк", "aim": "foe", "circle": 0,
+	"starry_wisp": {"class": "druid", "key": 0, "name": "Звёздный огонёк", "aim": "foe", "play": "aim", "circle": 0,
 		"voice": ["Звёздный огонёк", "Звезда, сияй"], "heard": []},
-	"wild_shape": {"class": "druid", "key": 1, "name": "Звериный облик", "aim": "self",
+	"wild_shape": {"class": "druid", "key": 1, "name": "Звериный облик", "aim": "self", "play": "none",
 		"voice": ["Звериный облик", "Зверь, проснись"], "heard": []},
 	"entangle": {"class": "druid", "key": 2, "name": "Цепкие корни", "aim": "place", "circle": 1,
 		"voice": ["Цепкие корни", "Корни, держите"], "heard": []},
-	"lands_aid": {"class": "druid", "key": 2, "alt": true, "name": "Дары земли", "aim": "place",
+	"lands_aid": {"class": "druid", "key": 2, "alt": true, "name": "Дары земли", "aim": "place", "play": "none",
 		"voice": ["Дары земли", "Земля, исцели"], "heard": []},
-	"call_lightning": {"class": "druid", "key": 3, "name": "Призыв молнии", "aim": "place", "circle": 3,
+	"call_lightning": {"class": "druid", "key": 3, "name": "Призыв молнии", "aim": "place", "play": "aim", "circle": 3,
 		"voice": ["Призыв молнии", "Небо, ударь"], "heard": []},
-	"cure_wounds": {"class": "druid", "key": 4, "name": "Лечение ран", "aim": "ally", "circle": 1,
+	"cure_wounds": {"class": "druid", "key": 4, "name": "Лечение ран", "aim": "touch", "play": "hold", "circle": 1,
 		"voice": ["Лечение ран", "Раны, затянитесь"], "heard": ["раны затяните с", "раны затяните"]},
 }
 
@@ -212,6 +229,17 @@ static func by_key(kind: String, key: int, alt := false) -> String:
 		if ALL[id]["class"] == kind and ALL[id]["key"] == key and ALL[id].has("alt") == alt:
 			return id
 	return ""
+
+
+## What a key does now: with Shift, too, where Shift only makes the same thing stronger.
+static func pressed(kind: String, key: int, alt: bool) -> String:
+	var id := by_key(kind, key, alt)
+	return id if id != "" or not alt else by_key(kind, key)
+
+
+## Whether its place is shown first and it happens when the key is let go.
+static func held(id: String) -> bool:
+	return ALL.has(id) and AIMS[ALL[id]["aim"]]
 
 
 ## What the ability does, with the numbers the server uses.
@@ -350,6 +378,8 @@ static func faults(table: Dictionary = ALL) -> PackedStringArray:
 				out.append("%s: кому приказ и какой" % id)
 		elif not C.HEROES.has(entry["class"]):
 			out.append("%s: нет класса %s" % [id, entry["class"]])
+		if not AIMS.has(entry.get("aim", "")):
+			out.append("%s: неизвестно, на что наводить «%s»" % [id, entry.get("aim", "")])
 		var place := "%s %d%s" % [entry["class"], entry["key"], " Shift" if entry.has("alt") else ""]
 		if keys.has(place):
 			out.append("%s и %s делят клавишу" % [id, keys[place]])

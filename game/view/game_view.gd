@@ -1444,14 +1444,11 @@ func _placed_ability(kind: String, number: int, alt: bool) -> bool:
 		return _gear.placed()
 	if number >= GrimoireView.FIRST:
 		return _my_state().get("form", "") == "" and _tome.at_key(_my_state(), number) != ""
-	if kind == "druid": # a beast points only at the storm it already holds
-		var state := _my_state()
-		return number in [2, 3] if state.get("form", "") == "" else number == 3 and state.get("conc", "") == "storm"
-	if kind == "warlock":
-		return _abyss.placed(number, alt)
-	if kind == "sorcerer":
-		return _magic.placed(_my_state(), number) and not (number in [1, 2] and alt)
-	return (kind == "wizard" and number in [1, 2, 3]) or (kind == "priest" and number == 2) or (kind == "bard" and number == 3) or (kind == "ranger" and number == 3 and not alt)
+	var id := Abilities.pressed(kind, number, alt) if number > 0 else ""
+	var state := _my_state()
+	if kind == "druid" and state.get("form", "") != "": # a beast points only at the storm it already holds
+		return id == "call_lightning" and state.get("conc", "") == "storm"
+	return Abilities.held(id) or id == "dragon_breath" and _magic.breathing(state) # lent by a touch, breathed out as a cone
 
 
 ## The player's own book rises at once; the others see it through the server.
@@ -1497,12 +1494,11 @@ func _show_spoken(id: String, aim: Dictionary, yaw: float) -> void:
 		_shown = _place(entry["key"], entry.has("alt"), aim, yaw)
 		return
 	_shown = {}
-	var friend: int = aim["ally"] if entry["aim"] in ["ally", "any", "friend"] else 0
-	if entry["aim"] == "ally" and friend == 0:
-		friend = _aiming.touched(aim) if id in ["cure_wounds", "lay_on_hands", "ranger_healing"] else _my_id()
-	var target: int = friend if friend != 0 else (aim["target"] if entry["aim"] in ["foe", "any"] else 0)
+	var target: int = _aiming.meant(id, aim)
+	if entry["aim"] == "ally" and target == 0:
+		target = _my_id()
 	if figures.has(target):
-		_marker.ring(figures[target].position, 0.6, Color(0.6, 0.95, 1.0) if target == friend else Color(1.0, 0.7, 0.2))
+		_marker.ring(figures[target].position, 0.6, Color(1.0, 0.7, 0.2) if target == aim["target"] else Color(0.6, 0.95, 1.0))
 	elif entry["aim"] == "foe" and aim["rope"]:
 		_shown["note"] = "Цель: верёвка груза"
 	elif entry["aim"] == "friend":

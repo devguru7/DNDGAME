@@ -4,9 +4,9 @@ extends RefCounted
 ## function for every key. The keys of an open page belong to the page, see _press.
 ## Where the look goes is aiming.gd's, how the places are drawn is game_view.gd's.
 
+const Abilities := preload("res://core/abilities.gd")
 const C := preload("res://core/config.gd")
 const Proposals := preload("res://sim/proposals.gd")
-const Reach := preload("res://core/reach.gd")
 const Settings := preload("res://view/settings.gd")
 const Spoken := preload("res://view/spoken.gd")
 const KinView := preload("res://view/kin_view.gd")
@@ -265,15 +265,7 @@ func ability(number: int, alt: bool) -> void:
 ## An ability that needs no place on the floor.
 func use(number: int, alt: bool, aim: Dictionary) -> void:
 	var kind: String = view._my_state()["kind"]
-	var target: int = aim["ally"] if kind == "priest" or kind == "bard" and number in [1, 4] or kind == "sorcerer" and number == 2 else aim["target"]
-	if kind == "priest" and number == 4 and target == 0:
-		target = aim["target"]
-	if kind == "druid" and number == 4 or kind == "paladin" and number == 2 and not alt or kind == "ranger" and number == 4 and alt:
-		target = view._aiming.touched(aim)
-	elif kind == "paladin" and number == 4 and alt or kind == "ranger" and number == 2 and alt:
-		target = aim["ally"]
-	if (kind == "fighter" or kind in ["barbarian", "monk"] and number == 1) and target == 0:
-		target = view._aiming.foe_near(view.figures[view._my_id()].position, Reach.AROUND)
+	var target: int = view._aiming.meant(Abilities.pressed(kind, number, alt), aim)
 	view.client.send_command("skill", {"n": number, "alt": alt, "target": target, "aim": aim["aim"]})
 
 
@@ -294,7 +286,7 @@ func use_place(number: int, alt: bool, aim: Dictionary, shown: Dictionary) -> vo
 		return
 	var kind: String = view._my_state()["kind"]
 	view.client.send_command("skill", {"n": number, "alt": alt or (kind == "wizard" and number == 2),
-		"target": aim["ally"] if kind == "priest" else aim["target"], "aim": shown["aim"], "yaw": float(shown["yaw"])})
+		"target": view._aiming.meant(Abilities.pressed(kind, number, alt), aim), "aim": shown["aim"], "yaw": float(shown["yaw"])})
 
 
 ## A prepared spell of the book: shown while the key is down, cast when it is let go.
