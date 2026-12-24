@@ -8,6 +8,7 @@ const Map := preload("res://core/map.gd")
 const Gear := preload("res://sim/gear.gd")
 const Rules := preload("res://core/rules.gd")
 const Landing := preload("res://core/landing.gd")
+const Reach := preload("res://core/reach.gd")
 const Cover := preload("res://core/cover.gd")
 const Skills := preload("res://core/skills.gd")
 const Actor := preload("res://sim/actor.gd")
@@ -335,7 +336,7 @@ static func rough_ground(m: Node, actor: Actor) -> bool:
 			continue
 		var zone: Dictionary = caster.conc["zone"]
 		var at: Vector2 = m.along(zone["from"], zone["dir"], actor.position)
-		if at.x > 0.5 and at.x <= float(zone["length"]) and at.y <= C.ICE_WIDTH / 2 and absf(actor.position.y - float(zone["from"].y)) < 1.2:
+		if at.x > 0.5 and at.x <= float(zone["length"]) and at.y <= C.ICE_WIDTH / 2 and Reach.level(actor.position.y, zone["from"].y):
 			return true
 	return false
 
@@ -389,7 +390,7 @@ static func _held(m: Node, foe: Actor) -> void:
 
 static func _at_hand(holder: Actor, held: Actor) -> bool:
 	return holder.can_act() and not holder.prone and held.in_fight() \
-		and holder.flat_distance(held.position) <= C.REACH + held.radius + 0.4 and absf(holder.position.y - held.position.y) <= 1.2
+		and Reach.near(holder.position, held.position, held.radius + Reach.GRIP)
 
 
 static func _seize(m: Node, holder: Actor, held: Actor) -> void:
@@ -523,8 +524,7 @@ static func _grapple(m: Node, actor: Actor, target: Actor) -> String:
 		return reason
 	if target != null and Ailments.charmed_by(actor, target):
 		return CHARMED
-	if target == null or not target.is_foe() or not target.in_fight() or not m.in_reach(actor, target.position, target.radius) \
-			or absf(actor.position.y - target.position.y) > 1.2 or not m.line_clear(actor.eye(), target.eye()):
+	if target == null or not target.is_foe() or not target.in_fight() or not m.can_touch(actor, target):
 		return "Нет цели рядом"
 	if target.grappled_by != 0:
 		return "Его уже держат"
@@ -638,7 +638,7 @@ static func _potion(m: Node, actor: Actor, target: Actor) -> String:
 		return "Зелья кончились"
 	var drinker := actor
 	if target != null and target != actor and not target.is_foe() and not target.dead and not target.gone() \
-			and actor.flat_distance(target.position) <= C.REACH + 0.3 and absf(actor.position.y - target.position.y) < 1.2:
+			and Reach.near(actor.position, target.position, Reach.EASY):
 		drinker = target
 	if drinker.hp >= drinker.max_hp:
 		return "%s и так цел" % drinker.stats["name"]
@@ -948,7 +948,7 @@ static func _shield_of_faith(m: Node, actor: Actor, target: Actor) -> String:
 static func dying_beside(m: Node, actor: Actor) -> Actor:
 	var best: Actor = null
 	for other: Actor in _all(m):
-		if other != actor and other.is_hero() and other.dying and actor.flat_distance(other.position) <= C.REACH and absf(actor.position.y - other.position.y) < 1.2:
+		if other != actor and other.is_hero() and other.dying and Reach.near(actor.position, other.position):
 			if best == null or actor.flat_distance(other.position) < actor.flat_distance(best.position):
 				best = other
 	return best
@@ -997,7 +997,7 @@ static func protect(m: Node, source: Actor, target: Actor) -> bool:
 	for other: Actor in _all(m):
 		if other == target or other.kind != "fighter" or other.grip == "two" or not can_react(m, other) or other.react == "attack":
 			continue
-		if other.flat_distance(target.position) <= C.REACH and absf(other.position.y - target.position.y) < 1.2 and Ailments.sees(other, source) and m.line_clear(other.eye(), source.eye()):
+		if Reach.near(other.position, target.position) and Ailments.sees(other, source) and m.line_clear(other.eye(), source.eye()):
 			use_reaction(m, other, "прикрывает щитом", target.id)
 			return true
 	return false

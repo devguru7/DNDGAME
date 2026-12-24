@@ -6,6 +6,7 @@ extends RefCounted
 const C := preload("res://core/config.gd")
 const Items := preload("res://core/items.gd")
 const Map := preload("res://core/map.gd")
+const Reach := preload("res://core/reach.gd")
 const Rules := preload("res://core/rules.gd")
 const Skills := preload("res://core/skills.gd")
 const Actor := preload("res://sim/actor.gd")
@@ -167,7 +168,7 @@ static func command(m: Node, actor: Actor, data: Dictionary) -> String:
 
 
 static func _reaches(m: Node, actor: Actor, at: Vector3) -> bool:
-	return actor.flat_distance(at) <= C.REACH + 0.3 and absf(actor.position.y - at.y) < 1.2 and m.line_clear(actor.eye(), at + Vector3(0, 0.3, 0))
+	return Reach.loose(m.get_world_3d().direct_space_state, actor.position, actor.eye(), at)
 
 
 static func _take(m: Node, actor: Actor, thing: Dictionary) -> String:

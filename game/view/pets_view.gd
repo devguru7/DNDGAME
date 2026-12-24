@@ -9,6 +9,7 @@ const G := preload("res://core/grimoire.gd")
 const Table := preload("res://core/pets.gd")
 const Forms := preload("res://core/forms.gd")
 const Landing := preload("res://core/landing.gd")
+const Reach := preload("res://core/reach.gd")
 const Conditions := preload("res://core/conditions.gd")
 const Rules := preload("res://sim/pets.gd") # only for places, never for deeds
 const Druid := preload("res://sim/druid.gd") # only for where the floor is
@@ -268,8 +269,7 @@ func hand(me: Node3D, other: Node3D, spell: Dictionary) -> Node3D:
 	for pet: Node3D in mine("find_familiar"):
 		if pet == other or pet.data["prone"] or float(pet.data["reaction_ready"]) > view._estimated_tick() or me.position.distance_to(pet.position) > float(Table.KINDS["familiar"]["range"]):
 			continue
-		var radius := float(C.MONSTERS.get(other.kind, Forms.of(other.data)).get("radius", C.ACTOR_RADIUS))
-		if _flat(pet.position, other.position) <= C.REACH + radius + 0.2 and absf(pet.position.y - other.position.y) <= 1.2 \
+		if Reach.near(pet.position, other.position, view._tome._body(other) + Reach.SPARE) \
 				and Landing.clear(me.get_world_3d().direct_space_state, pet.position + Vector3(0, Forms.eyes(pet.data), 0), view._at(other, 0.8)):
 			return pet
 	return null
@@ -288,7 +288,7 @@ func prompt(state: Dictionary) -> String:
 	if int(state["mount"]) != 0 or state["form"] != "" or state["kind"] != "paladin":
 		return ""
 	for steed: Node3D in mine("find_steed"):
-		if _flat(state["pos"], steed.position) <= C.REACH + float(Table.STEED["radius"]) and absf(state["pos"].y - steed.position.y) < 1.0:
+		if Table.by_saddle(state["pos"], steed.position):
 			var reason := Table.no_seat(state)
 			return reason if reason != "" else "%s — в седло: %s" % [Settings.key_name("use"), steed.data["name"]]
 	return ""

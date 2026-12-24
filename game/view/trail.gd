@@ -6,6 +6,7 @@ extends RefCounted
 
 const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
+const Reach := preload("res://core/reach.gd")
 const Arena := preload("res://sim/arena.gd")
 const Wild := preload("res://view/wild.gd")
 const Wind := preload("res://view/wind.gd")
@@ -73,7 +74,7 @@ static func thorns(center: Vector3) -> Node3D:
 	var stems: Array[Transform3D] = []
 	var floor_at := func(spot: Vector3) -> float: # INF where the spell does not reach
 		var ground := Map.height_at(spot.x, spot.z)
-		return ground if Map.walkable(spot.x, spot.z) and absf(ground - center.y) < 1.2 else INF
+		return ground if Map.walkable(spot.x, spot.z) and Reach.level(ground, center.y) else INF
 	for i in 130:
 		var turn := i * 2.39996
 		var away := sqrt((i + 0.5) / 130.0) * (C.SPIKE_RADIUS - 0.25)

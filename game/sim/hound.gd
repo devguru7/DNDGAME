@@ -121,7 +121,7 @@ func _hunt(m: Node, body: Actor, master: Actor, tick: int) -> bool:
 
 ## A step nearer or a blow. False when there is no way to him.
 func _close(m: Node, body: Actor, prey: Actor, tick: int) -> bool:
-	var beside: bool = m.in_reach(body, prey.position, prey.radius) and absf(body.position.y - prey.position.y) < 1.2 and m.line_clear(body.eye(), prey.at_height(0.8))
+	var beside: bool = Reach.near(body.position, prey.position, prey.radius) and m.line_clear(body.eye(), prey.at_height(0.8))
 	var shoots: bool = body.kind == "skeleton" and not beside and body.position.distance_to(prey.position) <= BOWSHOT and Ailments.sees(body, prey) and m.line_clear(body.eye(), prey.eye())
 	if beside or shoots:
 		intent = ("мешает: %s" if body.kind == "familiar" else "стреляет: %s" if shoots else "кусает: %s" if body.kind == "hound" else "бьёт: %s") % prey.stats["name"]

@@ -11,6 +11,7 @@ const Rules := preload("res://core/rules.gd")
 const Cover := preload("res://core/cover.gd")
 const Sorcery := preload("res://core/sorcery.gd")
 const Landing := preload("res://core/landing.gd")
+const Reach := preload("res://core/reach.gd")
 const Actor := preload("res://sim/actor.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Bard := preload("res://sim/bard.gd")
@@ -185,7 +186,7 @@ static func _shoot(m: Node, actor: Actor, target: Actor, aim: Vector3, gift: Str
 		var reason := Warlock._foe(m, actor, target, reach if ranged else 99.0)
 		if reason != "" and reason != "Преграда на пути":
 			return reason
-		if not ranged and not m.in_reach(actor, target.position, target.radius):
+		if not ranged and not Reach.within(actor.position, target.position, target.radius):
 			return "Нужно коснуться: подойдите вплотную"
 	var goal := C.ROPE_POINT if rope else (Map.BRACES[brace]["point"] as Vector3 if brace != "" else (target.eye() if target != null else aim))
 	if ranged and actor.eye().distance_to(goal) > reach:

@@ -21,6 +21,7 @@ const Stage := preload("res://view/stage_light.gd")
 const Settings := preload("res://view/settings.gd")
 const Marker := preload("res://view/marker.gd")
 const Landing := preload("res://core/landing.gd")
+const Reach := preload("res://core/reach.gd")
 const Abilities := preload("res://core/abilities.gd")
 const Spoken := preload("res://view/spoken.gd")
 const Cover := preload("res://core/cover.gd")
@@ -252,16 +253,16 @@ func _is_foe(figure: Node) -> bool:
 	return C.MONSTERS.has(figure.data.get("kind", "")) and not figure.data["dead"] and not figure.data["captured"]
 
 
-## Living enemy closest to a point, within reach plus its body.
-func _foe_near(at: Vector3, reach: float) -> int:
+## Living enemy closest to a point and at arm's length from it.
+func _foe_near(at: Vector3) -> int:
 	var best := 0
 	var nearest := INF
 	for id: int in figures:
 		var figure: Node = figures[id]
-		if not _is_foe(figure) or absf(figure.position.y - at.y) > 1.2:
+		if not _is_foe(figure) or not Reach.near(at, figure.position, _tome._body(figure)):
 			continue
-		var distance := Vector2(figure.position.x - at.x, figure.position.z - at.z).length() - float(C.MONSTERS[figure.data["kind"]]["radius"])
-		if distance <= reach and distance < nearest:
+		var distance := Reach.flat(at, figure.position) - _tome._body(figure)
+		if distance < nearest:
 			best = id
 			nearest = distance
 	return best
@@ -1645,15 +1646,15 @@ func _blade_now(aim: Dictionary) -> String:
 	return "curved" if aim["rope"] or int(state["combo"]) % 2 == 1 else "straight"
 
 
-## Whether what is aimed at is near enough for the ranger's blades (the server's own rule).
+## Whether the ranger's blades get to what is aimed at: the server asks the same of core/reach.gd.
 func _at_blades(state: Dictionary, aim: Dictionary) -> bool:
 	var at: Vector3 = state["pos"]
 	if figures.has(aim["target"]):
 		var foe: Node = figures[aim["target"]]
-		return Vector2(at.x - foe.position.x, at.z - foe.position.z).length() <= C.REACH + float(C.MONSTERS[foe.kind]["radius"]) and absf(at.y - foe.position.y) < 1.2
+		return Reach.strikes(get_world_3d().direct_space_state, at, _eye_at(state), _way(), foe.position, _tome._eye(foe), _tome._body(foe))
 	if aim["rope"]:
-		return at.y < 1.2 and Vector2(at.x - C.ROPE_POINT.x, at.z - C.ROPE_POINT.z).length() <= C.REACH + 0.2
-	return aim["brace"] != "" and _beside(at, Map.BRACES[aim["brace"]]["point"])
+		return Reach.rope(at)
+	return aim["brace"] != "" and Reach.thing(at, Map.BRACES[aim["brace"]]["point"])
 
 
 ## Whom a healing touch is for: the aimed companion, then one lying within reach, then the
@@ -1670,8 +1671,7 @@ func _touched(aim: Dictionary) -> int:
 		var missing := 0
 		for id: int in figures:
 			var data: Dictionary = figures[id].data
-			var to: Vector3 = data["pos"] - mine["pos"]
-			if id != _my_id() and C.HEROES.has(data["kind"]) and data["hp"] > 0 and data["max_hp"] - data["hp"] > missing and Vector2(to.x, to.z).length() <= C.REACH and absf(to.y) < 1.2:
+			if id != _my_id() and C.HEROES.has(data["kind"]) and data["hp"] > 0 and data["max_hp"] - data["hp"] > missing and Reach.near(mine["pos"], data["pos"]):
 				missing = data["max_hp"] - data["hp"]
 				best = id
 	return best
@@ -1688,7 +1688,7 @@ func _use(number: int, alt: bool, aim: Dictionary) -> void:
 	elif kind == "paladin" and number == 4 and alt or kind == "ranger" and number == 2 and alt:
 		target = aim["ally"]
 	if (kind == "fighter" or kind in ["barbarian", "monk"] and number == 1) and target == 0:
-		target = _foe_near(figures[_my_id()].position, C.REACH)
+		target = _foe_near(figures[_my_id()].position)
 	client.send_command("skill", {"n": number, "alt": alt, "target": target, "aim": aim["aim"]})
 
 
@@ -1835,8 +1835,7 @@ func _lying() -> int:
 	var me := _my_state()
 	for id: int in figures:
 		var other: Dictionary = figures[id].data
-		if id != _my_id() and C.HEROES.has(other["kind"]) and not other["dead"] and other["hp"] <= 0 \
-				and Vector2(other["pos"].x - me["pos"].x, other["pos"].z - me["pos"].z).length() <= C.REACH:
+		if id != _my_id() and C.HEROES.has(other["kind"]) and not other["dead"] and other["hp"] <= 0 and Reach.near(me["pos"], other["pos"]):
 			return id
 	return 0
 
@@ -2350,17 +2349,17 @@ func _update_aim() -> void:
 	# A sword also finds the one reachable thing in front of the hero.
 	var blade: bool = beast != "" or picks or not Arms.ALL[arm].has("far")
 	if blade and _aim["target"] == 0 and not _aim["rope"] and _aim["brace"] == "":
-		var foe := _foe_near(me.position, C.REACH)
-		if foe != 0 and (not picks or _ahead(me.position, figures[foe].position)): # an arrow is not spent on whoever stands behind
+		var foe := _foe_near(me.position)
+		if foe != 0 and (not picks or Reach.ahead(me.position, _way(), figures[foe].position)): # an arrow is not spent on whoever stands behind
 			_aim["target"] = foe
 			goal = figures[foe].position + Vector3(0, 1.5, 0)
-		elif rope_there and hemp and me.position.y < 1.0 and Vector2(me.position.x - C.ROPE_POINT.x, me.position.z - C.ROPE_POINT.z).length() <= C.REACH + 0.2:
+		elif rope_there and hemp and Reach.rope(me.position):
 			_aim["rope"] = true
 			goal = C.ROPE_POINT
 		else:
 			for id: String in braces:
 				var point: Vector3 = Map.BRACES[id]["point"]
-				if braces[id] > 0 and _beside(me.position, point):
+				if braces[id] > 0 and Reach.thing(me.position, point):
 					_aim["brace"] = id
 					goal = point
 	if goal != Vector3.ZERO:
@@ -2379,13 +2378,19 @@ func _update_aim() -> void:
 					_aim["cover"] = Cover.HALF
 
 
-## Within the arc a blade can sweep in front of the hero.
-func _ahead(at: Vector3, point: Vector3) -> bool:
-	return absf(angle_difference(_yaw, atan2(at.x - point.x, at.z - point.z))) <= deg_to_rad(75.0)
+## Where the hero looks, over the floor.
+func _way() -> Vector3:
+	return Vector3(-sin(_yaw), 0, -cos(_yaw))
 
 
-func _beside(at: Vector3, point: Vector3) -> bool:
-	return Vector2(at.x - point.x, at.z - point.z).length() <= C.REACH + 0.2 and absf(point.y - 1.0 - at.y) < 1.2
+## The eyes of a body where the server has it.
+func _eye_at(state: Dictionary) -> Vector3:
+	return state["pos"] + Vector3(0, Forms.eyes(state), 0)
+
+
+## A lock, a handle or a bolt the hands get to: not through the door it hangs on.
+func _handles(state: Dictionary, point: Vector3) -> bool:
+	return Reach.thing(state["pos"], point) and Landing.clear(get_world_3d().direct_space_state, _eye_at(state), point)
 
 
 func _process(delta: float) -> void:
@@ -2731,7 +2736,7 @@ func _condition(state: Dictionary, tick: float) -> String:
 func _dying_near(me: Dictionary) -> bool:
 	for id: int in figures:
 		var other: Dictionary = figures[id].data
-		if id != _my_id() and other.get("dying", false) and Vector2(other["pos"].x - me["pos"].x, other["pos"].z - me["pos"].z).length() <= C.REACH:
+		if id != _my_id() and other.get("dying", false) and Reach.near(me["pos"], other["pos"]):
 			return true
 	return false
 
@@ -2740,8 +2745,7 @@ func _dying_near(me: Dictionary) -> bool:
 func _hurt_hound(me: Dictionary) -> String:
 	for id: int in figures:
 		var other: Dictionary = figures[id].data
-		if other["kind"] == "hound" and other["hp"] <= 0 and not other["dead"] and Vector2(other["pos"].x - me["pos"].x, other["pos"].z - me["pos"].z).length() <= C.REACH \
-				and absf(other["pos"].y - me["pos"].y) < 1.2:
+		if other["kind"] == "hound" and other["hp"] <= 0 and not other["dead"] and Reach.near(me["pos"], other["pos"]):
 			return other["name"]
 	return ""
 
@@ -2750,8 +2754,7 @@ func _hurt_hound(me: Dictionary) -> String:
 func _dreamer_near(me: Dictionary) -> String:
 	for id: int in figures:
 		var other: Dictionary = figures[id].data
-		if id != _my_id() and C.HEROES.has(other["kind"]) and figures[id].dreaming() and Vector2(other["pos"].x - me["pos"].x, other["pos"].z - me["pos"].z).length() <= C.REACH + C.ACTOR_RADIUS \
-				and absf(other["pos"].y - me["pos"].y) < 1.2:
+		if id != _my_id() and C.HEROES.has(other["kind"]) and figures[id].dreaming() and Reach.near(me["pos"], other["pos"], _tome._body(figures[id])):
 			return other["name"]
 	return ""
 
@@ -2918,7 +2921,7 @@ func _place_prompt(snap: Dictionary, state: Dictionary, mission: Dictionary) -> 
 
 
 func _rope_prompt(snap: Dictionary, state: Dictionary) -> String:
-	if snap["cargo"] == "intact" and state["kind"] in C.BLADES and state["pos"].y < 1.0 and Vector2(state["pos"].x - C.ROPE_POINT.x, state["pos"].z - C.ROPE_POINT.z).length() <= C.REACH + 0.2:
+	if snap["cargo"] == "intact" and state["kind"] in C.BLADES and Reach.rope(state["pos"]):
 		return "%s — %s (1 с)   ·   %s — рвануть %s (Атлетика СЛ %d)" % [Settings.key_name("use"), "перерезать" if state["form"] == "" else "перегрызть", Settings.key_name("force"), "руками" if state["form"] == "" else "зубами",
 			C.WEAK_ROPE_DC if snap["mission"].get("deeds", {}).get("chain", "") == "won" else C.ROPE_BREAK_DC]
 	return ""
@@ -2926,13 +2929,12 @@ func _rope_prompt(snap: Dictionary, state: Dictionary) -> String:
 
 func _hand_prompt(state: Dictionary, mission: Dictionary) -> String:
 	var use := Settings.key_name("use")
-	var at: Vector3 = state["pos"]
 	var paws: bool = state["form"] != ""
 	var braces: Dictionary = mission.get("braces", {})
-	if braces.get("wicket", 0) > 0 and _beside(at, Map.WICKET_BACK):
+	if braces.get("wicket", 0) > 0 and _handles(state, Map.WICKET_BACK):
 		return use + " — отодвинуть засов изнутри (1 с)" if not paws else PAWS % Settings.key_name("skill1")
 	for id: String in braces:
-		if braces[id] > 0 and _beside(at, Map.BRACES[id]["point"]):
+		if braces[id] > 0 and _handles(state, Map.BRACES[id]["point"]):
 			if paws and id == "wicket" and state["form"] == "cat":
 				return "Лаз внизу калитки: кошка пролезет. Засов с той стороны откроют руки"
 			if paws:
@@ -2942,10 +2944,9 @@ func _hand_prompt(state: Dictionary, mission: Dictionary) -> String:
 			return use + " — открыть замок (Ловкость рук СЛ %d%s, 4 с) · или разбить" % [C.LOCK_DC, ", отмычки: преимущество" if Skills.handy(C.HEROES[state["kind"]], "sleight") else ""]
 	for id: String in Map.MIRRORS:
 		var handle: Vector3 = Map.MIRRORS[id]["handle"]
-		if id not in mission.get("turned", []) and braces.get(id, 0) <= 0 and _beside(at, handle + Vector3(0, 1.0, 0)):
+		if id not in mission.get("turned", []) and braces.get(id, 0) <= 0 and _handles(state, handle + Vector3(0, 1.0, 0)):
 			return use + " — развернуть зеркало (2 с)" if not paws else PAWS % Settings.key_name("skill1")
 	var guard: Dictionary = figures[100].data if figures.has(100) else {}
-	if mission.get("scene", "") == "mission" and not mission.get("key", false) and not guard.is_empty() and (guard["dead"] or guard["captured"]) \
-			and Vector2(at.x - guard["pos"].x, at.z - guard["pos"].z).length() <= C.REACH + 0.3:
+	if mission.get("scene", "") == "mission" and not mission.get("key", false) and not guard.is_empty() and (guard["dead"] or guard["captured"]) and Reach.near(state["pos"], guard["pos"], Reach.EASY):
 		return use + " — забрать ключи стража" if not paws else PAWS % Settings.key_name("skill1")
 	return ""

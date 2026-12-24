@@ -5,6 +5,7 @@ extends RefCounted
 const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
 const Landing := preload("res://core/landing.gd")
+const Reach := preload("res://core/reach.gd")
 const Forms := preload("res://core/forms.gd")
 const Rules := preload("res://core/rules.gd")
 const Skills := preload("res://core/skills.gd")
@@ -348,8 +349,7 @@ static func patient(steed: Dictionary, named: int, bodies: Array) -> Variant:
 			continue
 		var chosen: bool = body["id"] == named
 		pointed = pointed or chosen
-		var apart: Vector3 = body["pos"] - steed["pos"]
-		if body["dead"] or body["captured"] or absf(apart.y) > Table.TOUCH_RISE or Vector2(apart.x, apart.z).length() > C.REACH + float(Forms.of(body)["radius"]):
+		if body["dead"] or body["captured"] or not Reach.near(steed["pos"], body["pos"], Forms.of(body)["radius"]):
 			continue
 		if chosen:
 			return body if body["hp"] < body["max_hp"] else "%s и так без ран" % body["name"]
@@ -381,7 +381,7 @@ static func hand(m: Node, actor: Actor, target: Actor, spell: Dictionary) -> Act
 	var pet := one(m, actor.id, "find_familiar")
 	if pet == null or pet == target or not pet.can_act() or pet.reaction_ready_at > m.tick or actor.position.distance_to(pet.position) > float(Table.KINDS["familiar"]["range"]):
 		return null
-	var there: bool = pet.flat_distance(target.position) <= C.REACH + target.radius + 0.2 and absf(pet.position.y - target.position.y) <= 1.2 and m.line_clear(pet.eye(), target.at_height(0.8))
+	var there: bool = Reach.near(pet.position, target.position, target.radius + Reach.SPARE) and m.line_clear(pet.eye(), target.at_height(0.8))
 	return pet if there else null
 
 
@@ -402,7 +402,7 @@ static func saddle(m: Node, actor: Actor) -> String:
 	if actor.mount != 0:
 		return "dismount"
 	var steed := one(m, actor.id, "find_steed")
-	return "mount" if steed != null and steed.hp > 0 and actor.flat_distance(steed.position) <= C.REACH + steed.radius and absf(actor.position.y - steed.position.y) < 1.0 else ""
+	return "mount" if steed != null and steed.hp > 0 and Table.by_saddle(actor.position, steed.position) else ""
 
 
 static func climb(m: Node, actor: Actor) -> String:

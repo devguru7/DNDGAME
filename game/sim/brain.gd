@@ -4,6 +4,7 @@ extends RefCounted
 
 const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
+const Reach := preload("res://core/reach.gd")
 const Rules := preload("res://core/rules.gd")
 const Actor := preload("res://sim/actor.gd")
 const Ailments := preload("res://sim/ailments.gd")
@@ -183,7 +184,7 @@ func think(match_node: Node, body: Actor, tick: int) -> void:
 		match_node.stand_up(body)
 		return
 	# Out of the fire, the web or the swarm, unless there is somebody to hit right here.
-	if not body.under("still") and (target == null or body.kind == "lookout" or not match_node.in_reach(body, target.position, target.radius)):
+	if not body.under("still") and (target == null or body.kind == "lookout" or not Reach.within(body.position, target.position, target.radius)):
 		var way: Vector3 = match_node.Grimoire.way_out(match_node, body.position)
 		if way.is_finite() and body.order != "hold":
 			intent = "выбирается из-под заклинания"
@@ -209,7 +210,7 @@ func think(match_node: Node, body: Actor, tick: int) -> void:
 	var dreamer: Actor = match_node.Bard.dreamer_beside(match_node, body, 6.0)
 	if dreamer != null and (target == null or body.flat_distance(target.position) > body.flat_distance(dreamer.position)):
 		intent = "будит: %s" % dreamer.stats["name"]
-		if body.flat_distance(dreamer.position) > C.REACH + dreamer.radius:
+		if not Reach.within(body.position, dreamer.position, dreamer.radius):
 			_walk(match_node, body, dreamer.position, tick, false)
 		elif tick >= body.attack_ready_at:
 			match_node.Bard.shake(match_node, body, dreamer)
@@ -329,7 +330,7 @@ func _keeper(match_node: Node, body: Actor, target: Actor, tick: int) -> void:
 		intent = "поднимает волну"
 		match_node.start_wave(body, target.position - body.position, target.id)
 		return
-	if in_range(body, target) and absf(body.position.y - target.position.y) < 1.2:
+	if in_range(body, target) and Reach.level(body.position.y, target.position.y):
 		intent = "замахивается якорем: %s" % target.stats["name"]
 		if tick >= body.attack_ready_at:
 			match_node.start_swing(body, target)

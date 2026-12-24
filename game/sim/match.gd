@@ -9,6 +9,7 @@ const Arms := preload("res://core/arms.gd")
 const Landing := preload("res://core/landing.gd")
 const Cover := preload("res://core/cover.gd")
 const Footing := preload("res://core/footing.gd")
+const Reach := preload("res://core/reach.gd")
 const Finale := preload("res://core/finale.gd")
 const Dice := preload("res://core/dice.gd")
 const Arena := preload("res://sim/arena.gd")
@@ -517,17 +518,19 @@ func room_at(actor: Actor, at: Vector3) -> bool:
 	return Landing.room(get_world_3d().direct_space_state, at, actor.radius, [actor.get_rid()], C.LAYER_WORLD | C.LAYER_ACTOR, actor.tall)
 
 
-func in_reach(source: Actor, point: Vector3, radius: float) -> bool:
-	return source.flat_distance(point) <= C.REACH + radius
+## A hand gets to this body, with no wall between the eyes. Every such question is core/reach.gd's.
+func can_touch(source: Actor, target: Actor) -> bool:
+	return Reach.near(source.position, target.position, target.radius) and line_clear(source.eye(), target.eye())
 
 
-func _level(source: Actor, height: float) -> bool:
-	return absf(source.position.y - height) < 1.2
+## A blow lands on it from here; arm in metres, arc in degrees to each side.
+func can_strike(source: Actor, target: Actor, arm := C.REACH, arc := Reach.ARC) -> bool:
+	return Reach.strikes(get_world_3d().direct_space_state, source.position, source.eye(), source.forward(), target.position, target.eye(), target.radius, arm, arc)
 
 
-func _in_front(source: Actor, point: Vector3, degrees: float) -> bool:
-	var to := Vector3(point.x - source.position.x, 0, point.z - source.position.z)
-	return to.length() < 0.05 or rad_to_deg(source.forward().angle_to(to.normalized())) <= degrees
+## A lock, a handle or a bolt that hangs here.
+func can_handle(source: Actor, point: Vector3) -> bool:
+	return Reach.thing(source.position, point) and line_clear(source.eye(), point)
 
 
 ## Distance along and across a ray on the floor plan.
@@ -856,7 +859,7 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 			var hound: Actor = Ranger.hurt_hound(self, actor)
 			if hound != null:
 				return Ranger.tend(self, actor, hound)
-			if actor.kind in C.BLADES and cargo == "intact" and in_reach(actor, C.ROPE_POINT, 0.2) and _level(actor, 0.0):
+			if actor.kind in C.BLADES and cargo == "intact" and Reach.rope(actor.position):
 				return _start_cut(actor)
 			var reason: String = mission.use(self, actor)
 			if reason == Mission.NOTHING and actor.kind != "sorcerer" and Sorcerer.breath_of(self, actor) != null: # lent by a friend
@@ -976,7 +979,7 @@ func _attack_command(actor: Actor, data: Dictionary) -> String:
 		"bard": # words for the living, the dagger for a lock
 			return _melee(actor, null, false, brace, "dagger") if brace != "" else Bard.mock(self, actor, target)
 		"druid":
-			if actor.form == "" and target != null and not Grimoire.mine(self, actor.id, "shillelagh").is_empty() and in_reach(actor, target.position, target.radius) and _level(actor, target.position.y) and line_clear(actor.eye(), target.eye()):
+			if actor.form == "" and target != null and not Grimoire.mine(self, actor.id, "shillelagh").is_empty() and can_touch(actor, target):
 				var charmed: Dictionary = Arms.ALL["shillelagh"]
 				actor.attack_ready_at = tick + int(charmed["every"])
 				actor.channel_until = 0
@@ -1011,15 +1014,14 @@ func _melee(actor: Actor, target: Actor, to_rope: bool, brace: String, key: Stri
 		interval = C.SURGE_INTERVAL # separate swings in quick succession, never at once
 	actor.attack_ready_at = tick + interval
 	actor.channel_until = 0
-	if to_rope and Arms.cuts(key) and cargo == "intact" and in_reach(actor, C.ROPE_POINT, 0.2) and _level(actor, 0.0) and line_clear(actor.eye(), C.ROPE_POINT):
+	if to_rope and Arms.cuts(key) and cargo == "intact" and Reach.rope(actor.position) and line_clear(actor.eye(), C.ROPE_POINT):
 		_hit_rope(actor, weapon, count, sides, bonus, key)
 		return ""
 	if brace != "":
-		var point: Vector3 = Map.BRACES[brace]["point"]
-		if in_reach(actor, point, 0.2) and _level(actor, point.y - 1.0) and line_clear(actor.eye(), point):
+		if can_handle(actor, Map.BRACES[brace]["point"]):
 			_hit_brace(actor, brace, weapon, count, sides, bonus, key)
 			return ""
-	if target != null and in_reach(actor, target.position, target.radius) and _level(actor, target.position.y) and _in_front(actor, target.position, 75.0) and line_clear(actor.eye(), target.eye()):
+	if target != null and can_strike(actor, target):
 		var outcome := _roll_attack(actor, target, weapon, count, sides, bonus, false, {"type": arm["harm"], "arm": key, "sneak": actor.kind == "rogue", "vex": Arms.masters(key, "vex")})
 		if outcome and Arms.masters(key, "sap") and target.in_fight():
 			target.sapped_until = tick + C.SAP_TICKS
@@ -1034,15 +1036,14 @@ func _melee(actor: Actor, target: Actor, to_rope: bool, brace: String, key: Stri
 func beast_blow(actor: Actor, target: Actor, to_rope: bool, brace: String, weapon: String, dice_set: Array, options: Dictionary) -> int:
 	actor.channel_until = 0
 	var key: String = options.get("arm", "")
-	if to_rope and cargo == "intact" and in_reach(actor, C.ROPE_POINT, 0.2) and _level(actor, 0.0) and line_clear(actor.eye(), C.ROPE_POINT):
+	if to_rope and cargo == "intact" and Reach.rope(actor.position) and line_clear(actor.eye(), C.ROPE_POINT):
 		_hit_rope(actor, weapon, dice_set[0], dice_set[1], dice_set[2], key)
 		return 0
 	if brace != "":
-		var point: Vector3 = Map.BRACES[brace]["point"]
-		if in_reach(actor, point, 0.2) and _level(actor, point.y - 1.0) and line_clear(actor.eye(), point):
+		if can_handle(actor, Map.BRACES[brace]["point"]):
 			_hit_brace(actor, brace, weapon, dice_set[0], dice_set[1], dice_set[2], key)
 			return 0
-	if target != null and in_reach(actor, target.position, target.radius) and _level(actor, target.position.y) and _in_front(actor, target.position, 75.0) and line_clear(actor.eye(), target.eye()):
+	if target != null and can_strike(actor, target):
 		return int(_roll_attack(actor, target, weapon, dice_set[0], dice_set[1], dice_set[2], false, options))
 	emit("whiff", {"actor": actor.id, "move": options.get("move", ""), "series": options.get("series", false)})
 	return 0
@@ -1053,9 +1054,8 @@ func _cleave(actor: Actor, first: Actor, key: String) -> void:
 	var arm: Dictionary = Arms.ALL[key]
 	for id: int in actors:
 		var other: Actor = actors[id]
-		if other == first or not other.is_foe() or not other.in_fight() or Ailments.charmed_by(actor, other) or not in_reach(actor, other.position, other.radius) \
-				or other.flat_distance(first.position) > C.REACH + other.radius + first.radius or not _level(actor, other.position.y) \
-				or not line_clear(actor.eye(), other.eye()):
+		if other == first or not other.is_foe() or not other.in_fight() or Ailments.charmed_by(actor, other) \
+				or not Reach.within(other.position, first.position, other.radius + first.radius) or not can_touch(actor, other):
 			continue
 		actor.cleave_at = tick + C.RECKLESS_TICKS
 		_roll_attack(actor, other, arm["name"] + " с размаха", arm["dice"][0], arm["dice"][1], 0, false, {"type": arm["harm"], "arm": key})
@@ -1195,7 +1195,7 @@ func _hostile_adjacent(actor: Actor) -> bool:
 	for other: Actor in actors.values():
 		if other.is_foe() == actor.is_foe() or not other.can_act():
 			continue
-		if actor.flat_distance(other.position) <= C.REACH + other.radius and _level(actor, other.position.y) \
+		if Reach.near(actor.position, other.position, other.radius) \
 				and Ailments.sees(other, actor) and line_clear(other.eye(), actor.eye()):
 			return true
 	return false
@@ -1203,7 +1203,7 @@ func _hostile_adjacent(actor: Actor) -> bool:
 
 func _ally_beside(source: Actor, target: Actor) -> bool:
 	for other: Actor in actors.values():
-		if other != source and other.is_foe() == source.is_foe() and other.can_act() and other.flat_distance(target.position) <= C.REACH + target.radius and absf(other.position.y - target.position.y) < 1.2:
+		if other != source and other.is_foe() == source.is_foe() and other.can_act() and Reach.near(other.position, target.position, target.radius):
 			return true
 	return false
 
@@ -1212,7 +1212,7 @@ func _ally_beside(source: Actor, target: Actor) -> bool:
 ## knows it; "arrow" for a shot of somebody without one; "dis" extra disadvantage, "sneak", "vex",
 ## "reaction" for an opportunity attack.
 func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, sides: int, bonus: int, ranged: bool, options: Dictionary = {}) -> bool:
-	var near := bool(options.get("near", source.flat_distance(target.position) <= C.REACH + target.radius))
+	var near := bool(options.get("near", Reach.within(source.position, target.position, target.radius)))
 	var arm: String = options.get("arm", "")
 	if Grimoire.guard(self, source, target, Arms.looses(arm) or options.get("arrow", false)) != "":
 		source.hidden = 0
@@ -1528,7 +1528,7 @@ func shove(actor: Actor, target_id: int, knock: bool) -> String:
 	if tick < actor.attack_ready_at:
 		return "Атака ещё не восстановилась"
 	var target: Actor = actors.get(target_id)
-	if target == null or not target.is_foe() or not target.in_fight() or not in_reach(actor, target.position, target.radius) or not _level(actor, target.position.y) or not line_clear(actor.eye(), target.eye()):
+	if target == null or not target.is_foe() or not target.in_fight() or not can_touch(actor, target):
 		return "Нет цели рядом"
 	if Ailments.charmed_by(actor, target):
 		return Powers.CHARMED
@@ -1612,7 +1612,7 @@ func _start_cut(actor: Actor) -> String:
 		return "Нужен клинок в руке"
 	if cargo != "intact":
 		return "Верёвка уже порвана"
-	if not in_reach(actor, C.ROPE_POINT, 0.2) or not line_clear(actor.eye(), C.ROPE_POINT):
+	if not Reach.within(actor.position, C.ROPE_POINT, Reach.SPARE) or not line_clear(actor.eye(), C.ROPE_POINT):
 		return "Подойдите к верёвке"
 	if actor.channel_until <= tick or actor.channel_kind != "cut":
 		actor.channel_kind = "cut"
@@ -1625,7 +1625,7 @@ func _start_cut(actor: Actor) -> String:
 func _break_by_force(actor: Actor) -> String:
 	if cargo != "intact":
 		return "Верёвка уже порвана"
-	if not in_reach(actor, C.ROPE_POINT, 0.2) or not line_clear(actor.eye(), C.ROPE_POINT):
+	if not Reach.within(actor.position, C.ROPE_POINT, Reach.SPARE) or not line_clear(actor.eye(), C.ROPE_POINT):
 		return "Подойдите к верёвке"
 	if tick < actor.attack_ready_at:
 		return "Подождите"
@@ -1748,7 +1748,7 @@ func _cargo_impact() -> void:
 func _hero_ahead(body: Actor, reach: float, angle: float) -> Actor:
 	var best: Actor = null
 	for actor: Actor in _party():
-		if actor.in_fight() and actor.hidden == 0 and not actor.stray and body.flat_distance(actor.position) <= reach and _in_front(body, actor.position, angle / 2):
+		if actor.in_fight() and actor.hidden == 0 and not actor.stray and Reach.within(body.position, actor.position, 0.0, reach) and Reach.ahead(body.position, body.forward(), actor.position, angle / 2):
 			if best == null or body.flat_distance(actor.position) < body.flat_distance(best.position):
 				best = actor
 	return best
@@ -1808,11 +1808,11 @@ func _resolve_swing(body: Actor) -> void:
 	var victims: Array = []
 	if move.has("warns"):
 		for actor: Actor in _party():
-			if not actor.dead and not Ailments.charmed_by(body, actor) and body.flat_distance(actor.position) <= float(move["length"]) + actor.radius and _level(body, actor.position.y) and _in_front(body, actor.position, move["angle"] / 2) and line_clear(body.eye(), actor.eye()):
+			if not actor.dead and not Ailments.charmed_by(body, actor) and can_strike(body, actor, move["length"], move["angle"] / 2):
 				victims.append(actor)
 	else:
 		var target: Actor = actors.get(body.windup_target)
-		if target != null and not target.dead and not Ailments.charmed_by(body, target) and body.flat_distance(target.position) <= float(move["length"]) + target.radius and _level(body, target.position.y) and _in_front(body, target.position, move["angle"] / 2) and line_clear(body.eye(), target.eye()):
+		if target != null and not target.dead and not Ailments.charmed_by(body, target) and can_strike(body, target, move["length"], move["angle"] / 2):
 			victims.append(target)
 	if victims.is_empty():
 		emit("whiff", {"actor": body.id})
@@ -1822,7 +1822,7 @@ func _resolve_swing(body: Actor) -> void:
 	# A heavy blow tears an iron brace off at once.
 	for id: String in Map.BRACES:
 		var point: Vector3 = Map.BRACES[id]["point"]
-		if mission.braces[id] > 0 and body.flat_distance(point) <= C.BRACE_BLOW["length"] and _level(body, point.y - 1.0) and _in_front(body, point, C.BRACE_BLOW["angle"] / 2) and line_clear(body.eye(), point):
+		if mission.braces[id] > 0 and Reach.thing(body.position, point, 0.0, C.BRACE_BLOW["length"]) and Reach.ahead(body.position, body.forward(), point, C.BRACE_BLOW["angle"] / 2) and line_clear(body.eye(), point):
 			mission.break_brace(self, id, str(body.stats["name"]))
 
 
@@ -1892,7 +1892,7 @@ func _break_wave(body: Actor, hazard: Dictionary) -> void:
 	var caught: Array = []
 	for actor: Actor in _party():
 		var at := along(from, dir, actor.position)
-		if not actor.dead and at.x >= 0.0 and at.x <= move["length"] and at.y <= move["width"] / 2 + actor.radius * 0.5 and absf(actor.position.y - from.y) < 1.2 and line_clear(body.eye(), actor.eye()):
+		if not actor.dead and at.x >= 0.0 and at.x <= move["length"] and at.y <= move["width"] / 2 + actor.radius * 0.5 and Reach.level(actor.position.y, from.y) and line_clear(body.eye(), actor.eye()):
 			caught.append(actor)
 	var total := Kindred.weaken(self, body, Finale.blow(body.stats, Rules.total(dice.rolls(move["dice"][0], move["dice"][1])) + int(move["dice"][2])))
 	if not guard_attacks:
@@ -1932,7 +1932,7 @@ func _flash(hazard: Dictionary) -> void:
 	var caught: Array = []
 	for actor: Actor in _party():
 		var at := along(from, hazard["dir"], actor.position)
-		if not actor.dead and at.x >= -0.5 and at.x <= float(hazard["length"]) + 0.5 and at.y <= C.BEAM_WIDTH / 2 and absf(actor.position.y - from.y) < 1.2:
+		if not actor.dead and at.x >= -0.5 and at.x <= float(hazard["length"]) + 0.5 and at.y <= C.BEAM_WIDTH / 2 and Reach.level(actor.position.y, from.y):
 			caught.append(actor)
 	var total := Rules.total(dice.rolls(C.BEAM_DICE[0], C.BEAM_DICE[1]))
 	if not guard_attacks:
@@ -2125,8 +2125,7 @@ func _opportunity_attacks(before: Dictionary) -> void:
 					or not Ailments.sees(attacker, mover) or Ailments.charmed_by(attacker, mover) or mover.hidden > 0 or mover.stray or mover.disengage_until > tick:
 				continue
 			var from: Vector3 = before[mover_id]
-			var reach := C.REACH + mover.radius
-			if attacker.flat_distance(from) > reach or attacker.flat_distance(mover.position) <= reach or not _level(attacker, from.y):
+			if not Reach.near(attacker.position, from, mover.radius) or Reach.within(attacker.position, mover.position, mover.radius):
 				continue
 			var after := mover.position
 			mover.position = from
@@ -2251,7 +2250,7 @@ func step() -> void:
 			actor.channel_until = 0
 			if actor.can_act():
 				if actor.channel_kind == "cut":
-					if in_reach(actor, C.ROPE_POINT, 0.2):
+					if Reach.within(actor.position, C.ROPE_POINT, Reach.SPARE):
 						break_rope(str(actor.stats["name"]))
 				elif actor.channel_kind in ["mount", "dismount"]:
 					Pets.climbed(self, actor)

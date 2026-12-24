@@ -4,6 +4,7 @@ extends Node3D
 
 const C := preload("res://core/config.gd")
 const Items := preload("res://core/items.gd")
+const Reach := preload("res://core/reach.gd")
 const Grimoire := preload("res://core/grimoire.gd")
 const Wares := preload("res://view/wares.gd")
 const BagPanel := preload("res://view/bag_panel.gd")
@@ -43,7 +44,7 @@ func bag() -> Array:
 
 
 func _reach(state: Dictionary, at: Vector3) -> bool:
-	return Vector2(at.x - state["pos"].x, at.z - state["pos"].z).length() <= C.REACH + 0.3 and absf(at.y - state["pos"].y) < 1.2
+	return Reach.loose(view.get_world_3d().direct_space_state, state["pos"], view._eye_at(state), at)
 
 
 ## Whether one more of this kind would go anywhere.
@@ -308,8 +309,7 @@ func fallen(state: Dictionary) -> Dictionary:
 	for id: int in view.figures:
 		var other: Dictionary = view.figures[id].data
 		var left: float = float(other.get("died", 0)) + C.REVIVE_TICKS - float(view.client.snap["tick"])
-		if id != view._my_id() and C.HEROES.has(other["kind"]) and other["dead"] and left > 0 and Vector2(other["pos"].x - state["pos"].x, other["pos"].z - state["pos"].z).length() <= C.REACH \
-				and absf(other["pos"].y - state["pos"].y) < 1.2:
+		if id != view._my_id() and C.HEROES.has(other["kind"]) and other["dead"] and left > 0 and Reach.near(state["pos"], other["pos"]):
 			return {"id": scroll[0]["id"], "name": other["name"], "left": ceili(left / C.TPS)}
 	return {}
 

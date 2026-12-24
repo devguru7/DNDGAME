@@ -7,6 +7,7 @@ const C := preload("res://core/config.gd")
 const Arms := preload("res://core/arms.gd")
 const Rules := preload("res://core/rules.gd")
 const Map := preload("res://core/map.gd")
+const Reach := preload("res://core/reach.gd")
 const Actor := preload("res://sim/actor.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Bard := preload("res://sim/bard.gd")
@@ -117,10 +118,10 @@ static func _choose_prey(actor: Actor) -> String:
 
 ## The main hand: blades for whatever is at arm's length, the bow for everything else.
 static func attack(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String, aim: Vector3) -> String:
-	var near: bool = target != null and _at_hand(m, actor, target)
-	if to_rope and m.cargo == "intact" and m.in_reach(actor, C.ROPE_POINT, 0.2) and actor.position.y < 1.2:
+	var near: bool = target != null and m.can_strike(actor, target)
+	if to_rope and m.cargo == "intact" and Reach.rope(actor.position):
 		near = true
-	if brace != "" and m.in_reach(actor, Map.BRACES[brace]["point"], 0.2) and absf(actor.position.y - Map.BRACES[brace]["point"].y + 1.0) < 1.2:
+	if brace != "" and Reach.thing(actor.position, Map.BRACES[brace]["point"]):
 		near = true
 	if near:
 		actor.weapon = "sword"
@@ -129,11 +130,6 @@ static func attack(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: S
 		return "Стрелы кончились: подойдите и бейте клинками"
 	actor.weapon = "bow"
 	return _shoot(m, actor, target, to_rope, brace, aim)
-
-
-static func _at_hand(m: Node, actor: Actor, target: Actor) -> bool:
-	return m.in_reach(actor, target.position, target.radius) and absf(actor.position.y - target.position.y) < 1.2 \
-		and m._in_front(actor, target.position, 75.0) and m.line_clear(actor.eye(), target.eye())
 
 
 ## The short sword and the scimitar take turns; hemp is always for the curved one.
@@ -146,7 +142,7 @@ static func _slash(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: S
 		if Arms.masters("scimitar", "nick") and m.tick >= actor.nick_at:
 			actor.nick_at = m.tick + C.ROUND
 			actor.offhand = {"at": m.tick + C.NICK_GAP, "target": target.id, "curved": not curved}
-		_horde(m, actor, target, func(other: Actor) -> void: _cut(m, actor, other, false, "", curved), func(other: Actor) -> bool: return _at_hand(m, actor, other))
+		_horde(m, actor, target, func(other: Actor) -> void: _cut(m, actor, other, false, "", curved), func(other: Actor) -> bool: return m.can_strike(actor, other))
 	actor.hidden = 0
 	return ""
 
@@ -235,7 +231,7 @@ static func _nick(m: Node, actor: Actor) -> void:
 	var target: Actor = m.actors.get(actor.offhand["target"])
 	var curved: bool = actor.offhand["curved"]
 	actor.offhand = {}
-	if target != null and target.in_fight() and actor.can_act() and not Ailments.charmed_by(actor, target) and _at_hand(m, actor, target):
+	if target != null and target.in_fight() and actor.can_act() and not Ailments.charmed_by(actor, target) and m.can_strike(actor, target):
 		_cut(m, actor, target, false, "", curved, true)
 
 
@@ -289,7 +285,7 @@ static func _thorns(m: Node, actor: Actor, aim: Vector3) -> String:
 
 
 static func thorny(center: Vector3, point: Vector3) -> bool:
-	return Vector2(point.x - center.x, point.z - center.z).length() <= C.SPIKE_RADIUS and absf(point.y - center.y) < 1.2
+	return Reach.flat(center, point) <= C.SPIKE_RADIUS and Reach.level(point.y, center.y)
 
 
 ## Whether thorns grow under this point, whoever called them.
@@ -346,7 +342,7 @@ static func _stride(m: Node, actor: Actor, target: Actor) -> String:
 	var ally := target if target != null and not target.is_foe() else actor
 	if not ally.in_fight():
 		return "Ему сейчас не до ходьбы"
-	if ally != actor and (not m.in_reach(actor, ally.position, ally.radius) or absf(actor.position.y - ally.position.y) > 1.2):
+	if ally != actor and not Reach.near(actor.position, ally.position, ally.radius):
 		return "Нужно коснуться: подойдите вплотную"
 	if ally.stride_until > m.tick:
 		return "%s и так идёт скоро" % ally.stats["name"]
@@ -445,7 +441,7 @@ static func _send(m: Node, actor: Actor, target: Actor) -> String:
 ## A hurt hound at arm's length, anybody's.
 static func hurt_hound(m: Node, actor: Actor) -> Actor:
 	for other: Actor in m.Powers._all(m):
-		if other.kind == "hound" and other.hp <= 0 and not other.dead and actor.flat_distance(other.position) <= C.REACH and absf(actor.position.y - other.position.y) < 1.2:
+		if other.kind == "hound" and other.hp <= 0 and not other.dead and Reach.near(actor.position, other.position):
 			return other
 	return null
 

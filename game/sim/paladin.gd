@@ -5,6 +5,7 @@ extends RefCounted
 
 const C := preload("res://core/config.gd")
 const Rules := preload("res://core/rules.gd")
+const Reach := preload("res://core/reach.gd")
 const Actor := preload("res://sim/actor.gd")
 const Ailments := preload("res://sim/ailments.gd")
 
@@ -177,7 +178,7 @@ static func _lay(m: Node, actor: Actor, target: Actor) -> String:
 	var ally := target if target != null and not target.is_foe() else actor
 	if ally.dead or ally.captured or ally.gone():
 		return "Эту цель уже не вылечить"
-	if ally != actor and (actor.flat_distance(ally.position) > C.REACH + 0.3 or absf(actor.position.y - ally.position.y) > 1.2):
+	if ally != actor and not Reach.near(actor.position, ally.position, Reach.EASY):
 		return "Нужно касание: подойдите вплотную"
 	var poisoned := ally.has("poisoned") and actor.lay >= C.LAY_CURE
 	if ally.hp >= ally.max_hp and not poisoned:

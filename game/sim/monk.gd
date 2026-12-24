@@ -82,8 +82,7 @@ static func _aim_stun(actor: Actor) -> String:
 static func _in_reach(m: Node, actor: Actor, wanted: Actor) -> Actor:
 	var best: Actor = null
 	for other: Actor in m.Powers._all(m):
-		if not other.is_foe() or not other.in_fight() or Ailments.charmed_by(actor, other) or not m.in_reach(actor, other.position, other.radius) \
-				or absf(other.position.y - actor.position.y) > 1.2 or not m.line_clear(actor.eye(), other.eye()):
+		if not other.is_foe() or not other.in_fight() or Ailments.charmed_by(actor, other) or not m.can_touch(actor, other):
 			continue
 		if other == wanted:
 			return other

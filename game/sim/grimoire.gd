@@ -10,6 +10,7 @@ const G := preload("res://core/grimoire.gd")
 const Rules := preload("res://core/rules.gd")
 const Map := preload("res://core/map.gd")
 const Cover := preload("res://core/cover.gd")
+const Reach := preload("res://core/reach.gd")
 const Skills := preload("res://core/skills.gd")
 const Sorcery := preload("res://core/sorcery.gd")
 const Actor := preload("res://sim/actor.gd")
@@ -177,7 +178,7 @@ static func cast(m: Node, actor: Actor, id: String, data: Dictionary) -> String:
 ## Who is out of the caster's reach is touched by the familiar, and that is its reaction.
 static func _lend_hand(m: Node, actor: Actor, spell: Dictionary, plan: Dictionary) -> void:
 	for other: Actor in plan["targets"]:
-		if spell.get("touch", false) and other != actor and not _by_hand(m, actor, other, 0.2):
+		if spell.get("touch", false) and other != actor and not _by_hand(m, actor, other, Reach.SPARE):
 			var pet: Actor = m.Pets.hand(m, actor, other, spell)
 			if pet != null:
 				pet.reaction_ready_at = m.tick + C.ROUND
@@ -284,7 +285,7 @@ static func _foe(m: Node, actor: Actor, target: Actor, spell: Dictionary) -> Str
 
 
 static func _by_hand(m: Node, actor: Actor, other: Actor, spare: float) -> bool:
-	return m.in_reach(actor, other.position, other.radius + spare) and absf(actor.position.y - other.position.y) <= 1.2 and m.line_clear(actor.eye(), other.eye() if spare == 0.0 else other.at_height(0.5))
+	return Reach.near(actor.position, other.position, other.radius + spare) and m.line_clear(actor.eye(), other.eye() if spare == 0.0 else other.at_height(0.5))
 
 
 ## The one that was pointed at, then the nearest to it.
@@ -301,7 +302,7 @@ static func _reachable(m: Node, actor: Actor, friend: Actor, spell: Dictionary) 
 	if friend.dead or friend.captured or friend.gone():
 		return false
 	if spell.get("touch", false):
-		return _by_hand(m, actor, friend, 0.2) or m.Pets.hand(m, actor, friend, spell) != null
+		return _by_hand(m, actor, friend, Reach.SPARE) or m.Pets.hand(m, actor, friend, spell) != null
 	return actor.eye().distance_to(friend.eye()) <= float(spell.get("range", 9.0)) and Ailments.sees(actor, friend) and (m.line_clear(actor.eye(), friend.eye()) or m.line_clear(actor.eye(), friend.at_height(0.3)))
 
 

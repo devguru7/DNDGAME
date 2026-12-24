@@ -11,6 +11,7 @@ const Pact := preload("res://core/pact.gd")
 const Forms := preload("res://core/forms.gd")
 const Skills := preload("res://core/skills.gd")
 const Landing := preload("res://core/landing.gd")
+const Reach := preload("res://core/reach.gd")
 const Conditions := preload("res://core/conditions.gd")
 const Sorcery := preload("res://core/sorcery.gd")
 const Marker := preload("res://view/marker.gd")
@@ -309,10 +310,6 @@ func _body(figure: Node) -> float:
 	return float(C.MONSTERS.get(figure.kind, Forms.of(figure.data)).get("radius", C.ACTOR_RADIUS))
 
 
-func _touches(me: Node3D, other: Node3D, wide: float) -> bool:
-	return Vector2(me.position.x - other.position.x, me.position.z - other.position.z).length() <= C.REACH + _body(other) + wide and absf(me.position.y - other.position.y) <= 1.2
-
-
 func _foe(me: Node3D, id: int, spell: Dictionary) -> String:
 	if not view.figures.has(id) or not view._is_foe(view.figures[id]) or view.figures[id].data["hp"] <= 0:
 		return "Наведите на врага"
@@ -320,7 +317,7 @@ func _foe(me: Node3D, id: int, spell: Dictionary) -> String:
 	if spell.get("touch", false):
 		if view._pets.hand(me, other, spell) != null and not hides(other):
 			return ""
-		return "" if _touches(me, other, 0.0) and Landing.clear(_space(), _eye(me), _eye(other)) else "Нужно коснуться: подойдите вплотную"
+		return "" if Reach.near(me.position, other.position, _body(other)) and Landing.clear(_space(), _eye(me), _eye(other)) else "Нужно коснуться: подойдите вплотную"
 	if hides(other):
 		return "Цель не видна"
 	if _eye(me).distance_to(_eye(other)) > float(spell.get("range", 18.0)):
@@ -335,7 +332,7 @@ func _reachable(me: Node3D, id: int, spell: Dictionary) -> bool:
 	if other.data["dead"] or other.data["falling"] or other.data["away"] > view._estimated_tick():
 		return false
 	if spell.get("touch", false):
-		return view._pets.hand(me, other, spell) != null or _touches(me, other, 0.2) and Landing.clear(_space(), _eye(me), view._at(other, 0.5))
+		return view._pets.hand(me, other, spell) != null or Reach.near(me.position, other.position, _body(other) + Reach.SPARE) and Landing.clear(_space(), _eye(me), view._at(other, 0.5))
 	return _eye(me).distance_to(_eye(other)) <= float(spell.get("range", 9.0)) and not hides(other) and (Landing.clear(_space(), _eye(me), _eye(other)) or Landing.clear(_space(), _eye(me), view._at(other, 0.3)))
 
 

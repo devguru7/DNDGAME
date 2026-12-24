@@ -5,6 +5,7 @@ extends RefCounted
 
 const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
+const Reach := preload("res://core/reach.gd")
 const Rules := preload("res://core/rules.gd")
 const Skills := preload("res://core/skills.gd")
 const S := preload("res://core/situations.gd")
@@ -71,7 +72,7 @@ static func _suits(m: Node, id: String, foe: Actor) -> bool:
 
 static func beside(actor: Actor, id: String) -> bool:
 	for point: Vector3 in S.ALL[id].get("at", [Map.MECHANIC]):
-		if actor.flat_distance(point) <= S.reach(id) + S.FEEL and absf(actor.position.y - point.y) < 1.2:
+		if actor.flat_distance(point) <= S.reach(id) + S.FEEL and Reach.level(actor.position.y, point.y):
 			return true
 	return false
 

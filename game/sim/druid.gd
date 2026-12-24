@@ -6,6 +6,7 @@ const C := preload("res://core/config.gd")
 const Rules := preload("res://core/rules.gd")
 const Forms := preload("res://core/forms.gd")
 const Landing := preload("res://core/landing.gd")
+const Reach := preload("res://core/reach.gd")
 const Map := preload("res://core/map.gd")
 const Actor := preload("res://sim/actor.gd")
 const Ailments := preload("res://sim/ailments.gd")
@@ -348,7 +349,7 @@ static func cure_wounds(m: Node, actor: Actor, target: Actor, highest: bool, wis
 	var ally := target if target != null and not target.is_foe() else actor
 	if ally.dead or ally.gone():
 		return "Эту цель уже не вылечить"
-	if ally != actor and (not m.in_reach(actor, ally.position, ally.radius) or absf(actor.position.y - ally.position.y) > 1.2 or not m.line_clear(actor.eye(), ally.at_height(0.3))):
+	if ally != actor and (not Reach.near(actor.position, ally.position, ally.radius) or not m.line_clear(actor.eye(), ally.at_height(0.3))):
 		return "Нужно коснуться: подойдите вплотную"
 	if ally.hp >= ally.max_hp:
 		return "%s и так цел" % ally.stats["name"]

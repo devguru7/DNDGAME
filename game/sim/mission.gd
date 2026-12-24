@@ -4,6 +4,7 @@ extends RefCounted
 
 const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
+const Reach := preload("res://core/reach.gd")
 const Actor := preload("res://sim/actor.gd")
 const Skills := preload("res://core/skills.gd")
 const Finale := preload("res://core/finale.gd")
@@ -258,14 +259,14 @@ func _persuade(match_node: Node, seat: int, skill: String, mode: int) -> String:
 ## The E key. Returns "" when something started, otherwise why nothing did.
 func use(match_node: Node, actor: Actor) -> String:
 	var paws := actor.form != "" # a beast looks and carries, but does not turn handles
-	if braces["wicket"] > 0 and _reaches(match_node, actor, Map.WICKET_BACK):
+	if braces["wicket"] > 0 and match_node.can_handle(actor, Map.WICKET_BACK):
 		if paws:
 			return match_node.Druid.PAWS
 		_channel(match_node, actor, "bolt:wicket", C.KEY_TICKS)
 		return ""
 	for id: String in Map.BRACES:
 		var point: Vector3 = Map.BRACES[id]["point"]
-		if braces[id] <= 0 or not _reaches(match_node, actor, point):
+		if braces[id] <= 0 or not match_node.can_handle(actor, point):
 			continue
 		if paws:
 			return match_node.Druid.PAWS
@@ -273,7 +274,7 @@ func use(match_node: Node, actor: Actor) -> String:
 		return ""
 	for id: String in Map.MIRRORS:
 		var handle: Vector3 = Map.MIRRORS[id]["handle"]
-		if turned.has(id) or not _reaches(match_node, actor, handle + Vector3(0, 1.0, 0)):
+		if turned.has(id) or not match_node.can_handle(actor, handle + Vector3(0, 1.0, 0)):
 			continue
 		if paws:
 			return match_node.Druid.PAWS
@@ -290,11 +291,7 @@ func use(match_node: Node, actor: Actor) -> String:
 func key_beside(match_node: Node, actor: Actor) -> bool:
 	var guard: Actor = match_node.actors.get(match_node.GUARD_ID)
 	return active() and not lock_key and guard != null and (guard.dead or guard.captured) \
-		and actor.flat_distance(guard.position) <= C.REACH + 0.3 and absf(actor.position.y - guard.position.y) < 1.2
-
-
-func _reaches(match_node: Node, actor: Actor, point: Vector3) -> bool:
-	return match_node.in_reach(actor, point, 0.2) and absf(point.y - 1.0 - actor.position.y) < 1.2 and match_node.line_clear(actor.eye(), point)
+		and Reach.near(actor.position, guard.position, Reach.EASY)
 
 
 func _channel(match_node: Node, actor: Actor, kind: String, ticks: int) -> void:
@@ -314,18 +311,18 @@ func finish_channel(match_node: Node, actor: Actor) -> void:
 		match_node.Gear.bonded(match_node, actor, int(id))
 	elif kind == "sit":
 		Situations.ask(match_node, actor, id)
-	elif kind == "bolt" and braces.get(id, 0) > 0 and _reaches(match_node, actor, Map.WICKET_BACK):
+	elif kind == "bolt" and braces.get(id, 0) > 0 and match_node.can_handle(actor, Map.WICKET_BACK):
 		break_brace(match_node, id, str(actor.stats["name"]))
-	elif kind == "key" and lock_key and braces.get(id, 0) > 0 and _reaches(match_node, actor, Map.BRACES[id]["point"]):
+	elif kind == "key" and lock_key and braces.get(id, 0) > 0 and match_node.can_handle(actor, Map.BRACES[id]["point"]):
 		break_brace(match_node, id, str(actor.stats["name"]))
-	elif kind == "pick" and braces.get(id, 0) > 0 and _reaches(match_node, actor, Map.BRACES[id]["point"]):
+	elif kind == "pick" and braces.get(id, 0) > 0 and match_node.can_handle(actor, Map.BRACES[id]["point"]):
 		var roll: Dictionary = match_node.Powers.check(match_node, actor, "sleight", C.LOCK_DC, 1 if Skills.handy(actor.stats, "sleight") else 0) # thieves' tools
 		match_node.emit("check", {"actor": actor.id, "skill": Skills.title("sleight"), "face": roll["face"], "bonus": roll["bonus"], "dc": C.LOCK_DC, "success": roll["success"]})
 		if roll["success"]:
 			break_brace(match_node, id, str(actor.stats["name"]))
 		elif id == "wicket":
 			match_node.alert(Map.BRACES[id]["point"])
-	elif kind == "turn" and not turned.has(id) and braces.get(id, 0) <= 0 and _reaches(match_node, actor, Map.MIRRORS[id]["handle"] + Vector3(0, 1.0, 0)):
+	elif kind == "turn" and not turned.has(id) and braces.get(id, 0) <= 0 and match_node.can_handle(actor, Map.MIRRORS[id]["handle"] + Vector3(0, 1.0, 0)):
 		turned[id] = true
 		match_node.emit("mirror", {"actor": actor.id, "id": id, "count": turned.size()})
 	elif kind == "turn" and braces.get(id, 0) > 0:

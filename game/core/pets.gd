@@ -4,6 +4,7 @@ extends RefCounted
 ## the predicting client and the camera read the same table.
 
 const C := preload("res://core/config.gd")
+const Reach := preload("res://core/reach.gd")
 
 ## spell: what calls it. shape: the figure's motion. wings: it stays off the floor and nothing
 ## on the floor troubles it; its eyes are then at the height of a man's shoulder.
@@ -43,7 +44,7 @@ const STEED := {"name": "Скакун", "title": "Потусторонний с�
 const SADDLE := 0.7 # how much higher a rider sits
 const TROT := 1.4 # the pace without the run key, in walks of a man; with it the full speed
 const GIFT_RANGE := 18.0
-const TOUCH_RISE := 1.2 # how much higher or lower a steed still reaches with its healing touch
+const SEAT_RISE := 1.0 # how much higher or lower one may stand to climb into the saddle
 const FALL_DC := 10
 ## What does not go with a saddle. The words fit the rider and a friend who casts at the rider.
 const REINS := {
@@ -129,6 +130,11 @@ static func winged(kind: String, look: String) -> bool:
 ## The server and the screen ask the same; mount is the steed under the saddle, 0 for none.
 static func reins(mount: int, deed: String) -> String:
 	return "" if mount == 0 else REINS.get(deed, "")
+
+
+## Near enough to put a foot in the stirrup.
+static func by_saddle(hero: Vector3, steed: Vector3) -> bool:
+	return Reach.within(hero, steed, STEED["radius"]) and absf(hero.y - steed.y) < SEAT_RISE
 
 
 ## Why one may not get into a saddle now, or "". The rider is in the words of Actor.state().

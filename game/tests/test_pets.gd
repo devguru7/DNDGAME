@@ -4,6 +4,7 @@ extends "res://tests/test_grimoire.gd"
 
 const Pets := preload("res://sim/pets.gd")
 const Kin := preload("res://core/kin.gd")
+const Reach := preload("res://core/reach.gd")
 const BIRD := 61
 const STEED := 71
 const FIRST_DEAD := 210
@@ -537,7 +538,7 @@ func _gifts() -> void:
 	t.check(_cast(sim, "find_steed", {"alt": true, "target": STEED}).contains("Лечить некого") and not hero.steed_gift, "it does not heal itself")
 	steed.hp = steed.max_hp
 	friend.hp = 20
-	friend.position.y = steed.position.y + Following.TOUCH_RISE + 0.1
+	friend.position.y = steed.position.y + Reach.RISE + 0.1
 	t.check(_cast(sim, "find_steed", {"alt": true, "target": FRIEND}).contains("Лечить некого") and _cast(sim, "find_steed", {"alt": true}).contains("Лечить некого") and not hero.steed_gift, "nor somebody on a ledge above")
 	hero.position = steed.position + Vector3(-1.2, 0, 0)
 	hero.hp = hero.max_hp - 2

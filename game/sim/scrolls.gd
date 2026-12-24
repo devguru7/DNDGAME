@@ -8,6 +8,7 @@ const C := preload("res://core/config.gd")
 const Items := preload("res://core/items.gd")
 const Rules := preload("res://core/rules.gd")
 const Skills := preload("res://core/skills.gd")
+const Reach := preload("res://core/reach.gd")
 const Actor := preload("res://sim/actor.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Druid := preload("res://sim/druid.gd")
@@ -152,7 +153,7 @@ static func fresh_dead(m: Node, actor: Actor) -> Actor:
 	var best: Actor = null
 	for other: Actor in m.actors.values():
 		if other != actor and other.is_hero() and other.dead and not other.gone() and m.tick - other.died_at <= C.REVIVE_TICKS \
-				and actor.flat_distance(other.position) <= C.REACH and absf(actor.position.y - other.position.y) < 1.2:
+				and Reach.near(actor.position, other.position):
 			if best == null or actor.flat_distance(other.position) < actor.flat_distance(best.position):
 				best = other
 	return best

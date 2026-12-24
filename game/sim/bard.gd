@@ -5,6 +5,7 @@ extends RefCounted
 const C := preload("res://core/config.gd")
 const Arms := preload("res://core/arms.gd")
 const Rules := preload("res://core/rules.gd")
+const Reach := preload("res://core/reach.gd")
 const Actor := preload("res://sim/actor.gd")
 const Ailments := preload("res://sim/ailments.gd")
 
@@ -233,8 +234,8 @@ static func in_square(center: Vector3, dir: Vector3, point: Vector3, size := C.P
 static func dreamer_beside(m: Node, actor: Actor, reach := C.REACH) -> Actor:
 	var best: Actor = null
 	for other: Actor in m.Powers._all(m):
-		if other != actor and other.is_foe() == actor.is_foe() and (Ailments.spellbound(other, "hypnotic") or Ailments.spellbound(other, "sleep")) and actor.flat_distance(other.position) <= reach + other.radius \
-				and absf(actor.position.y - other.position.y) < 1.2 and (best == null or actor.flat_distance(other.position) < actor.flat_distance(best.position)):
+		if other != actor and other.is_foe() == actor.is_foe() and (Ailments.spellbound(other, "hypnotic") or Ailments.spellbound(other, "sleep")) \
+				and Reach.near(actor.position, other.position, other.radius, reach) and (best == null or actor.flat_distance(other.position) < actor.flat_distance(best.position)):
 			best = other
 	return best
 
