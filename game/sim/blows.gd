@@ -1,7 +1,8 @@
 extends RefCounted
 ## One blow of one body against another, or against a thing: a blade, an arrow, a bolt, claws. Whoever
-## strikes and whyever, the d20, the cover, the damage and what follows are counted here and told as
-## "attack". When a blow is allowed and what it costs is not decided here. Every function takes the match.
+## strikes and whyever, the d20, the cover, the damage and what follows are counted here, step by step
+## in strike(), and told as "attack". When a blow is allowed and what it costs is not decided here.
+## Every function takes the match.
 
 const C := preload("res://core/config.gd")
 const Rules := preload("res://core/rules.gd")
@@ -25,23 +26,80 @@ const Sorcerer := preload("res://sim/sorcerer.gd")
 const Warlock := preload("res://sim/warlock.gd")
 
 
+## One blow on its way through the four steps of strike(). Each step reads what the ones before it have
+## written here and writes only its own part, so one of them can be changed without the others.
+class Blow:
+	# What strike() was asked for.
+	var source: Actor
+	var target: Actor
+	var count := 0
+	var sides := 0
+	var bonus := 0
+	var ranged := false
+	var options := {} # the caller's own: "rolled" and "dealt" go back to it from here
+	var near := false
+	var reaction := false
+	var type := "" # of the damage
+	# circumstances()
+	var advantage := false
+	var disadvantage := false
+	var cover := 0
+	# decide()
+	var hit := false
+	var critical := false
+	# damage(), only after a hit
+	var total := 0
+	var trick := "" # of the rogue, for a part of the sneak attack
+	var smite := {}
+	# Every step adds what the log and the screen should know: this goes out as "attack".
+	var told := {}
+
+	func _init(from: Actor, to: Actor, weapon: String, dice_count: int, dice_sides: int, plus: int, far: bool, more: Dictionary) -> void:
+		source = from
+		target = to
+		count = dice_count
+		sides = dice_sides
+		bonus = plus
+		ranged = far
+		options = more
+		near = more.get("near", Reach.within(from.position, to.position, to.radius))
+		reaction = more.get("reaction", false)
+		type = more.get("type", from.move("attack").get("harm", ""))
+		told = {"actor": from.id, "target": to.id, "weapon": weapon}
+		if more.has("move"):
+			told["move"] = more["move"]
+			told["series"] = more.get("series", false)
+
+
 ## weapon: its name for the log. options: "arm", the key of core/arms.gd by which everything else
 ## knows it; "arrow" for a shot of somebody without one; "dis" extra disadvantage, "sneak", "vex",
 ## "reaction" for an opportunity attack.
 static func strike(m: Node, source: Actor, target: Actor, weapon: String, count: int, sides: int, bonus: int, ranged: bool, options: Dictionary = {}) -> bool:
-	var near := bool(options.get("near", Reach.within(source.position, target.position, target.radius)))
-	var arm: String = options.get("arm", "")
-	if Grimoire.guard(m, source, target, Arms.looses(arm) or options.get("arrow", false)) != "":
+	if Grimoire.guard(m, source, target, Arms.looses(options.get("arm", "")) or options.get("arrow", false)) != "":
 		source.hidden = 0
 		return false
+	var blow := Blow.new(source, target, weapon, count, sides, bonus, ranged, options)
+	circumstances(m, blow)
+	decide(m, blow)
+	if blow.hit:
+		damage(m, blow)
+	aftermath(m, blow)
+	return blow.hit
+
+
+## The first step: advantage, disadvantage and cover. What is good for one attack is spent here.
+static func circumstances(m: Node, blow: Blow) -> void:
+	var source := blow.source
+	var target := blow.target
+	var options := blow.options
 	var states := Ailments.on_attack(m, source, target)
 	var charmed := Grimoire.tilt(m, source, target)
 	if source.kind == "barbarian":
-		if source.reckless and not bool(options.get("reaction", false)):
+		if source.reckless and not blow.reaction:
 			source.reckless_until = m.tick + C.RECKLESS_TICKS
 		Powers.prolong(m, source)
-	var advantage: bool = states[0] or bool(options.get("adv", false)) or (target.prone and near) or source.hidden > 0 or source.reckless_until > m.tick or target.reckless_until > m.tick
-	var disadvantage: bool = states[1] or (target.prone and not near) or (ranged and hostile_adjacent(m, source)) \
+	var advantage: bool = states[0] or bool(options.get("adv", false)) or (target.prone and blow.near) or source.hidden > 0 or source.reckless_until > m.tick or target.reckless_until > m.tick
+	var disadvantage: bool = states[1] or (target.prone and not blow.near) or (blow.ranged and hostile_adjacent(m, source)) \
 		or target.hidden > 0 or target.id == m._chased or charmed[1] or bool(options.get("dis", false))
 	if source.form == "wolf" and ally_beside(m, source, target): # Pack Tactics
 		advantage = true
@@ -55,7 +113,7 @@ static func strike(m: Node, source: Actor, target: Actor, weapon: String, count:
 		disadvantage = true
 	if Kindred.outlined(m, target) and Ailments.sees(source, target):
 		advantage = true
-	if not ranged and Kindred.enfeebled(m, source):
+	if not blow.ranged and Kindred.enfeebled(m, source):
 		disadvantage = true
 	if target.shaken_until > m.tick:
 		advantage = true
@@ -68,135 +126,164 @@ static func strike(m: Node, source: Actor, target: Actor, weapon: String, count:
 		source.vex_until = 0
 	if source.is_foe() and not target.is_foe() and Powers.protect(m, source, target):
 		disadvantage = true
-	var face := Kindred.d20(m, source, advantage, disadvantage)
-	var bless := Powers.bless_die(m, source)
-	var edge := Items.edge(source.stats, arm, ranged)
-	var honed := Grimoire.edge(m, source, arm)
-	edge = [edge[0] + honed, edge[1] + honed]
-	bonus += edge[1]
-	var to_hit := int(options.get("to_hit", source.stats["attack"])) + bless - Ailments.burden(source) + edge[0]
-	if Paladin.hallowed(m, source) and not ranged:
-		to_hit += C.BLADE_BONUS
-	var cover: int = Cover.behind(m.get_world_3d().direct_space_state, options["from"], target.position, target.tall / 1.8) if options.has("from") else cover_of(m, source, target, ranged)
-	if cover == 2 and ranged and Gear.has(source, "war_wand") and not Arms.wields(arm): # half cover does not stop its owner's spells
+	var cover: int = Cover.behind(m.get_world_3d().direct_space_state, options["from"], target.position, target.tall / 1.8) if options.has("from") else cover_of(m, source, target, blow.ranged)
+	if cover == 2 and blow.ranged and Gear.has(source, "war_wand") and not Arms.wields(options.get("arm", "")): # half cover does not stop its owner's spells
 		cover = 0
-	var armor := Powers.armor(m, target) + cover
-	if options.has("spell"):
+	blow.advantage = advantage
+	blow.disadvantage = disadvantage
+	blow.cover = cover
+	blow.told.merge({"adv": advantage, "dis": disadvantage, "cover": cover})
+
+
+## The second step: whether it lands. The d20 against the armor, everything that meddles with that
+## roll, and the reflections, which take a blow that would have landed.
+static func decide(m: Node, blow: Blow) -> void:
+	var source := blow.source
+	var target := blow.target
+	var face := Kindred.d20(m, source, blow.advantage, blow.disadvantage)
+	var bless := Powers.bless_die(m, source)
+	var to_hit := int(blow.options.get("to_hit", source.stats["attack"])) + bless - Ailments.burden(source) + _edge(m, blow)[0]
+	if Paladin.hallowed(m, source) and not blow.ranged:
+		to_hit += C.BLADE_BONUS
+	var armor := Powers.armor(m, target) + blow.cover
+	if blow.options.has("spell"):
 		face = Sorcerer.seek(m, source, face, to_hit, armor)
 	var last := Powers.rescue(m, source, face, to_hit, armor, true)
 	face = last["face"]
 	to_hit += last["extra"]
 	var hit := Rules.attack_hits(face, to_hit, armor)
 	if hit and target.is_hero() and Powers.shield(m, target, face, face + to_hit, armor):
-		armor = Powers.armor(m, target) + cover
+		armor = Powers.armor(m, target) + blow.cover
 		hit = Rules.attack_hits(face, to_hit, armor)
 	if hit and not target.is_foe() and face != 20:
 		to_hit -= Bard.cut(m, source, face + to_hit - armor)
 		hit = Rules.attack_hits(face, to_hit, armor)
 	var glass := Grimoire.mirrored(m, source, target) if hit else -1
-	hit = hit and glass == -1
-	var critical := hit and (face == 20 or (near and target.under("felled")))
-	var data := {
-		"actor": source.id, "target": target.id, "weapon": weapon, "face": face, "bonus": to_hit, "bless": bless,
-		"ac": armor, "hit": hit, "crit": critical, "adv": advantage, "dis": disadvantage, "cover": cover,
-	}
+	blow.hit = hit and glass == -1
+	blow.critical = blow.hit and (face == 20 or (blow.near and target.under("felled")))
+	blow.told.merge({"face": face, "bonus": to_hit, "bless": bless, "ac": armor, "hit": blow.hit, "crit": blow.critical})
 	if glass != -1:
-		data["glass"] = glass
-	if options.has("move"):
-		data["move"] = options["move"]
-		data["series"] = options.get("series", false)
-	var trick := ""
-	var smite := {}
+		blow.told["glass"] = glass
+
+
+## The third step, for a blow that has landed: how much it takes. Nobody is hurt yet, but whatever
+## is spent on the damage, and on taking less of it, is spent here.
+static func damage(m: Node, blow: Blow) -> void:
+	var source := blow.source
+	var target := blow.target
+	var options := blow.options
+	var told := blow.told
+	var critical := blow.critical
+	var total := _dice(m, blow)
+	if Powers.raging(m, source):
+		total += C.RAGE_BONUS
+		told["damage_bonus"] += C.RAGE_BONUS
+		if source.reckless_until > m.tick and m.tick >= source.frenzy_at: # Frenzy: the first foe hit in a round
+			source.frenzy_at = m.tick + C.RECKLESS_TICKS
+			told["frenzy"] = m.dice.rolls(C.RAGE_BONUS * (2 if critical else 1), 6)
+			total += Rules.total(m.dice_array(told["frenzy"]))
+	var has_advantage := blow.advantage and not blow.disadvantage
+	var has_disadvantage := blow.disadvantage and not blow.advantage
+	var eligible: bool = bool(options.get("sneak", false)) and (blow.reaction or m.tick >= source.sneak_ready_at)
+	if eligible and (has_advantage or (not has_disadvantage and ally_beside(m, source, target))):
+		# A strike on someone else's move spends the reaction, not the main window.
+		if not blow.reaction:
+			source.sneak_ready_at = m.tick + C.SNEAK_TICKS
+		if source.trick != "" and target.hp > 0:
+			blow.trick = source.trick
+		var pool := 3 if blow.trick == "" else 2
+		var extra: Array[int] = m.dice.rolls(pool * 2 if critical else pool, 6)
+		told["sneak"] = extra
+		total += Rules.total(extra)
+	if not target.is_foe():
+		total = maxi(0, total - Bard.cut(m, source, 0, "damage"))
+	if target.is_hero() and Powers.dodges(m, source, target):
+		total = Rules.half(total)
+		told["dodged"] = true
+	var turned := Monk.deflect(m, source, target, total, blow.type)
+	if turned > 0:
+		told["deflected"] = turned
+		total -= turned
+	var harm := Paladin.harm(m, source, target, total, blow.type)
+	var hunt := Ranger.extra(m, source, target, critical)
+	if hunt.has("colossus"):
+		told["colossus"] = hunt["colossus"]
+		total += Rules.total(hunt["colossus"])
+	var left := Powers.soak(m, target, total, harm)
+	if left != total:
+		told["resisted" if left < total else "exposed"] = true
+		total = left
+	if not blow.ranged and not blow.reaction:
+		blow.smite = Paladin.smite(m, source, target, total, critical)
+	if not blow.smite.is_empty():
+		told["smite"] = blow.smite
+		total += blow.smite["damage"]
+	var curse := Warlock.extra(m, source, target, critical, bool(options.get("blade", false)))
+	if curse.has("doom"):
+		told["doom"] = curse["doom"]
+		total += Powers.soak(m, target, Rules.total(curse["doom"]), "force")
+	if curse.has("hex"):
+		told["hex"] = curse["hex"]
+		total += Powers.soak(m, target, Rules.total(curse["hex"]), "necrotic")
+	if hunt.has("mark"):
+		told["mark"] = hunt["mark"]
+		total += Powers.soak(m, target, Rules.total(hunt["mark"]), "force")
+	var giant := Kindred.extra(m, source, critical)
+	if not giant.is_empty():
+		told["giant"] = giant
+		total += Powers.soak(m, target, Rules.total(m.dice_array(giant["faces"])), giant["type"])
+	for charm: Array in Grimoire.extra(m, source, target, critical, options):
+		var gain := Powers.soak(m, target, Rules.total(m.dice_array(charm[1])), charm[2] if charm[2] != "" else harm) if charm[3] > 0 else -Rules.total(m.dice_array(charm[1]))
+		told.get_or_add("charms", []).append([charm[0], charm[1], charm[3]])
+		total = maxi(1 if total > 0 else 0, total + gain)
+	blow.total = Kindred.weaken(m, source, total)
+	told["damage"] = blow.total
+	options["dealt"] = blow.total
+
+
+## The dice of the weapon itself, before everything that comes on top of them.
+static func _dice(m: Node, blow: Blow) -> int:
+	var source := blow.source
+	var told := blow.told
+	var bonus: int = blow.bonus + _edge(m, blow)[1]
+	var rolled := Rules.damage(m.dice, blow.count, blow.sides, bonus, blow.critical)
+	if Kindred.savage(m, source, "piercing" if blow.options.get("blade", false) else blow.type, blow.options.has("spell")):
+		var again := Rules.damage(m.dice, blow.count, blow.sides, bonus, blow.critical)
+		told["savage"] = [rolled["total"], again["total"]]
+		if again["total"] > rolled["total"]:
+			rolled = again
+	if blow.options.has("spell"):
+		Sorcerer.temper(m, source, rolled, blow.sides, blow.options["spell"])
+		blow.options["rolled"] = rolled["faces"].slice(0, rolled["first"])
+		told["first"] = rolled["first"]
+	told["faces"] = rolled["faces"]
+	told["damage_bonus"] = bonus
+	told["sides"] = blow.sides
+	if source.stats.get("might", 100) != 100:
+		told["might"] = source.stats["might"]
+	return Finale.blow(source.stats, rolled["total"])
+
+
+## What the things and the charms on the weapon add: [to the roll, to the damage].
+static func _edge(m: Node, blow: Blow) -> Array[int]:
+	var arm: String = blow.options.get("arm", "")
+	var edge := Items.edge(blow.source.stats, arm, blow.ranged)
+	var honed := Grimoire.edge(m, blow.source, arm)
+	return [edge[0] + honed, edge[1] + honed]
+
+
+## The last step, hit or miss: the blow is told, the wound is dealt, and everybody answers it.
+static func aftermath(m: Node, blow: Blow) -> void:
+	var source := blow.source
+	var target := blow.target
+	var told := blow.told
 	var spared := false
-	var total := 0
-	if hit:
-		var rolled := Rules.damage(m.dice, count, sides, bonus, critical)
-		if Kindred.savage(m, source, "piercing" if options.get("blade", false) else str(options.get("type", source.move("attack").get("harm", ""))), options.has("spell")):
-			var again := Rules.damage(m.dice, count, sides, bonus, critical)
-			data["savage"] = [rolled["total"], again["total"]]
-			if again["total"] > rolled["total"]:
-				rolled = again
-		if options.has("spell"):
-			Sorcerer.temper(m, source, rolled, sides, options["spell"])
-			options["rolled"] = rolled["faces"].slice(0, rolled["first"])
-			data["first"] = rolled["first"]
-		data["faces"] = rolled["faces"]
-		data["damage_bonus"] = bonus
-		data["sides"] = sides
-		total = Finale.blow(source.stats, rolled["total"])
-		if source.stats.get("might", 100) != 100:
-			data["might"] = source.stats["might"]
-		if Powers.raging(m, source):
-			total += C.RAGE_BONUS
-			data["damage_bonus"] += C.RAGE_BONUS
-			if source.reckless_until > m.tick and m.tick >= source.frenzy_at: # Frenzy: the first foe hit in a round
-				source.frenzy_at = m.tick + C.RECKLESS_TICKS
-				data["frenzy"] = m.dice.rolls(C.RAGE_BONUS * (2 if critical else 1), 6)
-				total += Rules.total(m.dice_array(data["frenzy"]))
-		var reaction := bool(options.get("reaction", false))
-		var has_advantage := advantage and not disadvantage
-		var has_disadvantage := disadvantage and not advantage
-		var eligible: bool = bool(options.get("sneak", false)) and (reaction or m.tick >= source.sneak_ready_at)
-		if eligible and (has_advantage or (not has_disadvantage and ally_beside(m, source, target))):
-			# A strike on someone else's move spends the reaction, not the main window.
-			if not reaction:
-				source.sneak_ready_at = m.tick + C.SNEAK_TICKS
-			if source.trick != "" and target.hp > 0:
-				trick = source.trick
-			var pool := 3 if trick == "" else 2
-			var extra: Array[int] = m.dice.rolls(pool * 2 if critical else pool, 6)
-			data["sneak"] = extra
-			total += Rules.total(extra)
-		if not target.is_foe():
-			total = maxi(0, total - Bard.cut(m, source, 0, "damage"))
-		if target.is_hero() and Powers.dodges(m, source, target):
-			total = Rules.half(total)
-			data["dodged"] = true
-		var harm: String = options.get("type", source.move("attack").get("harm", ""))
-		var turned := Monk.deflect(m, source, target, total, harm)
-		if turned > 0:
-			data["deflected"] = turned
-			total -= turned
-		harm = Paladin.harm(m, source, target, total, harm)
-		var hunt := Ranger.extra(m, source, target, critical)
-		if hunt.has("colossus"):
-			data["colossus"] = hunt["colossus"]
-			total += Rules.total(hunt["colossus"])
-		var left := Powers.soak(m, target, total, harm)
-		if left != total:
-			data["resisted" if left < total else "exposed"] = true
-			total = left
-		if not ranged and not reaction:
-			smite = Paladin.smite(m, source, target, total, critical)
-		if not smite.is_empty():
-			data["smite"] = smite
-			total += smite["damage"]
-		var curse := Warlock.extra(m, source, target, critical, bool(options.get("blade", false)))
-		if curse.has("doom"):
-			data["doom"] = curse["doom"]
-			total += Powers.soak(m, target, Rules.total(curse["doom"]), "force")
-		if curse.has("hex"):
-			data["hex"] = curse["hex"]
-			total += Powers.soak(m, target, Rules.total(curse["hex"]), "necrotic")
-		if hunt.has("mark"):
-			data["mark"] = hunt["mark"]
-			total += Powers.soak(m, target, Rules.total(hunt["mark"]), "force")
-		var giant := Kindred.extra(m, source, critical)
-		if not giant.is_empty():
-			data["giant"] = giant
-			total += Powers.soak(m, target, Rules.total(m.dice_array(giant["faces"])), giant["type"])
-		for charm: Array in Grimoire.extra(m, source, target, critical, options):
-			var gain := Powers.soak(m, target, Rules.total(m.dice_array(charm[1])), charm[2] if charm[2] != "" else harm) if charm[3] > 0 else -Rules.total(m.dice_array(charm[1]))
-			data.get_or_add("charms", []).append([charm[0], charm[1], charm[3]])
-			total = maxi(1 if total > 0 else 0, total + gain)
-		total = Kindred.weaken(m, source, total)
-		data["damage"] = total
-		options["dealt"] = total
-		if options.get("vex", false) and total > 0:
+	if blow.hit:
+		if blow.options.get("vex", false) and blow.total > 0:
 			source.vex_target = target.id
 			source.vex_until = m.tick + C.VEX_TICKS
 		# A melee blow chosen in advance can take a monster alive.
-		spared = source.mercy and not ranged and target.is_foe() and total >= target.hp
+		spared = source.mercy and not blow.ranged and target.is_foe() and blow.total >= target.hp
 		if spared:
 			target.channel_until = 0
 			Powers.end_concentration(m, target, "down")
@@ -204,31 +291,30 @@ static func strike(m: Node, source: Actor, target: Actor, weapon: String, count:
 	source.hidden = 0
 	source.stray = false
 	Ailments.broke_cover(m, source)
-	m.emit("attack", data)
+	m.emit("attack", told)
 	if spared:
 		m.emit("captured", {"actor": target.id, "by": source.id})
 		Warlock.reap(m, target)
 		if source.kind == "warlock":
 			Warlock._boon(m, source)
-	elif hit:
-		m.hurt(target, total, critical)
-		if data.get("deflected", 0) > 0 and total == 0:
-			Monk.give_back(m, target, source, ranged, options.get("type", source.move("attack").get("harm", "")))
-		Paladin.seal(m, source, target, smite)
-		if data.has("doom") and target.in_fight():
+	elif blow.hit:
+		m.hurt(target, blow.total, blow.critical)
+		if told.get("deflected", 0) > 0 and blow.total == 0:
+			Monk.give_back(m, target, source, blow.ranged, blow.type)
+		Paladin.seal(m, source, target, blow.smite)
+		if told.has("doom") and target.in_fight():
 			target.fall_out()
 			target.stands_at = 0
 		if source.kind == "warlock" and target.is_foe() and not target.in_fight():
 			Warlock._boon(m, source)
-		if data.has("giant"):
-			Kindred.after_hit(m, target, data["giant"]["line"])
+		if told.has("giant"):
+			Kindred.after_hit(m, target, told["giant"]["line"])
 		Kindred.answer(m, target, source)
 		Warlock.rebuke(m, target, source)
-		if not options.get("reaction", false):
+		if not blow.reaction:
 			Ranger.bind(m, source, target)
-		if trick != "":
-			Powers.cunning_strike(m, source, target, trick)
-	return hit
+		if blow.trick != "":
+			Powers.cunning_strike(m, source, target, blow.trick)
 
 
 ## An attack on a thing: the state of the attacker weighs as in a fight. arm: the key of
