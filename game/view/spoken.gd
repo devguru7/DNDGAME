@@ -179,7 +179,13 @@ func _stale() -> String:
 		return "Формула прервана"
 	if voice.state != "ready":
 		return "Микрофон отключился. Клавиши работают"
+	if stage == "confirm" and not view.on_a_key(ability):
+		return _off(ability)
 	return ""
+
+
+func _off(id: String) -> String:
+	return "«%s» больше не лежит на быстрых клавишах" % Phrases.entry(id)["name"]
 
 
 ## Asked every frame and before every answer of the player: a snapshot that came after the last frame has already
@@ -226,6 +232,9 @@ func _on_decided(id: int, verdict: Dictionary) -> void:
 
 ## A spell that would burn friends waits for one more word from the player.
 func _consider(id: String) -> void:
+	if not view.on_a_key(id):
+		cancel(_off(id))
+		return
 	ability = id
 	ids = []
 	var danger: String = view.danger_of(id, _aim, _yaw)

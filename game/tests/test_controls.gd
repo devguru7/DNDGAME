@@ -104,6 +104,7 @@ func run(tree: SceneTree) -> void:
 		if who == "wizard":
 			_places()
 			_consent()
+			_taken_off()
 		elif who == "fighter":
 			_walk()
 		elif who == "master":
@@ -683,6 +684,56 @@ func _consent() -> void:
 					"%s fight, %s, then the %s: asked «%s», sent %s, «%s» %s" % [mode, change, answer, asked, _client.said, spoken.note, spoken.stage])
 				_tidy()
 	_sim.combat = Combat.OLD
+	_show()
+	spoken.voice = null
+	mute.free()
+	t.groups_done += 1
+
+
+## The book stays open to the player while the game waits for an answer: the spell may be taken off its key meanwhile. What
+## then lies on the first key is not what was asked about, and nobody casts it.
+func _taken_off() -> void:
+	var spoken: Node = _view._spoken
+	var tome: Node = _view._tome
+	var mute := Mute.new()
+	spoken.voice = mute
+	_sim.actors[1].studied.append("sleep") # a fifth one, to lay in its place
+	for mode: String in [Combat.OLD, Combat.NEW]:
+		_sim.combat = mode
+		for change: String in ["nothing", "off the key", "to another key"]:
+			for answer: String in ["button", "magic key", "digit", "a frame, button", "the word"]:
+				_show()
+				_client.said = []
+				_sim.actors[2].position = _view._aim["aim"] # in the web
+				_show()
+				spoken.press()
+				spoken.release()
+				if answer != "the word":
+					spoken._on_decided(1, {"verdict": "choose", "ids": ["fire_bolt", "web"], "text": "паутина"} if answer == "digit" else {"verdict": "cast", "id": "web"})
+				var asked: String = spoken.stage
+				tome._order("key", "sleep" if change == "off the key" else "web", {"nothing": "2", "off the key": "2", "to another key": "0"}[change])
+				match answer:
+					"button":
+						_view._controls.strike()
+					"magic key":
+						spoken.press()
+					"digit":
+						spoken.pick(2)
+						spoken.confirm()
+					"a frame, button":
+						_view._spoken._process(0.01)
+						_view._controls.strike()
+					"the word":
+						spoken._on_decided(1, {"verdict": "cast", "id": "web"})
+						spoken.confirm()
+				var sent: Array = _client.said.filter(func(said: Array) -> bool: return said[0] == "spell").map(func(said: Array) -> String: return said[1]["id"])
+				t.check(asked == ("choose" if answer == "digit" else "wait" if answer == "the word" else "confirm") and sent == ([] if change == "off the key" else ["web"]) and spoken.stage == "",
+					"%s fight, %s, then %s: asked «%s», sent %s, «%s» %s" % [mode, change, answer, asked, _client.said, spoken.note, spoken.stage])
+				t.check((change == "off the key") == spoken.note.contains("больше не лежит"), "%s, %s: and it is said: «%s»" % [change, answer, spoken.note])
+				_tidy()
+				Settings.pages["wizard"] = {"keys": BOOK.duplicate(), "picks": {}}
+	_sim.combat = Combat.OLD
+	_sim.actors[1].studied.assign(BOOK)
 	_show()
 	spoken.voice = null
 	mute.free()

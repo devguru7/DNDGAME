@@ -1435,6 +1435,11 @@ func may_cast() -> bool:
 	return client.snap.get("phase", "") == "running" and hero().get("hp", 0) > 0 and not _hud.menu_open() and not _hud.asking()
 
 
+## Whether what is said can still be done by a key: the player may take a spell of the book off its own at any time.
+func on_a_key(id: String) -> bool:
+	return not Grimoire.ALL.has(id) or _tome.number_of(id) != 0
+
+
 ## Why a spell needs a second word, or "".
 func danger_of(id: String, aim: Dictionary, yaw: float) -> String:
 	if Grimoire.ALL.has(id):
@@ -1533,7 +1538,7 @@ func _show_held(delta: float) -> void:
 ## The place or the target of the spell the recogniser takes the words for.
 func _show_spoken(id: String, aim: Dictionary, yaw: float) -> void:
 	if Grimoire.ALL.has(id):
-		_shown = _place(_tome.number_of(id), false, aim, yaw) if _my_state().get("form", "") == "" else {}
+		_shown = _place(_tome.number_of(id), false, aim, yaw) if _my_state().get("form", "") == "" and on_a_key(id) else {}
 		return
 	var entry: Dictionary = Abilities.ALL[id]
 	if _placed_ability(entry["class"], entry["key"], entry.has("alt")):

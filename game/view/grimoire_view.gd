@@ -215,9 +215,10 @@ func at_key(state: Dictionary, number: int) -> String:
 	return keys(state)[number - FIRST] if reads(state) and number >= FIRST and number < FIRST + G.KEYS else ""
 
 
-## The other way round; the spell must lie on a key.
+## The other way round; 0 for a spell that lies on none.
 func number_of(id: String) -> int:
-	return FIRST + maxi(0, keys(view.hero()).find(id))
+	var place := keys(view.hero()).find(id)
+	return FIRST + place if place != -1 else 0
 
 
 ## Returns whether the key now shows where the spell would go.
