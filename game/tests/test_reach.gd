@@ -60,7 +60,14 @@ func _window() -> void:
 	t.check(await _until(func() -> bool: return _server.sim.mission.stage == "yard"), "the hero is in the yard")
 	await _frames(20)
 	await _blades()
+	await _by_itself()
 	await _hands()
+	await _leave()
+	_server._seats.erase(1)
+	_server.sim.remove_hero(1)
+	await _join("fighter", "herocode", port)
+	_server.sim.actors[GUARD].captured = false
+	await _by_itself()
 	await _leave()
 	_server.queue_free()
 	_main.free()
@@ -110,6 +117,62 @@ func _blades() -> void:
 		t.check((blade != "") == (hero.weapon == "sword"), "%s: and so moves the figure: '%s'" % [case[0], blade])
 		tried[hero.weapon] += 1
 	t.check(tried["sword"] > 2 and tried["bow"] > 2, "both were tried: %s" % tried)
+	t.groups_done += 1
+
+
+## The crosshair in the sky: a weapon finds for itself only whom its blow lands on, the closest of
+## them. The shove is for the same one, and with nobody there it turns to whomever the hand touches.
+func _by_itself() -> void:
+	var sim: Node = _server.sim
+	var hero: Node = sim.actors[_client.seat]
+	var guard: Node = sim.actors[GUARD]
+	const OTHER := 110
+	if not sim.actors.has(OTHER):
+		sim.game_master("spawn", {"what": "lookout", "place": 1})
+		sim.brains.clear()
+	guard.max_hp = 9999
+	guard.hp = guard.max_hp
+	sim.actors[OTHER].hp = 1 # it is only stood beside
+	_view._first = true
+	var corner := Vector3(-12, 0, Map.GATE_HALF)
+	var here := Vector3(-1, 0, 6)
+	var away := Vector3(5, 0, 9)
+	var found := {}
+	for case: Array in [ # the hero, the guard, the other one, the look aside from the guard, whom the blow finds, whom the shove
+			["before the hero", here, here + Vector3(1.5, 0, 0), away, 0.0, GUARD, GUARD],
+			["a step too far", here, here + Vector3(2.1, 0, 0), away, 0.0, 0, 0],
+			["to the side", here, here + Vector3(1.5, 0, 0), away, 70.0, GUARD, GUARD],
+			["over the shoulder", here, here + Vector3(1.5, 0, 0), away, 80.0, 0, GUARD],
+			["behind the back", here, here + Vector3(1.5, 0, 0), away, 180.0, 0, GUARD],
+			["before the hero, with another closer behind", here, here + Vector3(1.5, 0, 0), here - Vector3(1.2, 0, 0), 0.0, GUARD, GUARD],
+			["round the corner of the gate", corner + Vector3(0.4, 0, 0.5), corner + Vector3(-0.9, 0, -0.3), away, 0.0, 0, 0],
+			["through the gate", corner + Vector3(0.4, 0, -0.6), corner + Vector3(-0.9, 0, -0.6), away, 0.0, GUARD, GUARD]]:
+		var name := "%s, a foe %s" % [hero.kind, case[0]]
+		await _stand(hero.id, case[1])
+		await _stand(GUARD, case[2])
+		await _stand(OTHER, case[3])
+		var to: Vector3 = guard.position - hero.position
+		_view._yaw = atan2(-to.x, -to.z) + deg_to_rad(case[4])
+		_view._pitch = 1.3
+		await _until(func() -> bool: return absf(angle_difference(hero.yaw, _view._yaw)) < 0.001, 60)
+		await _frames(1)
+		var aim: Dictionary = _view._aim
+		t.check(aim["target"] == case[5] and sim.can_strike(hero, guard) == (case[5] == GUARD), "%s: the weapon finds %d" % [name, aim["target"]])
+		t.check(not aim["blocked"], "%s: and never through a wall" % name)
+		hero.attack_ready_at = 0
+		hero.arrows = 9
+		sim.events.clear()
+		sim.command(hero.id, "attack", aim)
+		var struck: Array = sim.events.filter(func(event: Dictionary) -> bool: return event["kind"] == "attack").map(func(event: Dictionary) -> int: return event["data"]["target"])
+		t.check(struck == ([] if case[5] == 0 else [case[5]]), "%s: the server strikes %s" % [name, struck])
+		found[case[5]] = true
+		if hero.kind == "fighter": # the shove turns by itself
+			_view._ability(1, false)
+			t.check(_client._last_message["kind"] == "skill" and _client._last_message["data"]["target"] == case[6], "%s: the shove is for %s" % [name, _client._last_message["data"]])
+			hero.attack_ready_at = 0
+			t.check((sim.command(hero.id, "skill", _client._last_message["data"]) == "") == (case[6] != 0), "%s: and so says the server" % name)
+	t.check(found.size() == 2, "somebody was found and nobody was: %s" % [found.keys()])
+	_view._first = false
 	t.groups_done += 1
 
 

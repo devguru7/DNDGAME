@@ -1636,7 +1636,7 @@ func _use(number: int, alt: bool, aim: Dictionary) -> void:
 	elif kind == "paladin" and number == 4 and alt or kind == "ranger" and number == 2 and alt:
 		target = aim["ally"]
 	if (kind == "fighter" or kind in ["barbarian", "monk"] and number == 1) and target == 0:
-		target = _aiming.foe_near(figures[_my_id()].position)
+		target = _aiming.foe_near(figures[_my_id()].position, Reach.AROUND)
 	client.send_command("skill", {"n": number, "alt": alt, "target": target, "aim": aim["aim"]})
 
 

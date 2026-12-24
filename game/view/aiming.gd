@@ -78,11 +78,11 @@ func look() -> Dictionary:
 			if braces[id] > 0 and Geometry3D.get_closest_point_to_segment(point, origin, end).distance_to(point) < 0.45:
 				aim["brace"] = id
 				goal = point
-	# A sword also finds the one reachable thing in front of the hero.
+	# A blade also finds by itself what it reaches in front of the hero.
 	var blade: bool = beast != "" or picks or not Arms.ALL[arm].has("far")
 	if blade and aim["target"] == 0 and not aim["rope"] and aim["brace"] == "":
 		var foe := foe_near(me.position)
-		if foe != 0 and (not picks or Reach.ahead(me.position, way(), view.figures[foe].position)): # an arrow is not spent on whoever stands behind
+		if foe != 0:
 			aim["target"] = foe
 			goal = view.figures[foe].position + Vector3(0, 1.5, 0)
 		elif rope_there and hemp and Reach.rope(me.position):
@@ -116,19 +116,26 @@ func way() -> Vector3:
 	return Vector3(-sin(view._yaw), 0, -cos(view._yaw))
 
 
-## Living enemy closest to a point and at arm's length from it.
-func foe_near(at: Vector3) -> int:
+## The closest living enemy a blow from here lands on, or 0: neither behind the back nor behind
+## a wall. arc: Reach.AROUND for what turns to its target by itself.
+func foe_near(from: Vector3, arc := Reach.ARC) -> int:
+	var eye := from + Vector3(0, Forms.eyes(view._my_state()), 0)
 	var best := 0
 	var nearest := INF
 	for id: int in view.figures:
 		var figure: Node = view.figures[id]
-		if not view._is_foe(figure) or not Reach.near(at, figure.position, view._tome._body(figure)):
+		if not view._is_foe(figure) or not _lands(from, eye, figure, arc):
 			continue
-		var distance: float = Reach.flat(at, figure.position) - view._tome._body(figure)
+		var distance: float = Reach.flat(from, figure.position) - view._tome._body(figure)
 		if distance < nearest:
 			best = id
 			nearest = distance
 	return best
+
+
+## The question the server asks before a blow, with the same answer.
+func _lands(from: Vector3, eye: Vector3, foe: Node, arc := Reach.ARC) -> bool:
+	return Reach.strikes(view.get_world_3d().direct_space_state, from, eye, way(), foe.position, view._tome._eye(foe), view._tome._body(foe), C.REACH, arc)
 
 
 ## Which of the ranger's blades the server is about to use, or "" for the bow and for others.
@@ -143,8 +150,7 @@ func blade_now(aim: Dictionary) -> String:
 func at_blades(state: Dictionary, aim: Dictionary) -> bool:
 	var at: Vector3 = state["pos"]
 	if view.figures.has(aim["target"]):
-		var foe: Node = view.figures[aim["target"]]
-		return Reach.strikes(view.get_world_3d().direct_space_state, at, view._eye_at(state), way(), foe.position, view._tome._eye(foe), view._tome._body(foe))
+		return _lands(at, view._eye_at(state), view.figures[aim["target"]])
 	if aim["rope"]:
 		return Reach.rope(at)
 	return aim["brace"] != "" and Reach.thing(at, Map.BRACES[aim["brace"]]["point"])

@@ -8,6 +8,7 @@ const Landing := preload("res://core/landing.gd")
 
 const RISE := 1.2 # metres up or down still within one floor: a step is, the gallery above is not
 const ARC := 75.0 # degrees to each side of the look that a blow covers
+const AROUND := 360.0 # for what turns to its target by itself: a shove, a flurry
 ## What is given over the arm itself and over the width of a body.
 const SPARE := 0.2 # a rope, a lock, a friend under a spell
 const EASY := 0.3 # what lies on the floor or is handed over: a thing, a flask, keys
