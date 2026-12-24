@@ -28,9 +28,11 @@ const NIMBLE := 3
 const NIMBLE_PART := 0.75
 ## A foe that has just struck is open: a perfect blow is critical for so long.
 const OPEN_TICKS := 24
+## Half the width of the weak place of a rope and of a lock, in metres. Neither is ever open.
+const THING := 0.2
 ## The crosshair is over the shoulder, so the blow may point aside from the look, but not further.
 const TURN := 40.0
-## The server says beforehand what is forgiven against every foe not further than this beyond the
+## The server says beforehand what is forgiven against every foe and thing not further than this beyond the
 ## arm: enough for whoever runs up between two snapshots.
 const FORESEEN := 3.0
 

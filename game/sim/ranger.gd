@@ -13,6 +13,7 @@ const Tempo := preload("res://sim/tempo.gd")
 const Shots := preload("res://sim/shots.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Bard := preload("res://sim/bard.gd")
+const Hand := preload("res://sim/hand.gd")
 const Druid := preload("res://sim/druid.gd")
 
 const STEPS := { # what the ground tells about each of them
@@ -144,21 +145,24 @@ static func _slash(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: S
 	Tempo.spend_main(m, actor, int(Arms.ALL["scimitar"]["every"]))
 	var curved := to_rope or blade(actor) == "scimitar"
 	actor.combo = (actor.combo + 1) % 2
-	_cut(m, actor, target, to_rope, brace, curved)
+	var clean := _cut(m, actor, target, to_rope, brace, curved)
 	if target != null and brace == "" and not to_rope:
 		if Arms.masters("scimitar", "nick") and m.tick >= actor.nick_at:
 			actor.nick_at = m.tick + C.ROUND
 			actor.offhand = {"at": m.tick + C.NICK_GAP, "target": target.id, "curved": not curved}
-		_horde(m, actor, target, func(other: Actor) -> void: _cut(m, actor, other, false, "", curved, false, false), func(other: Actor) -> bool: return m.can_strike(actor, other))
+		if Hand.goes_on(m, clean):
+			_horde(m, actor, target, func(other: Actor) -> void: _cut(m, actor, other, false, "", curved, false, false, clean), func(other: Actor) -> bool: return m.can_strike(actor, other))
 	actor.hidden = 0
 	return ""
 
 
-static func _cut(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String, curved: bool, second := false, by_hand := true) -> void:
+## Returns how cleanly it has landed, for a second foe; "" past the foe and in the old way.
+static func _cut(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String, curved: bool, second := false, by_hand := true, follows := "") -> String:
 	var key := "scimitar" if curved else "shortsword"
 	var arm: Dictionary = Arms.ALL[key]
-	m.Strikes.beast_blow(m, actor, target, to_rope, brace, arm["name"], [arm["dice"][0], arm["dice"][1], 0 if second else arm["dice"][2]],
-		{"type": arm["harm"], "arm": key, "vex": Arms.masters(key, "vex"), "move": "curved" if curved else "straight", "series": second, "hand": by_hand, "follows": not by_hand})
+	var options := {"type": arm["harm"], "arm": key, "vex": Arms.masters(key, "vex"), "move": "curved" if curved else "straight", "series": second, "hand": by_hand, "follows": follows}
+	m.Strikes.beast_blow(m, actor, target, to_rope, brace, arm["name"], [arm["dice"][0], arm["dice"][1], 0 if second else arm["dice"][2]], options)
+	return options.get("clean", "")
 
 
 static func _shoot(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String, aim: Vector3) -> String:

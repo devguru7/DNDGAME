@@ -5,6 +5,7 @@ extends RefCounted
 ## Every function takes the match.
 
 const C := preload("res://core/config.gd")
+const Combat := preload("res://core/combat.gd")
 const Rules := preload("res://core/rules.gd")
 const Arms := preload("res://core/arms.gd")
 const Cover := preload("res://core/cover.gd")
@@ -79,7 +80,8 @@ class Blow:
 ## weapon: its name for the log. options: "arm", the key of core/arms.gd by which everything else
 ## knows it; "arrow" for a shot of somebody without one; "dis" extra disadvantage, "sneak", "vex",
 ## "reaction" for an opportunity attack, "hand" for a blow that goes where the player points,
-## "follows" for a second foe under the same swing.
+## "follows" for a second foe under the same swing: how cleanly it has met the first, which the blow
+## leaves behind in "clean" ("" in the old way).
 static func strike(m: Node, source: Actor, target: Actor, weapon: String, count: int, sides: int, bonus: int, ranged: bool, options: Dictionary = {}) -> bool:
 	if Grimoire.guard(m, source, target, Arms.looses(options.get("arm", "")) or options.get("arrow", false)) != "":
 		source.hidden = 0
@@ -360,34 +362,53 @@ static func aftermath(m: Node, blow: Blow) -> void:
 
 
 ## An attack on a thing: the state of the attacker weighs as in a fight. arm: the key of
-## core/arms.gd; whatever has none goes the way the hero's left button does. Returns the damage.
-static func hit_thing(m: Node, actor: Actor, what: Dictionary, armor: int, weapon: String, count: int, sides: int, bonus: int, arm: String) -> int:
+## core/arms.gd; whatever has none goes the way the hero's left button does. at: where the thing is,
+## by_hand: a blow that goes where the player points. Returns the damage.
+static func hit_thing(m: Node, actor: Actor, what: Dictionary, at: Vector3, armor: int, weapon: String, count: int, sides: int, bonus: int, arm: String, by_hand := false) -> int:
 	var strong := actor.kind == "barbarian"
 	if strong and actor.reckless:
 		actor.reckless_until = m.tick + C.RECKLESS_TICKS
-	var innate := arm == "fire_bolt" and actor.kind != "wizard" # the bolt of an infernal tiefling
 	var ranged: bool = Arms.shoots(arm) if arm != "" else m._shoots(actor)
-	var edge := Items.edge(actor.stats, arm, ranged)
-	bonus += edge[1]
-	var face := Kindred.d20(m, actor, actor.reckless_until > m.tick or actor.has("invisible"),
-		actor.under("clumsy") or Ailments.scared(m, actor) or (ranged and hostile_adjacent(m, actor)))
-	var to_hit := (Kindred.skill(actor) if innate else int(actor.stats["attack"])) + Powers.bless_die(m, actor) - Ailments.burden(actor) + (C.BLADE_BONUS if Paladin.hallowed(m, actor) else 0) + (C.ARCHERY if arm == "longbow" else 0) + edge[0]
-	var last := Powers.rescue(m, actor, face, to_hit, armor, true)
-	face = last["face"]
-	to_hit += last["extra"]
-	var hit := Rules.attack_hits(face, to_hit, armor)
-	var data := {"actor": actor.id, "weapon": weapon, "face": face, "bonus": to_hit, "ac": armor, "hit": hit, "crit": face == 20}
+	var plus := thing_bonus(m, actor, arm, ranged)
+	bonus += plus[1]
+	var odds := thing_odds(m, actor, ranged)
+	var data := {"actor": actor.id, "weapon": weapon}
+	if Hand.leads(m, {"hand": by_hand}):
+		data.merge(Hand.tells(m, actor, {"hand": by_hand}))
+		data.merge(Hand.decide_thing(m, actor, at, armor, plus[0], odds))
+	else:
+		var face := Kindred.d20(m, actor, odds[0], odds[1])
+		var to_hit := plus[0] + Powers.bless_die(m, actor)
+		var last := Powers.rescue(m, actor, face, to_hit, armor, true)
+		face = last["face"]
+		to_hit += last["extra"]
+		data.merge({"face": face, "bonus": to_hit, "ac": armor, "hit": Rules.attack_hits(face, to_hit, armor), "crit": face == 20})
 	data.merge(what)
 	var amount := 0
-	if hit:
+	if data["hit"]:
 		if strong and Powers.raging(m, actor):
 			bonus += C.RAGE_BONUS
-		var rolled := Rules.damage(m.dice, count, sides, bonus, face == 20)
-		amount = rolled["total"]
+		var rolled := Rules.damage(m.dice, count, sides, bonus, data["crit"])
+		amount = HandRules.dealt(rolled["total"], data.get("share", 100), data.get("hide", 100))
 		data.merge({"faces": rolled["faces"], "damage_bonus": bonus, "sides": sides, "damage": amount})
 	Ailments.broke_cover(m, actor)
 	m.emit("attack", data)
 	return amount
+
+
+## All there is but the dice for a blow at a thing: [to hit, to the damage].
+static func thing_bonus(m: Node, actor: Actor, arm: String, ranged: bool) -> Array[int]:
+	var innate := arm == "fire_bolt" and actor.kind != "wizard" # the bolt of an infernal tiefling
+	var edge := Items.edge(actor.stats, arm, ranged)
+	var honed := Grimoire.edge(m, actor, arm) if m.combat == Combat.NEW else 0 # forgotten in the old way, see PROGRESS.md, 2
+	return [(Kindred.skill(actor) if innate else int(actor.stats["attack"])) - Ailments.burden(actor) + (C.BLADE_BONUS if Paladin.hallowed(m, actor) else 0) \
+		+ (C.ARCHERY if arm == "longbow" else 0) + edge[0] + honed, edge[1] + honed]
+
+
+## Advantage and disadvantage of a blow at a thing, as they are now.
+static func thing_odds(m: Node, actor: Actor, ranged: bool) -> Array[bool]:
+	return [actor.reckless_until > m.tick or actor.kind == "barbarian" and actor.reckless or actor.has("invisible"),
+		actor.under("clumsy") or Ailments.scared(m, actor) or (ranged and hostile_adjacent(m, actor))]
 
 
 ## Partial cover from walls and, for shots, from whoever stands in between.

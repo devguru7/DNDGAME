@@ -71,6 +71,14 @@ static func chase(kind: String, weapon: String) -> String:
 	return "" if LEFT.get(kind) is Dictionary and left(kind, weapon) != key else key
 
 
+## The key of what this hero strikes a rope or a lock with at arm's length: a bard keeps a dagger
+## for a lock, a ranger puts the bow away. "" when the left button shoots or speaks there, or the
+## blade cannot cut hemp. A beast has its own, core/forms.gd.
+static func at_thing(kind: String, weapon: String, rope: bool) -> String:
+	var key: String = {"bard": "dagger", "ranger": left("ranger", "sword")}.get(kind, left(kind, weapon))
+	return "" if key == "" or ALL[key].has("far") or rope and not cuts(key) else key
+
+
 ## A weapon, a fist included; "" and a spell are not.
 static func wields(key: String) -> bool:
 	return ALL.get(key, {}).has("by")

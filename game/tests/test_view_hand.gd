@@ -28,7 +28,7 @@ func run(tree: SceneTree) -> void:
 	t.root.add_child(_server)
 	var port := 24000 + randi() % 8000
 	t.check(_server.start(port, {"gm": "mastercode", "hero": "herocode"}) == OK, "the server starts")
-	for kind: String in ["fighter", "ranger"]:
+	for kind: String in ["fighter", "ranger", "bard", "rogue"]:
 		await _join(kind, "herocode", port)
 		var hero: Node = _server.sim.actors[_client.seat]
 		if _server.sim.phase == "lobby":
@@ -37,9 +37,13 @@ func run(tree: SceneTree) -> void:
 			_server.sim.game_master("spawn", {"what": "lookout", "place": 1})
 		_server.sim.brains.clear()
 		_server.sim.minds.clear()
-		await _duel(hero)
-		await _shown(hero)
-		await _led(hero, kind)
+		if kind in ["fighter", "ranger"]:
+			await _duel(hero)
+			await _shown(hero)
+			await _led(hero, kind)
+		else:
+			hero.weapon = "sword" if kind == "rogue" else hero.weapon
+		await _things(hero)
 		if kind == "fighter":
 			await _two(hero)
 			await _old(hero)
@@ -61,6 +65,8 @@ func _words() -> void:
 	for case: Array in [[13, 0, "броня лёгкая: не мешает"], [15, 1, "броня средняя: урон ×0,8 · преимущество: зона шире"], [18, -1, "броня тяжёлая: урон ×0,65 · помеха: только по самому телу"]]:
 		var said := HandView.promise({"clean": "clean", "tilt": case[1]}, foe.merged({"ac": case[0]}, true), 60.0)
 		t.check(said.get_slice("\n", 1) == case[2] and not str(case[0]) in said, "AC %d, tilt %d: %s, and no number of it" % [case[0], case[1], said])
+	t.check(HandView.promise_thing({"thing": "wicket", "clean": "poor", "tilt": 1}, 19) == "удар: вскользь ×0,7\nброня тяжёлая: урон ×0,65 · преимущество: зона шире" and HandView.promise_thing({"thing": "rope", "clean": "", "tilt": 0}, 11) == "мимо: удар уйдёт в воздух\nброня лёгкая: не мешает", "of a lock and a rope")
+	t.check(HandView.promise_thing({"thing": ""}, 11) == "не достать: подойдите ближе" and HandView.promise_thing({}, 11) == "", "out of reach, and not by hand at all")
 	t.check(HandView.promise({"at": Vector3.ZERO, "off": 3.0}, foe, 40.0) == "не видно: удар вслепую", "of the unseen neither the armor nor that it is open")
 	var helpless := foe.merged({"ailments": [["paralyzed", 0, 0, ""]]})
 	for clean: String in ["perfect", "poor", ""]:
@@ -216,7 +222,11 @@ func _hint() -> String:
 
 ## Turns until the crosshair passes the foe so many metres to the side of its middle.
 func _point(hero: Node, foe: Node, side: float) -> void:
-	var to: Vector3 = foe.position - hero.position
+	await _point_past(hero, foe.position, side)
+
+
+func _point_past(hero: Node, spot: Vector3, side: float) -> void:
+	var to: Vector3 = spot - hero.position
 	var beside: float = (0.0 if _view._first else _view._shoulder) - side
 	_view._yaw = atan2(-to.x, -to.z) + asin(clampf(beside / Vector2(to.x, to.z).length(), -1.0, 1.0))
 	await _until(func() -> bool: return absf(angle_difference(hero.yaw, _view._yaw)) < 0.001, 60)
@@ -365,6 +375,98 @@ func _two(hero: Node) -> void:
 	t.check(aim["target"] == OTHER and aim["struck"] == GUARD and not aim["blocked"], "nothing is in the way of the blow: %s" % aim)
 	post.free()
 	_view._first = false
+	t.groups_done += 1
+
+
+## A rope and a lock: the screen says before the blow what the server makes of it; far away they do not
+## take the blade from the foe at hand; what nobody points at is not found through a wall or behind the back.
+func _things(hero: Node) -> void:
+	var sim: Node = _server.sim
+	var guard: Node = sim.actors[GUARD]
+	guard.max_hp = 9999
+	guard.hp = 9999
+	hero.combo = 0
+	await _stand(OTHER, Vector3(-8, 0, 6))
+	await _stand(GUARD, Vector3(-4, 0, 8))
+	for what: String in ["rope", "wicket"]:
+		var spot: Vector3 = C.ROPE_POINT if what == "rope" else Map.BRACES[what]["point"]
+		var by_hand: bool = what == "wicket" or hero.kind in ["fighter", "ranger"] # a needle does not cut hemp, and a bard only sings at it
+		await _stand(hero.id, Vector3(spot.x, 0, spot.z + 1.2))
+		for first: bool in [true, false]:
+			_view._first = first
+			for side: float in [0.0, 0.12, -0.3, 0.36] if by_hand else [0.0]:
+				sim.rope_hp = 99
+				sim.mission.braces["wicket"] = 99
+				await _until(func() -> bool: return _client.snap.get("hand", {}).has(what) == by_hand, 60)
+				await _point_past(hero, spot, side)
+				_view._pitch = -0.1 if first else -0.35
+				await _frames(1)
+				_view._pitch = atan2(spot.y - _view._camera.global_position.y, Vector2(spot.x - _view._camera.global_position.x, spot.z - _view._camera.global_position.z).length())
+				await _frames(1)
+				var aim: Dictionary = _view._aim
+				var name := "%s, %s, %s, %.2f m aside" % [hero.kind, what, "from the eyes" if first else "over the shoulder", side]
+				t.check(aim["rope"] == (what == "rope" and hero.kind != "bard") and aim["brace"] == ("" if what == "rope" else what), "%s: under the crosshair: %s" % [name, aim])
+				var lit: bool = _view._hud._crosshair.modulate != Color.WHITE
+				if not by_hand:
+					t.check(not aim.has("clean") and not _view._hud.zone.visible, "%s: not with that: %s" % [name, aim])
+					t.check(hero.kind == "bard" or aim["thing"] == "" and not lit and _strike_now(hero).is_empty() and sim.rope_hp == 99, "%s: and nothing is promised" % name)
+					continue
+				t.check(aim.get("thing", "") == what and not aim["blocked"], "%s: the blow is for it: %s" % [name, aim])
+				var under := ""
+				for band: Array in _view._hud.zone.bands:
+					if _view._hud.zone.mark >= band[1] and _view._hud.zone.mark <= band[2]:
+						under = band[0]
+				var words: String = _view._about_blow(_client.snap["tick"])
+				t.check(_view._place_prompt(_client.snap, _view._my_state(), _client.snap["mission"]).ends_with("\n" + words), "%s: the keys and the blow are named together" % name)
+				var drawn: String = _view._aiming.blade_now(aim)
+				var told := _strike_now(hero)
+				t.check(told.get("clean", "?") == aim["clean"] and under == aim["clean"] and lit == (aim["clean"] != ""), "%s: '%s' on the screen, '%s' under the mark, '%s' on the server" % [name, aim["clean"], under, told.get("clean", "?")])
+				t.check(aim["clean"] == {0.0: "perfect", 0.12: "clean", -0.3: "poor"}.get(side, aim["clean"]), "%s: what is seen is what is struck" % name)
+				t.check(told.has("stroke") and _client._last_message["data"].has("stroke") and words == HandView.promise_thing(aim, told["ac"]), "%s: told: %s, %s" % [name, words, told])
+				t.check(hero.kind != "ranger" or told["weapon"] == {"curved": "Скимитар", "straight": "Короткий меч"}.get(drawn, ""), "%s: with the blade that is drawn: %s, %s" % [name, drawn, told])
+	if hero.kind == "bard":
+		t.groups_done += 1
+		return
+	# Far away under the crosshair, a foe at hand: the blade is for the foe, the rest of the aim for the rope.
+	_view._first = true
+	var here := Vector3(C.ROPE_POINT.x, 0, C.ROPE_POINT.z + 4.0)
+	await _stand(hero.id, here)
+	await _stand(GUARD, here + Vector3(0.9, 0, -1.0))
+	await _until(func() -> bool: return _client.snap["hand"].has(GUARD), 60)
+	await _point_past(hero, C.ROPE_POINT, 0.0)
+	_view._pitch = atan2(C.ROPE_POINT.y - _view._camera.global_position.y, 4.0)
+	hero.combo = 0
+	await _until(func() -> bool: return _view._my_state().get("combo", 0) == 0, 60)
+	await _frames(1)
+	var aim: Dictionary = _view._aim
+	t.check(aim["rope"] and aim["target"] == 0 and aim["struck"] == GUARD and _view._aiming.blade_now(aim) == ("straight" if hero.kind == "ranger" else ""), "%s, a rope behind the foe: %s" % [hero.kind, aim])
+	t.check(str(guard.stats["name"]) + ": " in _view._about_thing("Верёвка", 11, 2, _client.snap["tick"]) and not "КД" in _view._about_thing("Верёвка", 11, 2, _client.snap["tick"]), "%s: whom the blow is for" % hero.kind)
+	var struck := _strike_now(hero)
+	t.check(struck.get("target", 0) is int and struck.get("target", 0) == GUARD and struck["clean"] == aim["clean"], "%s: and the server strikes the foe: %s" % [hero.kind, struck])
+	t.check(not _client._last_message["data"]["rope"], "%s: no rope is asked for" % hero.kind)
+	await _stand(GUARD, Vector3(-4, 0, 8))
+	await _frames(1)
+	aim = _view._aim
+	t.check(aim["rope"] and aim.get("thing", "?") == "" and _view._hud._crosshair.modulate == Color.WHITE and not _view._hud.zone.visible, "%s, only the rope, far away: %s" % [hero.kind, aim])
+	# The lock from the other side of the wicket, and what hangs behind the back: only the old way finds them.
+	var back := Vector3(Map.WICKET_BACK.x, 0, Map.WICKET_BACK.z - 0.6)
+	for case: Array in [["the lock through the wicket", back, 0.0, "wicket"], ["the rope behind the back", Vector3(C.ROPE_POINT.x, 0, C.ROPE_POINT.z + 1.0), 0.0, "rope"]]:
+		if hero.kind == "rogue" and case[3] == "rope":
+			continue
+		await _stand(hero.id, case[1])
+		_view._yaw = PI
+		_view._pitch = 0.7
+		for mode: String in [Combat.OLD, Combat.NEW]:
+			sim.combat = mode
+			await _until(func() -> bool: return _client.snap["combat"] == mode, 60)
+			await _frames(1)
+			aim = _view._aim
+			var found: bool = aim["rope"] or aim["brace"] != ""
+			t.check(found == (mode == Combat.OLD) and not (aim["blocked"] and mode == Combat.NEW), "%s, %s, %s: %s" % [hero.kind, case[0], mode, aim])
+	_view._first = false
+	_view._pitch = -0.2
+	await _stand(hero.id, Vector3(-1, 0, 6))
+	await _stand(GUARD, Vector3(0.4, 0, 6))
 	t.groups_done += 1
 
 

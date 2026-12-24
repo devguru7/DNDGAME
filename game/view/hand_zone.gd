@@ -30,7 +30,7 @@ func follow(view: Node, on: bool) -> void:
 	if visible:
 		var camera: Camera3D = view._camera
 		var me: Vector3 = view.figures[view._my_id()].position
-		var foe: Vector3 = view.figures[aim["struck"]].position
+		var foe: Vector3 = aim["body"]
 		var way: Vector3 = view._aiming.way()
 		var middle := Vector3(foe.x - me.x, 0, foe.z - me.z)
 		mark = _across(camera, me, foe, Hand.line(me, way, aim["at"]), way)

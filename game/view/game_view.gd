@@ -2156,9 +2156,9 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 		elif _blood.prompt(state) != "":
 			prompt = _blood.prompt(state)
 		elif _aim["rope"]:
-			prompt = "Слабое место верёвки · КД 11, 2 HP"
+			prompt = _about_thing("Слабое место верёвки", C.ROPE_AC, C.ROPE_HP, tick)
 		elif _aim["brace"] != "":
-			prompt = "%s · КД %d, %d HP" % [str(Map.BRACES[_aim["brace"]]["name"]).capitalize(), C.BRACE_AC, mission["braces"][_aim["brace"]]]
+			prompt = _about_thing(str(Map.BRACES[_aim["brace"]]["name"]).capitalize(), C.BRACE_AC, mission["braces"][_aim["brace"]], tick)
 		elif figures.has(_aim["target"]):
 			prompt = _about_foe(state, tick)
 		elif figures.has(_aim["ally"]) and state["kind"] in MENDERS and state["form"] == "":
@@ -2185,7 +2185,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 	_hud.set_status(status)
 	_hud.show_page(state if not master and phase == "running" else {}, _spoken)
 	_hud.set_texts(top, "\n".join(group), mine, abilities, prompt)
-	var marked: bool = _aim["ally"] != 0 and state.get("kind", "") in MENDERS and state.get("form", "") == "" or _aim["target"] != 0 and _aim.get("clean", "" if _aim.has("struck") else "clean") != "" or _aim["rope"] or _aim["brace"] != ""
+	var marked: bool = _aim["ally"] != 0 and state.get("kind", "") in MENDERS and state.get("form", "") == "" or _aim["target"] != 0 and _aim.get("clean", "" if _aim.has("struck") else "clean") != "" or (_aim["rope"] or _aim["brace"] != "") and _aim.get("clean", "" if _aim.has("thing") or _aim.has("struck") else "clean") != ""
 	var color := Color(1.0, 0.3, 0.2) if _aim["blocked"] else (Color(1.0, 0.75, 0.35) if marked else Color.WHITE)
 	var sights: bool = not master and not _gear.panel.visible and not _tome.open()
 	_hud.set_crosshair(sights, color)
@@ -2207,8 +2207,22 @@ func _about_foe(mine: Dictionary, tick: float) -> String:
 	if _aim.get("cover", 0) > 0:
 		text += "\nза укрытием: КД +%d" % _aim["cover"]
 	if _aim.has("struck"):
-		text += "\n" + ("" if _aim["struck"] == _aim["target"] else str(figures[_aim["struck"]].data["name"]) + ": ") + HandView.promise(_aim, figures[_aim["struck"]].data, tick)
+		text += "\n" + _about_blow(tick)
 	return text + _firm(mine, foe, tick)
+
+
+## The rope or the brace under the crosshair. A number of its armor means a d20: nothing else asks for it.
+func _about_thing(name: String, ac: int, hp: int, tick: float) -> String:
+	var blow := _about_blow(tick)
+	return "%s · КД %d, %d HP" % [name, ac, hp] if blow == "" else "%s · %d HP\n%s" % [name, hp, blow]
+
+
+## What the left button would do now at arm's length, "" when it is no such blow.
+func _about_blow(tick: float) -> String:
+	if _aim.has("struck"):
+		var foe: Dictionary = figures[_aim["struck"]].data
+		return ("" if _aim["struck"] == _aim["target"] else str(foe["name"]) + ": ") + HandView.promise(_aim, foe, tick)
+	return HandView.promise_thing(_aim, C.ROPE_AC if _aim["rope"] else C.BRACE_AC)
 
 
 ## For those who shove: why Shift with it would not throw this foe down, on a line of its own.
@@ -2394,7 +2408,7 @@ func _abilities(state: Dictionary, tick: float) -> String:
 		"ranger":
 			var dog: Dictionary = figures[C.HOUND_ID + _my_id()].data if figures.has(C.HOUND_ID + _my_id()) else {}
 			return "ЛКМ %s%s    %s Метка%s    %s Лозы: %s (Shift — Скороход)    %s Шипы (Shift — тихо)    %s Пёс%s (Shift — лечить)    %s" % [
-				"Клинки" if _aiming.at_blades(state, _aim) else "Лук ×%d" % state["arrows"], main, k.call(1), bonus, k.call(2), "ДА" if state["snaring"] else "нет", k.call(3), k.call(4),
+				"Клинки" if _aiming.at_blades(state, _aiming.wish(_aim)) else "Лук ×%d" % state["arrows"], main, k.call(1), bonus, k.call(2), "ДА" if state["snaring"] else "нет", k.call(3), k.call(4),
 				"" if dog.is_empty() else " лежит" if dog["hp"] <= 0 else ": взять" if _aim["target"] != 0 else ": ждать" if dog["order"] == "heel" else ": ко мне", dodge]
 		"paladin":
 			return "ЛКМ %s%s    %s %s кара: %s (Shift — другая)    %s Руки: %d HP%s    %s Освятить    %s Приказ (Shift — Щит веры)    %s" % [Arms.ALL["longsword"]["name"], main, k.call(1), str(C.SMITES[state["smite"]]["short"]).capitalize(),
@@ -2429,7 +2443,10 @@ func _abilities(state: Dictionary, tick: float) -> String:
 ## What the E key would do where the hero stands.
 ## What stands here to be used, and whatever else the place offers.
 func _place_prompt(snap: Dictionary, state: Dictionary, mission: Dictionary) -> String:
-	return _gear.prompt(state, _deeds.prompt(state, _rope_prompt(snap, state) if _rope_prompt(snap, state) != "" else _hand_prompt(state, mission)))
+	var said: String = _gear.prompt(state, _deeds.prompt(state, _rope_prompt(snap, state) if _rope_prompt(snap, state) != "" else _hand_prompt(state, mission)))
+	if said != "" and _aim["target"] == 0 and _aim.has("clean"): # a rope or a lock is also struck
+		said += "\n" + _about_blow(snap["tick"])
+	return said
 
 
 func _rope_prompt(snap: Dictionary, state: Dictionary) -> String:

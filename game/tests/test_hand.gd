@@ -25,6 +25,9 @@ func run(tree: SceneTree) -> void:
 	await _everybody()
 	await _foretold()
 	await _untold()
+	await _things()
+	await _things_apart()
+	await _onward()
 	await _old_way()
 
 
@@ -385,7 +388,7 @@ func _by_itself() -> void:
 	told = _of(sim.take_events(), "attack")
 	t.check(told[0]["data"].get("face", 0) == 15, "and the guard")
 	_done(sim)
-	# The Horde Breaker turns to a second foe the player has not pointed at.
+	# The Horde Breaker goes on into a second foe the player has not pointed at.
 	sim = await _duel("ranger")
 	hero = sim.actors[1]
 	hero.prey = "horde"
@@ -400,7 +403,7 @@ func _by_itself() -> void:
 	sim.take_events()
 	sim.command(1, "attack", {"target": GUARD, "rope": false, "brace": "", "aim": sim.actors[GUARD].position})
 	told = _of(sim.take_events(), "attack")
-	t.check(told.size() == 2 and told[0]["data"].get("clean", "") == "perfect" and told[1]["data"]["target"] == other.id and told[1]["data"].get("face", 0) == 15, "the second foe of a hunter is not aimed at: %s" % [told])
+	t.check(told.size() == 2 and told[0]["data"].get("clean", "") == "perfect" and told[1]["data"]["target"] == other.id and told[1]["data"].get("clean", "") == "perfect" and not told[1]["data"].has("face"), "but strikes them with the same swing, without a throw: %s" % [told])
 	_done(sim)
 	t.groups_done += 1
 
@@ -485,7 +488,11 @@ func _foretold() -> void:
 	hero.stats["gear"] = {"edges": {"scimitar": 2}, "worn": [], "aim": 0, "shots": 0}
 	for turn: Array in [[0, 14.0], [1, 18.0]]:
 		hero.combo = turn[0]
+		_face(sim, 0.0)
 		t.check(is_equal_approx(sim.snapshot(false, 1)["hand"][GUARD][0], turn[1]), "the magic of the curved blade is only in its own turn: %s" % sim.snapshot(false, 1)["hand"])
+		for what: String in SPOTS: # the rope is always for the curved one
+			_before(sim, what, 0.0)
+			t.check(is_equal_approx(sim.snapshot(false, 1)["hand"][what][0], 18.0 if what == "rope" else turn[1]), "%s, blade %d: %s" % [what, turn[0], sim.snapshot(false, 1)["hand"]])
 	_done(sim)
 	sim = await _duel("barbarian")
 	sim.actors[1].reckless = true
@@ -534,6 +541,206 @@ func _untold() -> void:
 	for kind: String in ["wizard", "priest", "bard", "druid", "sorcerer", "rogue", "warlock"]:
 		sim = await _duel(kind)
 		t.check(sim.snapshot(false, 1)["hand"].is_empty(), "%s: nothing to strike with at arm's length" % kind)
+		_done(sim)
+	t.groups_done += 1
+
+
+const SPOTS := {"rope": C.ROPE_POINT, "wicket": Map.BRACES["wicket"]["point"]} # both are struck from the south
+
+
+## The hero before the rope or the lock of the wicket, looking and pointing so many degrees aside.
+func _before(sim: Match, what: String, aside: float, far := 1.2) -> void:
+	var spot: Vector3 = SPOTS[what] * Vector3(1, 0, 1)
+	var hero: Actor = _put(sim, 1, spot + Vector3(0, 0, far), spot)
+	hero.yaw = wrapf(hero.yaw + deg_to_rad(aside), -PI, PI)
+	sim.rope_hp = 99
+	sim.mission.braces["wicket"] = 99
+
+
+## The left button at the rope or the lock: what is told, the kind of the event with it.
+func _at(sim: Match, what: String, aside: float, faces: Array = [4, 4, 4, 4], far := 1.2) -> Dictionary:
+	var hero: Actor = sim.actors[1]
+	_before(sim, what, aside, far)
+	_ready_again(hero)
+	hero.combo = 0
+	_dice(sim, faces)
+	sim.take_events()
+	var why := sim.command(1, "attack", {"target": 0, "rope": what == "rope", "brace": "" if what == "rope" else what, "aim": hero.eye() + hero.forward() * 5, "stroke": "right"})
+	var told := sim.take_events().filter(func(event: Dictionary) -> bool: return event["kind"] in ["attack", "whiff"])
+	t.check(why == "" and told.size() == 1, "%s: one blow, one line: '%s', %s" % [what, why, told])
+	return told[0]["data"].merged({"event": told[0]["kind"]}) if told.size() == 1 else {}
+
+
+## A rope and a lock are struck where the player points, by everybody who can, exactly as foretold.
+func _things() -> void:
+	for case: Array in [["fighter", "", true], ["barbarian", "", true], ["paladin", "", true], ["rogue", "sword", false], ["monk", "", false], ["ranger", "", true], ["ranger", "bow", true], ["warlock", "blade", true],
+			["bard", "", false], ["druid", "wolf", false], ["druid", "bear", true]]:
+		var sim: Match = await _duel(case[0])
+		var hero: Actor = sim.actors[1]
+		_put(sim, GUARD, FREE)
+		if case[0] == "druid":
+			hero.form = case[1]
+		elif case[1] != "":
+			hero.weapon = case[1]
+		for what: String in SPOTS:
+			var name := "%s %s, %s" % [case[0], case[1], what]
+			_before(sim, what, 0.0)
+			var told: Array = sim.snapshot(false, 1)["hand"].get(what, [])
+			if what == "rope" and not case[2]:
+				t.check(told.is_empty(), "%s: not with that: %s" % [name, told])
+				if case[0] != "bard": # who says something rude instead
+					t.check(_at(sim, what, 0.0)["event"] == "whiff" and sim.rope_hp == 99, "%s: nor is it hurt" % name)
+				continue
+			t.check(told.size() == 2 and told[1] == 0 and told[0] >= 10.0, "%s: %s is told" % [name, told])
+			var wide := Hand.half(hero.position, SPOTS[what], Hand.THING)
+			for border: float in Hand.zone(wide, told[0], hero.kind, 0):
+				for beside: float in [-0.1, 0.1]:
+					var struck := _at(sim, what, border + beside)
+					var clean := Hand.judge(border + beside, wide, told[0], hero.kind, 0)
+					t.check(struck["event"] == "attack" and struck.get("clean", "?") == clean and struck["hit"] == (clean != "") and not struck["crit"] and not struck.has("face") and struck["stroke"] == "right",
+						"%s: %.1f degrees aside: %s" % [name, border + beside, struck])
+					t.check(98 - sim.rope_hp - sim.mission.braces["wicket"] + 100 == struck.get("damage", 0) and struck.has("damage") == struck["hit"] and struck["target"] == ("rope" if what == "rope" else "brace"), "%s: and is hurt by as much" % name)
+		_done(sim)
+	t.groups_done += 1
+
+
+## What a blow at a thing is worth, what speaks for it and against it, and what is not by hand.
+func _things_apart() -> void:
+	t.check(Hand.THING == 0.2, "half the width of a thing")
+	var sim: Match = await _duel("fighter")
+	var hero: Actor = sim.actors[1]
+	_put(sim, GUARD, FREE)
+	# A sword, 1d8 shows 6, +4. The thing is 9.6 degrees wide to each side, the middle of a champion half of it.
+	for case: Array in [["rope", 0.0, "perfect", 13], ["rope", 7.0, "clean", 10], ["rope", -15.0, "poor", 7], ["wicket", 0.0, "perfect", 8], ["wicket", -7.0, "clean", 6], ["wicket", 15.0, "poor", 4]]:
+		var told := _at(sim, case[0], case[1], [6, 6, 6])
+		t.check(told["clean"] == case[2] and told["damage"] == case[3] and sim.dice.queued() == 2 and told["ac"] == (C.ROPE_AC if case[0] == "rope" else C.BRACE_AC), "%s, %.0f degrees: %s for %d: %s" % (case + [told]))
+	var spare := func() -> Array: return sim.snapshot(false, 1)["hand"]["rope"]
+	_before(sim, "rope", 0.0)
+	t.check(spare.call() == [14.0, 0], "as it is: %s" % [spare.call()])
+	# Magic on the blade is for iron and hemp too, but in the old way it stays forgotten.
+	_charm(sim, "magic_weapon", 2)
+	t.check(spare.call() == [18.0, 0] and _at(sim, "rope", 0.0, [4])["damage"] == 13 and _at(sim, "wicket", 27.0, [4])["damage"] == 4, "the enchanted sword")
+	sim.combat = Combat.OLD
+	var old := _at(sim, "rope", 0.0, [10, 4])
+	t.check([old["face"], old["bonus"], old["damage"]] == [10, 7, 8] and not old.has("clean") and not old.has("stroke") and not old.has("share"), "and the old way is as it was: %s" % old)
+	t.check(_at(sim, "rope", 60.0, [10, 4])["hit"] and _at(sim, "rope", 0.0, [20, 4, 4])["crit"], "wherever the player looks, and critical on a twenty")
+	sim.combat = Combat.NEW
+	sim.charms.clear()
+	Powers.Ailments.afflict(sim, hero, "poisoned", 0, 0)
+	_before(sim, "rope", 0.0)
+	t.check(spare.call() == [0.0, -1] and _at(sim, "rope", 9.0)["clean"] == "clean" and _at(sim, "rope", 10.0)["clean"] == "", "the poisoned are forgiven nothing")
+	Powers.Ailments.afflict(sim, hero, "invisible", 0, 0)
+	_before(sim, "rope", 0.0)
+	t.check(spare.call() == [14.0, 0], "unseen as well: both cancel out")
+	Powers.Ailments.cure(sim, hero, "poisoned")
+	Powers.Ailments.cure(sim, hero, "invisible")
+	# Out of reach it is the air; who is far away or behind the wall is told nothing sure.
+	t.check(_at(sim, "rope", 0.0, [4], 1.75)["event"] == "whiff" and _at(sim, "rope", 0.0, [4], 1.65)["event"] == "attack", "an arm's length and no more")
+	_before(sim, "rope", 0.0, 4.4)
+	var near: bool = sim.snapshot(false, 1)["hand"].has("rope")
+	_before(sim, "rope", 0.0, 4.6)
+	t.check(near and not sim.snapshot(false, 1)["hand"].has("rope"), "told from three metres beyond the arm")
+	_before(sim, "wicket", 0.0, 4.4)
+	near = sim.snapshot(false, 1)["hand"].has("wicket")
+	_before(sim, "wicket", 0.0, 4.6)
+	t.check(near and not sim.snapshot(false, 1)["hand"].has("wicket"), "so is the lock")
+	# A command for a rope far away and a foe at hand is a blow at the foe, a cut rope is no rope.
+	_face(sim, 0.0)
+	_ready_again(hero)
+	sim.take_events()
+	sim.command(1, "attack", {"target": GUARD, "rope": true, "brace": "wicket", "aim": sim.actors[GUARD].position})
+	var told := _of(sim.take_events(), "attack")
+	t.check(told.size() == 1 and told[0]["data"]["target"] is int and told[0]["data"]["target"] == GUARD, "the one at hand: %s" % [told])
+	_put(sim, GUARD, FREE)
+	_before(sim, "rope", 0.0)
+	sim.rope_hp = C.ROPE_HP
+	_ready_again(hero)
+	sim.command(1, "attack", {"target": 0, "rope": true, "aim": C.ROPE_POINT})
+	t.check(sim.cargo == "released" and not sim.snapshot(false, 1)["hand"].has("rope"), "the rope is cut: %s" % sim.cargo)
+	_before(sim, "wicket", 0.0)
+	sim.mission.braces["wicket"] = 0
+	t.check(not sim.snapshot(false, 1)["hand"].has("wicket"), "nor is a broken lock told of")
+	_done(sim)
+	# In a rage, without care: both count before the first blow and in it.
+	sim = await _duel("barbarian")
+	hero = sim.actors[1]
+	_put(sim, GUARD, FREE)
+	hero.reckless = true
+	hero.rage_until = sim.tick + 9999
+	_before(sim, "wicket", 0.0)
+	t.check(sim.snapshot(false, 1)["hand"]["wicket"] == [28.0, 1] and hero.reckless_until == 0, "without care: %s" % sim.snapshot(false, 1)["hand"])
+	var axe := _at(sim, "wicket", 30.0, [6])
+	t.check(axe["clean"] == "poor" and axe["damage"] == 5 and hero.reckless_until > sim.tick, "(6 + 4 + 2) x 0.7 x 0.65: %s" % axe)
+	_done(sim)
+	# What flies there still throws the d20.
+	sim = await _duel("wizard")
+	_put(sim, GUARD, FREE)
+	_before(sim, "wicket", 0.0)
+	t.check(sim.snapshot(false, 1)["hand"].is_empty(), "nothing is told to who does not strike")
+	_ready_again(sim.actors[1])
+	_dice(sim, [15, 4, 4])
+	sim.take_events()
+	sim.command(1, "attack", {"target": 0, "rope": false, "brace": "wicket", "aim": SPOTS["wicket"]})
+	told = _of(sim.take_events(), "attack")
+	t.check(told.size() == 1 and told[0]["data"].get("face", 0) == 15 and not told[0]["data"].has("clean") and not told[0]["data"].has("stroke"), "a bolt at the lock: %s" % [told])
+	_done(sim)
+	t.groups_done += 1
+
+
+## The second foe under one swing, the great axe's and the hunter's: as cleanly as the first, by its own armor.
+func _onward() -> void:
+	for kind: String in ["barbarian", "ranger"]:
+		var sim: Match = await _duel(kind)
+		var hero: Actor = sim.actors[1]
+		hero.prey = "horde"
+		sim.game_master("spawn", {"what": "lookout", "place": 1})
+		sim.brains.clear()
+		var other: Actor = sim.actors[110]
+		other.max_hp = 999
+		var swing := func(aside: float, second: Vector3, face := 6) -> Array:
+			hero.cleave_at = 0
+			hero.prey_at = 0
+			hero.combo = 0
+			hero.vex_until = 0
+			hero.nick_at = sim.tick + 9999
+			other.hp = 999
+			_face(sim, aside)
+			_put(sim, 110, FREE + second, FREE)
+			_ready_again(hero)
+			_dice(sim, [face, 6, 6, 6])
+			sim.take_events()
+			sim.command(1, "attack", {"target": GUARD, "aim": hero.position + hero.forward() * 5})
+			return _of(sim.take_events(), "attack").map(func(event: Dictionary) -> Dictionary: return event["data"])
+		var beside := Vector3(0.9, 0, 0.9)
+		var bare := 6 if kind == "barbarian" else 10 # only the hunter keeps the arm's strength in it
+		for case: Array in [[0.0, "perfect"], [10.0, "clean"], [-20.0, "poor"]]:
+			for armor: Array in [[13, 100], [15, 80], [18, 65]]:
+				other.stats = other.stats.duplicate()
+				other.stats["ac"] = armor[0]
+				var told: Array = swing.call(case[0], beside)
+				t.check(told.size() == 2 and told[0]["clean"] == case[1] and told[1]["target"] == 110 and told[1]["clean"] == case[1] and told[1]["hit"] and not told[1]["crit"] and not told[1].has("face") and told[1]["ac"] == armor[0], "%s, %s: the second as the first: %s" % [kind, case[1], told])
+				t.check(told[1]["damage"] == Hand.dealt(bare, Hand.SHARES[case[1]], armor[1]) and 999 - other.hp == told[1]["damage"] and sim.dice.queued() == 2, "%s, %s, AC %d: its own armor: %s" % [kind, case[1], armor[0], told[1]])
+		other.open_until = sim.tick + 9999
+		t.check(swing.call(0.0, beside)[1]["crit"] and not swing.call(10.0, beside)[1]["crit"], "%s: an open second is struck critically by a perfect swing" % kind)
+		other.open_until = 0
+		for aside: float in [50.0, -50.0]:
+			var air: Array = swing.call(aside, beside)
+			t.check(air.size() == 1 and not air[0]["hit"] and other.hp == 999 and hero.cleave_at == 0 and hero.prey_at == 0, "%s: past the first is past both, and the second blow is not spent: %s" % [kind, air])
+		# Beside the first, but behind the back of whoever swings.
+		hero.reckless = false
+		t.check(swing.call(0.0, Vector3(-0.3, 0, 0.6)).size() == 1 and hero.cleave_at == 0 and hero.prey_at == 0, "%s: a swing does not reach behind the back" % kind)
+		sim.combat = Combat.OLD
+		var olden: Array = swing.call(0.0, Vector3(-0.3, 0, 0.6), 15)
+		t.check(olden.size() == (2 if kind == "barbarian" else 1) and olden.all(func(blow: Dictionary) -> bool: return blow.has("face") and not blow.has("clean")), "%s: in the old way as before: %s" % [kind, olden])
+		if kind == "ranger": # there the second throws for itself, whatever the first has done
+			hero.prey_at = 0
+			hero.vex_until = 0
+			_put(sim, 110, FREE + beside, FREE)
+			_ready_again(hero)
+			_dice(sim, [2, 15, 4])
+			sim.command(1, "attack", {"target": GUARD, "aim": sim.actors[GUARD].position})
+			olden = _of(sim.take_events(), "attack").map(func(event: Dictionary) -> Array: return [event["data"]["face"], event["data"]["hit"]])
+			t.check(olden == [[2, false], [15, true]], "the hunter of the old way: %s" % [olden])
 		_done(sim)
 	t.groups_done += 1
 

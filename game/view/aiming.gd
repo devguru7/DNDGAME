@@ -11,6 +11,7 @@ const Combat := preload("res://core/combat.gd")
 const Cover := preload("res://core/cover.gd")
 const Forms := preload("res://core/forms.gd")
 const Hand := preload("res://core/hand.gd")
+const Landing := preload("res://core/landing.gd")
 const Map := preload("res://core/map.gd")
 const Reach := preload("res://core/reach.gd")
 
@@ -24,8 +25,9 @@ func setup(game_view: Node) -> void:
 
 ## {"target": a foe, "ally", "rope", "brace", "aim": the point, "blocked": a wall is before it,
 ## "cover": what it gives, once somebody is aimed at. In the new way of fighting, for a blow at
-## arm's length: "struck": whom it is for, "at": the point
-## it goes to, "off": degrees aside from the middle of the body; and only of a foe the hero sees "zone":
+## arm's length: "struck": the foe it is for, or "thing": "rope" or the brace it is for, "" when the arm
+## does not get to the one under the crosshair; "body": where that stands, "at": the point
+## it goes to, "off": degrees aside from the middle of the body; and not of a foe the hero does not see "zone":
 ## its borders (Hand.zone), "tilt": 1 with advantage, -1 with disadvantage, "clean": how it lands, "" past the zone}.
 func look() -> Dictionary:
 	var aim := {"target": 0, "ally": 0, "rope": false, "brace": "", "aim": Vector3.ZERO, "blocked": false}
@@ -85,6 +87,7 @@ func look() -> Dictionary:
 			if braces[id] > 0 and Geometry3D.get_closest_point_to_segment(point, origin, end).distance_to(point) < 0.45:
 				aim["brace"] = id
 				goal = point
+	var pointed: bool = aim["rope"] or aim["brace"] != "" # else found below, by itself
 	# A blade also finds by itself what it reaches in front of the hero.
 	var blade: bool = beast != "" or picks or not Arms.ALL[arm].has("far")
 	if blade and aim["target"] == 0 and not aim["rope"] and aim["brace"] == "":
@@ -120,12 +123,50 @@ func look() -> Dictionary:
 		if struck == 0 and blade and not picks: # somebody far away stands behind the one at hand
 			struck = foe_near(me.position)
 		if struck != 0:
-			aim["struck"] = struck
-			aim["blocked"] = false
-			aim.merge(_pointed(me, view.figures[struck]))
+			_strikes(aim, me, struck)
 		if struck != 0 or blade and not picks: # nothing to hide behind from a blade but a wall
 			aim["cover"] = 0
+	elif new_way() and (aim["rope"] or aim["brace"] != ""):
+		_at_thing(aim, me, blade, pointed)
 	return aim
+
+
+## The left button is for this foe, whatever is under the crosshair.
+func _strikes(aim: Dictionary, me: Node, foe: int) -> void:
+	aim["struck"] = foe
+	aim["blocked"] = false
+	aim.merge(_pointed(me, view.figures[foe]))
+
+
+## The new way, a rope or a brace is aimed at. At arm's length the blade is for it; far away, behind a
+## wall or too hard to cut it does not keep the blade from the foe at hand. What nobody has pointed at
+## and the arm does not get to is not aimed at: the old way swings at it through a wall.
+func _at_thing(aim: Dictionary, me: Node, blade: bool, pointed: bool) -> void:
+	var thing: String = "rope" if aim["rope"] else aim["brace"]
+	var spot: Vector3 = C.ROPE_POINT if aim["rope"] else Map.BRACES[thing]["point"]
+	var state: Dictionary = me.data
+	var beast: String = state["form"]
+	var by_hand: bool = (not aim["rope"] or Forms.ALL[beast]["harm"] == "slashing") if beast != "" else Arms.at_thing(state["kind"], state["weapon"], aim["rope"]) != ""
+	if by_hand and (Reach.rope(state["pos"]) if aim["rope"] else Reach.thing(state["pos"], spot)) and Reach.ahead(state["pos"], way(), spot) \
+			and Landing.clear(view.get_world_3d().direct_space_state, view._eye_at(state), spot):
+		aim["thing"] = thing
+		aim["blocked"] = false
+		aim.merge(_passes(me, thing, spot, Hand.THING, 0))
+		return
+	var bow: bool = beast == "" and state["kind"] == "ranger" and not aim["rope"] # an arrow gets to a lock
+	var foe := foe_near(me.position) if blade and not bow else 0
+	if foe != 0:
+		_strikes(aim, me, foe)
+	elif not pointed:
+		aim.merge({"rope": false, "brace": "", "blocked": false}, true)
+	elif (by_hand or blade) and not bow:
+		aim["thing"] = ""
+
+
+## What a press of the left button is for, as the command says it.
+static func wish(aim: Dictionary) -> Dictionary:
+	var foe: bool = aim.has("struck")
+	return {"target": aim.get("struck", aim["target"]), "rope": aim["rope"] and not foe, "brace": "" if foe else aim["brace"], "aim": aim.get("at", aim["aim"])}
 
 
 ## Where the hero looks, over the floor.
@@ -147,7 +188,7 @@ func stroke(aim: Dictionary) -> String:
 	if not new_way() or view.master or me.is_empty():
 		return ""
 	# With nobody at hand a ranger shoots, whichever weapon was the last.
-	if not aim.has("struck") and me["form"] == "" and (me["kind"] == "ranger" or Arms.ALL[Arms.left(me["kind"], me["weapon"])].has("far")):
+	if not aim.has("at") and me["form"] == "" and (me["kind"] == "ranger" or Arms.ALL[Arms.left(me["kind"], me["weapon"])].has("far")):
 		return ""
 	var sum := Vector2.ZERO
 	for step: Array in _sway:
@@ -169,18 +210,21 @@ func _by_hand(me: Node, foe: Node) -> bool:
 	return _lands(me.data["pos"], view._eye_at(me.data), foe)
 
 
-## The crosshair is a line over the floor, beside the hero's own: the blow goes to where it passes
-## this foe, however high or low the player looks.
 func _pointed(me: Node, foe: Node) -> Dictionary:
+	return _passes(me, foe.data["id"], foe.position, view._tome._body(foe), int(C.MONSTERS[foe.kind]["dex_save"]))
+
+
+## The crosshair is a line over the floor, beside the hero's own: the blow goes to where it passes
+## what stands there, however high or low the player looks. id: as in the snapshot, see Hand.foretells.
+func _passes(me: Node, id: Variant, body: Vector3, radius: float, dex: int) -> Dictionary:
 	var from: Vector3 = view._camera.global_position
-	var there := from + way() * maxf((foe.position - from).dot(way()), 0.0)
-	var at := Vector3(there.x, foe.position.y + 1.0, there.z)
-	var off := Hand.aside(me.position, Hand.line(me.position, way(), at), foe.position)
-	var out := {"at": at, "off": off}
-	var told: Array = view.client.snap.get("hand", {}).get(foe.data["id"], []) # nothing of whom the hero does not see
+	var there := from + way() * maxf((body - from).dot(way()), 0.0)
+	var at := Vector3(there.x, body.y + 1.0, there.z)
+	var off := Hand.aside(me.position, Hand.line(me.position, way(), at), body)
+	var out := {"body": body, "at": at, "off": off}
+	var told: Array = view.client.snap.get("hand", {}).get(id, []) # nothing of whom the hero does not see
 	if not told.is_empty():
-		var wide := Hand.half(me.position, foe.position, view._tome._body(foe))
-		var dex := int(C.MONSTERS[foe.kind]["dex_save"])
+		var wide := Hand.half(me.position, body, radius)
 		out.merge({"tilt": told[1], "zone": Hand.zone(wide, told[0], me.data["kind"], dex), "clean": Hand.judge(off, wide, told[0], me.data["kind"], dex)})
 	return out
 
@@ -213,9 +257,9 @@ func _lands(from: Vector3, eye: Vector3, foe: Node, arc := Reach.ARC) -> bool:
 ## Which of the ranger's blades the server is about to use, or "" for the bow and for others.
 func blade_now(aim: Dictionary) -> String:
 	var state: Dictionary = view._my_state()
-	if state["kind"] != "ranger" or not at_blades(state, aim):
+	if state["kind"] != "ranger" or not at_blades(state, wish(aim)):
 		return ""
-	return "curved" if aim["rope"] or int(state["combo"]) % 2 == 1 else "straight"
+	return "curved" if wish(aim)["rope"] or int(state["combo"]) % 2 == 1 else "straight"
 
 
 ## Whether the ranger's blades get to what is aimed at: the server asks the same of core/reach.gd.

@@ -26,12 +26,23 @@ static func promise(aim: Dictionary, foe: Dictionary, tick: float) -> String:
 	if not aim.has("clean"):
 		return "не видно: удар вслепую"
 	var clean: String = aim["clean"]
-	var text := "мимо: удар уйдёт в воздух" if clean == "" else "удар: " + share(clean)
+	var text := landing(clean)
 	if clean != "" and Conditions.under(foe, "felled"):
 		text += " · беспомощен: крит"
 	elif opened(foe, tick):
 		text += " · враг открыт: " + ("крит" if clean == "perfect" else "в середину будет крит")
 	return text + "\n" + armor(foe["ac"]) + TILTS[int(aim["tilt"])]
+
+
+## The same of a rope or a brace; "" for whoever does not strike it with the hand. ac: its armor.
+static func promise_thing(aim: Dictionary, ac: int) -> String:
+	if not aim.has("thing"):
+		return ""
+	return landing(aim["clean"]) + "\n" + armor(ac) + TILTS[int(aim["tilt"])] if aim.has("clean") else "не достать: подойдите ближе"
+
+
+static func landing(clean: String) -> String:
+	return "мимо: удар уйдёт в воздух" if clean == "" else "удар: " + share(clean)
 
 
 const TILTS := {1: " · преимущество: зона шире", 0: "", -1: " · помеха: только по самому телу"}

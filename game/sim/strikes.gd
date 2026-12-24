@@ -9,6 +9,7 @@ const Map := preload("res://core/map.gd")
 const Rules := preload("res://core/rules.gd")
 const Arms := preload("res://core/arms.gd")
 const Footing := preload("res://core/footing.gd")
+const Forms := preload("res://core/forms.gd")
 const Reach := preload("res://core/reach.gd")
 const Actor := preload("res://sim/actor.gd")
 const Tempo := preload("res://sim/tempo.gd")
@@ -105,6 +106,16 @@ static func at_hand(m: Node, actor: Actor) -> Dictionary:
 	return {} if key == "" or Arms.ALL[key].has("far") else {"hand": true, "arm": key}
 
 
+## The same with a rope or a lock at hand.
+static func at_thing(actor: Actor, rope: bool) -> Dictionary:
+	if actor.form != "":
+		return {"hand": true} if not rope or Forms.ALL[actor.form]["harm"] == "slashing" else {}
+	var key := Arms.at_thing(actor.kind, actor.weapon, rope)
+	if actor.kind == "ranger" and not rope:
+		key = Ranger.blade(actor)
+	return {} if key == "" else {"hand": true, "arm": key}
+
+
 ## One swing of a steel weapon; key: its line in core/arms.gd.
 static func _melee(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String, key: String) -> String:
 	var arm: Dictionary = Arms.ALL[key]
@@ -119,32 +130,35 @@ static func _melee(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: S
 	Tempo.spend_main(m, actor, interval)
 	actor.channel_until = 0
 	if to_rope and Arms.cuts(key) and _at_rope(m, actor):
-		m._hit_rope(actor, weapon, count, sides, bonus, key)
+		m._hit_rope(actor, weapon, count, sides, bonus, key, true)
 		return ""
 	if brace != "" and m.can_handle(actor, Map.BRACES[brace]["point"]):
-		m._hit_brace(actor, brace, weapon, count, sides, bonus, key)
+		m._hit_brace(actor, brace, weapon, count, sides, bonus, key, true)
 		return ""
 	if target != null and m.can_strike(actor, target):
-		var hit := Blows.strike(m, actor, target, weapon, count, sides, bonus, false, {"type": arm["harm"], "arm": key, "hand": true, "sneak": actor.kind == "rogue", "vex": Arms.masters(key, "vex")})
+		var options := {"type": arm["harm"], "arm": key, "hand": true, "sneak": actor.kind == "rogue", "vex": Arms.masters(key, "vex")}
+		var hit := Blows.strike(m, actor, target, weapon, count, sides, bonus, false, options)
 		if hit and Arms.masters(key, "sap") and target.in_fight():
 			target.sapped_until = m.tick + C.SAP_TICKS
 		if hit and Arms.masters(key, "cleave") and m.tick >= actor.cleave_at:
-			_cleave(m, actor, target, key)
+			_cleave(m, actor, target, key, options.get("clean", ""))
 		return ""
 	m.emit("whiff", {"actor": actor.id}.merged(Hand.tells(m, actor, {"hand": true})))
 	return ""
 
 
-## The great axe goes on into a second foe beside the first, without the arm's strength.
-static func _cleave(m: Node, actor: Actor, first: Actor, key: String) -> void:
+## The great axe goes on into a second foe beside the first, without the arm's strength. clean: how
+## the first was struck; led by the hand, the axe does not reach behind the back.
+static func _cleave(m: Node, actor: Actor, first: Actor, key: String, clean: String) -> void:
+	var arc := Reach.AROUND if clean == "" else Reach.ARC
 	var arm: Dictionary = Arms.ALL[key]
 	for id: int in m.actors:
 		var other: Actor = m.actors[id]
 		if other == first or not other.is_foe() or not other.in_fight() or Ailments.charmed_by(actor, other) \
-				or not Reach.within(other.position, first.position, other.radius + first.radius) or not m.can_touch(actor, other):
+				or not Reach.within(other.position, first.position, other.radius + first.radius) or not m.can_strike(actor, other, C.REACH, arc):
 			continue
 		actor.cleave_at = m.tick + C.RECKLESS_TICKS
-		Blows.strike(m, actor, other, arm["name"] + " с размаха", arm["dice"][0], arm["dice"][1], 0, false, {"type": arm["harm"], "arm": key, "follows": true})
+		Blows.strike(m, actor, other, arm["name"] + " с размаха", arm["dice"][0], arm["dice"][1], 0, false, {"type": arm["harm"], "arm": key, "follows": clean})
 		return
 
 
@@ -164,10 +178,10 @@ static func beast_blow(m: Node, actor: Actor, target: Actor, to_rope: bool, brac
 	var key: String = options.get("arm", "")
 	options.merge({"hand": true})
 	if to_rope and _at_rope(m, actor):
-		m._hit_rope(actor, weapon, dice_set[0], dice_set[1], dice_set[2], key)
+		m._hit_rope(actor, weapon, dice_set[0], dice_set[1], dice_set[2], key, options["hand"])
 		return 0
 	if brace != "" and m.can_handle(actor, Map.BRACES[brace]["point"]):
-		m._hit_brace(actor, brace, weapon, dice_set[0], dice_set[1], dice_set[2], key)
+		m._hit_brace(actor, brace, weapon, dice_set[0], dice_set[1], dice_set[2], key, options["hand"])
 		return 0
 	if target != null and m.can_strike(actor, target):
 		return int(Blows.strike(m, actor, target, weapon, dice_set[0], dice_set[1], dice_set[2], false, options))

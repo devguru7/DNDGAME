@@ -1,10 +1,12 @@
 extends RefCounted
-## The new way of fighting, on the server: whether a blow the player aims lands, and how well. Its
-## numbers and formulas are core/hand.gd, the other steps of the blow sim/blows.gd. Every
-## function takes the match.
+## The new way of fighting, on the server: whether a blow the player aims lands, on a body or on a
+## thing, and how well. Its numbers and formulas are core/hand.gd, the other steps of the blow
+## sim/blows.gd. Every function takes the match.
 
+const C := preload("res://core/config.gd")
 const Combat := preload("res://core/combat.gd")
 const Hand := preload("res://core/hand.gd")
+const Map := preload("res://core/map.gd")
 const Reach := preload("res://core/reach.gd")
 const Actor := preload("res://sim/actor.gd")
 const Ailments := preload("res://sim/ailments.gd")
@@ -13,9 +15,16 @@ const Powers := preload("res://sim/powers.gd")
 
 
 ## Whether this blow is the hand's to land. options "hand" is set by whoever swings where the
-## player points; what turns to its target by itself still throws the d20.
+## player points, "follows" by the same swing going on into a second foe: how cleanly it has met the
+## first. What turns to its target by itself still throws the d20.
 static func leads(m: Node, options: Dictionary) -> bool:
-	return m.combat == Combat.NEW and options.get("hand", false)
+	return m.combat == Combat.NEW and (options.get("hand", false) or options.get("follows", "") != "")
+
+
+## Whether a swing that has met the first foe so cleanly may go on into a second one: past the first it
+## is past everybody. In the old way the second blow is a throw of its own.
+static func goes_on(m: Node, clean: String) -> bool:
+	return m.combat != Combat.NEW or clean != ""
 
 
 ## Whether the client asks for a stroke there is; without the word it is a thrust. The old way does not look at it.
@@ -30,42 +39,65 @@ static func takes(m: Node, actor: Actor, at: Vector3, data: Dictionary) -> void:
 		actor.stroke = data.get("stroke", Hand.THRUST)
 
 
-## What to tell of the swing itself, whether it lands or not. options: "hand", or "follows" for
-## the same swing going on into a second foe, which still throws the d20.
+## What to tell of the swing itself, whether it lands or not.
 static func tells(m: Node, actor: Actor, options: Dictionary) -> Dictionary:
-	return {"stroke": actor.stroke} if m.combat == Combat.NEW and (options.get("hand", false) or options.get("follows", false)) else {}
+	return {"stroke": actor.stroke} if leads(m, options) else {}
 
 
 ## In place of Blows.decide, for the same fields of the blow. bonus: all there is to hit without the dice.
 static func decide(m: Node, blow: RefCounted, bonus: int) -> void:
 	var source: Actor = blow.source
 	var target: Actor = blow.target
-	var spare := _spare(m, blow, bonus)
-	var way := Hand.line(source.position, source.forward(), source.hand_at)
-	var off := Hand.aside(source.position, way, target.position)
-	var clean := Hand.judge(off, Hand.half(source.position, target.position, target.radius), spare, source.kind, int(target.stats["dex_save"]))
+	var clean: String = blow.options.get("follows", "")
+	if clean == "":
+		var met := _meets(source, target.position, target.radius, int(target.stats["dex_save"]), _spare(m, source, bonus, [blow.advantage, blow.disadvantage]))
+		clean = met["clean"]
+		blow.told["off"] = met["off"]
 	var armor := Powers.armor(m, target)
+	blow.options["clean"] = clean
 	blow.hit = clean != ""
 	blow.critical = blow.hit and (clean == "perfect" and target.open_until > m.tick or blow.near and target.under("felled"))
 	if blow.hit:
 		blow.share = Hand.SHARES[clean]
 		blow.hide = Hand.hide(armor)
 	# At arm's length cover is what it looks like: a wall between, and Reach.strikes has seen to that.
-	blow.told.merge({"clean": clean, "off": roundi(off), "ac": armor, "cover": 0, "hit": blow.hit, "crit": blow.critical, "share": blow.share, "hide": blow.hide}, true)
+	blow.told.merge({"clean": clean, "ac": armor, "cover": 0, "hit": blow.hit, "crit": blow.critical, "share": blow.share, "hide": blow.hide}, true)
 
 
-## Degrees forgiven to this blow beyond the body.
-static func _spare(m: Node, blow: RefCounted, bonus: int) -> float:
-	var blessing := (Hand.BLESSING if Powers.blessed(m, blow.source) else 0.0) - (Hand.BLESSING if Grimoire.baned(m, blow.source) else 0.0)
-	return Hand.grace(bonus + blessing, blow.advantage, blow.disadvantage)
+## In place of the d20 for a rope or a lock, see Blows.hit_thing: what to tell of the blow. It has an
+## armor like a body, but nothing opens it, so it is never critical. odds: [advantage, disadvantage].
+static func decide_thing(m: Node, actor: Actor, at: Vector3, armor: int, bonus: int, odds: Array[bool]) -> Dictionary:
+	var out := _meets(actor, at, Hand.THING, 0, _spare(m, actor, bonus, odds))
+	var hit: bool = out["clean"] != ""
+	return out.merged({"ac": armor, "hit": hit, "crit": false, "share": Hand.SHARES[out["clean"]] if hit else 100, "hide": Hand.hide(armor) if hit else 100})
 
 
-## For the player's screen, before the blow: whom the left button may soon strike at arm's length ->
-## [degrees forgiven, 1 with advantage, -1 with disadvantage]. Nothing is spent. A foe the hero
-## does not see is not in it: where exactly it stands must not be told.
+## How the blow the player has pointed passes what stands there: {"clean", "off": degrees from its middle}.
+static func _meets(source: Actor, at: Vector3, radius: float, dex: int, spare: float) -> Dictionary:
+	var off := Hand.aside(source.position, Hand.line(source.position, source.forward(), source.hand_at), at)
+	return {"clean": Hand.judge(off, Hand.half(source.position, at, radius), spare, source.kind, dex), "off": roundi(off)}
+
+
+## Degrees forgiven to a blow beyond the body itself. odds: [advantage, disadvantage].
+static func _spare(m: Node, source: Actor, bonus: int, odds: Array[bool]) -> float:
+	var blessing := (Hand.BLESSING if Powers.blessed(m, source) else 0.0) - (Hand.BLESSING if Grimoire.baned(m, source) else 0.0)
+	return Hand.grace(bonus + blessing, odds[0], odds[1])
+
+
+## For the player's screen, before the blow: what the left button may soon strike at arm's length, the
+## number of a foe, "rope" or the name of a brace -> [degrees forgiven, 1 with advantage, -1 with
+## disadvantage]. Nothing is spent. A foe the hero does not see is not in it: where exactly it stands
+## must not be told.
 static func foretells(m: Node, hero: Actor) -> Dictionary:
 	var out := {}
-	var options: Dictionary = m.Strikes.at_hand(m, hero) if m.combat == Combat.NEW and hero.can_act() else {}
+	if m.combat != Combat.NEW or not hero.can_act():
+		return out
+	if m.cargo == "intact" and Reach.near(hero.position, Vector3(C.ROPE_POINT.x, 0, C.ROPE_POINT.z), Hand.FORESEEN):
+		_foretell_thing(m, hero, "rope", out)
+	for id: String in Map.BRACES:
+		if m.mission.braces.get(id, 0) > 0 and Reach.thing(hero.position, Map.BRACES[id]["point"], Hand.FORESEEN):
+			_foretell_thing(m, hero, id, out)
+	var options: Dictionary = m.Strikes.at_hand(m, hero)
 	if options.is_empty():
 		return out
 	for foe: Actor in m.actors.values():
@@ -73,8 +105,15 @@ static func foretells(m: Node, hero: Actor) -> Dictionary:
 				or foe.hidden > 0 or not Ailments.sees(hero, foe):
 			continue
 		var blow: RefCounted = m.Blows.foreseen(m, hero, foe, options)
-		out[foe.id] = [_spare(m, blow, m.Blows.bonus_of(m, blow)), int(blow.advantage) - int(blow.disadvantage)]
+		out[foe.id] = [_spare(m, hero, m.Blows.bonus_of(m, blow), [blow.advantage, blow.disadvantage]), int(blow.advantage) - int(blow.disadvantage)]
 	return out
+
+
+static func _foretell_thing(m: Node, hero: Actor, what: String, out: Dictionary) -> void:
+	var options: Dictionary = m.Strikes.at_thing(hero, what == "rope")
+	if not options.is_empty():
+		var odds: Array[bool] = m.Blows.thing_odds(m, hero, false)
+		out[what] = [_spare(m, hero, m.Blows.thing_bonus(m, hero, options.get("arm", ""), false)[0], odds), int(odds[0]) - int(odds[1])]
 
 
 ## Whoever has just struck has not raised the arm again yet.

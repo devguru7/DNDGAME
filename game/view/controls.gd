@@ -234,7 +234,7 @@ func strike() -> void:
 ## The left button and the spell of the same name: one command for both. In the new way of
 ## fighting a blow at arm's length also says where it comes from.
 func attack(aim: Dictionary) -> void:
-	var data := {"target": aim.get("struck", aim["target"]), "rope": aim["rope"], "brace": aim["brace"], "aim": aim.get("at", aim["aim"])}
+	var data: Dictionary = view._aiming.wish(aim)
 	var stroke: String = view._aiming.stroke(aim)
 	if stroke != "":
 		data["stroke"] = stroke

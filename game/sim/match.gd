@@ -1118,8 +1118,9 @@ func _break_by_force(actor: Actor) -> String:
 	return ""
 
 
-func _hit_rope(actor: Actor, weapon: String, count: int, sides: int, bonus: int, arm := "") -> void:
-	rope_hp = maxi(0, rope_hp - Blows.hit_thing(self, actor, {"target": "rope"}, C.ROPE_AC, weapon, count, sides, bonus, arm))
+## by_hand: see Blows.hit_thing.
+func _hit_rope(actor: Actor, weapon: String, count: int, sides: int, bonus: int, arm := "", by_hand := false) -> void:
+	rope_hp = maxi(0, rope_hp - Blows.hit_thing(self, actor, {"target": "rope"}, C.ROPE_POINT, C.ROPE_AC, weapon, count, sides, bonus, arm, by_hand))
 	if rope_hp == 0:
 		break_rope(str(actor.stats["name"]))
 
@@ -1156,8 +1157,8 @@ func _burn() -> void:
 		burn_at = tick + C.BURN_TICKS
 
 
-func _hit_brace(actor: Actor, id: String, weapon: String, count: int, sides: int, bonus: int, arm := "") -> void:
-	var amount := Blows.hit_thing(self, actor, {"target": "brace", "brace": id}, C.BRACE_AC, weapon, count, sides, bonus, arm)
+func _hit_brace(actor: Actor, id: String, weapon: String, count: int, sides: int, bonus: int, arm := "", by_hand := false) -> void:
+	var amount := Blows.hit_thing(self, actor, {"target": "brace", "brace": id}, Map.BRACES[id]["point"], C.BRACE_AC, weapon, count, sides, bonus, arm, by_hand)
 	mission.damage_brace(self, id, amount, str(actor.stats["name"]))
 
 
