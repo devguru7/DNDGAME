@@ -2,6 +2,7 @@ extends RefCounted
 ## The words of the new way of fighting: what the blow under the crosshair would be, and what it
 ## was. The reckoning is core/hand.gd, the same the server asks.
 
+const C := preload("res://core/config.gd")
 const Conditions := preload("res://core/conditions.gd")
 const Hand := preload("res://core/hand.gd")
 
@@ -95,6 +96,19 @@ static func told(data: Dictionary) -> String:
 	if data["crit"]:
 		text += " · крит"
 	return text + " · броня КД %d %s" % [data["ac"], "не мешает" if data["hide"] == 100 else Hand.times(data["hide"])]
+
+
+## The same of a blow nobody has pointed: what part of the damage has come through and why.
+static func weighed(data: Dictionary) -> String:
+	if not data["hit"]:
+		return "мимо"
+	var text := "%sсила удара %d%% · КД %d" % ["крит · " if data["crit"] else "", data["chance"], data["ac"]]
+	return text if data["adv"] == data["dis"] else text + (" · преимущество" if data["adv"] else " · помеха")
+
+
+## What a setting of R is called; the careful ones mean another thing in the new way. way: a row of C.REACTIONS.
+static func answer(way: Array, new_way: bool) -> String:
+	return Hand.ANSWERS.get(way[2][0], way[1]) if new_way and way[0] in C.REACTIONS_CAREFUL else way[1]
 
 
 ## Over the target, see _verdict in game_view.gd.

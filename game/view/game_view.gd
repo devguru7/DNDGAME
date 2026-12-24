@@ -445,7 +445,7 @@ func _hide(id: int, element: String) -> String:
 
 
 func _dice(data: Dictionary) -> String:
-	var text := HandView.told(data) if data.has("clean") else "%d + %d = %d против КД %d · %s" % [data["face"], data["bonus"], data["face"] + data["bonus"], data["ac"],
+	var text := HandView.told(data) if data.has("clean") else HandView.weighed(data) if data.has("chance") else "%d + %d = %d против КД %d · %s" % [data["face"], data["bonus"], data["face"] + data["bonus"], data["ac"],
 		("крит" if data["crit"] else "попадание") if data["hit"] else "промах"]
 	if data.has("stroke"):
 		text = Hand.STROKES[data["stroke"]] + " · " + text
@@ -460,7 +460,7 @@ func _dice(data: Dictionary) -> String:
 		text += " · %dd%d выпало %s" % [data["faces"].size(), data["sides"], "+".join(faces)]
 		if data["damage_bonus"] != 0:
 			text += " + %d" % data["damage_bonus"]
-		text += (" · урон %d" if data.has("clean") else " = %d") % data["damage"]
+		text += (" · урон %d" if data.has("clean") or data.has("chance") else " = %d") % data["damage"]
 	return text
 
 
@@ -476,6 +476,8 @@ func _verdict(data: Dictionary) -> Array:
 		if data["crit"]:
 			return ["КРИТ -%d" % data["damage"], Color(1.0, 0.8, 0.2), 104]
 		return ["-%d" % data["damage"], Color(1.0, 0.35, 0.3), 72]
+	if data.has("chance"): # only a reflection stops such a blow, and "grim_guard" has said so
+		return ["", Color.WHITE, 64]
 	var total: int = data["face"] + data["bonus"]
 	if data.get("cover", 0) > 0 and data["face"] != 1 and total >= data["ac"] - data["cover"]:
 		return ["укрытие", Color(0.7, 0.85, 0.7), 64]
@@ -575,11 +577,14 @@ func _on_event(event: Dictionary) -> void:
 			else:
 				_sfx.play("swing" if _verdict(data)[0] == "мимо" else "block")
 			var word := _verdict(data)
-			_float_text(target, word[0], word[1], spot + Vector3(0, 0.6, 0), word[2])
+			if word[0] != "":
+				_float_text(target, word[0], word[1], spot + Vector3(0, 0.6, 0), word[2])
 		"whiff":
 			_swing(actor, data.get("move", ""), data.get("series", false), data.get("stroke", ""))
 			if actor == _my_id():
 				_hud.toast(("Удар шквала ушёл в воздух" if data.get("series", false) else "Не достали: подойдите ближе") if data.get("move", "") != "" else "Клинок не достал: подойдите ближе")
+			elif _aiming.new_way() and figures.has(actor) and C.MONSTERS.has(figures[actor].kind): # getting away is all there is against a foe
+				_float_text(actor, "мимо", Color(0.75, 0.8, 0.85), Vector3.ZERO, 64)
 			_sfx.play("swing")
 		"bolt":
 			_bolt(data["from"], data["to"])
@@ -878,7 +883,7 @@ func _on_event(event: Dictionary) -> void:
 			_sfx.play("bell" if data["success"] else "deny")
 		"retort":
 			_notes(actor, data["target"], Color(1.0, 0.5, 0.35), 2)
-			_hud.add_log("%s: острое слово, %s −%d %s" % [_who(actor), _who(data["target"]), data["extra"], "к урону" if data["damage"] else ("к броску · удар сбит" if data["success"] else "к броску · не помогло")])
+			_hud.add_log("%s: острое слово, %s −%d %s" % [_who(actor), _who(data["target"]), data["extra"], "к урону" if data["damage"] else "к точности · удар слабее" if data.has("weaker") else ("к броску · удар сбит" if data["success"] else "к броску · не помогло")])
 			_float_text(data["target"], "−%d" % data["extra"], Color(1.0, 0.7, 0.45))
 			_sfx.play("song_retort")
 		"mock":
@@ -2319,7 +2324,7 @@ func _reaction_name(state: Dictionary) -> String:
 	for entry: Array in C.REACTIONS[state["kind"]]:
 		if entry[0] == state["react"]:
 			var spent: bool = state["reaction_ready"] > _estimated_tick()
-			return "Реакция: %s%s" % [entry[1], " (восстанавливается)" if spent else ""]
+			return "Реакция: %s%s" % [HandView.answer(entry, _aiming.new_way()), " (восстанавливается)" if spent else ""]
 	return ""
 
 

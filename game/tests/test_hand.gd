@@ -360,7 +360,7 @@ func _critical() -> void:
 	t.groups_done += 1
 
 
-## Bless and Bane without their dice, and the blows no hand has pointed: they keep the d20.
+## Bless and Bane without their dice, and the hero's blows no hand has pointed: they keep the d20.
 func _by_itself() -> void:
 	var sim: Match = await _duel("monk")
 	var hero: Actor = sim.actors[1]
@@ -383,10 +383,10 @@ func _by_itself() -> void:
 	sim.Reactions.strike_leaving(sim, hero, guard)
 	told = _of(sim.take_events(), "attack")
 	t.check(told.size() == 1 and told[0]["data"].get("face", 0) == 15, "so does the blow at whoever leaves")
-	_dice(sim, [15, 4, 4])
+	_dice(sim, [4])
 	sim.Blows.strike(sim, guard, hero, "Удар стража", 1, 8, 3, false)
 	told = _of(sim.take_events(), "attack")
-	t.check(told[0]["data"].get("face", 0) == 15, "and the guard")
+	t.check(told[0]["data"]["hit"] and not told[0]["data"].has("face") and not told[0]["data"].has("clean"), "but not the guard, see test_unaimed")
 	_done(sim)
 	# The Horde Breaker goes on into a second foe the player has not pointed at.
 	sim = await _duel("ranger")

@@ -56,10 +56,15 @@ static func protect(m: Node, source: Actor, target: Actor) -> bool:
 
 ## Shield answers a blow that lands: by default only when +5 AC turns it aside.
 static func shield(m: Node, target: Actor, face: int, total: int, ac: int) -> bool:
+	return raise_shield(m, target, face != 20 and total < ac + C.SHIELD_AC)
+
+
+## worth: whether +5 AC would save whoever raises it.
+static func raise_shield(m: Node, target: Actor, worth: bool) -> bool:
 	if target.kind not in ["wizard", "sorcerer"] or not ready(m, target) or target.shield_until > m.tick:
 		return false
 	var circle := Powers.free_slot(target, 1, false)
-	if circle == 0 or not agrees(m, target, "shield", face != 20 and total < ac + C.SHIELD_AC):
+	if circle == 0 or not agrees(m, target, "shield", worth):
 		return false
 	target.slots[circle - 1] -= 1 # another creature's event: the slot lock does not apply
 	target.shield_until = m.tick + C.SHIELD_TICKS

@@ -27,6 +27,7 @@ const Powers := preload("res://sim/powers.gd")
 const Ranger := preload("res://sim/ranger.gd")
 const Reactions := preload("res://sim/reactions.gd")
 const Sorcerer := preload("res://sim/sorcerer.gd")
+const Unaimed := preload("res://sim/unaimed.gd")
 const Warlock := preload("res://sim/warlock.gd")
 
 
@@ -53,6 +54,7 @@ class Blow:
 	var critical := false
 	var share := 100 # percent of the damage: how clean the blow is
 	var hide := 100 # and what the armor lets through; both only in the new way of fighting
+	var chance := 1.0 # and there the part of the damage of a blow nobody points
 	# damage(), only after a hit
 	var total := 0
 	var trick := "" # of the rogue, for a part of the sneak attack
@@ -92,6 +94,8 @@ static func strike(m: Node, source: Actor, target: Actor, weapon: String, count:
 	blow.told.merge(Hand.tells(m, source, options))
 	if Hand.leads(m, options):
 		Hand.decide(m, blow, bonus_of(m, blow))
+	elif Unaimed.leads(m, source):
+		Unaimed.decide(m, blow, bonus_of(m, blow))
 	else:
 		decide(m, blow)
 	if blow.hit:
@@ -281,7 +285,7 @@ static func damage(m: Node, blow: Blow) -> void:
 		var gain := Powers.soak(m, target, Rules.total(m.dice_array(charm[1])), charm[2] if charm[2] != "" else harm) if charm[3] > 0 else -Rules.total(m.dice_array(charm[1]))
 		told.get_or_add("charms", []).append([charm[0], charm[1], charm[3]])
 		total = maxi(1 if total > 0 else 0, total + gain)
-	blow.total = Kindred.weaken(m, source, HandRules.dealt(total, blow.share, blow.hide))
+	blow.total = HandRules.weighed(Kindred.weaken(m, source, HandRules.dealt(total, blow.share, blow.hide)), blow.chance)
 	told["damage"] = blow.total
 	options["dealt"] = blow.total
 

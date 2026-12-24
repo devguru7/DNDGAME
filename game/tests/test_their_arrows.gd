@@ -72,7 +72,7 @@ func _heights() -> void:
 			var out := _fired(sim)
 			var theirs: bool = case[2] if mode == Combat.NEW else case[1] < 0.7
 			t.check(out[0] == [2 if theirs else 1], "%s, %.2f m higher, %.2f aside: struck %s" % [mode, case[0], case[1], out[0]])
-			t.check(_of(out[1], "arrow").size() == 1 and _of(out[1], "attack")[0]["data"].has("face"), "%s: one arrow; how it wounds is still a throw of the dice" % mode)
+			t.check(_of(out[1], "arrow").size() == 1 and _of(out[1], "attack")[0]["data"].has("face") == (mode == Combat.OLD), "%s: one arrow; whether it wounds is a throw of the dice only in the old way" % mode)
 		_done(sim)
 	var sim := await _post()
 	var hero: Actor = sim.actors[1]

@@ -46,6 +46,7 @@ func run(tree: SceneTree) -> void:
 		await _things(hero)
 		if kind == "fighter":
 			await _two(hero)
+			await _by_a_foe(hero)
 			await _old(hero)
 		await _leave()
 		_server._seats.clear()
@@ -342,6 +343,36 @@ func _shown(hero: Node) -> void:
 	sim.actors[OTHER].conc = {}
 	guard.open_until = 0
 	await _until(func() -> bool: return _client.snap["hand"].has(GUARD), 60)
+	t.groups_done += 1
+
+
+## A foe strikes: the journal says what part of the blow has come through and why, and in which way of fighting.
+func _by_a_foe(hero: Node) -> void:
+	var sim: Node = _server.sim
+	var guard: Node = sim.actors[GUARD]
+	for mode: String in [Combat.OLD, Combat.NEW]:
+		sim.combat = mode
+		await _until(func() -> bool: return _client.snap["combat"] == mode, 60)
+		hero.hp = hero.max_hp
+		guard.sapped_until = sim.tick + 9999
+		_view._hud._lines.clear()
+		sim.dice.script_faces([15, 15, 6] if mode == Combat.OLD else [6])
+		sim.Blows.strike(sim, guard, hero, "Удар стража", 1, 8, 3, false)
+		sim.emit("whiff", {"actor": GUARD})
+		await _until(func() -> bool: return "Удар стража" in "\n".join(_view._hud._lines), 60)
+		var line := "\n".join(_view._hud._lines)
+		var whole := int(sim.Powers.armor(sim, hero))
+		var part := Hand.chance(5, whole, false, true)
+		t.check(("сила удара %d%% · КД %d · помеха · 1d8 выпало 6 + 3 · урон %d" % [roundi(part * 100.0), whole, Hand.weighed(9, part)] in line) == (mode == Combat.NEW) and ("15 + 5 = 20 против КД" in line) == (mode == Combat.OLD), "%s: %s" % [mode, line])
+		var words: Array = _view._floats._piles.get(GUARD, {"words": []})["words"].map(func(word: Dictionary) -> String: return word["label"].text)
+		t.check(("мимо" in words) == (mode == Combat.NEW), "%s: over the foe whose blow you have left: %s" % [mode, words])
+		t.check(_view._reaction_name({"kind": "wizard", "react": "save", "reaction_ready": 0}) == "Реакция: Щит, если " + ("удар может свалить" if mode == Combat.NEW else "спасёт"), "%s: what R is set to" % mode)
+	sim.charms.append({"id": "mirror_image", "by": hero.id, "n": 1, "until": sim.tick + 9999, "targets": [hero.id], "at": Vector3.ZERO, "dir": Vector3.ZERO, "radius": 0.0, "pick": "", "left": 3})
+	sim.dice.script_faces([6, 6, 6])
+	sim.Blows.strike(sim, guard, hero, "Удар стража", 1, 8, 3, false)
+	sim.charms.clear()
+	await _until(func() -> bool: return "мимо · по отражению" in "\n".join(_view._hud._lines), 60)
+	t.check(_view._hud._lines[-1].ends_with("мимо · по отражению") and _view._floats._piles[hero.id]["words"].filter(func(word: Dictionary) -> bool: return word["label"].text == "отражение").size() == 1, "a blow into a reflection, said once: %s" % _view._hud._lines[-1])
 	t.groups_done += 1
 
 

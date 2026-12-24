@@ -12,6 +12,7 @@ const Spoken := preload("res://view/spoken.gd")
 const KinView := preload("res://view/kin_view.gd")
 const GearView := preload("res://view/gear_view.gd")
 const GrimoireView := preload("res://view/grimoire_view.gd")
+const HandView := preload("res://view/hand_view.gd")
 
 const MOUSE_SPEED := 0.0028
 const PRECISE_SPEED := 0.45 # of that with the right button down
@@ -392,7 +393,7 @@ func reaction() -> void:
 		if modes[i][0] == view._my_state()["react"]:
 			next = (i + 1) % modes.size()
 	view.client.send_command("react", {"mode": modes[next][0]})
-	view._hud.toast("R · " + str(modes[next][1]))
+	view._hud.toast("R · " + HandView.answer(modes[next], view._aiming.new_way()))
 
 
 func reserve() -> void:

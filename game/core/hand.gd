@@ -36,6 +36,16 @@ const TURN := 40.0
 ## arm: enough for whoever runs up between two snapshots.
 const FORESEEN := 3.0
 
+# --- a blow nobody points ------------------------------------------------------
+
+## A foe, and whoever follows a hero, throws no d20: whoever is still there when the blow comes is struck, and takes
+## as great a part of the damage as the chance to be hit would be by the rules, between these two. It is
+## (21 + the bonus - the armor) out of 20.
+const CHANCES := [0.05, 0.95]
+## Whoever answers a blow only when it is worth it does so against one that may bring somebody down: what the setting
+## is called then, by the word it answers with.
+const ANSWERS := {"shield": "Щит, если удар может свалить", "cut_save": "острое слово, если удар может свалить"}
+
 # --- where a blow comes from ---------------------------------------------------
 
 ## The blade goes where the mouse goes: to the right means a stroke from the left. It changes no
@@ -150,6 +160,19 @@ static func _hide(armor: int) -> Array:
 ## The whole damage of a blow by both percents, rounded down; a hit is never for nothing.
 static func dealt(total: int, share: int, hide_part: int) -> int:
 	return maxi(1, total * share * hide_part / 10000) if total > 0 else 0
+
+
+## The part of its damage a blow nobody points comes with. armor: with the cover, which is added to it.
+static func chance(bonus: float, armor: int, advantage: bool, disadvantage: bool) -> float:
+	var one := clampf((21.0 + bonus - armor) / 20.0, CHANCES[0], CHANCES[1])
+	if advantage == disadvantage:
+		return one
+	return 1.0 - (1.0 - one) * (1.0 - one) if advantage else one * one
+
+
+## So much of the damage, to the nearest whole number; a blow that has landed is never for nothing.
+static func weighed(total: int, part: float) -> int:
+	return maxi(1, roundi(total * part)) if total > 0 else 0
 
 
 ## "×0,8" for the screen.

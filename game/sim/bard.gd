@@ -70,20 +70,24 @@ static func lift(m: Node, actor: Actor, missing: int) -> int:
 
 # --- Cutting Words ---------------------------------------------------------
 
-## Takes a die off a foe's successful roll. margin: by how much it succeeded.
+## Takes a die off a foe's successful roll. margin: by how much it succeeded. mode "damage" takes it off the damage,
+## "blow" off a blow that is not rolled for, see sim/unaimed.gd: that only grows weaker.
 static func cut(m: Node, foe: Actor, margin: int, mode := "save") -> int:
 	if not foe.is_foe() or (mode == "save" and margin >= C.BARDIC_DIE):
 		return 0 # not even the best die would turn it
 	for bard: Actor in m.Powers._all(m):
 		if bard.kind != "bard" or bard.verses <= 0 or not m.Reactions.ready(m, bard) \
 				or bard.eye().distance_to(foe.eye()) > C.BARD_RANGE or not Ailments.sees(bard, foe) or not m.line_clear(bard.eye(), foe.eye()) \
-				or not m.Reactions.agrees(m, bard, "cut_" + mode):
+				or not m.Reactions.agrees(m, bard, "cut_" + ("save" if mode == "blow" else mode)):
 			continue
 		bard.verses -= 1
 		bard.hidden = 0
 		m.Reactions.spend(m, bard, "сбивает острым словом", foe.id)
 		var extra: int = m.dice.roll(C.BARDIC_DIE)
-		m.emit("retort", {"actor": bard.id, "target": foe.id, "extra": extra, "damage": mode == "damage", "success": mode == "damage" or extra > margin})
+		var told := {"actor": bard.id, "target": foe.id, "extra": extra, "damage": mode == "damage", "success": mode == "damage" or extra > margin}
+		if mode == "blow":
+			told["weaker"] = true
+		m.emit("retort", told)
 		return extra
 	return 0
 
