@@ -65,6 +65,12 @@ static func left(kind: String, weapon: String) -> String:
 	return str(held.get(weapon, "")) if held is Dictionary else str(held)
 
 
+## The key of what strikes at whoever walks away; "" when there is nothing, or something else is drawn.
+static func chase(kind: String, weapon: String) -> String:
+	var key: String = CHASE.get(kind, "")
+	return "" if LEFT.get(kind) is Dictionary and left(kind, weapon) != key else key
+
+
 ## A weapon, a fist included; "" and a spell are not.
 static func wields(key: String) -> bool:
 	return ALL.get(key, {}).has("by")

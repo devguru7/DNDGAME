@@ -234,19 +234,20 @@ static func _renew(m: Node, actor: Actor) -> String:
 
 ## Deflect Attacks: 1d10 + 9 off a blow or a shot. Returns what was taken off.
 static func deflect(m: Node, source: Actor, target: Actor, total: int, type: String) -> int:
-	if target.kind != "monk" or total <= 0 or type not in m.Powers.HARD or target.react not in ["all", "deflect"] or not m.Powers.can_react(m, target):
+	if target.kind != "monk" or total <= 0 or type not in m.Powers.HARD or not m.Reactions.ready(m, target) or not m.Reactions.agrees(m, target, "deflect"):
 		return 0
-	m.Powers.use_reaction(m, target, "отводит удар", source.id)
+	m.Reactions.spend(m, target, "отводит удар", source.id)
 	return mini(total, m.dice.roll(10) + C.DEFLECT)
 
 
 ## What was stopped entirely goes back for a focus point: to the attacker if it is near.
 static func give_back(m: Node, actor: Actor, source: Actor, ranged: bool, type: String) -> void:
-	if actor.react != "all" or actor.poise <= 0 or not actor.can_act():
+	if actor.poise <= 0 or not actor.can_act():
 		return
 	var far := C.RETURN_RANGE if ranged else C.REACH + source.radius
 	if not source.in_fight() or not source.is_foe() or Ailments.charmed_by(actor, source) or not Ailments.sees(actor, source) \
-			or actor.position.distance_to(source.position) > far or not m.line_clear(actor.eye(), source.eye()):
+			or actor.position.distance_to(source.position) > far or not m.line_clear(actor.eye(), source.eye()) \
+			or not m.Reactions.agrees(m, actor, "give_back"):
 		return
 	actor.poise -= 1
 	var roll: Dictionary = m.Powers.save(m, source, "dex", C.MONK_DC)
@@ -260,7 +261,7 @@ static func give_back(m: Node, actor: Actor, source: Actor, ranged: bool, type: 
 
 ## Slow Fall: what is left of the damage of a fall.
 static func soft_landing(m: Node, actor: Actor, amount: int) -> int:
-	if actor.kind != "monk" or not m.Powers.can_react(m, actor):
+	if actor.kind != "monk" or not m.Reactions.ready(m, actor) or not m.Reactions.agrees(m, actor, "soft_landing"):
 		return amount
-	m.Powers.use_reaction(m, actor, "смягчает падение")
+	m.Reactions.spend(m, actor, "смягчает падение")
 	return maxi(0, amount - C.SLOW_FALL)

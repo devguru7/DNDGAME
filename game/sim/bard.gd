@@ -74,12 +74,13 @@ static func cut(m: Node, foe: Actor, margin: int, mode := "save") -> int:
 	if not foe.is_foe() or (mode == "save" and margin >= C.BARDIC_DIE):
 		return 0 # not even the best die would turn it
 	for bard: Actor in m.Powers._all(m):
-		if bard.kind != "bard" or bard.react != mode or bard.verses <= 0 or not m.Powers.can_react(m, bard) \
-				or bard.eye().distance_to(foe.eye()) > C.BARD_RANGE or not Ailments.sees(bard, foe) or not m.line_clear(bard.eye(), foe.eye()):
+		if bard.kind != "bard" or bard.verses <= 0 or not m.Reactions.ready(m, bard) \
+				or bard.eye().distance_to(foe.eye()) > C.BARD_RANGE or not Ailments.sees(bard, foe) or not m.line_clear(bard.eye(), foe.eye()) \
+				or not m.Reactions.agrees(m, bard, "cut_" + mode):
 			continue
 		bard.verses -= 1
 		bard.hidden = 0
-		m.Powers.use_reaction(m, bard, "сбивает острым словом", foe.id)
+		m.Reactions.spend(m, bard, "сбивает острым словом", foe.id)
 		var extra: int = m.dice.roll(C.BARDIC_DIE)
 		m.emit("retort", {"actor": bard.id, "target": foe.id, "extra": extra, "damage": mode == "damage", "success": mode == "damage" or extra > margin})
 		return extra

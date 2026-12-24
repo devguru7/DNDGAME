@@ -635,7 +635,7 @@ func _blade() -> void:
 		found.append_array(_of(_steps(sim, 1), "reaction"))
 	t.check(found.size() == 1, "the blade strikes at the leaving: %s" % [found])
 	hero.weapon = "beam"
-	t.check(not Powers.guards_reach(sim, hero), "beams do not")
+	t.check(not sim.Reactions.guards_reach(sim, hero), "beams do not")
 	# The rope is cut by hand too.
 	hero.weapon = "blade"
 	_put(sim, HERO, Vector3(C.ROPE_POINT.x - 1.0, 0, C.ROPE_POINT.z), C.ROPE_POINT)

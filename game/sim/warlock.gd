@@ -440,15 +440,15 @@ static func second_held(m: Node, actor: Actor, first: Actor) -> Actor:
 
 ## Hellish Rebuke: whoever has just hurt the warlock burns for it.
 static func rebuke(m: Node, actor: Actor, source: Actor) -> void:
-	if actor.kind != "warlock" or actor.react not in ["low", "first"] or actor.slots[2] <= 0 or not m.Powers.can_react(m, actor) \
-			or not source.is_foe() or not source.in_fight() or (actor.react == "low" and actor.hp * 2 > actor.max_hp):
+	if actor.kind != "warlock" or actor.slots[2] <= 0 or not m.Reactions.ready(m, actor) or not source.is_foe() or not source.in_fight():
 		return
-	if Ailments.charmed_by(actor, source) or not Ailments.sees(actor, source) or actor.eye().distance_to(source.eye()) > C.REBUKE_RANGE or not m.line_clear(actor.eye(), source.eye()):
+	if Ailments.charmed_by(actor, source) or not Ailments.sees(actor, source) or actor.eye().distance_to(source.eye()) > C.REBUKE_RANGE or not m.line_clear(actor.eye(), source.eye()) \
+			or not m.Reactions.agrees(m, actor, "rebuke", actor.hp * 2 <= actor.max_hp):
 		return
 	actor.slots[2] -= 1
 	actor.pledged = true
 	actor.hidden = 0
-	m.Powers.use_reaction(m, actor, "возвращает боль пламенем", source.id)
+	m.Reactions.spend(m, actor, "возвращает боль пламенем", source.id)
 	var total := Rules.total(m.dice.rolls(C.REBUKE_DICE, 10))
 	var roll: Dictionary = m.Powers.save(m, source, "dex", C.SPELL_DC)
 	var amount: int = m.Powers.soak(m, source, Rules.half(total) if roll["saved"] else total, "fire")

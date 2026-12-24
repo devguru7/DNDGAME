@@ -484,11 +484,11 @@ static func savage(m: Node, source: Actor, type: String, spell: bool) -> bool:
 ## Stone's Endurance: less of any wound, as a reaction. Small wounds are let through.
 static func endure(m: Node, target: Actor, amount: int) -> int:
 	if not _line(target, "stone") or not target.kin_ready or left(target, "endure") <= 0 or target.hp <= 0 or amount < C.KIN_ENDURE_FROM \
-			or not target.can_act() or m.tick < target.reaction_ready_at:
+			or not m.Reactions.ready(m, target) or not m.Reactions.agrees(m, target, "endure"):
 		return amount
 	_count(target, "endure")
 	target.kin_ready = left(target, "endure") > 0
-	m.Powers.use_reaction(m, target, "терпит, как камень")
+	m.Reactions.spend(m, target, "терпит, как камень")
 	var held: int = mini(amount, m.dice.roll(12) + int(Kin.Skills.modifier(int(target.stats["abilities"]["con"]))))
 	m.emit("endure", {"actor": target.id, "held": held, "left": amount - held})
 	return amount - held
@@ -497,29 +497,27 @@ static func endure(m: Node, target: Actor, amount: int) -> int:
 ## Storm's Thunder and the Hellish Rebuke of the infernal: whoever hurt them pays for it.
 static func answer(m: Node, actor: Actor, source: Actor) -> void:
 	var gift: String = {"storm": "thunder", "infernal": "retort"}.get(actor.line if actor.form == "" else "", "")
-	if gift == "" or not actor.kin_ready or not source.is_foe() or not source.in_fight() or not actor.can_act() or m.tick < actor.reaction_ready_at:
+	if gift == "" or not actor.kin_ready or not source.is_foe() or not source.in_fight() or not m.Reactions.ready(m, actor):
 		return
 	if Ailments.charmed_by(actor, source) or not Ailments.sees(actor, source) or actor.eye().distance_to(source.eye()) > C.REBUKE_RANGE or not m.line_clear(actor.eye(), source.eye()):
 		return
-	var circle := 0
-	if left(actor, gift) > 0:
-		_count(actor, gift)
-	elif gift == "retort":
-		circle = m.Powers.free_slot(actor, 1, false)
-		if circle == 0:
-			return
-		actor.slots[circle - 1] -= 1 # in another's turn, like the Shield
-	else:
+	var own := left(actor, gift) > 0
+	var circle: int = m.Powers.free_slot(actor, 1, false) if gift == "retort" and not own else 0
+	if not own and circle == 0 or not m.Reactions.agrees(m, actor, "kin_answer"):
 		return
+	if own:
+		_count(actor, gift)
+	else:
+		actor.slots[circle - 1] -= 1 # in another's turn, like the Shield
 	actor.kin_ready = left(actor, gift) > 0
 	actor.hidden = 0
 	if gift == "thunder":
-		m.Powers.use_reaction(m, actor, "отвечает громом", source.id)
+		m.Reactions.spend(m, actor, "отвечает громом", source.id)
 		var loud: int = m.Powers.soak(m, source, m.dice.roll(8), "thunder")
 		m.emit("thunderclap", {"actor": actor.id, "target": source.id, "damage": loud})
 		m.hurt(source, loud, false)
 		return
-	m.Powers.use_reaction(m, actor, "возвращает боль пламенем", source.id)
+	m.Reactions.spend(m, actor, "возвращает боль пламенем", source.id)
 	var total: int = Rules.total(m.dice.rolls(maxi(2, circle + 1), 10))
 	var dc := Kin.dc(actor.stats["abilities"])
 	var roll: Dictionary = m.Powers.save(m, source, "dex", dc)

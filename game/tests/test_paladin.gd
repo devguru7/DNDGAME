@@ -153,7 +153,7 @@ func _smite_costs() -> void:
 	hero.face_towards(guard.position)
 	_ready_again(hero)
 	_dice(sim, [15, 4])
-	sim._strike_leaving(hero, guard)
+	sim.Reactions.strike_leaving(sim, hero, guard)
 	var after: Dictionary = _of(sim.take_events(), "attack")[0]["data"]
 	t.check(after["hit"] and not after.has("smite") and hero.smiting, "nor does a parting blow carry it: that is somebody else's turn")
 	# Going down lets go of it.

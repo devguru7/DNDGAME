@@ -76,7 +76,7 @@ func _limbs() -> void:
 		seen.append_array(_of(_series(sim, threes, "addle"), "attack").map(func(event: Dictionary) -> Dictionary: return event["data"]))
 		sim.take_events()
 		_dice(sim, threes)
-		sim._strike_leaving(hero, guard)
+		sim.Reactions.strike_leaving(sim, hero, guard)
 		seen.append(_of(sim.take_events(), "attack")[0]["data"])
 		return seen
 	guard.max_hp = 400
@@ -220,10 +220,10 @@ func _open_hand() -> void:
 	guard.hp = 44
 	guard.reaction_ready_at = 0
 	seen = _series(sim, [15, 1, 2], "addle")
-	t.check(guard.reaction_ready_at > sim.tick + 100 and not Powers.guards_reach(sim, guard), "an addled guard strikes nobody who leaves")
+	t.check(guard.reaction_ready_at > sim.tick + 100 and not sim.Reactions.guards_reach(sim, guard), "an addled guard strikes nobody who leaves")
 	guard.reaction_ready_at = sim.tick
 	sim.guard_attacks = true
-	t.check(Powers.guards_reach(sim, guard), "until its next round")
+	t.check(sim.Reactions.guards_reach(sim, guard), "until its next round")
 	_done(sim)
 	t.groups_done += 1
 
@@ -447,7 +447,7 @@ func _deflecting() -> void:
 		hero.reaction_ready_at = 0
 		hero.hp = 38
 		_dice(sim, [15, 8])
-		t.check(_strike(sim, guard, hero)["damage"] == 11 and Powers.guards_reach(sim, hero) == (mode == "attack"), "mode %s does not touch the blow" % mode)
+		t.check(_strike(sim, guard, hero)["damage"] == 11 and sim.Reactions.guards_reach(sim, hero) == (mode == "attack"), "mode %s does not touch the blow" % mode)
 	hero.react = "all"
 	Ailments.afflict(sim, hero, "stunned", GUARD, 60)
 	_dice(sim, [15, 8, 8])

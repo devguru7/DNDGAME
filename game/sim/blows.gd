@@ -22,6 +22,7 @@ const Paladin := preload("res://sim/paladin.gd")
 const Pets := preload("res://sim/pets.gd")
 const Powers := preload("res://sim/powers.gd")
 const Ranger := preload("res://sim/ranger.gd")
+const Reactions := preload("res://sim/reactions.gd")
 const Sorcerer := preload("res://sim/sorcerer.gd")
 const Warlock := preload("res://sim/warlock.gd")
 
@@ -124,7 +125,7 @@ static func circumstances(m: Node, blow: Blow) -> void:
 	if source.vex_until > m.tick and source.vex_target == target.id:
 		advantage = true
 		source.vex_until = 0
-	if source.is_foe() and not target.is_foe() and Powers.protect(m, source, target):
+	if source.is_foe() and not target.is_foe() and Reactions.protect(m, source, target):
 		disadvantage = true
 	var cover: int = Cover.behind(m.get_world_3d().direct_space_state, options["from"], target.position, target.tall / 1.8) if options.has("from") else cover_of(m, source, target, blow.ranged)
 	if cover == 2 and blow.ranged and Gear.has(source, "war_wand") and not Arms.wields(options.get("arm", "")): # half cover does not stop its owner's spells
@@ -152,7 +153,7 @@ static func decide(m: Node, blow: Blow) -> void:
 	face = last["face"]
 	to_hit += last["extra"]
 	var hit := Rules.attack_hits(face, to_hit, armor)
-	if hit and target.is_hero() and Powers.shield(m, target, face, face + to_hit, armor):
+	if hit and target.is_hero() and Reactions.shield(m, target, face, face + to_hit, armor):
 		armor = Powers.armor(m, target) + blow.cover
 		hit = Rules.attack_hits(face, to_hit, armor)
 	if hit and not target.is_foe() and face != 20:
@@ -197,7 +198,7 @@ static func damage(m: Node, blow: Blow) -> void:
 		total += Rules.total(extra)
 	if not target.is_foe():
 		total = maxi(0, total - Bard.cut(m, source, 0, "damage"))
-	if target.is_hero() and Powers.dodges(m, source, target):
+	if target.is_hero() and Reactions.dodges(m, source, target):
 		total = Rules.half(total)
 		told["dodged"] = true
 	var turned := Monk.deflect(m, source, target, total, blow.type)

@@ -158,7 +158,7 @@ func _behind() -> void:
 		var arm: Dictionary = Arms.ALL[Arms.CHASE[cls]]
 		_stand(sim, 1.2)
 		sim.dice.script_faces([19, 3])
-		sim._strike_leaving(hero, guard)
+		sim.Reactions.strike_leaving(sim, hero, guard)
 		var data := _told(sim, "attack")
 		t.check(data["weapon"] == ("Нога" if cls == "monk" else arm["name"]) + " вдогонку" and data["sides"] == arm["dice"][1] and data["damage_bonus"] == arm["dice"][2] and data["bonus"] == arm.get("to_hit", hero.stats["attack"]),
 			"%s: %s at the back: %s" % [cls, Arms.text(Arms.CHASE[cls]), data])
@@ -258,7 +258,7 @@ func _known() -> void:
 	for case: Array in [["fighter", "longsword", "mace_1"], ["priest", "mace", "longsword_1"], ["rogue", "shortsword", "shortbow_1"], ["bard", "dagger", "mace_1"], ["ranger", "scimitar", "shortsword_1"]]:
 		var sim := await _party(case[0])
 		_stand(sim, 1.2)
-		var behind := func() -> void: sim._strike_leaving(sim.actors[HERO], sim.actors[GUARD])
+		var behind := func() -> void: sim.Reactions.strike_leaving(sim, sim.actors[HERO], sim.actors[GUARD])
 		sim.actors[GUARD].stats["ac"] = 1
 		t.check(_gain(sim, behind, [FINE.get(case[1], case[2])]) == ([1, 1] if FINE.has(case[1]) else [0, 0]) and _gain(sim, behind, [case[2]]) == [0, 0], "%s: the same weapon at the back" % case[1])
 		sim.get_parent().queue_free()

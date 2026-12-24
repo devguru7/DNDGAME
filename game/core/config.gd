@@ -190,21 +190,27 @@ const CLASS_HINTS := {
 	"warlock": "лучи в разные цели, сглаз и тьма, в которой видит только он",
 }
 
-## What R offers each class; the first entry is the default.
+## What R offers each class; the first entry is the default. The third part is what the creature answers
+## with in this setting: the words sim/reactions.gd and the files of the classes ask by.
 const REACTIONS := {
-	"fighter": [["all", "прикрыть или ударить уходящего"], ["protect", "только прикрывать"], ["attack", "только бить уходящих"], ["off", "выключена"]],
-	"wizard": [["save", "Щит, если спасёт"], ["first", "Щит при первом попадании"], ["off", "выключена"]],
-	"rogue": [["all", "уклониться или ударить уходящего"], ["dodge", "только уклоняться"], ["attack", "только бить уходящих"], ["off", "выключена"]],
-	"priest": [["off", "булава на поясе"], ["on", "булава в руке: бить уходящих"]],
-	"barbarian": [["all", "ударить уходящего"], ["off", "выключена"]],
-	"bard": [["save", "острое слово, если отведёт удар"], ["damage", "острое слово против урона"], ["attack", "кинжал: бить уходящих"], ["off", "выключена"]],
-	"druid": [["all", "ударить уходящего посохом или зубами"], ["off", "выключена"]],
-	"monk": [["all", "отвести и вернуть удар или бить уходящего"], ["deflect", "только отводить, сосредоточение беречь"], ["attack", "только бить уходящих"], ["off", "выключена"]],
-	"paladin": [["all", "ударить уходящего"], ["off", "выключена"]],
-	"ranger": [["all", "ударить уходящего, пока в руках клинки"], ["off", "выключена"]],
-	"sorcerer": [["save", "Щит, если спасёт"], ["first", "Щит при первом попадании"], ["off", "выключена"]],
-	"warlock": [["low", "возмездие, когда HP меньше половины"], ["first", "возмездие за первый же урон"], ["attack", "клинок: бить уходящих"], ["off", "выключена"]],
+	"fighter": [["all", "прикрыть или ударить уходящего", ["protect", "leaving"]], ["protect", "только прикрывать", ["protect"]], ["attack", "только бить уходящих", ["leaving"]], ["off", "выключена", []]],
+	"wizard": [["save", "Щит, если спасёт", ["shield"]], ["first", "Щит при первом попадании", ["shield"]], ["off", "выключена", []]],
+	"rogue": [["all", "уклониться или ударить уходящего", ["dodge", "leaving"]], ["dodge", "только уклоняться", ["dodge"]], ["attack", "только бить уходящих", ["leaving"]], ["off", "выключена", []]],
+	"priest": [["off", "булава на поясе", []], ["on", "булава в руке: бить уходящих", ["leaving"]]],
+	"barbarian": [["all", "ударить уходящего", ["leaving"]], ["off", "выключена", []]],
+	"bard": [["save", "острое слово, если отведёт удар", ["cut_save"]], ["damage", "острое слово против урона", ["cut_damage"]], ["attack", "кинжал: бить уходящих", ["leaving"]], ["off", "выключена", []]],
+	"druid": [["all", "ударить уходящего посохом или зубами", ["leaving"]], ["off", "выключена", []]],
+	"monk": [["all", "отвести и вернуть удар или бить уходящего", ["deflect", "give_back", "leaving"]], ["deflect", "только отводить, сосредоточение беречь", ["deflect"]], ["attack", "только бить уходящих", ["leaving"]], ["off", "выключена", []]],
+	"paladin": [["all", "ударить уходящего", ["leaving"]], ["off", "выключена", []]],
+	"ranger": [["all", "ударить уходящего, пока в руках клинки", ["leaving"]], ["off", "выключена", []]],
+	"sorcerer": [["save", "Щит, если спасёт", ["shield"]], ["first", "Щит при первом попадании", ["shield"]], ["off", "выключена", []]],
+	"warlock": [["low", "возмездие, когда HP меньше половины", ["rebuke"]], ["first", "возмездие за первый же урон", ["rebuke"]], ["attack", "клинок: бить уходящих", ["leaving"]], ["off", "выключена", []]],
 }
+## In these settings nothing is spent on an answer that is not worth it.
+const REACTIONS_CAREFUL := ["save", "low"]
+## Reactions that no setting names, they come with a thing, a kind or a spell. false: silent only while
+## the setting is "off". true: answer even then, they have a switch of their own.
+const REACTIONS_ANY := {"evade": false, "feather": false, "soft_landing": false, "endure": true, "kin_answer": true}
 
 const SPELL_DC := 15
 const SLOTS := [4, 3, 2] # circles I, II, III

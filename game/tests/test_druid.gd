@@ -235,7 +235,7 @@ func _teeth() -> void:
 	guard.moving = true
 	_dice(sim, [18, 2])
 	sim.take_events()
-	sim._opportunity_attacks(before)
+	sim.Reactions.step(sim, before)
 	blow = _of(sim.take_events(), "attack")[0]["data"]
 	t.check(blow["weapon"].begins_with("Укус") and blow["bonus"] == 4 and blow["damage"] == 4 and druid.reaction_ready_at > sim.tick, "teeth answer a retreat")
 	# In the own shape a staff does: a plain blow without the magic of the spells.
@@ -245,7 +245,7 @@ func _teeth() -> void:
 	before = {DRUID: druid.position, GUARD: guard.position}
 	guard.position += Vector3(2, 0, 0)
 	_dice(sim, [14, 5])
-	sim._opportunity_attacks(before)
+	sim.Reactions.step(sim, before)
 	blow = _of(sim.take_events(), "attack")[0]["data"]
 	t.check(blow["weapon"].begins_with("Посох") and blow["bonus"] == 3 and blow["damage"] == 5, "the staff strikes with +3, not with +7")
 	# The bear: two blows, one action.
@@ -637,7 +637,7 @@ func _stray() -> void:
 	druid.position += Vector3(-3, 0, 0)
 	druid.moving = true
 	guard.reaction_ready_at = 0
-	sim._opportunity_attacks(before)
+	sim.Reactions.step(sim, before)
 	t.check(guard.reaction_ready_at == 0, "and does not strike at it")
 	druid.position = guard.position + Vector3(-1.4, 0, 0)
 	druid.face_towards(guard.position)

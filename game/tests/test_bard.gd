@@ -316,7 +316,7 @@ func _cutting() -> void:
 	# The dagger instead of words.
 	bard.react = "attack"
 	bard.reaction_ready_at = 0
-	t.check(Powers.guards_reach(sim, bard), "with the dagger out the bard watches who leaves")
+	t.check(sim.Reactions.guards_reach(sim, bard), "with the dagger out the bard watches who leaves")
 	_done(sim)
 	t.groups_done += 1
 

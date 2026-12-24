@@ -174,7 +174,7 @@ func _judge(sim: Match, foe: Actor, wanted: Dictionary) -> void:
 	_clean(sim, foe)
 	hero.position = HIGH + Vector3(1.2, 0, 0)
 	sim.dice.script_faces([19, 3, 3])
-	sim._chase(foe, hero)
+	sim.Reactions.strike_leaving(sim, foe, hero)
 	data = _hit(sim.take_events())
 	t.check([data["faces"].size(), data["sides"], data["damage_bonus"]] == wanted["dice"] and hero.struck_by == move["harm"], "%s: the same dice at the back" % label)
 	# The master's own hand finds a target just as far.

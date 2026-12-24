@@ -450,7 +450,7 @@ func _boots() -> void:
 	guard.position = Vector3(-8, 0, -1.5)
 	sim.take_events()
 	_dice(sim, [19, 2])
-	sim._strike_leaving(guard, hero)
+	sim.Reactions.strike_leaving(sim, guard, hero)
 	var blow := _told(sim, "attack")
 	t.check(blow.size() == 1 and blow[0]["data"]["face"] == 2, "the worse of two: %s" % [blow])
 	t.check(sim._chased == 0, "and only then")

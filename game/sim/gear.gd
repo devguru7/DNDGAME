@@ -479,10 +479,10 @@ static func dress(m: Node, actor: Actor) -> bool:
 ## Ring of Evasion: a failed Dexterity save becomes a success for a reaction and a charge.
 ## H keeps it back, like inspiration.
 static func evades(m: Node, actor: Actor) -> bool:
-	if not has(actor, "ring_evasion") or not actor.use_inspiration or not m.Powers.can_react(m, actor):
+	if not has(actor, "ring_evasion") or not actor.use_inspiration or not m.Reactions.ready(m, actor):
 		return false
 	var ring := _carried(m, actor, "ring_evasion", true)
-	if ring.is_empty():
+	if ring.is_empty() or not m.Reactions.agrees(m, actor, "evade"):
 		return false
 	ring["left"] -= 1
 	actor.reaction_ready_at = m.tick + C.ROUND

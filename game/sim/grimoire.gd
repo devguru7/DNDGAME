@@ -1326,13 +1326,14 @@ static func feather(m: Node, fallen: Actor) -> bool:
 	for other: Actor in m.Powers._all(m):
 		if not other.is_hero() or not G.ROOM.has(other.kind) or "feather_fall" not in G.ready(other.kind, other.studied) or other.form != "":
 			continue
-		var able: bool = m.Powers.can_react(m, other) if other != fallen else other.hp > 0 and not other.under("no_act") and m.tick >= other.reaction_ready_at and other.react != "off"
+		var able: bool = m.Reactions.ready(m, other) if other != fallen else other.hp > 0 and not other.under("no_act") and m.tick >= other.reaction_ready_at
 		var circle: int = m.Powers.free_slot(other, 1, false)
-		if not able or circle == 0 or hushed(m, other) or other != fallen and other.position.distance_to(fallen.position) > float(G.ALL["feather_fall"]["range"]) + 6.0:
+		if not able or circle == 0 or hushed(m, other) or other != fallen and other.position.distance_to(fallen.position) > float(G.ALL["feather_fall"]["range"]) + 6.0 \
+				or not m.Reactions.agrees(m, other, "feather"):
 			continue
 		other.slots[circle - 1] -= 1
 		other.sealed = true
-		m.Powers.use_reaction(m, other, "шепчет «Падение пёрышком»", fallen.id)
+		m.Reactions.spend(m, other, "шепчет «Падение пёрышком»", fallen.id)
 		m.emit("grim_guard", {"spell": "feather_fall", "actor": fallen.id, "source": other.id})
 		fallen.feathered = true
 		return true

@@ -101,7 +101,7 @@ func _grip_and_hold() -> void:
 		fighter.grappling = hands[1]
 		_dice(sim, [15, 5])
 		sim.take_events()
-		sim._strike_leaving(fighter, guard)
+		sim.Reactions.strike_leaving(sim, fighter, guard)
 		t.check(_of(sim.take_events(), "attack")[0]["data"]["sides"] == hands[2], "at the back, grip \"%s\", holding %d: 1d%d" % hands)
 	fighter.grip = "two"
 	fighter.grappling = 100
@@ -157,10 +157,10 @@ func _grip_and_hold() -> void:
 	# No shield, no protection.
 	fighter.reaction_ready_at = 0
 	_put(sim, 2, fighter.position + Vector3(0, 0, 1.0))
-	t.check(not Powers.protect(sim, guard, sim.actors[2]), "protecting needs the shield")
+	t.check(not sim.Reactions.protect(sim, guard, sim.actors[2]), "protecting needs the shield")
 	_ready_again(fighter)
 	_skill(sim, 1, 6)
-	t.check(fighter.grip == "" and Powers.protect(sim, guard, sim.actors[2]), "with the shield back it works")
+	t.check(fighter.grip == "" and sim.Reactions.protect(sim, guard, sim.actors[2]), "with the shield back it works")
 	_done(sim)
 	t.groups_done += 1
 

@@ -12,6 +12,7 @@ const Dice := preload("res://core/dice.gd")
 const Blows := preload("res://sim/blows.gd")
 const Strikes := preload("res://sim/strikes.gd")
 const Threats := preload("res://sim/threats.gd")
+const Reactions := preload("res://sim/reactions.gd")
 const Arena := preload("res://sim/arena.gd")
 const Actor := preload("res://sim/actor.gd")
 const Brain := preload("res://sim/brain.gd")
@@ -1334,69 +1335,6 @@ func _effect_damage(target: Actor) -> void:
 	hurt(target, amount, false)
 
 
-## One strike at whoever walks out of reach, before they cross the line.
-func _opportunity_attacks(before: Dictionary) -> void:
-	for attacker_id: int in before:
-		var attacker: Actor = actors.get(attacker_id)
-		if attacker == null or not Powers.guards_reach(self, attacker):
-			continue
-		for mover_id: int in before:
-			var mover: Actor = actors.get(mover_id)
-			if mover == null or mover.rider != 0 or mover.is_foe() == attacker.is_foe() or not mover.moving or not mover.in_fight() \
-					or not Ailments.sees(attacker, mover) or Ailments.charmed_by(attacker, mover) or mover.hidden > 0 or mover.stray or mover.disengage_until > tick:
-				continue
-			var from: Vector3 = before[mover_id]
-			if not Reach.near(attacker.position, from, mover.radius) or Reach.within(attacker.position, mover.position, mover.radius):
-				continue
-			var after := mover.position
-			mover.position = from
-			if not line_clear(attacker.eye(), mover.eye()):
-				mover.position = after
-				continue
-			_strike_leaving(attacker, mover)
-			if mover.in_fight():
-				mover.position = after
-			break
-
-
-func _strike_leaving(attacker: Actor, mover: Actor) -> void:
-	_chased = mover.id if mover.heels_until > tick else 0
-	_chase(attacker, mover)
-	_chased = 0
-
-
-func _chase(attacker: Actor, mover: Actor) -> void:
-	Powers.use_reaction(self, attacker, "бьёт уходящего", mover.id)
-	attacker.face_towards(mover.position)
-	if attacker.kind == "druid" and attacker.form != "":
-		var beast: Dictionary = Druid.Forms.ALL[attacker.form]
-		Blows.strike(self, attacker, mover, beast["weapon"] + " вдогонку", beast["dice"][0], beast["dice"][1], beast["dice"][2], false, {"type": beast["harm"]})
-		return
-	if not Arms.CHASE.has(attacker.kind): # a monster
-		var dice_set: Array = attacker.move("attack")["dice"]
-		Blows.strike(self, attacker, mover, "Удар вдогонку", dice_set[0], dice_set[1], dice_set[2], false)
-		return
-	var key: String = Arms.CHASE[attacker.kind]
-	var arm: Dictionary = Arms.ALL[key]
-	var weapon: String = arm["name"]
-	# A smite is a bonus action, and those belong to one's own turn: hence "reaction".
-	var options := {"type": arm["harm"], "arm": key, "reaction": true, "sneak": attacker.kind == "rogue", "vex": Arms.masters(key, "vex")}
-	if arm.has("to_hit"):
-		options["to_hit"] = arm["to_hit"]
-	match attacker.kind:
-		"warlock":
-			options["type"] = attacker.wound
-		"monk":
-			weapon = Monk.MOVES[-1][1]
-			options.merge({"move": Monk.MOVES[-1][0], "series": true})
-	if not Blows.strike(self, attacker, mover, weapon + " вдогонку", arm["dice"][0], Arms.sides(key, attacker.grip, attacker.grappling), arm["dice"][2], false, options):
-		return
-	if Arms.masters(key, "sap") and mover.in_fight():
-		mover.sapped_until = tick + C.SAP_TICKS
-	if attacker.kind == "monk":
-		Monk.landed(self, attacker, mover)
-
-
 # --- clock -------------------------------------------------------------------
 
 func step() -> void:
@@ -1426,7 +1364,7 @@ func step() -> void:
 	if phase != "running":
 		return
 	_drag(before)
-	_opportunity_attacks(before)
+	Reactions.step(self, before)
 	Ranger.tread(self, before)
 	Ranger.leave_tracks(self)
 	for actor_id: int in ids:

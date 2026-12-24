@@ -172,7 +172,7 @@ func _blades() -> void:
 		sim.gm_body = 0
 		t.check(blows.size() == (1 if weapon == "sword" else 0), "a bow threatens nobody who walks away, a blade does: %s" % weapon)
 	hero.react = "off"
-	t.check(not Powers.guards_reach(sim, hero), "and the reaction can be put away")
+	t.check(not sim.Reactions.guards_reach(sim, hero), "and the reaction can be put away")
 	# The rope.
 	_put(sim, HERO, C.ROPE_POINT * Vector3(1, 0, 1) + Vector3(-0.8, 0, 0))
 	hero.face_towards(C.ROPE_POINT)

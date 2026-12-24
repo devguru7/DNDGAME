@@ -462,7 +462,7 @@ func _arms() -> void:
 	_again(sim)
 	_dice(sim, [15, 4, 4])
 	_cast(sim, "shocking_grasp", {"target": GUARD})
-	t.check(guard.reaction_ready_at == sim.tick + C.ROUND and not Powers.guards_reach(sim, guard), "a shocked guard does not strike whoever leaves")
+	t.check(guard.reaction_ready_at == sim.tick + C.ROUND and not sim.Reactions.guards_reach(sim, guard), "a shocked guard does not strike whoever leaves")
 	_done(sim)
 
 	sim = await _with("druid", ["shillelagh", "flame_blade", "produce_flame"])
@@ -812,7 +812,7 @@ func _minds() -> void:
 	t.check(_cast(sim, "slow", at) == "" and Powers.armor(sim, guard) == armor - 2, "slow: two points of armour")
 	sim.step()
 	_dice(sim, [10])
-	t.check(guard.mired and not Powers.guards_reach(sim, guard) and Powers.save(sim, guard, "dex", 15)["bonus"] == int(guard.stats["dex_save"]) - 2, "half the pace, no blows out of turn")
+	t.check(guard.mired and not sim.Reactions.guards_reach(sim, guard) and Powers.save(sim, guard, "dex", 15)["bonus"] == int(guard.stats["dex_save"]) - 2, "half the pace, no blows out of turn")
 	_dice(sim, [20])
 	_step(sim, C.ROUND)
 	sim.step()
