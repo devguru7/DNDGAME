@@ -85,12 +85,14 @@ func _answers(hero: Node) -> void:
 		t.check(not _bar().visible, "there is nothing left to block")
 		await _until(func() -> bool: return _question().left < 0.45, 60)
 		t.check(_question().visible and _view.figures[GUARD]._windup > 0.0, "the arm of the guard is still up: %.2f, %.2f left" % [_view.figures[GUARD]._windup, _question().left])
+		_client._last_message = {}
 		_tap_r()
+		t.check(not _client._last_message.is_empty(), "answered as the key goes down, not as it is let go")
 		_tap_r(false)
 		_client._last_message = {}
 		_tap_r()
 		_tap_r(false)
-		t.check(_client._last_message.is_empty() and _view._controls.ruling < 0.0, "a second press on the same question sends nothing")
+		t.check(_client._last_message.is_empty() and _view._controls.waiting.is_empty(), "a second press on the same question sends nothing")
 		await _over()
 		await _frames(4)
 		t.check(hero.reaction_ready_at > 0 and hero.slots[0] == 3 and _told("attack")[0]["data"]["chance"] == ask["then"], "the Shield is up, and as much comes through as was said: %s" % [_told("attack")])
@@ -116,13 +118,14 @@ func _settings(hero: Node) -> void:
 	t.check("по подсказке" in _view._reaction_name(_view._my_state()), _view._reaction_name(_view._my_state()))
 	for row: Array in C.REACTIONS["wizard"] + [Hand.ASK_WAY]:
 		_tap_r()
-		_view._controls.hold_rule(Hand.RULE_AFTER / 2)
-		t.check(_view._controls.ruling > 0.0, "not yet")
-		_view._controls.hold_rule(Hand.RULE_AFTER / 2 + 0.01)
+		_view._controls.hold_on(Hand.RULE_AFTER / 2)
+		t.check(_view._controls.waiting[KEY_R]["tap"] == "react", "not yet")
+		_view._controls.hold_on(Hand.RULE_AFTER / 2 + 0.01)
 		_tap_r(false)
 		t.check(await _until(func() -> bool: return HandView.chosen(_view._my_state(), true) == row[0], 60) and hero.asks == (row[0] == Hand.ASK), "%s: on the server too" % row[0])
 		t.check(HandView.answer(row, true) in _view._hud._toast.text, "it is said which: " + _view._hud._toast.text)
 	_tap_r()
+	t.check(_view._controls.waiting.has(KEY_R), "pressed before anybody asks")
 	_tap_r(false)
 	await _frames(2)
 	t.check(hero.asks and _view._hud._toast.text.begins_with("Сейчас отвечать не на что"), "a tap after it is only a tap: " + _view._hud._toast.text)
@@ -149,7 +152,7 @@ func _without(hero: Node) -> void:
 	hero.react = "save"
 	await _frames(6)
 	_tap_r()
-	t.check(await _until(func() -> bool: return hero.react == "first", 60) and _view._controls.ruling < 0.0, "at once: " + hero.react)
+	t.check(await _until(func() -> bool: return hero.react == "first", 60) and _view._controls.waiting.is_empty(), "at once: " + hero.react)
 	_tap_r(false)
 	hero.reaction_ready_at = 0
 	_server.sim.actors[GUARD].attack_ready_at = 0

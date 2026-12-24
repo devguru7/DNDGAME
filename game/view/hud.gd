@@ -140,7 +140,7 @@ func _arrange() -> void:
 	if not _covered and _own != "":
 		if _asked_own != [_own, side]: # it changes once a second, not every frame
 			_asked_own = [_own, side]
-			_shown_own = Fit.column(_own, _self, side, "ещё %d — Tab")
+			_shown_own = Fit.column(_own, _self, side, "ещё %d — " + Settings.key_name("sheet"))
 		var own := Fit.write(_self, _shown_own, side, INF, [_self.get_theme_font_size("font_size")])
 		top -= own.y
 		Fit.put(_self, Vector2(Fit.EDGE, top), own)

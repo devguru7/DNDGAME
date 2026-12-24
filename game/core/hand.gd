@@ -90,6 +90,8 @@ const UNASKED := ["feather", "soft_landing"]
 ## The setting of R that is there only in the new way, and the first one in it: the player answers, key by key.
 const ASK := "ask"
 const ASK_WAY := [ASK, "по подсказке", []]
+## A key with a second action on it (Settings.HOLDS): let go sooner than in so many seconds it was a short press.
+const HOLD_AFTER := 0.25
 ## R held so many seconds goes over to the next setting, and on every so many more.
 const RULE_AFTER := 0.5
 

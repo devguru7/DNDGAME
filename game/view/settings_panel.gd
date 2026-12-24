@@ -7,6 +7,7 @@ const VoicePanel := preload("res://view/voice_panel.gd")
 signal closed
 
 var _waiting := "" # the action whose new key is awaited
+var _refused := false # the last key pressed for it will not do
 var _buttons: Dictionary = {}
 var _refresh: Array[Callable] = []
 var _voice: VoicePanel
@@ -61,16 +62,12 @@ func _init() -> void:
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(list)
 	for action: String in Settings.ACTIONS:
-		var button := Button.new()
-		button.focus_mode = Control.FOCUS_NONE
-		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.pressed.connect(func() -> void:
-			_waiting = action
-			_names())
-		list.add_child(button)
-		_buttons[action] = button
+		_bound(list, action)
+	_head(list, "Ещё в новом бою: та же клавиша, но держать")
+	for action: String in Settings.HOLDS:
+		_bound(list, action)
 	var hint := Label.new()
-	hint.text = "Мышь: левая — удар, правая — точное наведение,\nсредняя — метка союзникам. Esc, Enter и F3 не меняются."
+	hint.text = "Мышь: левая — удар, правая — точное наведение (в новом\nбою коротко — блок, держать — наведение), средняя —\nметка союзникам. Esc, Enter и F3 не меняются."
 	hint.add_theme_font_size_override("font_size", 13)
 	keys.add_child(hint)
 	_voice = VoicePanel.new()
@@ -85,6 +82,18 @@ func _init() -> void:
 		_names())
 	_button(row, "Готово", close)
 	visible = false
+
+
+func _bound(list: Control, action: String) -> void:
+	var button := Button.new()
+	button.focus_mode = Control.FOCUS_NONE
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.pressed.connect(func() -> void:
+		_waiting = action
+		_refused = false
+		_names())
+	list.add_child(button)
+	_buttons[action] = button
 
 
 func _head(parent: Control, text: String) -> void:
@@ -135,7 +144,11 @@ func _change(name: String, value: Variant) -> void:
 
 func _names() -> void:
 	for action: String in _buttons:
-		_buttons[action].text = "%s — %s" % [Settings.ACTIONS[action][0], "нажмите клавишу…" if action == _waiting else Settings.key_name(action)]
+		var held := Settings.HOLDS.has(action)
+		var now := ("держать " if held else "") + Settings.key_name(action)
+		if action == _waiting:
+			now = "эта занята, нажмите другую…" if _refused else "нажмите клавишу…"
+		_buttons[action].text = "%s — %s" % [(Settings.HOLDS if held else Settings.ACTIONS)[action][0], now]
 
 
 func open() -> void:
@@ -162,7 +175,9 @@ func _input(event: InputEvent) -> void:
 		if _waiting == "":
 			close()
 		_waiting = ""
-	elif _waiting != "" and Settings.bind(_waiting, event.physical_keycode):
-		_waiting = ""
-		Settings.store()
+	elif _waiting != "":
+		_refused = not Settings.bind(_waiting, event.physical_keycode)
+		if not _refused:
+			_waiting = ""
+			Settings.store()
 	_names()

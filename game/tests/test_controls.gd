@@ -9,6 +9,8 @@ const View := preload("res://view/game_view.gd")
 const Controls := preload("res://view/controls.gd")
 const Settings := preload("res://view/settings.gd")
 const Main := preload("res://main.gd")
+const Combat := preload("res://core/combat.gd")
+const Hand := preload("res://core/hand.gd")
 
 const GUARD := 100
 const KEEPER := 102
@@ -30,6 +32,8 @@ const PRESSES := [
 	["wizard", "book", false, "book"], ["wizard", "drop", false, ["drop", {}]],
 	["master", "release", false, ["release", {}]], ["master", "skill1", false, ["wave", {}]], ["master", "director", false, "director"], ["master", "tools", false, "tools"],
 ]
+## What is held down in the new way of fighting: [the action, as above, the key it is on, how long it takes].
+const HOLDS := [["rule", ["react", {}], KEY_R, Hand.RULE_AFTER], ["swap", "shoulder", KEY_V, Hand.HOLD_AFTER]]
 ## What waits until the menu is closed, and what waits for the start.
 const UNDER_MENU_NOT := ["skill1", "skill2", "skill3", "skill4", "book1", "book2", "book3", "book4", "gift", "item", "potion", "grip", "dodge", "use", "force", "mercy", "react", "reserve", "drop",
 	"propose", "chat", "magic", "bag", "book", "outfit"]
@@ -60,12 +64,24 @@ var _world: SubViewport
 
 func run(tree: SceneTree) -> void:
 	t = tree
+	var usual := Settings.path
+	Settings.path = "user://keys-test-%d.cfg" % OS.get_process_id()
 	Settings.reset_keys()
 	Settings.pages["wizard"] = {"keys": BOOK, "picks": {}}
 	_table()
+	_letters()
+	_layouts()
 	for who: String in ["fighter", "wizard", "master"]:
 		await _open(who)
 		_presses(who)
+		_sim.combat = Combat.NEW
+		_presses(who)
+		if who == "fighter":
+			_holds()
+		_sim.combat = Combat.OLD
+		_show()
+		if who == "fighter":
+			_at_once()
 		if who == "wizard":
 			_places()
 		elif who == "fighter":
@@ -73,12 +89,14 @@ func run(tree: SceneTree) -> void:
 		await _close()
 	Settings.reset_keys()
 	Settings.pages.clear()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.path))
+	Settings.path = usual
 
 
 func _table() -> void:
 	var asked := Controls.DEEDS.keys() + Controls.STEERING
 	asked.sort()
-	var bound := Settings.ACTIONS.keys()
+	var bound := Settings.ACTIONS.keys() + Settings.HOLDS.keys()
 	bound.sort()
 	t.check(asked == bound, "every key of the settings does something, and everything a key does can be bound: %s and %s" % [bound, asked])
 	var fixed := Controls.FIXED.keys()
@@ -96,7 +114,126 @@ func _table() -> void:
 		t.check(deed["when"] in ["any", "free", "play", "hero", "fight", "master"], "%s: when it may" % action)
 		t.check(n == 0 or not numbers.has(deed["n"]), "%s: a number of its own" % action)
 		numbers[deed.get("n", action)] = true
-		t.check(PRESSES.any(func(row: Array) -> bool: return row[1] == action), "%s: is pressed below" % action)
+		t.check(not deed.has("first") or takes.get(deed["first"], -1) == 0, "%s: what is asked first is there" % action)
+		t.check(PRESSES.any(func(row: Array) -> bool: return row[1] == action) or HOLDS.any(func(row: Array) -> bool: return row[0] == action), "%s: is pressed below" % action)
+	for action: String in Settings.ACTIONS:
+		t.check((action in Settings.WHOLE) == (action in Controls.STEERING or Controls.DEEDS[action].has("up")), "%s: whether its key is needed whole" % action)
+	for action: String in Settings.HOLDS:
+		t.check(Settings.ACTIONS.has(Settings.HOLDS[action][1]) and not Settings.HOLDS[action][1] in Settings.WHOLE and not Controls.DEEDS[action].has("up"), "%s: may be held on that key" % action)
+	t.groups_done += 1
+
+
+## No line names a key by its letter: the player may have moved it. The server writes the action in braces.
+func _letters() -> void:
+	var letter := RegEx.create_from_string("\\(([A-HJ-Z]|Tab)\\)|Shift\\+[0-9A-Z]|[Пп]робел(ом)?[^\"]")
+	var braces := RegEx.create_from_string("\\{([a-z]+[0-9]?)\\}")
+	var quoted := RegEx.create_from_string("\"[^\"]*\"")
+	var named := 0
+	var wrong: Array[String] = []
+	for sub: String in ["core/", "sim/", "view/"]:
+		for file in DirAccess.get_files_at("res://" + sub):
+			if not file.ends_with(".gd"):
+				continue
+			for line: String in FileAccess.get_file_as_string("res://" + sub + file).split("\n"):
+				if line.strip_edges().begins_with("#"):
+					continue
+				for found: RegExMatch in quoted.search_all(line):
+					var text := found.get_string()
+					if letter.search(text) != null and text != "\"Держать под рукой (Q)\"": # the bag's own key
+						wrong.append("%s%s: %s" % [sub, file, text])
+					var said := braces.search(text)
+					if said != null and sub != "view/":
+						named += 1
+						if not Settings.ACTIONS.has(said.get_string(1)):
+							wrong.append("%s%s, no such action: %s" % [sub, file, text])
+	t.check(wrong.is_empty() and named >= 5, "no key is named by its letter, the server names %d actions: %s" % [named, wrong])
+	Settings.bind("use", KEY_F9)
+	t.check(Settings.spelled("режьте ({use}), Shift+{skill4}, {what}, 100%") == "режьте (F9), Shift+4, {what}, 100%", "its own key is put in: %s" % Settings.spelled("режьте ({use}), Shift+{skill4}, {what}, 100%"))
+	Settings.reset_keys()
+	t.groups_done += 1
+
+
+## In both ways of fighting: no key with two things on one gesture, nothing without a key, and what is held down is not on a key
+## that is needed whole. "" when it is so.
+func _clash() -> String:
+	for new_way: bool in [false, true]:
+		var taken := {}
+		for action: String in Settings.ACTIONS:
+			if new_way and action in Settings.OLD_ONLY:
+				continue
+			var code := Settings.key(action)
+			if code == 0 or code in Settings.FIXED or taken.has(code) or Settings.action_of(code, new_way) != action:
+				return "%s: %s is on %s" % [action, taken.get(code, ""), Settings.key_name(action)]
+			taken[code] = action
+		if new_way:
+			var under := {}
+			for action: String in Settings.HOLDS:
+				var code := Settings.key(action)
+				if code == 0 or code in Settings.FIXED or under.has(code) or taken.get(code, "") in Settings.WHOLE or Settings.hold_of(code) != action:
+					return "%s held on %s, with %s and %s" % [action, Settings.key_name(action), under.get(code, ""), taken.get(code, "")]
+				under[code] = action
+	return ""
+
+
+func _keys() -> Dictionary:
+	var out := {}
+	for action: String in Settings.ACTIONS.keys() + Settings.HOLDS.keys():
+		out[action] = Settings.key(action)
+	return out
+
+
+## However the player moves the keys about, and after a restart too.
+func _layouts() -> void:
+	t.check(_clash() == "", "the usual keys: " + _clash())
+	Settings.bind("eyes", KEY_1)
+	t.check(Settings.key("swap") == KEY_1 and Settings.key("skill1") == KEY_V and _clash() == "", "what is held goes with its key when a key that is needed whole comes: %s" % _clash())
+	var before := _keys()
+	t.check(not Settings.bind("swap", KEY_W) and not Settings.bind("swap", KEY_ESCAPE) and _keys() == before, "nothing is held on the key of walking")
+	t.check(Settings.bind("swap", KEY_R) and Settings.key("rule") == KEY_1 and Settings.key("react") == KEY_R and _clash() == "", "two that are held change places: %s" % _clash())
+	t.check(Settings.bind("swap", KEY_F9) and Settings.hold_of(KEY_R) == "" and _clash() == "", "or one lies on a free key: %s" % _clash())
+	Settings.bind("use", KEY_F9)
+	t.check(Settings.key("swap") == KEY_E and Settings.action_of(KEY_Q) == "shoulder" and Settings.action_of(KEY_Q, true) == "", "and gives it up like any other; Q is free in the new way")
+	Settings.reset_keys()
+
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 25
+	var actions := _keys().keys()
+	var codes := range(KEY_0, KEY_9 + 1) + range(KEY_A, KEY_Z + 1) + [KEY_F6, KEY_F9, KEY_SPACE, KEY_SHIFT, KEY_CTRL, KEY_TAB, KEY_ENTER]
+	var wrong := ""
+	for i in 400:
+		var action: String = actions[dice.randi() % actions.size()]
+		var code: int = codes[dice.randi() % codes.size()]
+		if Settings.bind(action, code) and Settings.key(action) != code:
+			wrong = "%s is not on %s" % [action, OS.get_keycode_string(code)]
+		if wrong == "":
+			wrong = _clash()
+		if wrong == "" and i % 20 == 0:
+			var made := _keys()
+			Settings.store()
+			Settings.restore()
+			if _keys() != made:
+				wrong = "after a restart %s, not %s" % [_keys(), made]
+		if wrong != "":
+			wrong = "%d, %s to %s: %s" % [i, action, OS.get_keycode_string(code), wrong]
+			break
+	t.check(wrong == "", "four hundred changes at random: " + wrong)
+
+	# A file of an older build knows nothing of the held ones; a damaged one says nonsense.
+	for case: Array in [[{}, KEY_K, KEY_R], [{"swap": KEY_W}, KEY_K, KEY_R], [{"swap": KEY_R}, KEY_K, KEY_R], [{"swap": "V", "rule": KEY_ESCAPE}, KEY_K, KEY_R], [{"swap": KEY_F9}, KEY_F9, KEY_R]]:
+		Settings.reset_keys()
+		Settings.bind("eyes", KEY_K)
+		Settings.store()
+		var file := ConfigFile.new()
+		file.load(Settings.path)
+		if file.has_section("holds"):
+			file.erase_section("holds")
+		for action: String in case[0]:
+			file.set_value("holds", action, case[0][action])
+		file.save(Settings.path)
+		Settings.restore()
+		t.check(Settings.key("eyes") == KEY_K and Settings.key("swap") == case[1] and Settings.key("rule") == case[2] and _clash() == "", "held in the file %s: %s and %s, %s" % [case[0], Settings.key_name("swap"), Settings.key_name("rule"), _clash()])
+	Settings.reset_keys()
+	Settings.store()
 	t.groups_done += 1
 
 
@@ -168,6 +305,16 @@ func _key(code: int, down: bool, shift := false) -> void:
 	_view._unhandled_input(event)
 
 
+## The key held down for so long, and what has left by the end of it.
+func _hold(code: int, seconds: float) -> Array:
+	_client.said = []
+	_key(code, true)
+	_view._process(seconds)
+	_key(code, false)
+	_view._process(0.01)
+	return _client.said
+
+
 ## A tap of the key, and what has left for the server by the end of it.
 func _tap(code: int, shift := false) -> Array:
 	_client.said = []
@@ -202,8 +349,11 @@ func _tidy() -> void:
 ## The usual key does it, another key does it after the player has moved it there, and the old
 ## one no longer does. Under the menu and before the start it is as the lists above say.
 func _presses(who: String) -> void:
+	var new_way: bool = _sim.combat == Combat.NEW
 	for row: Array in PRESSES.filter(func(one: Array) -> bool: return one[0] == who):
 		var action: String = row[1]
+		if new_way and action in ["react", "shoulder"]: # see _holds
+			continue
 		_sim.phase = "lobby" if action == "outfit" else "running"
 		_show()
 		for own: bool in [false, true]:
@@ -233,6 +383,91 @@ func _presses(who: String) -> void:
 		Settings.reset_keys()
 	_sim.phase = "running"
 	_show()
+	t.groups_done += 1
+
+
+## In the new way a key does one thing let go at once and another held down, on the usual key and on the player's own.
+func _holds() -> void:
+	_sim.phase = "running"
+	_show()
+	var side := _view._shoulder
+	t.check(_tap(KEY_Q).is_empty() and _hold(KEY_Q, 1.0).is_empty() and _view._shoulder == side, "nothing is on Q yet")
+	for row: Array in HOLDS:
+		for own: bool in [false, true]:
+			if own:
+				Settings.bind(row[0], KEY_F9)
+				var old := _screen()
+				t.check(_hold(row[2], 1.0).is_empty() and (_screen() == old) == (row[0] == "rule") and _view._shoulder == old["shoulder"], "%s: nothing is held on the old key, it acts at once: %s" % [row[0], _screen()])
+				_tidy()
+			var code := Settings.key(row[0])
+			for enough: bool in [false, true]:
+				var before := _screen()
+				var said := _hold(code, row[3] + (0.02 if enough else -0.02))
+				var after := _screen()
+				var changed := after.keys().filter(func(what: String) -> bool: return after[what] != before[what])
+				var what := "%s, own key %s, %s: sent %s, changed %s" % [row[0], own, "held" if enough else "let go early", said, changed]
+				if not enough: # its short neighbour, if there is one
+					t.check(said.is_empty() and changed == (["eyes"] if row[0] == "swap" and not own else []), what)
+				elif row[1] is String:
+					t.check(said.is_empty() and changed == [row[1]], what)
+				else:
+					t.check(said.size() == 1 and said[0][0] == row[1][0], what)
+				_tidy()
+		Settings.reset_keys()
+	# How it goes on, and what stops it.
+	var eyes := _view._first
+	side = _view._shoulder
+	_client.said = []
+	_key(KEY_V, true)
+	_key(KEY_R, true)
+	for seconds: float in [Hand.HOLD_AFTER, Hand.HOLD_AFTER, Hand.HOLD_AFTER, Hand.HOLD_AFTER]:
+		_view._process(seconds + 0.01)
+	_key(KEY_V, false)
+	_key(KEY_R, false)
+	t.check(_view._shoulder == -side and _view._first == eyes and _client.said.size() == 2, "two keys at once: the shoulder once, the settings on and on: %s" % [_client.said])
+	for stop: String in ["ask", "focus"]:
+		_client.said = []
+		_view._hud._toast_text = ""
+		_key(KEY_V, true)
+		_key(KEY_R, true)
+		if stop == "ask":
+			_view._hud.open_ask("?", "?")
+		else:
+			_view._notification(MainLoop.NOTIFICATION_APPLICATION_FOCUS_OUT)
+		_view._process(1.0)
+		_view._hud.close_ask()
+		_key(KEY_V, false)
+		_key(KEY_R, false)
+		t.check(_view._shoulder == -side and _view._first == eyes and _client.said.is_empty() and _view._hud._toast_text == "", "%s lets go of the keys: %s" % [stop, _client.said])
+	_view._shoulder = side
+	# Alone on its key the short press answers as it goes down; what the server says of a key names the player's own.
+	Settings.bind("rule", KEY_F9)
+	_key(KEY_R, true)
+	t.check(_view._hud._toast_text.contains("Держите F9"), "said at once, with the key it is on: " + _view._hud._toast_text)
+	_key(KEY_R, false)
+	Settings.reset_keys()
+	Settings.bind("use", KEY_F9)
+	_client.command_answered.emit(false, "подойдите и режьте ({use})")
+	t.check(_view._hud._toast_text == "подойдите и режьте (F9)", "a refusal: " + _view._hud._toast_text)
+	Settings.reset_keys()
+	t.groups_done += 1
+
+
+## In the old way a key acts as it goes down, however long it is held.
+func _at_once() -> void:
+	_sim.phase = "running"
+	_show()
+	var eyes := _view._first
+	var side := _view._shoulder
+	_client.said = []
+	_key(KEY_V, true)
+	_key(KEY_R, true)
+	t.check(_view._first != eyes and _client.said.size() == 1 and _client.said[0][0] == "react", "at once: %s" % [_client.said])
+	_view._process(2.0)
+	_key(KEY_V, false)
+	_key(KEY_R, false)
+	t.check(_view._first != eyes and _view._shoulder == side and _client.said.size() == 1, "and nothing more: %s" % [_client.said])
+	_view._first = eyes
 	t.groups_done += 1
 
 

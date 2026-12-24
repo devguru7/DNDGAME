@@ -281,7 +281,7 @@ static func _wisp(m: Node, actor: Actor, mark: Dictionary) -> String:
 
 static func _bow(m: Node, actor: Actor, mark: Dictionary) -> String:
 	if mark["rope"]:
-		return "Стрелой верёвку не перебить: подойдите и режьте (E)"
+		return "Стрелой верёвку не перебить: подойдите и режьте ({use})"
 	if actor.arrows <= 0:
 		return "Стрелы кончились"
 	var arm: Dictionary = Arms.ALL["shortbow"]

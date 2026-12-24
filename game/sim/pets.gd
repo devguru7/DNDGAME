@@ -255,14 +255,14 @@ static func order(m: Node, actor: Actor, pets: Array, word: String, target: Acto
 	if word not in ["attack", "heel", "stay", "go", "special"]:
 		return "Такого приказа нет"
 	if kind == "hound" and pets[0].hp <= 0:
-		return "%s лежит без сил: подойдите и перевяжите (E)" % pets[0].stats["name"]
+		return "%s лежит без сил: подойдите и перевяжите ({use})" % pets[0].stats["name"]
 	var near := pets.filter(func(pet: Actor) -> bool: return actor.position.distance_to(pet.position) <= float(facts["range"]))
 	if near.is_empty():
 		return "Слишком далеко: слышит до " + G.metres(facts["range"])
 	if word == "special":
 		return _special(m, actor, near[0], target, at)
 	if near[0].rider != 0:
-		return "Верхом он слушается поводьев: сперва спешьтесь (E)"
+		return "Верхом он слушается поводьев: сперва спешьтесь ({use})"
 	if word == "attack" and (target == null or not target.is_foe() or not target.in_fight()):
 		return "Наведите на врага"
 	if word == "attack" and not Ailments.sees(actor, target):

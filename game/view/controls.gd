@@ -23,6 +23,8 @@ const SHOWN_FIRST := 0.15 # seconds a place is shown before a quick tap spends a
 ## action -> {"when": see _may, "down": the function for the key going down, "up": for the key let
 ## go, whatever is open by then, "n": the number both of them get, "shift": "down" also gets
 ## whether Shift is held}. The keys that are asked every frame instead are in STEERING.
+## A key with something held on it (Settings.HOLDS) waits to be let go before its short press acts, unless "first", asked
+## as it goes down, has already found what to do. "after": how long the key is held, "again": it goes on every so long.
 const DEEDS := {
 	"skill1": {"when": "free", "down": "ability", "up": "let_go", "n": 1, "shift": true},
 	"skill2": {"when": "free", "down": "ability", "up": "let_go", "n": 2, "shift": true},
@@ -38,10 +40,10 @@ const DEEDS := {
 	"potion": {"when": "hero", "down": "potion"}, "grip": {"when": "hero", "down": "grip"},
 	"dodge": {"when": "free", "down": "dodge"}, "use": {"when": "play", "down": "hand", "shift": true},
 	"force": {"when": "play", "down": "tear"}, "mercy": {"when": "play", "down": "mercy"},
-	"react": {"when": "hero", "down": "reaction", "up": "reaction_over"}, "reserve": {"when": "hero", "down": "reserve"},
+	"react": {"when": "hero", "first": "answer", "down": "reaction"}, "rule": {"when": "hero", "down": "next_rule", "after": Hand.RULE_AFTER, "again": true}, "reserve": {"when": "hero", "down": "reserve"},
 	"drop": {"when": "hero", "down": "let_spell_go"}, "propose": {"when": "fight", "down": "propose"},
 	"book": {"when": "play", "down": "book"}, "bag": {"when": "play", "down": "bag"},
-	"eyes": {"when": "any", "down": "eyes"}, "shoulder": {"when": "any", "down": "shoulder"},
+	"eyes": {"when": "any", "down": "eyes"}, "shoulder": {"when": "any", "down": "shoulder"}, "swap": {"when": "any", "down": "shoulder"},
 	"sheet": {"when": "any", "down": "sheet"}, "outfit": {"when": "any", "down": "outfit"}, "chat": {"when": "free", "down": "chat"},
 	"release": {"when": "master", "down": "release"}, "director": {"when": "master", "down": "director"}, "tools": {"when": "master", "down": "tools"},
 }
@@ -52,8 +54,7 @@ const FIXED := {KEY_ESCAPE: "escape", KEY_F3: "meter", KEY_ENTER: "ready", KEY_K
 var view: Node
 var precise := false # the right button: a closer look, a slower mouse and no running
 var pressed_for := -1.0 # seconds the right button is down in the new way, -1 when it is not
-var ruling := -1.0 # seconds R is down in the new way with nothing to answer, -1 when it is not
-var ruled := false # and it has changed the setting since
+var waiting: Dictionary = {} # key -> {"tap", "hold": actions, "for": seconds it is down, "shift"}: not yet known which of the two it is
 var held := 0 # the ability whose place is being shown
 var held_alt := false
 var held_for := 0.0
@@ -81,7 +82,9 @@ func _press(event: InputEventKey) -> void:
 	if view._hud.asking() or view._typing():
 		return
 	var code := event.physical_keycode
-	var action := Settings.action_of(code)
+	var new_way: bool = view._aiming.new_way()
+	var action := Settings.action_of(code, new_way)
+	var hold_too := Settings.hold_of(code) if new_way else ""
 	if view._hud.dressing() and action != "outfit" and code != KEY_ESCAPE:
 		return
 	if _may("play") and (view._magic.key(event) or view._abyss.key(event)):
@@ -91,14 +94,26 @@ func _press(event: InputEventKey) -> void:
 		return
 	if FIXED.has(code):
 		call(FIXED[code])
-	elif DEEDS.has(action) and _may(DEEDS[action]["when"]):
+	elif hold_too == "":
+		_act(action, event.shift_pressed)
+	elif not (DEEDS.has(action) and DEEDS[action].has("first") and _may(DEEDS[action]["when"]) and call(DEEDS[action]["first"])):
+		waiting[code] = {"tap": action, "hold": hold_too, "for": 0.0, "shift": event.shift_pressed}
+
+
+func _act(action: String, shift: bool) -> void:
+	if DEEDS.has(action) and _may(DEEDS[action]["when"]):
 		var deed: Dictionary = DEEDS[action]
 		var words: Array = [deed["n"]] if deed.has("n") else []
-		callv(deed["down"], words + [event.shift_pressed] if deed.has("shift") else words)
+		callv(deed["down"], words + [shift] if deed.has("shift") else words)
 
 
 func _release(event: InputEventKey) -> void:
-	var deed: Dictionary = DEEDS.get(Settings.action_of(event.physical_keycode), {})
+	if waiting.has(event.physical_keycode):
+		var pressed: Dictionary = waiting[event.physical_keycode]
+		waiting.erase(event.physical_keycode)
+		_act(pressed["tap"], pressed["shift"])
+		return
+	var deed: Dictionary = DEEDS.get(Settings.action_of(event.physical_keycode, view._aiming.new_way()), {})
 	if deed.has("up"):
 		callv(deed["up"], [deed["n"]] if deed.has("n") else [])
 
@@ -212,6 +227,20 @@ func drop_held() -> void:
 	view._marker.finish()
 
 
+## Every frame: a key held long enough is no short press any more. A page that takes the letters lets go of them all.
+func hold_on(delta: float) -> void:
+	if view._hud.asking() or view._typing() or view._hud.dressing():
+		waiting.clear()
+	for code: int in waiting.keys():
+		var pressed: Dictionary = waiting[code]
+		var deed: Dictionary = DEEDS[pressed["hold"]]
+		pressed["for"] += delta
+		if pressed["for"] >= deed.get("after", Hand.HOLD_AFTER):
+			pressed["tap"] = ""
+			pressed["for"] = 0.0 if deed.get("again", false) else -INF
+			_act(pressed["hold"], pressed["shift"])
+
+
 ## Every frame: the right button held long enough brings the look closer.
 func look_closer(delta: float) -> void:
 	if pressed_for >= 0.0:
@@ -233,7 +262,7 @@ func act_held(delta: float) -> void:
 func forget() -> void:
 	precise = false
 	pressed_for = -1.0
-	ruling = -1.0
+	waiting.clear()
 	drop_held()
 	magic_down = false
 
@@ -420,36 +449,23 @@ func mercy() -> void:
 	view.client.send_command("mercy", {"value": not view._my_state().get("mercy", false)})
 
 
-## R. In the new way it answers what is asked on the screen, and held down it goes through the settings, as one press does in
-## the old way.
+## R. In the new way it answers what is asked on the screen; the settings are on the same key held down, see next_rule. In
+## the old way one press goes through them.
 func reaction() -> void:
 	if not view._aiming.new_way():
 		next_rule()
-		return
+	elif not answer() and _may("fight"):
+		view._hud.toast("Сейчас отвечать не на что. Держите %s, чтобы сменить настройку" % Settings.key_name("rule"))
+
+
+## Whether there was something to answer.
+func answer() -> bool:
 	var asked: int = view._hud.answer_bar.press()
-	if asked != 0:
-		var blow: Dictionary = view._aiming.chased() # at whoever leaves: it goes where the player points
-		view.client.send_command("answer", {"id": asked}.merged({} if blow.is_empty() else {"aim": blow["at"], "stroke": view._aiming.swept()}))
-	else:
-		ruling = 0.0
-		ruled = false
-
-
-func reaction_over() -> void:
-	if ruling >= 0.0 and not ruled and _may("fight"):
-		view._hud.toast("Сейчас отвечать не на что. Держите %s, чтобы сменить настройку" % Settings.key_name("react"))
-	ruling = -1.0
-
-
-## Every frame: R held long enough takes the next setting, and the next.
-func hold_rule(delta: float) -> void:
-	if ruling < 0.0 or not _may("hero"):
-		return
-	ruling += delta
-	if ruling >= Hand.RULE_AFTER:
-		ruling = 0.0
-		ruled = true
-		next_rule()
+	if asked == 0:
+		return false
+	var blow: Dictionary = view._aiming.chased() # at whoever leaves: it goes where the player points
+	view.client.send_command("answer", {"id": asked}.merged({} if blow.is_empty() else {"aim": blow["at"], "stroke": view._aiming.swept()}))
+	return true
 
 
 func next_rule() -> void:

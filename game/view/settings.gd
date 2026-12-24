@@ -22,10 +22,17 @@ const ACTIONS := {
 	"potion": ["Зелье лечения", KEY_5], "item": ["Предмет под рукой (Shift — другой)", KEY_6], "bag": ["Сумка и снаряжение", KEY_I], "grip": ["Сменить хват (воин)", KEY_B],
 	"use": ["Действие", KEY_E], "gift": ["Дар вида (Shift — другой)", KEY_G], "force": ["Рвануть верёвку", KEY_U], "react": ["Реакция", KEY_R],
 	"mercy": ["Брать живым", KEY_C], "propose": ["Своё действие", KEY_F], "drop": ["Отпустить заклинание", KEY_Z],
-	"reserve": ["Беречь вдохновение и дыхание", KEY_H], "eyes": ["Вид из глаз", KEY_V], "shoulder": ["Другое плечо", KEY_Q],
+	"reserve": ["Беречь вдохновение и дыхание", KEY_H], "eyes": ["Вид из глаз", KEY_V], "shoulder": ["Другое плечо (старый бой)", KEY_Q],
 	"sheet": ["Лист и журнал", KEY_TAB], "outfit": ["Облик (в комнате)", KEY_O], "chat": ["Чат", KEY_T],
 	"release": ["Мастер: вернуть ИИ", KEY_X], "director": ["Мастер: миссия", KEY_M], "tools": ["Мастер: импровизация", KEY_N],
 }
+## What the same keys do in the new way of fighting (core/combat.gd) when they are held down: [the name, the action
+## whose key it lies on until the player moves it]. A short press of that key is still its action. One key has
+## at most one of each, see bind().
+const HOLDS := {"swap": ["Другое плечо", "eyes"], "rule": ["Реакция: следующая настройка", "react"]}
+## These need the going down and the letting go of their key for themselves: nothing else can be held on it.
+const WHOLE := ["forward", "back", "left", "right", "run", "skill1", "skill2", "skill3", "skill4", "book1", "book2", "book3", "book4", "gift", "item", "magic"]
+const OLD_ONLY := ["shoulder"] # in the new way it is held on another key
 const SPARE := [KEY_U, KEY_Y, KEY_J, KEY_L, KEY_P, KEY_K, KEY_7, KEY_8, KEY_9, KEY_0, KEY_F6, KEY_F7, KEY_F8, KEY_F9, KEY_F10]
 const FIXED := [KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_F3]
 
@@ -33,6 +40,7 @@ static var values: Dictionary = DEFAULTS.duplicate()
 static var profile := {"name": "", "cls": 0, "looks": {}, "kin": "human", "lines": {}, "guise": {}, "bio": ""}
 static var pages: Dictionary = {} # class -> {"keys": [ids], "picks": {id: way}} of the grimoire
 static var _keys: Dictionary = {} # action -> physical key, only what differs from the default
+static var _apart: Dictionary = {} # the same of HOLDS
 
 
 static func read(name: String) -> Variant:
@@ -46,11 +54,22 @@ static func put(name: String, value: Variant) -> void:
 
 
 static func key(action: String) -> int:
+	if HOLDS.has(action):
+		return int(_apart.get(action, key(HOLDS[action][1])))
 	return int(_keys.get(action, ACTIONS[action][1]))
 
 
-static func action_of(code: int) -> String:
+## What a press of this key does, "" when nothing.
+static func action_of(code: int, new_way := false) -> String:
 	for action: String in ACTIONS:
+		if key(action) == code and not (new_way and action in OLD_ONLY):
+			return action
+	return ""
+
+
+## What it does held down, in the new way.
+static func hold_of(code: int) -> String:
+	for action: String in HOLDS:
 		if key(action) == code:
 			return action
 	return ""
@@ -61,24 +80,39 @@ static func key_name(action: String) -> String:
 	return {KEY_SPACE: "Пробел", KEY_SHIFT: "Shift", KEY_CTRL: "Ctrl", KEY_ALT: "Alt"}.get(code, OS.get_keycode_string(code)) as String
 
 
-## Two actions never share a key: the other one takes the old key instead.
+## Two actions never share a key: the other one takes the old key instead, and what is held down on either of the two
+## goes with it. An action that is held down moves alone, and not to a key that is needed whole.
 static func bind(action: String, code: int) -> bool:
-	if code == 0 or code in FIXED or not ACTIONS.has(action):
+	if code == 0 or code in FIXED or not (ACTIONS.has(action) or HOLDS.has(action)):
 		return false
+	var old := key(action)
+	if HOLDS.has(action):
+		if action_of(code) in WHOLE:
+			return false
+		var held := hold_of(code)
+		if held != "":
+			_apart[held] = old
+		_apart[action] = code
+		return true
+	var holds := {}
+	for held: String in HOLDS:
+		holds[held] = {old: code, code: old}.get(key(held), key(held))
 	var other := action_of(code)
-	if other != "" and other != action:
-		_keys[other] = key(action)
+	if other != "":
+		_keys[other] = old
 	_keys[action] = code
+	_apart = holds
 	return true
 
 
 static func reset_keys() -> void:
 	_keys.clear()
+	_apart.clear()
 
 
 static func restore() -> void:
 	values = DEFAULTS.duplicate()
-	_keys.clear()
+	reset_keys()
 	var file := ConfigFile.new()
 	if file.load(path) != OK:
 		return
@@ -97,6 +131,13 @@ static func restore() -> void:
 		var page: Variant = file.get_value("book", kind)
 		if page is Dictionary and page.get("keys", []) is Array and page.get("picks", {}) is Dictionary:
 			pages[kind] = {"keys": page.get("keys", []).filter(func(id: Variant) -> bool: return id is String), "picks": page.get("picks", {})}
+
+
+## What the server says about a key: it writes the action in braces and does not know what the player has bound it to.
+static func spelled(text: String) -> String:
+	for action: String in ACTIONS:
+		text = text.replace("{%s}" % action, key_name(action))
+	return text
 
 
 ## What the player chose stays. An action the file does not know yet, because it came with a
@@ -127,6 +168,17 @@ static func _restore_keys(file: ConfigFile) -> void:
 				if code != ACTIONS[action][1]:
 					_keys[action] = code
 				break
+	for held: String in HOLDS:
+		var code: Variant = file.get_value("holds", held, 0)
+		if code is int and code != 0 and code not in FIXED:
+			_apart[held] = code
+	if _crowded():
+		_apart.clear()
+
+
+## Whether two things are held on one key, or one on a key that is needed whole: only a damaged file says so.
+static func _crowded() -> bool:
+	return HOLDS.keys().any(func(held: String) -> bool: return action_of(key(held)) in WHOLE or hold_of(key(held)) != held)
 
 
 static func store() -> void:
@@ -135,6 +187,8 @@ static func store() -> void:
 		file.set_value("view", name, values[name])
 	for action: String in ACTIONS:
 		file.set_value("keys", action, key(action))
+	for held: String in _apart:
+		file.set_value("holds", held, key(held))
 	for name: String in profile:
 		file.set_value("profile", name, profile[name])
 	for kind: String in pages:

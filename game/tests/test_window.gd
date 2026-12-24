@@ -125,6 +125,14 @@ func _settings() -> void:
 	event.pressed = true
 	panel._input(event)
 	t.check(Settings.key("use") == KEY_U and panel._buttons["use"].text.ends_with("U"), "a new key is set in the window: %s" % panel._buttons["use"].text)
+	t.check(panel._buttons["swap"].text == "Другое плечо — держать V", "what is held is there too: " + panel._buttons["swap"].text)
+	panel._buttons["swap"].pressed.emit()
+	event.physical_keycode = KEY_W
+	panel._input(event)
+	t.check(Settings.key("swap") == KEY_V and "занята" in panel._buttons["swap"].text, "not on the key of walking, and it says so: " + panel._buttons["swap"].text)
+	event.physical_keycode = KEY_J
+	panel._input(event)
+	t.check(Settings.key("swap") == KEY_J and panel._buttons["swap"].text.ends_with("держать J") and panel._buttons["eyes"].text.ends_with("— V"), "on a free one it is: " + panel._buttons["swap"].text)
 	event.physical_keycode = KEY_ESCAPE
 	panel._input(event)
 	t.check(not panel.visible, "Esc closes it")

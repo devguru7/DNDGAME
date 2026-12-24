@@ -67,7 +67,7 @@ const ALL := {
 	"scroll_fireball": {"name": "Свиток огненного шара", "page": 244, "stack": 5, "use": "scroll", "spell": "fireball", "circle": 3, "list": ["wizard", "sorcerer"], "text": "III круг без ячейки: 8d6 огнём, спасбросок ЛОВ 15"},
 	"scroll_haste": {"name": "Свиток ускорения", "page": 244, "stack": 5, "use": "scroll", "spell": "haste", "circle": 3, "list": ["wizard", "sorcerer"], "text": "III круг: товарищу или себе " + Clock.MINUTE + " Ускорения, пока держите концентрацию; потом раунд усталости"},
 	"scroll_revivify": {"name": "Свиток возрождения", "page": 244, "stack": 5, "use": "scroll", "spell": "revivify", "circle": 3, "list": ["priest", "druid", "paladin", "ranger"], "text": "III круг: погибший меньше " + Clock.OF_MINUTE + " назад рядом с вами встаёт с 1 HP"},
-	"healer_kit": {"name": "Набор целителя", "page": 97, "charges": 10, "text": "первая помощь (E) стабилизирует без броска"},
+	"healer_kit": {"name": "Набор целителя", "page": 97, "charges": 10, "text": "первая помощь стабилизирует без броска"},
 }
 ## What the belt holds goes by these numbers in commands, everything else by its own.
 const BELTS := {-1: "potion_healing", -2: "arrows"}

@@ -8,6 +8,7 @@ signal order(what: String, thing: Dictionary, more: Dictionary)
 const C := preload("res://core/config.gd")
 const Scrolls := preload("res://sim/scrolls.gd")
 const Items := preload("res://core/items.gd")
+const Settings := preload("res://view/settings.gd")
 const Kin := preload("res://core/kin.gd")
 const Skills := preload("res://core/skills.gd")
 
@@ -236,7 +237,7 @@ func _card() -> void:
 	_name.text = title(thing) if not thing.is_empty() else "Вещей нет"
 	_text.text = ""
 	_change.text = ""
-	_keys.text = "Стрелки — выбор   Enter — главное действие   Q — под руку   1–4 — отдать стоящему рядом   Del — положить   I или Esc — закрыть"
+	_keys.text = "Стрелки — выбор   Enter — главное действие   Q — под руку   1–4 — отдать стоящему рядом   Del — положить   %s или Esc — закрыть" % Settings.key_name("bag")
 	if thing.is_empty():
 		return
 	var facts: Dictionary = Items.ALL[thing["kind"]]

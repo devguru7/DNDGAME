@@ -84,13 +84,13 @@ static func use_gift(m: Node, actor: Actor, gift: String) -> String:
 
 static func _next_way(m: Node, actor: Actor) -> String:
 	var ways := Pact.ways(actor.gifts)
-	return take_up(m, actor, Pact.next_of(ways, actor.weapon)) if ways.size() > 1 else "Договор не дал другого оружия: Shift+4"
+	return take_up(m, actor, Pact.next_of(ways, actor.weapon)) if ways.size() > 1 else "Договор не дал другого оружия: Shift+{skill4}"
 
 
 ## One of the ways to strike, by name: a spoken formula asks for it like that.
 static func take_up(m: Node, actor: Actor, next: String) -> String:
 	if next not in Pact.ways(actor.gifts):
-		return "Ваш договор этого не даёт: Shift+4" if Pact.WAYS.has(next) else "Такого оружия нет"
+		return "Ваш договор этого не даёт: Shift+{skill4}" if Pact.WAYS.has(next) else "Такого оружия нет"
 	if next == "blade" and not actor.forged: # called once with a bonus action, it stays within reach
 		var reason: String = Tempo.bonus_refusal(m, actor)
 		if reason != "":

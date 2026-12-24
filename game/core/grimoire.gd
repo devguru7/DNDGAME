@@ -87,7 +87,7 @@ const ALL := {
 	"inflict_wounds": {"name": "Нанесение ран", "page": 143, "school": "necromancy", "circle": 1, "who": ["priest"], "shape": "mind", "touch": true, "aims": 1, "save": "con", "dice": [2, 10], "more": 1, "half": true, "harm": "necrotic",
 		"text": "самый сильный удар I круга, но рукой: подойдите вплотную", "voice": ["Нанесение ран", "Тлен, коснись"]},
 	"jump": {"name": "Прыжок", "page": 143, "school": "transmutation", "circle": 1, "who": ["druid", "ranger", "sorcerer", "wizard"], "shape": "allies", "touch": true, "time": "bonus", "aims": 1, "wider": 1, "lasts": MINUTE,
-		"text": "раз в раунд уход Пробелом уносит на 9 м", "voice": ["Прыжок", "Ноги, прыгайте"]},
+		"text": "раз в раунд уход уносит на 9 м", "voice": ["Прыжок", "Ноги, прыгайте"]},
 	"mage_armor": {"name": "Доспехи мага", "page": 145, "school": "abjuration", "circle": 1, "who": ["sorcerer", "wizard"], "shape": "ally", "touch": true, "lasts": 8 * HOUR,
 		"text": "КД 13 + Ловкость тому, кто без доспехов", "voice": ["Доспехи мага", "Воздух, стань бронёй"]},
 	"sanctuary": {"name": "Убежище", "page": 159, "school": "abjuration", "circle": 1, "who": ["priest"], "shape": "ally", "time": "bonus", "range": 9.0, "lasts": MINUTE, "save": "wis",
