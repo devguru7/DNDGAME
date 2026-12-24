@@ -27,6 +27,7 @@ const Powers := preload("res://sim/powers.gd")
 const Ranger := preload("res://sim/ranger.gd")
 const Reactions := preload("res://sim/reactions.gd")
 const Sorcerer := preload("res://sim/sorcerer.gd")
+const Stance := preload("res://sim/stance.gd")
 const Unaimed := preload("res://sim/unaimed.gd")
 const Warlock := preload("res://sim/warlock.gd")
 
@@ -125,7 +126,7 @@ static func odds(m: Node, blow: Blow) -> void:
 		or target.hidden > 0 or target.id == m._chased or charmed[1] or bool(options.get("dis", false))
 	if source.form == "wolf" and ally_beside(m, source, target): # Pack Tactics
 		advantage = true
-	if Monk.evades(m, target) and Ailments.sees(target, source):
+	if Stance.eludes(m, target) and Ailments.sees(target, source):
 		disadvantage = true
 	if Paladin.shone(m, target):
 		advantage = true

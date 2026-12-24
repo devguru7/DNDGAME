@@ -30,15 +30,16 @@ const PRESSES := [
 	["wizard", "skill1", false, ["skill", {"n": 1, "alt": false}]], ["wizard", "skill4", true, ["skill", {"n": 4, "alt": true}]],
 	["wizard", "book1", false, ["spell", {"id": BOOK[0]}]], ["wizard", "book2", false, ["spell", {"id": BOOK[1]}]], ["wizard", "book3", false, ["spell", {"id": BOOK[2]}]], ["wizard", "book4", false, ["spell", {"id": BOOK[3]}]],
 	["wizard", "book", false, "book"], ["wizard", "drop", false, ["drop", {}]],
+	["fighter", "withdraw", false, ["withdraw", {}]],
 	["master", "release", false, ["release", {}]], ["master", "skill1", false, ["wave", {}]], ["master", "director", false, "director"], ["master", "tools", false, "tools"],
 ]
 ## What is held down in the new way of fighting: [the action, as above, the key it is on, how long it takes,
-## what the short press of that key has sent by then, without waiting].
-const HOLDS := [["rule", ["react", {}], KEY_R, Hand.RULE_AFTER, []], ["swap", "shoulder", KEY_V, Hand.HOLD_AFTER, []], ["dash", ["dash", {}], KEY_SPACE, Hand.DASH_AFTER, ["dodge"]]]
+## what the short press of that key has sent by then, without waiting, what it sends when it is let go sooner].
+const HOLDS := [["rule", ["react", {}], KEY_R, Hand.RULE_AFTER, [], []], ["swap", "shoulder", KEY_V, Hand.HOLD_AFTER, [], []], ["dash", ["dash", {}], KEY_SPACE, Hand.DASH_AFTER, ["dodge"], []], ["elude", ["elude", {}], KEY_X, Hand.HOLD_AFTER, [], ["withdraw"]]]
 ## What waits until the menu is closed, and what waits for the start.
-const UNDER_MENU_NOT := ["skill1", "skill2", "skill3", "skill4", "book1", "book2", "book3", "book4", "gift", "item", "potion", "grip", "dodge", "use", "force", "mercy", "react", "reserve", "drop",
+const UNDER_MENU_NOT := ["skill1", "skill2", "skill3", "skill4", "book1", "book2", "book3", "book4", "gift", "item", "potion", "grip", "dodge", "use", "force", "mercy", "react", "reserve", "drop", "withdraw",
 	"propose", "chat", "magic", "bag", "book", "outfit"]
-const IN_LOBBY_NOT := ["book1", "book2", "book3", "book4", "gift", "item", "propose", "bag", "wizard skill1"] # a place is shown only in a fight
+const IN_LOBBY_NOT := ["book1", "book2", "book3", "book4", "gift", "item", "propose", "bag", "withdraw", "wizard skill1"] # a place is shown only in a fight
 
 
 class Quiet extends "res://net/client.gd":
@@ -88,6 +89,8 @@ func run(tree: SceneTree) -> void:
 			_places()
 		elif who == "fighter":
 			_walk()
+		elif who == "master":
+			_his_own()
 		await _close()
 	Settings.reset_keys()
 	Settings.pages.clear()
@@ -155,24 +158,30 @@ func _letters() -> void:
 	t.groups_done += 1
 
 
-## In both ways of fighting: no key with two things on one gesture, nothing without a key, and what is held down is not on a key
-## that is needed whole. "" when it is so.
+## In both ways of fighting, for a player and for the master: no key with two things on one gesture, nothing without a key, and
+## what is held down is not on a key that is needed whole. In the old way the master's keys are apart from all the others too: that
+## one key does two things is only in the new one. "" when it is so.
 func _clash() -> String:
-	for new_way: bool in [false, true]:
+	for case: Array in [[false, false], [true, false], [true, true]]:
+		var new_way: bool = case[0]
+		var master: bool = case[1]
+		var others: Array = [] if not new_way else Settings.HEROS if master else Settings.MASTERS # of somebody else
 		var taken := {}
 		for action: String in Settings.ACTIONS:
-			if new_way and action in Settings.OLD_ONLY:
+			if action in (Settings.OLD_ONLY if new_way else Settings.NEW_ONLY) or action in others:
 				continue
 			var code := Settings.key(action)
-			if code == 0 or code in Settings.FIXED or taken.has(code) or Settings.action_of(code, new_way) != action:
-				return "%s: %s is on %s" % [action, taken.get(code, ""), Settings.key_name(action)]
+			if code == 0 or code in Settings.FIXED or taken.has(code) or Settings.action_of(code, new_way, master) != action:
+				return "%s: %s is on %s, new %s, master %s" % [action, taken.get(code, ""), Settings.key_name(action), new_way, master]
 			taken[code] = action
 		if new_way:
 			var under := {}
 			for action: String in Settings.HOLDS:
+				if action in others:
+					continue
 				var code := Settings.key(action)
-				if code == 0 or code in Settings.FIXED or under.has(code) or taken.get(code, "") in Settings.WHOLE or Settings.hold_of(code) != action:
-					return "%s held on %s, with %s and %s" % [action, Settings.key_name(action), under.get(code, ""), taken.get(code, "")]
+				if code == 0 or code in Settings.FIXED or under.has(code) or taken.get(code, "") in Settings.WHOLE or Settings.hold_of(code, master) != action:
+					return "%s held on %s, with %s and %s, master %s" % [action, Settings.key_name(action), under.get(code, ""), taken.get(code, ""), master]
 				under[code] = action
 	return ""
 
@@ -195,6 +204,15 @@ func _layouts() -> void:
 	t.check(Settings.bind("swap", KEY_F9) and Settings.hold_of(KEY_R) == "" and _clash() == "", "or one lies on a free key: %s" % _clash())
 	Settings.bind("use", KEY_F9)
 	t.check(Settings.key("swap") == KEY_E and Settings.action_of(KEY_Q) == "shoulder" and Settings.action_of(KEY_Q, true) == "", "and gives it up like any other; Q is free in the new way")
+	Settings.reset_keys()
+	# One key for a hero and for the master, who are never one person; each moves without the other.
+	for case: Array in [["withdraw", KEY_F9, KEY_F9, KEY_F9, KEY_X], ["release", KEY_F9, KEY_X, KEY_X, KEY_F9], ["withdraw", KEY_M, KEY_M, KEY_M, KEY_X], ["elude", KEY_M, KEY_X, KEY_M, KEY_X], ["elude", KEY_F9, KEY_X, KEY_F9, KEY_X]]:
+		Settings.bind(case[0], case[1])
+		t.check([Settings.key("withdraw"), Settings.key("elude"), Settings.key("release")] == case.slice(2) and Settings.key("director") == KEY_M and _clash() == "", "%s to %s: %s, %s, %s; %s" % [case[0], OS.get_keycode_string(case[1]), Settings.key_name("withdraw"), Settings.key_name("elude"), Settings.key_name("release"), _clash()])
+		Settings.reset_keys()
+	t.check(Settings.action_of(KEY_X) == "release" and Settings.action_of(KEY_X, true) == "withdraw" and Settings.action_of(KEY_X, true, true) == "release" and Settings.hold_of(KEY_X) == "elude" and Settings.hold_of(KEY_X, true) == "", "X: the way out for a hero, the reins for the master, who has nothing to hold on it")
+	Settings.bind("potion", KEY_X)
+	t.check(Settings.key("potion") == KEY_X and Settings.key("withdraw") == KEY_5 and Settings.key("release") == KEY_5 and _clash() == "", "a third thing takes the key of both: %s" % _clash())
 	Settings.reset_keys()
 
 	var dice := RandomNumberGenerator.new()
@@ -356,6 +374,9 @@ func _presses(who: String) -> void:
 		var action: String = row[1]
 		if new_way and action in ["react", "shoulder"]: # see _holds
 			continue
+		if not new_way and action in Settings.NEW_ONLY:
+			t.check(_tap(Settings.key(action)).is_empty() and _hold(Settings.key(action), 1.0).is_empty(), "%s: nothing in the old way" % action)
+			continue
 		_sim.phase = "lobby" if action == "outfit" else "running"
 		_show()
 		for own: bool in [false, true]:
@@ -399,7 +420,7 @@ func _holds() -> void:
 			if own:
 				Settings.bind(row[0], KEY_F9)
 				var old := _screen()
-				t.check(_names(_hold(row[2], 1.0)) == row[4] and (_screen() == old) == (row[0] != "swap") and _view._shoulder == old["shoulder"], "%s: nothing is held on the old key, it acts at once: %s" % [row[0], _screen()])
+				t.check(_names(_hold(row[2], 1.0)) == row[4] + row[5] and (_screen() == old) == (row[0] != "swap") and _view._shoulder == old["shoulder"], "%s: nothing is held on the old key, it acts at once: %s" % [row[0], _screen()])
 				_tidy()
 			var code := Settings.key(row[0])
 			for enough: bool in [false, true]:
@@ -410,7 +431,7 @@ func _holds() -> void:
 				var what := "%s, own key %s, %s: sent %s, changed %s" % [row[0], own, "held" if enough else "let go early", said, changed]
 				var at_once: Array = [] if own else row[4]
 				if not enough: # its short neighbour, if there is one
-					t.check(_names(said) == at_once and changed == (["eyes"] if row[0] == "swap" and not own else []), what)
+					t.check(_names(said) == at_once + ([] if own else row[5]) and changed == (["eyes"] if row[0] == "swap" and not own else []), what)
 				elif row[1] is String:
 					t.check(said.is_empty() and changed == [row[1]], what)
 				else:
@@ -512,6 +533,30 @@ func _roll() -> void:
 	t.check(_names(sent) == ["dodge"] and sent[0][1].keys() == ["dir"], "a foe in the master's hands: %s" % [sent])
 	_view.master = false
 	_view._body_id = 0
+	t.groups_done += 1
+
+
+## The key of the master is a hero's too, and does not wait for a second gesture nobody has here; nor does a key where a player has
+## put something of their own.
+func _his_own() -> void:
+	_sim.combat = Combat.NEW
+	_show()
+	for own: bool in [false, true]:
+		if own:
+			Settings.bind("elude", KEY_M)
+		_client.said = []
+		_key(KEY_X, true)
+		t.check(_names(_client.said) == ["release"], "the reins, as the key goes down: %s" % [_client.said])
+		_view._process(1.0)
+		_key(KEY_X, false)
+		t.check(_client.said.size() == 1, "and nothing more: %s" % [_client.said])
+		_key(KEY_M, true)
+		t.check(_view._hud._director.visible, "the panel too")
+		_key(KEY_M, false)
+		_tidy()
+	Settings.reset_keys()
+	_sim.combat = Combat.OLD
+	_show()
 	t.groups_done += 1
 
 

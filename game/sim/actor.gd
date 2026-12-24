@@ -87,6 +87,7 @@ var hide_serial := 0
 var conc: Dictionary = {} # {"kind", "until", "targets", "zone"}
 var dash_until := 0
 var disengage_until := 0
+var eluding_until := 0 # keeps out of the way and does nothing else: sim/stance.gd
 var slow_until := 0
 var slowed := false # recomputed by the server every tick
 var falling_until := 0
@@ -482,6 +483,7 @@ func fall_out() -> void:
 	hidden = 0
 	if hp <= 0 or captured:
 		patient_until = 0
+		eluding_until = 0
 		smiting = false
 		snaring = false
 		dooming = false
@@ -636,6 +638,8 @@ func state() -> Dictionary:
 		out.merge({"rider": rider, "quarry": quarry, "helping": helping_until})
 	if risen:
 		out["risen"] = true
+	if eluding_until > 0:
+		out["eluding"] = eluding_until
 	if open_until > 0:
 		out["open"] = open_until
 	if steady_until > 0:

@@ -80,6 +80,13 @@ const DASH_PAUSE := C.ROUND
 ## The server waits so many ticks after a roll for the dash that grows out of it: the way of the command.
 const DASH_LATE := 10
 
+# --- to withdraw and to elude ----------------------------------------------------
+
+## Both are an action of the rules, the whole of a turn. Eluding lasts until the next turn; a withdrawal as long as any other
+## (C.CUNNING_TICKS). See sim/stance.gd.
+const STANCE_PAUSE := C.ROUND
+const ELUDE_TICKS := C.ROUND
+
 # --- a reaction is asked for ----------------------------------------------------
 
 ## A blow that has found somebody waits so long for whoever may answer it: 0.6 s. After it a reaction to the wound may be

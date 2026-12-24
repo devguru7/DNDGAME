@@ -15,7 +15,7 @@ const LIMITS := {"fov": [55.0, 100.0, 1.0], "mouse": [0.2, 3.0, 0.05], "volume":
 ## mouse buttons are fixed.
 const ACTIONS := {
 	"forward": ["Вперёд", KEY_W], "back": ["Назад", KEY_S], "left": ["Влево", KEY_A], "right": ["Вправо", KEY_D],
-	"run": ["Бег", KEY_SHIFT], "dodge": ["Уход (перекат), встать", KEY_SPACE],
+	"run": ["Бег", KEY_SHIFT], "dodge": ["Уход (перекат), встать", KEY_SPACE], "withdraw": ["Отход (новый бой)", KEY_X],
 	"skill1": ["Умение 1", KEY_1], "skill2": ["Умение 2", KEY_2], "skill3": ["Умение 3", KEY_3], "skill4": ["Умение 4", KEY_4],
 	"book": ["Гримуар", KEY_K], "book1": ["Заклинание 1", KEY_7], "book2": ["Заклинание 2", KEY_8], "book3": ["Заклинание 3", KEY_9], "book4": ["Заклинание 4", KEY_0],
 	"magic": ["Книга и голос (держать)", KEY_CTRL],
@@ -29,10 +29,15 @@ const ACTIONS := {
 ## What the same keys do in the new way of fighting (core/combat.gd) when they are held down: [the name, the action
 ## whose key it lies on until the player moves it]. A short press of that key is still its action. One key has
 ## at most one of each, see bind().
-const HOLDS := {"dash": ["Рывок", "dodge"], "swap": ["Другое плечо", "eyes"], "rule": ["Реакция: следующая настройка", "react"]}
+const HOLDS := {"dash": ["Рывок", "dodge"], "elude": ["Уклонение", "withdraw"], "swap": ["Другое плечо", "eyes"], "rule": ["Реакция: следующая настройка", "react"]}
 ## These need the going down and the letting go of their key for themselves: nothing else can be held on it.
 const WHOLE := ["forward", "back", "left", "right", "run", "skill1", "skill2", "skill3", "skill4", "book1", "book2", "book3", "book4", "gift", "item", "magic"]
 const OLD_ONLY := ["shoulder"] # in the new way it is held on another key
+const NEW_ONLY := ["withdraw"]
+## The master has no hero and a hero has no master's panel, so one of each may lie on one key: nobody has both. The other
+## keys of a hero do not share theirs.
+const MASTERS := ["release", "director", "tools"]
+const HEROS := ["withdraw", "elude"]
 const SPARE := [KEY_U, KEY_Y, KEY_J, KEY_L, KEY_P, KEY_K, KEY_7, KEY_8, KEY_9, KEY_0, KEY_F6, KEY_F7, KEY_F8, KEY_F9, KEY_F10]
 const FIXED := [KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_F3]
 
@@ -59,18 +64,23 @@ static func key(action: String) -> int:
 	return int(_keys.get(action, ACTIONS[action][1]))
 
 
+## Whether these two never meet, whatever key they are on.
+static func apart(one: String, other: String) -> bool:
+	return one in MASTERS and other in HEROS or one in HEROS and other in MASTERS
+
+
 ## What a press of this key does, "" when nothing.
-static func action_of(code: int, new_way := false) -> String:
+static func action_of(code: int, new_way := false, master := false) -> String:
 	for action: String in ACTIONS:
-		if key(action) == code and not (new_way and action in OLD_ONLY):
+		if key(action) == code and action not in (OLD_ONLY if new_way else NEW_ONLY) and not (new_way and action in (HEROS if master else MASTERS)):
 			return action
 	return ""
 
 
 ## What it does held down, in the new way.
-static func hold_of(code: int) -> String:
+static func hold_of(code: int, master := false) -> String:
 	for action: String in HOLDS:
-		if key(action) == code:
+		if key(action) == code and not (master and action in HEROS):
 			return action
 	return ""
 
@@ -80,8 +90,9 @@ static func key_name(action: String) -> String:
 	return {KEY_SPACE: "Пробел", KEY_SHIFT: "Shift", KEY_CTRL: "Ctrl", KEY_ALT: "Alt"}.get(code, OS.get_keycode_string(code)) as String
 
 
-## Two actions never share a key: the other one takes the old key instead, and what is held down on either of the two
-## goes with it. An action that is held down moves alone, and not to a key that is needed whole.
+## Two actions that may meet never share a key: the two keys change places with all that is on them. Otherwise the action
+## moves, and what is held down on its key goes with it. An action that is held down moves alone, and not to a key that is
+## needed whole.
 static func bind(action: String, code: int) -> bool:
 	if code == 0 or code in FIXED or not (ACTIONS.has(action) or HOLDS.has(action)):
 		return false
@@ -94,15 +105,25 @@ static func bind(action: String, code: int) -> bool:
 			_apart[held] = old
 		_apart[action] = code
 		return true
-	var holds := {}
-	for held: String in HOLDS:
-		holds[held] = {old: code, code: old}.get(key(held), key(held))
-	var other := action_of(code)
-	if other != "":
-		_keys[other] = old
-	_keys[action] = code
-	_apart = holds
+	if code == old:
+		return true
+	var ours := _on(old)
+	var theirs := _on(code)
+	if theirs.all(func(other: String) -> bool: return apart(action, other)):
+		ours = ours.filter(func(other: String) -> bool: return other == action or HOLDS.has(other) and not apart(action, other))
+		theirs.clear()
+	for other in ours:
+		(_apart if HOLDS.has(other) else _keys)[other] = code
+	for other in theirs:
+		(_apart if HOLDS.has(other) else _keys)[other] = old
 	return true
+
+
+## Everything on this key, in both ways and for everybody.
+static func _on(code: int) -> Array[String]:
+	var out: Array[String] = []
+	out.assign((ACTIONS.keys() + HOLDS.keys()).filter(func(action: String) -> bool: return key(action) == code))
+	return out
 
 
 static func reset_keys() -> void:
@@ -144,7 +165,8 @@ static func spelled(text: String) -> String:
 ## newer version, takes its usual key, or a spare one when that is busy. A damaged entry
 ## brings all the usual keys back: no action may be left without one.
 static func _restore_keys(file: ConfigFile) -> void:
-	var taken := {}
+	var taken := {} # key -> what is on it
+	var fits := func(action: String, code: int) -> bool: return taken.get(code, []).all(func(other: String) -> bool: return apart(action, other))
 	var fresh: Array[String] = []
 	for action: String in ACTIONS:
 		if not file.has_section_key("keys", action):
@@ -154,17 +176,17 @@ static func _restore_keys(file: ConfigFile) -> void:
 		if action == "force" and code is int and code == KEY_G and not file.has_section_key("keys", "gift"):
 			fresh.append(action) # not a choice: that was its usual key before the gifts came
 			continue
-		if not code is int or code == 0 or code in FIXED or taken.has(code):
+		if not code is int or code == 0 or code in FIXED or not fits.call(action, code):
 			_keys.clear()
 			return
-		taken[code] = true
+		taken.get_or_add(code, []).append(action)
 		if code != ACTIONS[action][1]:
 			_keys[action] = code
 	for action in fresh:
 		var spare: Array = [ACTIONS[action][1]] + SPARE.filter(func(code: int) -> bool: return not ACTIONS.values().any(func(entry: Array) -> bool: return entry[1] == code))
 		for code: int in spare:
-			if not taken.has(code):
-				taken[code] = true
+			if fits.call(action, code):
+				taken.get_or_add(code, []).append(action)
 				if code != ACTIONS[action][1]:
 					_keys[action] = code
 				break

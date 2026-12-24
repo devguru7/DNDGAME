@@ -39,7 +39,8 @@ const DEEDS := {
 	"item": {"when": "fight", "down": "item", "up": "let_go", "n": GearView.HAND, "shift": true},
 	"magic": {"when": "any", "down": "speak", "up": "fall_silent"},
 	"potion": {"when": "hero", "down": "potion"}, "grip": {"when": "hero", "down": "grip"},
-	"dodge": {"when": "free", "down": "dodge", "at_once": true}, "dash": {"when": "fight", "down": "dash", "after": Hand.DASH_AFTER}, "use": {"when": "play", "down": "hand", "shift": true},
+	"dodge": {"when": "free", "down": "dodge", "at_once": true}, "dash": {"when": "fight", "down": "dash", "after": Hand.DASH_AFTER},
+	"withdraw": {"when": "fight", "down": "withdraw"}, "elude": {"when": "fight", "down": "elude"}, "use": {"when": "play", "down": "hand", "shift": true},
 	"force": {"when": "play", "down": "tear"}, "mercy": {"when": "play", "down": "mercy"},
 	"react": {"when": "hero", "first": "answer", "down": "reaction"}, "rule": {"when": "hero", "down": "next_rule", "after": Hand.RULE_AFTER, "again": true}, "reserve": {"when": "hero", "down": "reserve"},
 	"drop": {"when": "hero", "down": "let_spell_go"}, "propose": {"when": "fight", "down": "propose"},
@@ -84,8 +85,8 @@ func _press(event: InputEventKey) -> void:
 		return
 	var code := event.physical_keycode
 	var new_way: bool = view._aiming.new_way()
-	var action := Settings.action_of(code, new_way)
-	var hold_too := Settings.hold_of(code) if new_way else ""
+	var action := Settings.action_of(code, new_way, view.master)
+	var hold_too := Settings.hold_of(code, view.master) if new_way else ""
 	if view._hud.dressing() and action != "outfit" and code != KEY_ESCAPE:
 		return
 	if _may("play") and (view._magic.key(event) or view._abyss.key(event)):
@@ -117,7 +118,7 @@ func _release(event: InputEventKey) -> void:
 		waiting.erase(event.physical_keycode)
 		_act(pressed["tap"], pressed["shift"])
 		return
-	var deed: Dictionary = DEEDS.get(Settings.action_of(event.physical_keycode, view._aiming.new_way()), {})
+	var deed: Dictionary = DEEDS.get(Settings.action_of(event.physical_keycode, view._aiming.new_way(), view.master), {})
 	if deed.has("up"):
 		callv(deed["up"], [deed["n"]] if deed.has("n") else [])
 
@@ -455,6 +456,16 @@ func dash() -> void:
 	if view._predictor.active() and move_vector().length() > 0.1 and state["attack_ready"] <= tick and state["dash"] <= tick \
 			and (state["dodge_until"] > tick - Hand.DASH_LATE or Hand.breathless(fresh(), tick, Hand.DASH_BREATH) == 0.0):
 		view._predictor.start_dash(view.client.next_input())
+
+
+## One key, and an action each: let go at once it is a way out without a blow after it, held down the hero only keeps out of
+## the way. So neither can begin before it is known which it is. What the server refuses costs nothing, and it says why.
+func withdraw() -> void:
+	view.client.send_command("withdraw")
+
+
+func elude() -> void:
+	view.client.send_command("elude")
 
 
 func hand(other: bool) -> void:

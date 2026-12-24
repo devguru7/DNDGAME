@@ -1,0 +1,81 @@
+extends RefCounted
+## The new way of fighting: two actions of the rules any hero has, on one key. Withdrawing (Disengage) is to walk away from a
+## foe without a blow after one; eluding (Dodge) is to do nothing but keep out of the way: whoever is seen strikes with
+## disadvantage and Dexterity saves have advantage. Each takes the whole action, and what would give nothing is refused and
+## costs nothing. The withdrawal itself is `disengage_until`, the same the abilities of the classes give, and Reactions.step
+## asks for it; eluding is asked for by sim/blows.gd and by the saves in sim/powers.gd, together with that of a monk.
+## Every function takes the match.
+
+const C := preload("res://core/config.gd")
+const Combat := preload("res://core/combat.gd")
+const HandRules := preload("res://core/hand.gd")
+const Actor := preload("res://sim/actor.gd")
+const Monk := preload("res://sim/monk.gd")
+const Tempo := preload("res://sim/tempo.gd")
+
+
+static func withdraw(m: Node, hero: Actor) -> String:
+	var why := _hinders(m, hero)
+	if why == "" and hero.disengage_until > m.tick:
+		why = "Вы и так отходите: вслед не ударят"
+	if why == "":
+		why = Tempo.main_refusal(m, hero)
+	if why != "":
+		return why
+	_pay(m, hero)
+	hero.disengage_until = m.tick + C.CUNNING_TICKS
+	m.emit("withdraw", {"actor": hero.id})
+	return ""
+
+
+static func elude(m: Node, hero: Actor) -> String:
+	var why := _hinders(m, hero)
+	if why == "" and eludes(m, hero):
+		why = "Вы и так уклоняетесь"
+	if why == "":
+		why = Tempo.main_refusal(m, hero)
+	if why != "":
+		return why
+	_pay(m, hero)
+	hero.eluding_until = m.tick + HandRules.ELUDE_TICKS
+	m.emit("elude", {"actor": hero.id})
+	return ""
+
+
+## Whether this body does nothing but keep out of the way, by either means.
+static func eludes(m: Node, actor: Actor) -> bool:
+	return Monk.evades(m, actor) or actor.eluding_until > m.tick and actor.can_act() and not actor.under("still")
+
+
+## After a command of this hero. stamp: Tempo.stamp before it. Whoever has struck or done anything else that takes an action or a
+## bonus action no longer eludes; a reaction does not count.
+static func acted(m: Node, hero: Actor, stamp: Dictionary) -> void:
+	if hero.eluding_until > m.tick and not Tempo.idle_since(hero, stamp):
+		_stop(m, hero, "deed")
+
+
+## Every tick. Held in place, nobody eludes; what takes the senses ends it in Match.interrupt.
+static func upkeep(m: Node, actor: Actor) -> void:
+	if actor.eluding_until > m.tick and actor.under("still"):
+		_stop(m, actor, "held")
+	elif actor.eluding_until <= m.tick:
+		actor.eluding_until = 0
+
+
+static func _stop(m: Node, hero: Actor, why: String) -> void:
+	hero.eluding_until = 0
+	m.emit("elude_over", {"actor": hero.id, "why": why})
+
+
+static func _hinders(m: Node, hero: Actor) -> String:
+	if m.combat != Combat.NEW:
+		return "Такое есть только в новом бою"
+	if not hero.is_hero():
+		return "Это могут герои"
+	return "Вас что-то держит: с места не сойти" if hero.under("still") else ""
+
+
+## The whole action; whatever the hands were busy with is dropped.
+static func _pay(m: Node, hero: Actor) -> void:
+	Tempo.spend_main(m, hero, HandRules.STANCE_PAUSE)
+	hero.channel_until = 0

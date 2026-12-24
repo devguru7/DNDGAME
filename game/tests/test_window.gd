@@ -70,7 +70,7 @@ func _settings() -> void:
 	var used := {}
 	for action: String in Settings.ACTIONS:
 		used[Settings.key(action)] = true
-	t.check(used.size() == Settings.ACTIONS.size(), "no two actions share a default key")
+	t.check(used.size() == Settings.ACTIONS.size() - 1 and Settings.key("withdraw") == Settings.key("release"), "no two actions share a default key but one of a hero and one of the master")
 	t.check(Settings.bind("use", KEY_R) and Settings.key("use") == KEY_R and Settings.key("react") == KEY_E, "taking a used key swaps the two")
 	t.check(not Settings.bind("use", KEY_ESCAPE) and not Settings.bind("nothing", KEY_P) and Settings.key("use") == KEY_R, "fixed keys stay fixed")
 	Settings.put("fov", 400.0)
@@ -91,7 +91,7 @@ func _settings() -> void:
 	used.clear()
 	for action: String in Settings.ACTIONS:
 		used[Settings.key(action)] = true
-	t.check(Settings.read("fov") == 70.0 and Settings.read("quality") == 2 and used.size() == Settings.ACTIONS.size(), "a damaged file does no harm")
+	t.check(Settings.read("fov") == 70.0 and Settings.read("quality") == 2 and used.size() == Settings.ACTIONS.size() - 1, "a damaged file does no harm")
 	# Files of older builds: the key of the gifts used to tear the rope.
 	for case: Array in [[{"force": KEY_G}, KEY_G, KEY_U, "the usual key moves aside"], [{"force": KEY_H, "mercy": KEY_G}, -1, KEY_H, "a chosen key stays, the newcomer looks for a free one"],
 			[{"use": KEY_U, "force": KEY_G}, KEY_G, -1, "a taken new key is replaced by a free one"]]:
@@ -111,8 +111,18 @@ func _settings() -> void:
 		used.clear()
 		for action: String in Settings.ACTIONS:
 			used[Settings.key(action)] = true
-		t.check(used.size() == Settings.ACTIONS.size() and (case[1] == -1 or Settings.key("gift") == case[1]) and (case[2] == -1 or Settings.key("force") == case[2]),
+		t.check(used.size() == Settings.ACTIONS.size() - 1 and (case[1] == -1 or Settings.key("gift") == case[1]) and (case[2] == -1 or Settings.key("force") == case[2]),
 			"%s: gift %s, rope %s, %d keys" % [case[3], OS.get_keycode_string(Settings.key("gift")), OS.get_keycode_string(Settings.key("force")), used.size()])
+	# A file of before the way out: it comes to its key beside the master's own, or to a free one when the player has something there.
+	for case: Array in [[{}, KEY_X, KEY_X], [{"release": KEY_F9}, KEY_X, KEY_F9], [{"release": KEY_5, "potion": KEY_X}, KEY_Y, KEY_5]]:
+		var old := ConfigFile.new()
+		for action: String in Settings.ACTIONS:
+			if action != "withdraw":
+				old.set_value("keys", action, case[0].get(action, Settings.ACTIONS[action][1]))
+		old.save(Settings.path)
+		Settings.reset_keys()
+		Settings.restore()
+		t.check(Settings.key("withdraw") == case[1] and Settings.key("elude") == case[1] and Settings.key("release") == case[2], "%s: the way out on %s, the master's on %s" % [case[0], Settings.key_name("withdraw"), Settings.key_name("release")])
 	Settings.values = Settings.DEFAULTS.duplicate()
 	Settings.reset_keys()
 

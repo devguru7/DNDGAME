@@ -17,6 +17,7 @@ const Flight := preload("res://sim/flight.gd")
 const Threats := preload("res://sim/threats.gd")
 const Block := preload("res://sim/block.gd")
 const Roll := preload("res://sim/roll.gd")
+const Stance := preload("res://sim/stance.gd")
 const Answers := preload("res://sim/answers.gd")
 const Unaimed := preload("res://sim/unaimed.gd")
 const Reactions := preload("res://sim/reactions.gd")
@@ -763,7 +764,18 @@ func _bring_in(what: String, place: int, at_point: Variant) -> String:
 	return ""
 
 
+## Returns "" when accepted, otherwise the reason shown to the player.
 func command(actor_id: int, kind: String, data: Dictionary) -> String:
+	var actor: Actor = actors.get(actor_id)
+	if actor == null or actor.eluding_until <= tick:
+		return _obey(actor_id, kind, data)
+	var before := Tempo.stamp(actor)
+	var why := _obey(actor_id, kind, data)
+	Stance.acted(self, actor, before)
+	return why
+
+
+func _obey(actor_id: int, kind: String, data: Dictionary) -> String:
 	var actor: Actor = actors.get(actor_id)
 	if actor == null:
 		return "Герой не может действовать" if actor_id != 0 else "Вы никем не управляете"
@@ -871,6 +883,10 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 			return Roll.begin(self, actor, data) if combat == Combat.NEW and actor.is_hero() else _dodge(actor, data.get("dir", Vector2.ZERO))
 		"dash":
 			return Roll.dash(self, actor)
+		"withdraw":
+			return Stance.withdraw(self, actor)
+		"elude":
+			return Stance.elude(self, actor)
 		"cut":
 			return _start_cut(actor)
 		"item":
@@ -1054,6 +1070,7 @@ func interrupt(actor: Actor) -> void:
 	actor.flurry = {}
 	actor.beams = {}
 	actor.patient_until = 0
+	actor.eluding_until = 0
 	actor.buffered = {}
 	actor.wish = Vector3.ZERO
 	actor.hidden = 0

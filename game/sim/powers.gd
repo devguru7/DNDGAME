@@ -23,6 +23,7 @@ const Ranger := preload("res://sim/ranger.gd")
 const Sorcerer := preload("res://sim/sorcerer.gd")
 const Warlock := preload("res://sim/warlock.gd")
 const Scrolls := preload("res://sim/scrolls.gd")
+const Stance := preload("res://sim/stance.gd")
 const Kindred := preload("res://sim/kindred.gd")
 const Kin := preload("res://core/kin.gd")
 const Sorcery := preload("res://core/sorcery.gd")
@@ -76,7 +77,7 @@ static func save(m: Node, actor: Actor, ability: String, dc: int, cover := 0, fa
 	var bonus := int(actor.stats[ability + "_save"]) + cover + Paladin.aura(m, actor) - Ailments.burden(actor) + int(charmed[0])
 	# Danger Sense helps a barbarian who can act, a rage every barbarian's Strength.
 	var better := actor.kind == "barbarian" and ((ability == "dex" and actor.can_act()) or (ability == "str" and raging(m, actor)))
-	better = better or charmed[1] or favoured or against == "poisoned" and actor.brews.has("antitoxin") or ability == "dex" and (Monk.evades(m, actor) or Scrolls.hasted(m, actor)) or Kin.favours(Kindred.of(actor), ability, against)
+	better = better or charmed[1] or favoured or against == "poisoned" and actor.brews.has("antitoxin") or ability == "dex" and (Stance.eludes(m, actor) or Scrolls.hasted(m, actor)) or Kin.favours(Kindred.of(actor), ability, against)
 	var face := Kindred.d20(m, actor, better, hindered or charmed[2] or ability == "dex" and actor.has("restrained") or ability == "str" and Kindred.enfeebled(m, actor))
 	var extra := bless_die(m, actor)
 	var last := rescue(m, actor, face, bonus + extra, dc)
@@ -353,6 +354,7 @@ static func upkeep(m: Node, actor: Actor) -> void:
 	Warlock.upkeep(m, actor)
 	Kindred.upkeep(m, actor)
 	Scrolls.upkeep(m, actor)
+	Stance.upkeep(m, actor)
 	if actor.surge_swings > 0 and m.tick >= actor.surge_until:
 		actor.surge_swings = 0
 	actor.slowed = actor.slow_until > m.tick or actor.mired or rough_ground(m, actor)

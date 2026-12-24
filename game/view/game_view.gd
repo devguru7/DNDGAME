@@ -306,7 +306,7 @@ func _on_snapshot(snap: Dictionary) -> void:
 			elif figure.own:
 				_yaw = state["yaw"]
 		figures[id].glowing = state.get("lit", 0) > snap["tick"]
-		figures[id].calm = state.get("patient", 0) > snap["tick"]
+		figures[id].calm = maxi(state.get("patient", 0), state.get("eluding", 0)) > snap["tick"]
 		figures[id].hunted = not master and client.seat in state.get("marked", [])
 		var cursers: Array = state.get("cursed", [])
 		figures[id].cursed_own = not master and client.seat in cursers
@@ -606,6 +606,16 @@ func _on_event(event: Dictionary) -> void:
 			_sfx.play("swing")
 		"sprint":
 			_hud.add_log("%s: рывок на %s" % [_who(actor), Clock.HALF_ROUND])
+		"withdraw":
+			_hud.add_log("%s отходит: %s вслед не ударят" % [_who(actor), Clock.HALF_ROUND])
+			_float_text(actor, "отход", Wind.AIR)
+		"elude":
+			_hud.add_log("%s уклоняется: %s по нему бьют с помехой" % [_who(actor), Clock.ROUND])
+			_float_text(actor, "уклонение", Wind.AIR)
+		"elude_over":
+			_hud.add_log("%s больше не уклоняется: %s" % [_who(actor), "держат на месте" if data["why"] == "held" else "начинает действовать"])
+			if actor == _my_id():
+				_hud.toast("Уклонение кончилось: " + ("вас держат" if data["why"] == "held" else "вы сами начали действовать"))
 		"bolt":
 			_bolt(data["from"], data["to"])
 			_swing(actor)
@@ -2419,6 +2429,8 @@ func _resources(state: Dictionary, tick: float) -> String:
 		states.append("Щит +5")
 	if state["patient"] > tick:
 		states.append("Терпеливая защита: %d с" % ceili((state["patient"] - tick) / C.TPS))
+	if state.get("eluding", 0) > tick:
+		states.append("Уклонение, пока не бьёте сами: %d с" % ceili((state["eluding"] - tick) / C.TPS))
 	if state["stunning"]:
 		states.append("Следующее попадание оглушит")
 	if state["rage"] > tick:
@@ -2438,7 +2450,7 @@ func _resources(state: Dictionary, tick: float) -> String:
 	if state["dash"] > tick:
 		states.append("Рывок")
 	if state["disengage"] > tick:
-		states.append("Отход")
+		states.append("Отход: вслед не ударят%s" % (", %d с" % ceili((state["disengage"] - tick) / C.TPS)) if _aiming.new_way() else "Отход")
 	if state["conc"] != "":
 		states.append("Держит: %s (%s — отпустить)" % [conc_name(state["conc"]), Settings.key_name("drop")])
 	if state["bardic"] > 0:
@@ -2456,7 +2468,7 @@ func _abilities(state: Dictionary, tick: float) -> String:
 	var main: String = wait.call(state["attack_ready"])
 	var bonus: String = wait.call(state["bonus_ready"])
 	var k := func(number: int) -> String: return Settings.key_name("skill%d" % number)
-	var dodge: String = _roll_line(state, tick) if _aiming.new_way() else "%s Уход%s" % [Settings.key_name("dodge"), wait.call(state["dodge_ready"])]
+	var dodge: String = _roll_line(state, tick) + "    " + _stance_line() if _aiming.new_way() else "%s Уход%s" % [Settings.key_name("dodge"), wait.call(state["dodge_ready"])]
 	match str(state["kind"]):
 		"fighter":
 			var two: bool = state["grip"] == "two"
@@ -2509,6 +2521,11 @@ func _roll_line(state: Dictionary, tick: float) -> String:
 	var same: bool = Settings.key("dash") == Settings.key("dodge")
 	return "%s Перекат%s%s%s — рывок" % [Settings.key_name("dodge"), " ×%d" % int(Hand.breath(_controls.fresh(), tick) * Hand.BREATH / Hand.ROLL_BREATH) if wait == 0.0 else " (%s)" % Hand.seconds(wait),
 		", " if same else "    ", "держать" if same else Settings.key_name("dash")]
+
+
+func _stance_line() -> String:
+	var same: bool = Settings.key("elude") == Settings.key("withdraw")
+	return "%s Отход%s%s — уклонение" % [Settings.key_name("withdraw"), ", " if same else "    ", "держать" if same else Settings.key_name("elude")]
 
 
 ## What the E key would do where the hero stands.
