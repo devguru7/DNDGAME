@@ -59,12 +59,12 @@ func yaw() -> float:
 
 
 func press() -> void:
+	if stage == "confirm":
+		confirm()
+		return
 	var state: Dictionary = view.hero()
 	if state.is_empty() or Phrases.spoken(state["kind"]).is_empty():
 		view.tell("Этому герою формулы не нужны: всё под рукой")
-		return
-	if stage == "confirm":
-		_cast(ability)
 		return
 	if stage == "listen": # the end-of-phrase mode: the second press takes it back
 		cancel(TAKEN_BACK)
@@ -105,7 +105,8 @@ func by_hand() -> void:
 func pick(number: int) -> bool:
 	if stage != "choose" or number < 1 or number > ids.size():
 		return false
-	_consider(ids[number - 1])
+	if _alive():
+		_consider(ids[number - 1])
 	return true
 
 
@@ -160,11 +161,7 @@ func _process(delta: float) -> void:
 		if page and not view.magic_key_down():
 			page = false
 		return
-	var why := _stale()
-	if why != "":
-		cancel(why)
-		return
-	if stage != "listen":
+	if _alive() and stage != "listen":
 		_left -= delta
 		if _left <= 0.0:
 			cancel({"wait": "Не расслышал вовремя", "choose": "Выбор отменён", "confirm": "Время вышло, огонь погас"}[stage])
@@ -185,6 +182,15 @@ func _stale() -> String:
 	return ""
 
 
+## Asked every frame and before every answer of the player: a snapshot that came after the last frame has already
+## changed the scene, or taken the hero away, when the button goes down.
+func _alive() -> bool:
+	var why := _stale()
+	if why != "":
+		cancel(why)
+	return why == ""
+
+
 func _on_guessed(id: int, abilities: Array) -> void:
 	if id == _request and stage in ["listen", "wait"]:
 		ids = abilities if abilities.size() > 1 else []
@@ -197,9 +203,7 @@ func _on_decided(id: int, verdict: Dictionary) -> void:
 	_request = 0
 	if stage == "listen": # the recogniser noticed the end by itself
 		_fix()
-	var why := _stale()
-	if why != "":
-		cancel(why)
+	if not _alive():
 		return
 	match str(verdict["verdict"]):
 		"cast":
@@ -237,7 +241,7 @@ func _consider(id: String) -> void:
 
 
 func confirm() -> void:
-	if stage == "confirm":
+	if stage == "confirm" and _alive():
 		_cast(ability)
 
 

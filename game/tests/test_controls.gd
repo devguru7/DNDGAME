@@ -56,6 +56,22 @@ class Quiet extends "res://net/client.gd":
 			said.append([kind, data])
 
 
+## A recogniser that takes every request; the test says what it has heard.
+class Mute extends Node:
+	var state := "ready"
+	var auto := false
+	var reserved := true
+
+	func listen(_between: Array) -> int:
+		return 1
+
+	func finish() -> void:
+		pass
+
+	func drop() -> void:
+		pass
+
+
 var t: SceneTree
 var _sim: Match
 var _client: Quiet
@@ -87,6 +103,7 @@ func run(tree: SceneTree) -> void:
 			_at_once()
 		if who == "wizard":
 			_places()
+			_consent()
 		elif who == "fighter":
 			_walk()
 		elif who == "master":
@@ -603,6 +620,47 @@ func _places() -> void:
 	_key(KEY_1, false)
 	_frame()
 	t.check(controls.held == 0 and _client.said.is_empty() and not _view._hud.menu_open(), "Esc takes it back")
+	t.groups_done += 1
+
+
+## A snapshot that comes between two frames takes the hero away, stops the time or begins another scene; the button, the magic
+## key and a digit then answer a question that is no more, and nothing may leave the window. In time they do answer it.
+func _consent() -> void:
+	var spoken: Node = _view._spoken
+	var mute := Mute.new()
+	spoken.voice = mute
+	_sim.add_hero(2, "fighter", "Ася")
+	_sim.actors[2].position = _view._aim["aim"] # in the fire, so it asks for a second word
+	var changes := {"nothing": func() -> void: pass, "scene": func() -> void: _client.snap["epoch"] += 1, "pause": func() -> void: _client.snap["paused"] = true,
+		"hero": func() -> void: _client.snap["actors"] = _client.snap["actors"].filter(func(body: Dictionary) -> bool: return body["id"] != 1),
+		"class": func() -> void: _client.snap["actors"].filter(func(body: Dictionary) -> bool: return body["id"] == 1)[0]["kind"] = "druid"}
+	for mode: String in [Combat.OLD, Combat.NEW]:
+		_sim.combat = mode
+		for change: String in changes:
+			for answer: String in ["button", "magic key", "digit"]:
+				_show()
+				_client.said = []
+				spoken.press()
+				spoken.release()
+				spoken._on_decided(1, {"verdict": "choose", "ids": ["fire_bolt", "fireball"], "text": "огненный"} if answer == "digit" else {"verdict": "cast", "id": "fireball"})
+				var asked: String = spoken.stage
+				changes[change].call()
+				_client.snapshot_received.emit(_client.snap)
+				match answer:
+					"button":
+						_view._controls.strike()
+					"magic key":
+						spoken.press()
+					"digit":
+						spoken.pick(1)
+				var right: Array = [] if change != "nothing" else ["attack"] if answer == "digit" else ["skill"]
+				t.check(asked == ("choose" if answer == "digit" else "confirm") and _names(_client.said) == right and spoken.stage == "" and (spoken.note.contains("забыта") == (change != "nothing")),
+					"%s fight, %s, then the %s: asked «%s», sent %s, «%s» %s" % [mode, change, answer, asked, _client.said, spoken.note, spoken.stage])
+				_tidy()
+	_sim.combat = Combat.OLD
+	_show()
+	spoken.voice = null
+	mute.free()
 	t.groups_done += 1
 
 
