@@ -1,0 +1,322 @@
+extends "res://tests/test_heroes.gd"
+## The new way of fighting, a blow at arm's length: the player's hand instead of the d20. Every
+## number of core/hand.gd, first in the reckoning alone, then in blows on the server.
+
+const Combat := preload("res://core/combat.gd")
+const Hand := preload("res://core/hand.gd")
+const Reach := preload("res://core/reach.gd")
+
+const GUARD := 100
+const NEAR := 1.6 # the guard shows 14.5 degrees to each side from here
+
+
+func run(tree: SceneTree) -> void:
+	t = tree
+	_numbers()
+	_angles()
+	await _bonuses()
+	await _damage()
+	await _critical()
+	await _by_itself()
+	await _everybody()
+	await _old_way()
+
+
+func _numbers() -> void:
+	for case: Array in [[0, 0.0], [5, 10.0], [7, 14.0], [9, 18.0], [1, 2.0], [-2, 0.0]]:
+		t.check(is_equal_approx(Hand.grace(case[0], false, false), case[1]), "%+d forgives %.0f degrees" % case)
+		t.check(is_equal_approx(Hand.grace(case[0], true, true), case[1]), "%+d: advantage and disadvantage cancel out" % case[0])
+		t.check(Hand.grace(case[0], false, true) == 0.0, "%+d: disadvantage forgives nothing" % case[0])
+	for case: Array in [[0, 10.0], [2, 10.0], [3, 12.0], [5, 20.0], [7, 28.0], [9, 36.0], [-2, 10.0]]:
+		t.check(is_equal_approx(Hand.grace(case[0], true, false), case[1]), "%+d with advantage forgives %.0f degrees" % case)
+	for case: Array in [[8, 100], [13, 100], [14, 80], [16, 80], [17, 65], [25, 65]]:
+		t.check(Hand.hide(case[0]) == case[1], "AC %d lets %d%% through" % case)
+	t.check(Hand.SHARES == {"perfect": 130, "clean": 100, "poor": 70}, "how clean a blow is: %s" % Hand.SHARES)
+	for case: Array in [[10, 130, 100, 13], [10, 70, 100, 7], [10, 100, 80, 8], [10, 130, 65, 8], [10, 70, 65, 4], [1, 70, 65, 1], [0, 130, 100, 0], [37, 100, 100, 37]]:
+		t.check(Hand.dealt(case[0], case[1], case[2]) == case[3], "%d at %d%% and %d%% is %d" % case)
+	t.check(Hand.times(130) == "×1,3" and Hand.times(65) == "×0,65", "on the screen: %s, %s" % [Hand.times(130), Hand.times(65)])
+	t.groups_done += 1
+
+
+func _angles() -> void:
+	var here := Vector3(2, 0, 3)
+	t.check(is_equal_approx(Hand.half(here, here + Vector3(0, 0.7, -0.8), 0.4), 30.0), "a body half its distance wide shows 30 degrees to each side")
+	t.check(is_equal_approx(Hand.half(here, here + Vector3(0.1, 0, 0), 0.4), 90.0) and is_equal_approx(Hand.half(here, here, 0.4), 90.0), "nobody misses whom they stand in")
+	# half of the body 20 degrees, 14 are forgiven: the borders of every class of a blow
+	for case: Array in [["rogue", 2, 7.0, 20.0, 34.0], ["fighter", 2, 10.0, 20.0, 34.0], ["rogue", 3, 5.25, 15.0, 25.5], ["fighter", 5, 7.5, 15.0, 25.5]]:
+		for i in 3:
+			var name: String = ["perfect", "clean", "poor"][i]
+			var next: String = ["clean", "poor", ""][i]
+			var border: float = case[2 + i]
+			t.check(Hand.judge(border - 0.01, 20.0, 14.0, case[0], case[1]) == name and Hand.judge(border + 0.01, 20.0, 14.0, case[0], case[1]) == next,
+				"%s against Dexterity %+d: %s up to %.2f degrees" % [case[0], case[1], name, border])
+	t.check(Hand.judge(20.01, 20.0, 0.0, "rogue", 0) == "", "with nothing forgiven the edge of the body is the end")
+	var look := Vector3(0, 0, -1)
+	for case: Array in [[0.0, 0.0], [25.0, 25.0], [-39.0, -39.0], [60.0, 40.0], [-170.0, -40.0]]:
+		var way := Hand.line(here, look, here + look.rotated(Vector3.UP, deg_to_rad(case[0])) * 3 + Vector3(0, 2, 0))
+		t.check(absf(rad_to_deg(look.signed_angle_to(way, Vector3.UP)) - case[1]) < 0.01, "a point %.0f degrees aside from the look turns the blow by %.0f" % case)
+	t.check(Hand.line(here, look, here + Vector3(0, 1, 0)) == look and Hand.line(here, look, Vector3(NAN, 0, 0)) == look, "a point that says nothing leaves the look")
+	t.groups_done += 1
+
+
+## One hero of this class, the guard before them, the new way of fighting.
+func _duel(kind: String, mode := Combat.NEW) -> Match:
+	var sim: Match = await _party([kind])
+	sim.combat = mode
+	_face(sim, 0.0)
+	return sim
+
+
+## The guard stands before the hero, who looks and points so many degrees aside.
+func _face(sim: Match, aside: float) -> void:
+	var hero: Actor = _put(sim, 1, FREE)
+	var guard: Actor = _put(sim, GUARD, FREE + Vector3(NEAR, 0, 0), FREE)
+	guard.max_hp = 9999
+	guard.hp = 9999
+	hero.face_towards(guard.position)
+	hero.yaw = wrapf(hero.yaw + deg_to_rad(aside), -PI, PI)
+
+
+## The left button, so many degrees aside: what is told of the blow, and {} for none.
+func _hit(sim: Match, aside: float, faces: Array = [4, 4, 4, 4], turn_look := true) -> Dictionary:
+	var hero: Actor = sim.actors[1]
+	_face(sim, aside if turn_look else 0.0)
+	_ready_again(hero)
+	hero.combo = 0
+	hero.vex_until = 0 # what the last blow has left behind
+	_dice(sim, faces)
+	sim.take_events()
+	var to: Vector3 = (sim.actors[GUARD].position - hero.position).rotated(Vector3.UP, deg_to_rad(aside))
+	var why := sim.command(1, "attack", {"target": GUARD, "rope": false, "brace": "", "aim": hero.position + to * 5})
+	var told := _of(sim.take_events(), "attack")
+	t.check(why == "" and told.size() == 1, "one blow, one line: '%s', %d" % [why, told.size()])
+	return told[0]["data"] if told.size() == 1 else {}
+
+
+## How far aside the blow still lands, to a quarter of a degree, beyond the body itself.
+func _spare(sim: Match, set_up := Callable()) -> float:
+	var wide := Hand.half(FREE, FREE + Vector3(NEAR, 0, 0), 0.4)
+	var low := 0.0
+	var high := 74.0
+	while high - low > 0.1:
+		var middle := (low + high) / 2
+		if set_up.is_valid():
+			set_up.call()
+		if _hit(sim, middle).get("hit", false):
+			low = middle
+		else:
+			high = middle
+	return low - wide
+
+
+func _bonuses() -> void:
+	var sim: Match = await _duel("rogue")
+	var hero: Actor = sim.actors[1]
+	var guard: Actor = sim.actors[GUARD]
+	hero.weapon = "sword"
+	for case: Array in [[0, 0.0], [5, 10.0], [7, 14.0], [9, 18.0]]:
+		hero.stats["attack"] = case[0]
+		var spare := _spare(sim)
+		t.check(absf(spare - case[1]) < 0.2, "%+d: %.1f degrees beyond the body" % [case[0], spare])
+	hero.stats["attack"] = 7
+	var up := func() -> void: guard.shaken_until = sim.tick + 99
+	var down := func() -> void: hero.sapped_until = sim.tick + 99
+	var both := func() -> void:
+		up.call()
+		down.call()
+	for case: Array in [["advantage", up, 28.0], ["disadvantage", down, 0.0], ["both", both, 14.0]]:
+		var spare := _spare(sim, case[1])
+		t.check(absf(spare - case[2]) < 0.2, "%s: %.1f degrees" % [case[0], spare])
+	hero.stats["attack"] = 2
+	t.check(absf(_spare(sim, up) - 10.0) < 0.2, "a poor hand with advantage has the grace of +5")
+	hero.stats["attack"] = 7
+	hero.exhaustion = 2
+	t.check(absf(_spare(sim) - 6.0) < 0.2, "exhaustion takes its -4 here too")
+	hero.exhaustion = 0
+	var wide := Hand.half(FREE, FREE + Vector3(NEAR, 0, 0), 0.4)
+	guard.stats = guard.stats.duplicate()
+	guard.stats["dex_save"] = 3
+	t.check(absf(_spare(sim) + wide - (wide + 14.0) * 0.75) < 0.2, "the whole mark of a quick foe is a quarter narrower")
+	# Where the hero looks and where the crosshair points are not the same, over the shoulder.
+	guard.stats["dex_save"] = 2
+	t.check(_hit(sim, 10.0, [4, 4], false)["clean"] == "clean" and _hit(sim, 39.0, [4, 4], false)["off"] == 39, "the point decides, not the look")
+	t.check(_hit(sim, 74.0, [4, 4], false)["off"] == 40, "but no further than %d degrees from the look" % Hand.TURN)
+	_done(sim)
+	t.groups_done += 1
+
+
+func _damage() -> void:
+	var sim: Match = await _duel("rogue")
+	var hero: Actor = sim.actors[1]
+	var guard: Actor = sim.actors[GUARD]
+	hero.weapon = "sword"
+	hero.sneak_ready_at = 9999999
+	guard.stats = guard.stats.duplicate()
+	# 1d6 shows 6, +4: ten. The body is 14.5 degrees wide to each side, its middle 5.
+	for case: Array in [
+		# AC, degrees aside, how clean, damage
+		[13, 0.0, "perfect", 13], [13, 5.0, "perfect", 13], [13, 5.3, "clean", 10], [13, 14.3, "clean", 10], [13, 14.7, "poor", 7], [13, 28.3, "poor", 7],
+		[14, 0.0, "perfect", 10], [14, -10.0, "clean", 8], [16, -20.0, "poor", 5],
+		[17, 0.0, "perfect", 8], [17, 10.0, "clean", 6], [17, 20.0, "poor", 4]]:
+		guard.stats["ac"] = case[0]
+		var told := _hit(sim, case[1], [6, 1, 1, 1])
+		t.check(told["clean"] == case[2] and told["hit"] and not told["crit"] and told["damage"] == case[3] and 9999 - guard.hp == case[3], "AC %d, %.1f degrees: %s for %d (%s, %s)" % (case + [told["clean"], told.get("damage")]))
+		t.check(sim.dice.queued() == 3 and not told.has("face") and told["ac"] == case[0], "only the die of the weapon is thrown: %s" % told)
+	var air := _hit(sim, 29.5, [20, 20, 20, 20])
+	t.check(not air["hit"] and air["clean"] == "" and air["off"] == 30 and guard.hp == 9999 and sim.dice.queued() == 4, "past everything: %s" % air)
+	hero.sneak_ready_at = 0
+	guard.shaken_until = sim.tick + 99
+	guard.stats["ac"] = 13
+	var sneak := _hit(sim, 0.0, [6, 5, 5, 5])
+	t.check(sneak["sneak"].size() == 3 and sneak["damage"] == 32, "the sneak attack is a part of the blow: 25 x 1.3, %s" % sneak["damage"])
+	# A low wall between the two: whoever is seen over it is struck as in the open.
+	guard.stats["ac"] = 16
+	var wall := StaticBody3D.new()
+	var box := CollisionShape3D.new()
+	box.shape = BoxShape3D.new()
+	box.shape.size = Vector3(0.1, 2.6, 3)
+	wall.add_child(box)
+	wall.collision_layer = C.SOLID
+	sim.add_child(wall)
+	wall.global_position = FREE + Vector3(0.7, 0, 0)
+	await t.physics_frame
+	await t.physics_frame
+	var behind := _hit(sim, 0.0, [6, 1, 1])
+	t.check(sim.Blows.cover_of(sim, hero, guard, false) > 0 and behind["cover"] == 0 and behind["ac"] == 16 and behind["damage"] == 10, "no cover from a blade: %s" % behind)
+	_done(sim)
+	# A smite is kept when the blow kills by itself: by what is left of it, not by the bare dice.
+	sim = await _duel("paladin")
+	hero = sim.actors[1]
+	guard = sim.actors[GUARD]
+	hero.smiting = true
+	_ready_again(hero)
+	guard.hp = 8
+	_dice(sim, [8, 8, 8, 8])
+	hero.yaw = wrapf(hero.yaw + deg_to_rad(20), -PI, PI)
+	sim.take_events()
+	sim.command(1, "attack", {"target": GUARD, "rope": false, "brace": "", "aim": Vector3.INF})
+	var struck: Dictionary = _of(sim.take_events(), "attack")[0]["data"]
+	t.check(struck["clean"] == "poor" and struck.has("smite"), "twelve on the dice are six in the wound, and the smite is spent: %s" % struck)
+	_done(sim)
+	t.groups_done += 1
+
+
+func _critical() -> void:
+	var sim: Match = await _duel("rogue")
+	var hero: Actor = sim.actors[1]
+	var guard: Actor = sim.actors[GUARD]
+	hero.weapon = "sword"
+	guard.stats = guard.stats.duplicate()
+	guard.stats["ac"] = 13
+	for case: Array in [[0.0, true, 18], [10.0, false, 7], [20.0, false, 4]]: # (5 + 5 + 4) x 1.3; 3 + 4; (3 + 4) x 0.7
+		hero.sneak_ready_at = 9999999
+		guard.open_until = sim.tick + 1
+		var told := _hit(sim, case[0], [5, 5] if case[1] else [3, 3])
+		t.check(told["crit"] == case[1] and told["damage"] == case[2], "an open foe, %.0f degrees aside: critical %s, %d (%s)" % (case + [told["damage"]]))
+	guard.open_until = sim.tick
+	t.check(not _hit(sim, 0.0)["crit"], "closed again, a perfect blow is only perfect")
+	for aside: float in [0.0, 10.0, 20.0]:
+		Powers.Ailments.afflict(sim, guard, "unconscious", 1, 300)
+		t.check(_hit(sim, aside)["crit"], "from beside on the helpless any blow is critical, %.0f degrees" % aside)
+	_done(sim)
+	# The champion's middle is wider; the guard opens by its own blow, on whomever.
+	sim = await _duel("fighter")
+	guard = sim.actors[GUARD]
+	t.check(_hit(sim, 7.0)["clean"] == "perfect" and _hit(sim, 7.5)["clean"] == "clean", "the middle of a champion is half of the body")
+	guard.open_until = 0
+	sim.Threats.come_true(sim, guard, {"kind": "swing"})
+	t.check(guard.open_until == sim.tick + 24 and guard.state()["open"] == guard.open_until, "a blow leaves whoever dealt it open for 24 ticks")
+	sim.combat = Combat.OLD
+	guard.open_until = 0
+	sim.Threats.come_true(sim, guard, {"kind": "swing"})
+	t.check(guard.open_until == 0 and not guard.state().has("open"), "nobody is open in the old way")
+	_done(sim)
+	t.groups_done += 1
+
+
+## Bless and Bane without their dice, and the blows no hand has pointed: they keep the d20.
+func _by_itself() -> void:
+	var sim: Match = await _duel("monk")
+	var hero: Actor = sim.actors[1]
+	var guard: Actor = sim.actors[GUARD]
+	guard.stats = guard.stats.duplicate()
+	guard.stats["ac"] = 13
+	sim.add_hero(2, "priest")
+	_put(sim, 2, FREE + Vector3(-5, 0, 0))
+	sim.actors[2].conc = {"kind": "bless", "targets": [1], "until": sim.tick + 99999}
+	t.check(absf(_spare(sim) - 19.0) < 0.2, "a blessing is worth five degrees")
+	sim.actors[2].conc = {}
+	t.check(not _hit(sim, 0.0).has("face"), "the fist is the hand's")
+	_dice(sim, [15, 4, 15, 4])
+	hero.poise = 0
+	sim.take_events()
+	t.check(_skill(sim, 1, 1, GUARD) == "", "the flurry")
+	var told := _of(sim.take_events(), "attack")
+	t.check(told.size() == 1 and told[0]["data"].get("face", 0) == 15 and not told[0]["data"].has("clean"), "turns to the foe by itself and throws the d20: %s" % [told])
+	_dice(sim, [15, 4])
+	sim.Reactions.strike_leaving(sim, hero, guard)
+	told = _of(sim.take_events(), "attack")
+	t.check(told.size() == 1 and told[0]["data"].get("face", 0) == 15, "so does the blow at whoever leaves")
+	_dice(sim, [15, 4, 4])
+	sim.Blows.strike(sim, guard, hero, "Удар стража", 1, 8, 3, false)
+	told = _of(sim.take_events(), "attack")
+	t.check(told[0]["data"].get("face", 0) == 15, "and the guard")
+	_done(sim)
+	# The Horde Breaker turns to a second foe the player has not pointed at.
+	sim = await _duel("ranger")
+	hero = sim.actors[1]
+	hero.prey = "horde"
+	hero.nick_at = sim.tick + 999
+	sim.game_master("spawn", {"what": "lookout", "place": 1})
+	sim.brains.clear()
+	var other: Actor = sim.actors[110]
+	_face(sim, 0.0)
+	_ready_again(hero)
+	_put(sim, 110, FREE + Vector3(0.8, 0, 1.1), FREE)
+	_dice(sim, [4, 15, 4])
+	sim.take_events()
+	sim.command(1, "attack", {"target": GUARD, "rope": false, "brace": "", "aim": sim.actors[GUARD].position})
+	told = _of(sim.take_events(), "attack")
+	t.check(told.size() == 2 and told[0]["data"].get("clean", "") == "perfect" and told[1]["data"]["target"] == other.id and told[1]["data"].get("face", 0) == 15, "the second foe of a hunter is not aimed at: %s" % [told])
+	_done(sim)
+	t.groups_done += 1
+
+
+## Whoever strikes at arm's length with the left button strikes by hand, and says so once.
+func _everybody() -> void:
+	for case: Array in [["fighter", ""], ["barbarian", ""], ["paladin", ""], ["rogue", "sword"], ["monk", ""], ["ranger", ""], ["warlock", "blade"], ["druid", "wolf"], ["druid", "staff"]]:
+		var sim: Match = await _duel(case[0])
+		var hero: Actor = sim.actors[1]
+		match case[1]:
+			"wolf":
+				hero.form = "wolf"
+			"staff":
+				sim.charms.append({"id": "shillelagh", "by": 1, "n": 1, "until": sim.tick + 9999, "targets": [1], "at": Vector3.ZERO, "dir": Vector3.ZERO, "radius": 0.0, "pick": "", "left": 0})
+			"":
+				pass
+			_:
+				hero.weapon = case[1]
+		var struck := _hit(sim, 0.0)
+		t.check(struck.get("clean", "") == "perfect" and not struck.has("face"), "%s %s: by hand: %s" % (case + [struck]))
+		t.check(_hit(sim, 60.0).get("hit", true) == false, "%s %s: and may miss" % case)
+		if case[0] == "ranger": # the second blade goes to the same point
+			_hit(sim, 0.0)
+			hero.nick_at = 0
+			_hit(sim, 0.0)
+			var second := _of(_steps(sim, C.NICK_GAP + 1), "attack")
+			t.check(second.size() == 1 and second[0]["data"]["clean"] == "perfect", "the second blade too: %s" % [second])
+		_done(sim)
+	t.groups_done += 1
+
+
+## The same press in the old way: the d20, the armor, the whole damage, wherever the crosshair is.
+func _old_way() -> void:
+	var sim: Match = await _duel("rogue", Combat.OLD)
+	sim.actors[1].weapon = "sword"
+	sim.actors[1].sneak_ready_at = 9999999
+	for aside: float in [0.0, 60.0]:
+		var told := _hit(sim, aside, [8, 6, 1])
+		t.check(told["face"] == 8 and told["hit"] and told["damage"] == 10 and not told.has("clean") and not told.has("share"), "%.0f degrees aside: %s" % [aside, told])
+		t.check(not _hit(sim, aside, [7, 6, 1])["hit"], "one short of the armor")
+	_done(sim)
+	t.groups_done += 1

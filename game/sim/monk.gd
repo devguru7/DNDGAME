@@ -136,7 +136,7 @@ static func _next_blow(m: Node, actor: Actor) -> void:
 		if foe.id != series["target"]:
 			series["hits"] = 0
 			series["target"] = foe.id
-	if blow(m, actor, foe, "", "Шквал: ") == 1:
+	if blow(m, actor, foe, "", "Шквал: ", {"hand": false}) == 1:
 		series["hits"] += 1
 	if series["paid"] and foe != null and foe.in_fight():
 		if actor.style != "push":

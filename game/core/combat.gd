@@ -8,7 +8,7 @@ const NEW := "new"
 ## note: what the players have to know before they agree to it.
 const ALL := {
 	OLD: {"name": "Старый бой", "note": ""},
-	NEW: {"name": "Новый бой (в работе)", "note": "пока ничего не меняет, играется как старый"},
+	NEW: {"name": "Новый бой (в работе)", "note": "удар в ближнем бою решает прицел, а не кубик; остальное пока как в старом"},
 }
 
 

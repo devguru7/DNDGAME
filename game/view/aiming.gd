@@ -7,8 +7,10 @@ extends RefCounted
 const C := preload("res://core/config.gd")
 const Abilities := preload("res://core/abilities.gd")
 const Arms := preload("res://core/arms.gd")
+const Combat := preload("res://core/combat.gd")
 const Cover := preload("res://core/cover.gd")
 const Forms := preload("res://core/forms.gd")
+const Hand := preload("res://core/hand.gd")
 const Map := preload("res://core/map.gd")
 const Reach := preload("res://core/reach.gd")
 
@@ -20,7 +22,8 @@ func setup(game_view: Node) -> void:
 
 
 ## {"target": a foe, "ally", "rope", "brace", "aim": the point, "blocked": a wall is before it,
-## "cover": what it gives, once somebody is aimed at}.
+## "cover": what it gives, once somebody is aimed at. In the new way of fighting, for a blow at
+## arm's length: "struck": whom it is for, "at": the point it goes to, "off": degrees aside from the middle of the body, "clean": how it lands by the hand alone, "" past the body}.
 func look() -> Dictionary:
 	var aim := {"target": 0, "ally": 0, "rope": false, "brace": "", "aim": Vector3.ZERO, "blocked": false}
 	var me: Node = view.figures.get(view._my_id())
@@ -109,6 +112,16 @@ func look() -> Dictionary:
 						others.append([view.figures[id].position, C.MONSTERS.get(other["kind"], Forms.of(other)).get("radius", C.ACTOR_RADIUS), Forms.height(other)])
 				if Cover.between(eye, foe.position + Vector3(0, 1.2, 0), others):
 					aim["cover"] = Cover.HALF
+	if new_way() and aim["target"] != 0:
+		var struck: int = aim["target"] if _by_hand(me, view.figures[aim["target"]]) else 0
+		if struck == 0 and blade and not picks: # somebody far away stands behind the one at hand
+			struck = foe_near(me.position)
+		if struck != 0:
+			aim["struck"] = struck
+			aim["blocked"] = false
+			aim.merge(_pointed(me, view.figures[struck]))
+		if struck != 0 or blade and not picks: # nothing to hide behind from a blade but a wall
+			aim["cover"] = 0
 	return aim
 
 
@@ -117,8 +130,32 @@ func way() -> Vector3:
 	return Vector3(-sin(view._yaw), 0, -cos(view._yaw))
 
 
+func new_way() -> bool:
+	return view.client.snap.get("combat", Combat.OLD) == Combat.NEW
+
+
+## Whether the left button would now be a blow at arm's length at this foe: the server chooses the same way.
+func _by_hand(me: Node, foe: Node) -> bool:
+	if me.data["form"] == "" and me.data["kind"] == "druid": # the staff only under its spell, and all around
+		return not view._tome.mine("shillelagh").is_empty() and _lands(me.data["pos"], view._eye_at(me.data), foe, Reach.AROUND)
+	if me.data["form"] == "" and me.data["kind"] != "ranger" and Arms.ALL[Arms.left(me.data["kind"], me.data["weapon"])].has("far"):
+		return false
+	return _lands(me.data["pos"], view._eye_at(me.data), foe)
+
+
+## The crosshair is a line over the floor, beside the hero's own: the blow goes to where it passes
+## this foe, however high or low the player looks.
+func _pointed(me: Node, foe: Node) -> Dictionary:
+	var from: Vector3 = view._camera.global_position
+	var there := from + way() * maxf((foe.position - from).dot(way()), 0.0)
+	var at := Vector3(there.x, foe.position.y + 1.0, there.z)
+	var off := Hand.aside(me.position, Hand.line(me.position, way(), at), foe.position)
+	return {"at": at, "off": off, "clean": Hand.judge(off, Hand.half(me.position, foe.position, view._tome._body(foe)), 0.0, me.data["kind"], int(C.MONSTERS[foe.kind]["dex_save"]))}
+
+
 ## The closest living enemy a blow from here lands on, or 0: neither behind the back nor behind
-## a wall. arc: Reach.AROUND for what turns to its target by itself.
+## a wall. arc: Reach.AROUND for what turns to its target by itself. Where the hand decides, it is
+## the one closest to the line of the blow instead.
 func foe_near(from: Vector3, arc := Reach.ARC) -> int:
 	var eye := from + Vector3(0, Forms.eyes(view._my_state()), 0)
 	var best := 0
@@ -128,6 +165,8 @@ func foe_near(from: Vector3, arc := Reach.ARC) -> int:
 		if not view._is_foe(figure) or not _lands(from, eye, figure, arc):
 			continue
 		var distance: float = Reach.flat(from, figure.position) - view._tome._body(figure)
+		if new_way() and arc != Reach.AROUND:
+			distance = _pointed(view.figures[view._my_id()], figure)["off"]
 		if distance < nearest:
 			best = id
 			nearest = distance

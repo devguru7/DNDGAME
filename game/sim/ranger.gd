@@ -144,16 +144,16 @@ static func _slash(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: S
 		if Arms.masters("scimitar", "nick") and m.tick >= actor.nick_at:
 			actor.nick_at = m.tick + C.ROUND
 			actor.offhand = {"at": m.tick + C.NICK_GAP, "target": target.id, "curved": not curved}
-		_horde(m, actor, target, func(other: Actor) -> void: _cut(m, actor, other, false, "", curved), func(other: Actor) -> bool: return m.can_strike(actor, other))
+		_horde(m, actor, target, func(other: Actor) -> void: _cut(m, actor, other, false, "", curved, false, false), func(other: Actor) -> bool: return m.can_strike(actor, other))
 	actor.hidden = 0
 	return ""
 
 
-static func _cut(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String, curved: bool, second := false) -> void:
+static func _cut(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String, curved: bool, second := false, by_hand := true) -> void:
 	var key := "scimitar" if curved else "shortsword"
 	var arm: Dictionary = Arms.ALL[key]
 	m.Strikes.beast_blow(m, actor, target, to_rope, brace, arm["name"], [arm["dice"][0], arm["dice"][1], 0 if second else arm["dice"][2]],
-		{"type": arm["harm"], "arm": key, "vex": Arms.masters(key, "vex"), "move": "curved" if curved else "straight", "series": second})
+		{"type": arm["harm"], "arm": key, "vex": Arms.masters(key, "vex"), "move": "curved" if curved else "straight", "series": second, "hand": by_hand})
 
 
 static func _shoot(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String, aim: Vector3) -> String:

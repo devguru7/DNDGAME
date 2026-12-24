@@ -227,7 +227,7 @@ func strike() -> void:
 
 ## The left button and the spell of the same name: one command for both.
 func attack(aim: Dictionary) -> void:
-	view.client.send_command("attack", {"target": aim["target"], "rope": aim["rope"], "brace": aim["brace"], "aim": aim["aim"]})
+	view.client.send_command("attack", {"target": aim.get("struck", aim["target"]), "rope": aim["rope"], "brace": aim["brace"], "aim": aim.get("at", aim["aim"])})
 	if view._predictor.active() and view._my_state().get("attack_ready", 0) <= view._estimated_tick() and view._my_state().get("pact", {}).get("beams", 0) == 0:
 		view.figures[view._my_id()].swing("beam" if _beaming() else view._aiming.blade_now(aim))
 

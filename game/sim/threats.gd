@@ -17,6 +17,7 @@ const Tempo := preload("res://sim/tempo.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Blows := preload("res://sim/blows.gd")
 const Powers := preload("res://sim/powers.gd")
+const Hand := preload("res://sim/hand.gd")
 const Gear := preload("res://sim/gear.gd")
 const Kindred := preload("res://sim/kindred.gd")
 const Warlock := preload("res://sim/warlock.gd")
@@ -201,6 +202,8 @@ static func found(m: Node, body: Actor, threat: Dictionary) -> Array[Actor]:
 
 ## What it does to those it has found, whether there is anybody or not.
 static func land(m: Node, body: Actor, threat: Dictionary, victims: Array[Actor]) -> void:
+	if body != null:
+		Hand.opens(m, body)
 	match threat["kind"]:
 		"swing":
 			_swing(m, body, victims)

@@ -47,6 +47,7 @@ const SituationsView := preload("res://view/situations_view.gd")
 const GearView := preload("res://view/gear_view.gd")
 const Grimoire := preload("res://core/grimoire.gd")
 const GrimoireView := preload("res://view/grimoire_view.gd")
+const HandView := preload("res://view/hand_view.gd")
 const PetsView := preload("res://view/pets_view.gd")
 const Situations := preload("res://core/situations.gd")
 const Warlock := preload("res://core/pact.gd")
@@ -440,7 +441,7 @@ func _hide(id: int, element: String) -> String:
 
 
 func _dice(data: Dictionary) -> String:
-	var text := "%d + %d = %d против КД %d · %s" % [data["face"], data["bonus"], data["face"] + data["bonus"], data["ac"],
+	var text := HandView.told(data) if data.has("clean") else "%d + %d = %d против КД %d · %s" % [data["face"], data["bonus"], data["face"] + data["bonus"], data["ac"],
 		("крит" if data["crit"] else "попадание") if data["hit"] else "промах"]
 	if data.get("cover", 0) > 0:
 		text += " (укрытие +%d)" % data["cover"]
@@ -453,7 +454,7 @@ func _dice(data: Dictionary) -> String:
 		text += " · %dd%d выпало %s" % [data["faces"].size(), data["sides"], "+".join(faces)]
 		if data["damage_bonus"] != 0:
 			text += " + %d" % data["damage_bonus"]
-		text += " = %d" % data["damage"]
+		text += (" · урон %d" if data.has("clean") else " = %d") % data["damage"]
 	return text
 
 
@@ -463,6 +464,8 @@ func _float_text(id: int, text: String, color: Color, at := Vector3.ZERO, size :
 
 ## One word over the target: what stopped the blow, or how much it hurt.
 func _verdict(data: Dictionary) -> Array:
+	if data.has("clean"):
+		return HandView.verdict(data)
 	if data["hit"]:
 		if data["crit"]:
 			return ["КРИТ -%d" % data["damage"], Color(1.0, 0.8, 0.2), 104]
@@ -2156,6 +2159,8 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 			prompt = figures[_aim["target"]].data["name"] + _condition(figures[_aim["target"]].data, tick)
 			if _aim.get("cover", 0) > 0:
 				prompt += "\nза укрытием: КД +%d" % _aim["cover"]
+			if _aim.has("clean"):
+				prompt += "\n" + ("" if _aim["struck"] == _aim["target"] else str(figures[_aim["struck"]].data["name"]) + ": ") + HandView.promise(_aim["clean"], figures[_aim["struck"]].data, tick)
 			prompt += _firm(state, figures[_aim["target"]].data, tick)
 		elif figures.has(_aim["ally"]) and state["kind"] in MENDERS and state["form"] == "":
 			var ally: Dictionary = figures[_aim["ally"]].data
@@ -2181,7 +2186,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 	_hud.set_status(status)
 	_hud.show_page(state if not master and phase == "running" else {}, _spoken)
 	_hud.set_texts(top, "\n".join(group), mine, abilities, prompt)
-	var marked: bool = _aim["ally"] != 0 and state.get("kind", "") in MENDERS and state.get("form", "") == "" or _aim["target"] != 0 or _aim["rope"] or _aim["brace"] != ""
+	var marked: bool = _aim["ally"] != 0 and state.get("kind", "") in MENDERS and state.get("form", "") == "" or _aim["target"] != 0 and _aim.get("clean", "clean") != "" or _aim["rope"] or _aim["brace"] != ""
 	var color := Color(1.0, 0.3, 0.2) if _aim["blocked"] else (Color(1.0, 0.75, 0.35) if marked else Color.WHITE)
 	_hud.set_crosshair(not master and not _gear.panel.visible and not _tome.open(), color)
 	var outcome := ""

@@ -53,6 +53,7 @@ static func _attack(m: Node, actor: Actor, data: Dictionary) -> String:
 		return Powers.CHARMED
 	var aim: Variant = data.get("aim", Vector3.ZERO)
 	var aim_point: Vector3 = aim if aim is Vector3 and (aim as Vector3).is_finite() else actor.eye() + actor.forward() * 5.0
+	actor.hand_at = aim_point
 	var mark := Shots.mark(target, to_rope, brace, aim_point)
 	match actor.kind:
 		"fighter", "barbarian", "paladin":
@@ -106,7 +107,7 @@ static func _melee(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: S
 		m._hit_brace(actor, brace, weapon, count, sides, bonus, key)
 		return ""
 	if target != null and m.can_strike(actor, target):
-		var hit := Blows.strike(m, actor, target, weapon, count, sides, bonus, false, {"type": arm["harm"], "arm": key, "sneak": actor.kind == "rogue", "vex": Arms.masters(key, "vex")})
+		var hit := Blows.strike(m, actor, target, weapon, count, sides, bonus, false, {"type": arm["harm"], "arm": key, "hand": true, "sneak": actor.kind == "rogue", "vex": Arms.masters(key, "vex")})
 		if hit and Arms.masters(key, "sap") and target.in_fight():
 			target.sapped_until = m.tick + C.SAP_TICKS
 		if hit and Arms.masters(key, "cleave") and m.tick >= actor.cleave_at:
@@ -134,14 +135,16 @@ static func _shillelagh(m: Node, actor: Actor, target: Actor) -> String:
 	var arm: Dictionary = Arms.ALL["shillelagh"]
 	Tempo.spend_main(m, actor, int(arm["every"]))
 	actor.channel_until = 0
-	Blows.strike(m, actor, target, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], false, {"type": arm["harm"], "arm": "shillelagh"})
+	Blows.strike(m, actor, target, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], false, {"type": arm["harm"], "arm": "shillelagh", "hand": true})
 	return ""
 
 
-## One blow in reach that is not a swing of steel: a beast's, a monk's, a pair of blades'. 1: a foe was hit, 0: missed, struck a thing or the air.
+## One blow in reach that is not a swing of steel: a beast's, a monk's, a pair of blades'. It goes
+## where the player points, unless options say "hand": false. 1: a foe was hit, 0: missed, struck a thing or the air.
 static func beast_blow(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String, weapon: String, dice_set: Array, options: Dictionary) -> int:
 	actor.channel_until = 0
 	var key: String = options.get("arm", "")
+	options.merge({"hand": true})
 	if to_rope and _at_rope(m, actor):
 		m._hit_rope(actor, weapon, dice_set[0], dice_set[1], dice_set[2], key)
 		return 0

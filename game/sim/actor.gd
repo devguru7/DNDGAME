@@ -47,6 +47,8 @@ var focus := false # a weapon or a book is raised; nothing depends on it
 var order := "" # the game master's standing order to a monster
 var prone := false
 var stands_at := 0
+var open_until := 0 # has just struck: a perfect blow is critical, see core/hand.gd
+var hand_at := Vector3.ZERO # where the player points the blow, over the floor
 var steady_until := 0 # just got up: no shove throws this one down, see core/footing.gd
 var sapped_until := 0
 var dying := false
@@ -626,6 +628,8 @@ func state() -> Dictionary:
 		out.merge({"rider": rider, "quarry": quarry, "helping": helping_until})
 	if risen:
 		out["risen"] = true
+	if open_until > 0:
+		out["open"] = open_until
 	if steady_until > 0:
 		out["steady"] = steady_until
 	if kind == "wizard":

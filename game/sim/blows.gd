@@ -9,6 +9,7 @@ const Rules := preload("res://core/rules.gd")
 const Arms := preload("res://core/arms.gd")
 const Cover := preload("res://core/cover.gd")
 const Reach := preload("res://core/reach.gd")
+const HandRules := preload("res://core/hand.gd")
 const Finale := preload("res://core/finale.gd")
 const Items := preload("res://core/items.gd")
 const Actor := preload("res://sim/actor.gd")
@@ -16,6 +17,7 @@ const Ailments := preload("res://sim/ailments.gd")
 const Bard := preload("res://sim/bard.gd")
 const Grimoire := preload("res://sim/grimoire.gd")
 const Gear := preload("res://sim/gear.gd")
+const Hand := preload("res://sim/hand.gd")
 const Kindred := preload("res://sim/kindred.gd")
 const Monk := preload("res://sim/monk.gd")
 const Paladin := preload("res://sim/paladin.gd")
@@ -48,6 +50,8 @@ class Blow:
 	# decide()
 	var hit := false
 	var critical := false
+	var share := 100 # percent of the damage: how clean the blow is
+	var hide := 100 # and what the armor lets through; both only in the new way of fighting
 	# damage(), only after a hit
 	var total := 0
 	var trick := "" # of the rogue, for a part of the sneak attack
@@ -74,14 +78,17 @@ class Blow:
 
 ## weapon: its name for the log. options: "arm", the key of core/arms.gd by which everything else
 ## knows it; "arrow" for a shot of somebody without one; "dis" extra disadvantage, "sneak", "vex",
-## "reaction" for an opportunity attack.
+## "reaction" for an opportunity attack, "hand" for a blow that goes where the player points.
 static func strike(m: Node, source: Actor, target: Actor, weapon: String, count: int, sides: int, bonus: int, ranged: bool, options: Dictionary = {}) -> bool:
 	if Grimoire.guard(m, source, target, Arms.looses(options.get("arm", "")) or options.get("arrow", false)) != "":
 		source.hidden = 0
 		return false
 	var blow := Blow.new(source, target, weapon, count, sides, bonus, ranged, options)
 	circumstances(m, blow)
-	decide(m, blow)
+	if Hand.leads(m, options):
+		Hand.decide(m, blow, _bonus(m, blow))
+	else:
+		decide(m, blow)
 	if blow.hit:
 		damage(m, blow)
 	aftermath(m, blow)
@@ -143,9 +150,7 @@ static func decide(m: Node, blow: Blow) -> void:
 	var target := blow.target
 	var face := Kindred.d20(m, source, blow.advantage, blow.disadvantage)
 	var bless := Powers.bless_die(m, source)
-	var to_hit := int(blow.options.get("to_hit", source.stats["attack"])) + bless - Ailments.burden(source) + _edge(m, blow)[0]
-	if Paladin.hallowed(m, source) and not blow.ranged:
-		to_hit += C.BLADE_BONUS
+	var to_hit := _bonus(m, blow) + bless
 	var armor := Powers.armor(m, target) + blow.cover
 	if blow.options.has("spell"):
 		face = Sorcerer.seek(m, source, face, to_hit, armor)
@@ -165,6 +170,12 @@ static func decide(m: Node, blow: Blow) -> void:
 	blow.told.merge({"face": face, "bonus": to_hit, "bless": bless, "ac": armor, "hit": blow.hit, "crit": blow.critical})
 	if glass != -1:
 		blow.told["glass"] = glass
+
+
+## All there is to hit but the dice.
+static func _bonus(m: Node, blow: Blow) -> int:
+	return int(blow.options.get("to_hit", blow.source.stats["attack"])) - Ailments.burden(blow.source) + _edge(m, blow)[0] \
+		+ (C.BLADE_BONUS if Paladin.hallowed(m, blow.source) and not blow.ranged else 0)
 
 
 ## The third step, for a blow that has landed: how much it takes. Nobody is hurt yet, but whatever
@@ -215,7 +226,7 @@ static func damage(m: Node, blow: Blow) -> void:
 		told["resisted" if left < total else "exposed"] = true
 		total = left
 	if not blow.ranged and not blow.reaction:
-		blow.smite = Paladin.smite(m, source, target, total, critical)
+		blow.smite = Paladin.smite(m, source, target, HandRules.dealt(total, blow.share, blow.hide), critical)
 	if not blow.smite.is_empty():
 		told["smite"] = blow.smite
 		total += blow.smite["damage"]
@@ -237,7 +248,7 @@ static func damage(m: Node, blow: Blow) -> void:
 		var gain := Powers.soak(m, target, Rules.total(m.dice_array(charm[1])), charm[2] if charm[2] != "" else harm) if charm[3] > 0 else -Rules.total(m.dice_array(charm[1]))
 		told.get_or_add("charms", []).append([charm[0], charm[1], charm[3]])
 		total = maxi(1 if total > 0 else 0, total + gain)
-	blow.total = Kindred.weaken(m, source, total)
+	blow.total = Kindred.weaken(m, source, HandRules.dealt(total, blow.share, blow.hide))
 	told["damage"] = blow.total
 	options["dealt"] = blow.total
 
