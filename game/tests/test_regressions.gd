@@ -16,6 +16,7 @@ func run(tree: SceneTree) -> void:
 	await _numbers()
 	await _ninety_seconds()
 	await _replays_leave_nothing()
+	_manuals()
 
 
 ## A match without the wait for navigation: only positions matter here.
@@ -266,6 +267,14 @@ func _numbers() -> void:
 	var struck: Array = hits[0]["data"]["victims"].map(func(victim: Dictionary) -> int: return victim["actor"]) if not hits.is_empty() else []
 	t.check(struck == [1, 2], "1.99 and 2.00 m are under it, 2.01 m and the floor above are not: %s" % [struck])
 	_done(drop)
+	t.groups_done += 1
+
+
+## Both manuals travel inside the packages: friends compare their first line with the menu.
+func _manuals() -> void:
+	for file: String in ["WINDOWS.txt", "LINUX-SERVER.txt"]:
+		var text := FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../docs").path_join(file))
+		t.check(text.get_slice("\n", 0).contains("сборка " + C.VERSION), "%s names the build %s: %s" % [file, C.VERSION, text.get_slice("\n", 0)])
 	t.groups_done += 1
 
 
