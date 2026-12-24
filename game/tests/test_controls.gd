@@ -30,16 +30,16 @@ const PRESSES := [
 	["wizard", "skill1", false, ["skill", {"n": 1, "alt": false}]], ["wizard", "skill4", true, ["skill", {"n": 4, "alt": true}]],
 	["wizard", "book1", false, ["spell", {"id": BOOK[0]}]], ["wizard", "book2", false, ["spell", {"id": BOOK[1]}]], ["wizard", "book3", false, ["spell", {"id": BOOK[2]}]], ["wizard", "book4", false, ["spell", {"id": BOOK[3]}]],
 	["wizard", "book", false, "book"], ["wizard", "drop", false, ["drop", {}]],
-	["fighter", "withdraw", false, ["withdraw", {}]],
+	["fighter", "withdraw", false, ["withdraw", {}]], ["fighter", "quick", false, ["skill", {"n": 2, "alt": false}]], ["wizard", "quick", false, ["skill", {"n": 2}]],
 	["master", "release", false, ["release", {}]], ["master", "skill1", false, ["wave", {}]], ["master", "director", false, "director"], ["master", "tools", false, "tools"],
 ]
 ## What is held down in the new way of fighting: [the action, as above, the key it is on, how long it takes,
 ## what the short press of that key has sent by then, without waiting, what it sends when it is let go sooner].
 const HOLDS := [["rule", ["react", {}], KEY_R, Hand.RULE_AFTER, [], []], ["swap", "shoulder", KEY_V, Hand.HOLD_AFTER, [], []], ["dash", ["dash", {}], KEY_SPACE, Hand.DASH_AFTER, ["dodge"], []], ["elude", ["elude", {}], KEY_X, Hand.HOLD_AFTER, [], ["withdraw"]]]
 ## What waits until the menu is closed, and what waits for the start.
-const UNDER_MENU_NOT := ["skill1", "skill2", "skill3", "skill4", "book1", "book2", "book3", "book4", "gift", "item", "potion", "grip", "dodge", "use", "force", "mercy", "react", "reserve", "drop", "withdraw",
+const UNDER_MENU_NOT := ["quick", "skill1", "skill2", "skill3", "skill4", "book1", "book2", "book3", "book4", "gift", "item", "potion", "grip", "dodge", "use", "force", "mercy", "react", "reserve", "drop", "withdraw",
 	"propose", "chat", "magic", "bag", "book", "outfit"]
-const IN_LOBBY_NOT := ["book1", "book2", "book3", "book4", "gift", "item", "propose", "bag", "withdraw", "wizard skill1"] # a place is shown only in a fight
+const IN_LOBBY_NOT := ["book1", "book2", "book3", "book4", "gift", "item", "propose", "bag", "withdraw", "wizard skill1", "wizard quick"] # a place is shown only in a fight
 
 
 class Quiet extends "res://net/client.gd":
@@ -220,7 +220,31 @@ func _layouts() -> void:
 	t.check(Settings.bind("swap", KEY_R) and Settings.key("rule") == KEY_1 and Settings.key("react") == KEY_R and _clash() == "", "two that are held change places: %s" % _clash())
 	t.check(Settings.bind("swap", KEY_F9) and Settings.hold_of(KEY_R) == "" and _clash() == "", "or one lies on a free key: %s" % _clash())
 	Settings.bind("use", KEY_F9)
-	t.check(Settings.key("swap") == KEY_E and Settings.action_of(KEY_Q) == "shoulder" and Settings.action_of(KEY_Q, true) == "", "and gives it up like any other; Q is free in the new way")
+	t.check(Settings.key("swap") == KEY_E and Settings.action_of(KEY_Q) == "shoulder" and Settings.action_of(KEY_Q, true) == "quick", "and gives it up like any other; Q is two things in the two ways")
+	Settings.reset_keys()
+	# One key for two ways of fighting, never both at once: each moves without the other, and what is held is not in the old way.
+	for case: Array in [[["quick", KEY_F9], KEY_F9, KEY_Q, KEY_V, KEY_V], [["shoulder", KEY_F9], KEY_Q, KEY_F9, KEY_V, KEY_V], [["shoulder", KEY_X], KEY_X, KEY_X, KEY_V, KEY_V], [["quick", KEY_V], KEY_V, KEY_V, KEY_Q, KEY_Q],
+			[["quick", KEY_F9, "swap", KEY_Q], KEY_F9, KEY_Q, KEY_V, KEY_Q], [["quick", KEY_F9, "swap", KEY_Q, "shoulder", KEY_F10], KEY_F9, KEY_F10, KEY_V, KEY_Q], [["quick", KEY_F9, "swap", KEY_Q, "quick", KEY_Q], KEY_Q, KEY_F9, KEY_V, KEY_F9]]:
+		for i in range(0, case[0].size(), 2):
+			Settings.bind(case[0][i], case[0][i + 1])
+		Settings.store()
+		Settings.restore()
+		var now := ["quick", "shoulder", "eyes", "swap"].map(Settings.key)
+		t.check(_clash() == "" and now == case.slice(1), "%s: %s, not %s; %s" % [case[0], now.map(OS.get_keycode_string), case.slice(1).map(OS.get_keycode_string), _clash()])
+		Settings.reset_keys()
+	t.check(not Settings.bind("swap", KEY_Q) and _clash() == "", "nothing is held on the key of the bonus action: its place is shown while it is down")
+	# A file of a build without that key: it takes Q beside the shoulder, or a free one when the player keeps something else there.
+	for busy: String in ["", "potion"]:
+		Settings.reset_keys()
+		if busy != "":
+			Settings.bind(busy, KEY_Q)
+		Settings.store()
+		var old := ConfigFile.new()
+		old.load(Settings.path)
+		old.erase_section_key("keys", "quick")
+		old.save(Settings.path)
+		Settings.restore()
+		t.check(_clash() == "" and (Settings.key("quick") == KEY_Q) == (busy == "") and (busy == "" or Settings.key(busy) == KEY_Q), "an older file, %s on Q: %s; %s" % [busy, Settings.key_name("quick"), _clash()])
 	Settings.reset_keys()
 	# One key for a hero and for the master, who are never one person; each moves without the other.
 	for case: Array in [["withdraw", KEY_F9, KEY_F9, KEY_F9, KEY_X], ["release", KEY_F9, KEY_X, KEY_X, KEY_F9], ["withdraw", KEY_M, KEY_M, KEY_M, KEY_X], ["elude", KEY_M, KEY_X, KEY_M, KEY_X], ["elude", KEY_F9, KEY_X, KEY_F9, KEY_X]]:
@@ -256,7 +280,7 @@ func _layouts() -> void:
 	t.check(wrong == "", "four hundred changes at random: " + wrong)
 
 	# A file of an older build knows nothing of the held ones; a damaged one says nonsense.
-	for case: Array in [[{}, KEY_K, KEY_R], [{"swap": KEY_W}, KEY_K, KEY_R], [{"swap": KEY_R}, KEY_K, KEY_R], [{"swap": "V", "rule": KEY_ESCAPE}, KEY_K, KEY_R], [{"swap": KEY_F9}, KEY_F9, KEY_R]]:
+	for case: Array in [[{}, KEY_K, KEY_R], [{"swap": KEY_W}, KEY_K, KEY_R], [{"swap": KEY_R}, KEY_K, KEY_R], [{"swap": KEY_Q}, KEY_K, KEY_R], [{"swap": "V", "rule": KEY_ESCAPE}, KEY_K, KEY_R], [{"swap": KEY_F9}, KEY_F9, KEY_R]]:
 		Settings.reset_keys()
 		Settings.bind("eyes", KEY_K)
 		Settings.store()
@@ -282,7 +306,7 @@ func _open(who: String) -> void:
 	_sim = Match.new()
 	_world.add_child(_sim)
 	_sim.process_mode = Node.PROCESS_MODE_DISABLED
-	_sim.add_hero(1, "wizard" if who == "wizard" else "fighter")
+	_sim.add_hero(1, "fighter" if who == "master" else who)
 	_sim.game_master("start", {"scene": "mission" if who == "master" else "yard"})
 	_sim.game_master("countdown", {}) # everybody of the scene is there
 	_sim.brains.clear()
@@ -431,7 +455,7 @@ func _holds() -> void:
 	_sim.phase = "running"
 	_show()
 	var side := _view._shoulder
-	t.check(_tap(KEY_Q).is_empty() and _hold(KEY_Q, 1.0).is_empty() and _view._shoulder == side, "nothing is on Q yet")
+	t.check(_names(_tap(KEY_Q)) == ["skill"] and _names(_hold(KEY_Q, 1.0)) == ["skill"] and _view._shoulder == side, "the other shoulder is not on Q, nothing is held there")
 	for row: Array in HOLDS:
 		for own: bool in [false, true]:
 			if own:
@@ -571,6 +595,7 @@ func _his_own() -> void:
 		t.check(_view._hud._director.visible, "the panel too")
 		_key(KEY_M, false)
 		_tidy()
+		t.check(_tap(KEY_Q).is_empty(), "a foe has no bonus action of a class")
 	Settings.reset_keys()
 	_sim.combat = Combat.OLD
 	_show()

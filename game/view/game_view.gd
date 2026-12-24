@@ -2467,8 +2467,8 @@ func _abilities(state: Dictionary, tick: float) -> String:
 		return "" if until <= tick else " (%.1f с)" % ((until - tick) / C.TPS)
 	var main: String = wait.call(state["attack_ready"])
 	var bonus: String = wait.call(state["bonus_ready"])
-	var k := func(number: int) -> String: return Settings.key_name("skill%d" % number)
-	var dodge: String = _roll_line(state, tick) + "    " + _stance_line() if _aiming.new_way() else "%s Уход%s" % [Settings.key_name("dodge"), wait.call(state["dodge_ready"])]
+	var k := skill_key
+	var dodge: String = _roll_line(state, tick) + "    " + _stance_line(state) if _aiming.new_way() else "%s Уход%s" % [Settings.key_name("dodge"), wait.call(state["dodge_ready"])]
 	match str(state["kind"]):
 		"fighter":
 			var two: bool = state["grip"] == "two"
@@ -2511,8 +2511,15 @@ func _abilities(state: Dictionary, tick: float) -> String:
 			for entry: Array in C.TRICKS:
 				if entry[0] == state["trick"]:
 					trick = entry[1]
-			return "ЛКМ %s%s    %s Сменить оружие    %s Отход (Shift — рывок)%s    %s Спрятаться    %s Скрытый удар: %s    %s" % [weapon, main, k.call(1), k.call(2), bonus, k.call(3), k.call(4), trick, dodge]
+			return "ЛКМ %s%s    %s Сменить оружие    %s Отход%s (Shift — рывок)%s    %s Спрятаться    %s Скрытый удар: %s    %s" % [weapon, main, k.call(1), k.call(2), " бонусом" if _aiming.new_way() else "", bonus, k.call(3), k.call(4), trick, dodge]
 	return "ЛКМ Священное пламя%s    %s Лечащее слово (Shift — сильнее)%s    %s Благословение    %s Щит веры    %s Искра ×%d    %s" % [main, k.call(1), bonus, k.call(2), k.call(3), k.call(4), state["sparks"], dodge]
+
+
+## The key of an ability as the line below calls it: the main bonus action of the class has two in the new way.
+func skill_key(number: int) -> String:
+	var name := Settings.key_name("skill%d" % number)
+	var quick: Dictionary = Abilities.ALL[Abilities.quick(_my_state()["kind"])]
+	return "%s/%s" % [name, Settings.key_name("quick")] if _aiming.new_way() and quick["key"] == number and not quick.has("alt") else name
 
 
 ## How many rolls there is breath for, else how long until one, and where the dash is.
@@ -2523,9 +2530,10 @@ func _roll_line(state: Dictionary, tick: float) -> String:
 		", " if same else "    ", "держать" if same else Settings.key_name("dash")]
 
 
-func _stance_line() -> String:
+## A rogue has another way out, for a bonus action: the line tells the two apart by what they cost.
+func _stance_line(state: Dictionary) -> String:
 	var same: bool = Settings.key("elude") == Settings.key("withdraw")
-	return "%s Отход%s%s — уклонение" % [Settings.key_name("withdraw"), ", " if same else "    ", "держать" if same else Settings.key_name("elude")]
+	return "%s Отход%s%s%s — уклонение" % [Settings.key_name("withdraw"), " действием" if state["kind"] == "rogue" else "", ", " if same else "    ", "держать" if same else Settings.key_name("elude")]
 
 
 ## What the E key would do where the hero stands.

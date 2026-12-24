@@ -23,6 +23,7 @@ const ACTIONS := {
 	"use": ["Действие", KEY_E], "gift": ["Дар вида (Shift — другой)", KEY_G], "force": ["Рвануть верёвку", KEY_U], "react": ["Реакция", KEY_R],
 	"mercy": ["Брать живым", KEY_C], "propose": ["Своё действие", KEY_F], "drop": ["Отпустить заклинание", KEY_Z],
 	"reserve": ["Беречь вдохновение и дыхание", KEY_H], "eyes": ["Вид из глаз", KEY_V], "shoulder": ["Другое плечо (старый бой)", KEY_Q],
+	"quick": ["Главное бонусное действие (новый бой)", KEY_Q],
 	"sheet": ["Лист и журнал", KEY_TAB], "outfit": ["Облик (в комнате)", KEY_O], "chat": ["Чат", KEY_T],
 	"release": ["Мастер: вернуть ИИ", KEY_X], "director": ["Мастер: миссия", KEY_M], "tools": ["Мастер: импровизация", KEY_N],
 }
@@ -31,9 +32,9 @@ const ACTIONS := {
 ## at most one of each, see bind().
 const HOLDS := {"dash": ["Рывок", "dodge"], "elude": ["Уклонение", "withdraw"], "swap": ["Другое плечо", "eyes"], "rule": ["Реакция: следующая настройка", "react"]}
 ## These need the going down and the letting go of their key for themselves: nothing else can be held on it.
-const WHOLE := ["forward", "back", "left", "right", "run", "skill1", "skill2", "skill3", "skill4", "book1", "book2", "book3", "book4", "gift", "item", "magic"]
+const WHOLE := ["forward", "back", "left", "right", "run", "skill1", "skill2", "skill3", "skill4", "book1", "book2", "book3", "book4", "gift", "item", "magic", "quick"]
 const OLD_ONLY := ["shoulder"] # in the new way it is held on another key
-const NEW_ONLY := ["withdraw"]
+const NEW_ONLY := ["withdraw", "quick"] # and all of HOLDS
 ## The master has no hero and a hero has no master's panel, so one of each may lie on one key: nobody has both. The other
 ## keys of a hero do not share theirs.
 const MASTERS := ["release", "director", "tools"]
@@ -64,9 +65,14 @@ static func key(action: String) -> int:
 	return int(_keys.get(action, ACTIONS[action][1]))
 
 
-## Whether these two never meet, whatever key they are on.
+## Whether these two never meet, whatever key they are on: of different people, or of different ways of fighting.
 static func apart(one: String, other: String) -> bool:
-	return one in MASTERS and other in HEROS or one in HEROS and other in MASTERS
+	return one in MASTERS and other in HEROS or one in HEROS and other in MASTERS \
+		or one in OLD_ONLY and _only_new(other) or _only_new(one) and other in OLD_ONLY
+
+
+static func _only_new(action: String) -> bool:
+	return action in NEW_ONLY or HOLDS.has(action)
 
 
 ## What a press of this key does, "" when nothing.
@@ -98,7 +104,7 @@ static func bind(action: String, code: int) -> bool:
 		return false
 	var old := key(action)
 	if HOLDS.has(action):
-		if action_of(code) in WHOLE:
+		if action_of(code, true) in WHOLE:
 			return false
 		var held := hold_of(code)
 		if held != "":
@@ -200,7 +206,7 @@ static func _restore_keys(file: ConfigFile) -> void:
 
 ## Whether two things are held on one key, or one on a key that is needed whole: only a damaged file says so.
 static func _crowded() -> bool:
-	return HOLDS.keys().any(func(held: String) -> bool: return action_of(key(held)) in WHOLE or hold_of(key(held)) != held)
+	return HOLDS.keys().any(func(held: String) -> bool: return action_of(key(held), true) in WHOLE or hold_of(key(held)) != held)
 
 
 static func store() -> void:

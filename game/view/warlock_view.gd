@@ -157,7 +157,7 @@ func resources(state: Dictionary, tick: float) -> PackedStringArray:
 
 func abilities(state: Dictionary, main: String, bonus: String, dodge: String) -> String:
 	var pact: Dictionary = state["pact"]
-	var k := func(number: int) -> String: return Settings.key_name("skill%d" % number)
+	var k: Callable = view.skill_key
 	var way: String = Pact.WAYS[state["weapon"]]["short"]
 	var third := "Кара: %s" % ("ДА" if pact["dooming"] else "нет") if state["weapon"] == "blade" and "smite" in pact["gifts"] else "Лучи"
 	return "ЛКМ %s%s    %s Сглаз%s    %s Тьма (Shift — внушить)    %s %s (Shift — удержать)    %s %s (Shift — договор)    %s" % [way, main if pact["beams"] == 0 else ": ещё %d" % pact["beams"],

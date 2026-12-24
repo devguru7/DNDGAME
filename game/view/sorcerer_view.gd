@@ -133,9 +133,9 @@ func resources(state: Dictionary, tick: float) -> PackedStringArray:
 
 func abilities(state: Dictionary, main: String, bonus: String, dodge: String) -> String:
 	var magic: Dictionary = state["sorcery"]
-	var k := func(number: int) -> String: return Settings.key_name("skill%d" % number)
-	return "ЛКМ Вспышка%s    %s Сфера    %s %s (Shift — кровь ×%d)%s    %s Шар (Shift — Ужас)    %s Приём%s (Shift — источник)    %s" % [main, k.call(1), k.call(2),
-		"Выдохнуть" if state.get("breath", "") != "" and state["conc"] == "breath" else "Дыхание", magic["innates"], bonus, k.call(3), k.call(4),
+	var k: Callable = view.skill_key
+	return "ЛКМ Вспышка%s    %s Сфера    %s %s (Shift%s — кровь ×%d)%s    %s Шар (Shift — Ужас)    %s Приём%s (Shift — источник)    %s" % [main, k.call(1), k.call(2),
+		"Выдохнуть" if state.get("breath", "") != "" and state["conc"] == "breath" else "Дыхание", " или %s" % Settings.key_name("quick") if view._aiming.new_way() else "", magic["innates"], bonus, k.call(3), k.call(4),
 		"" if magic["craft"].is_empty() else " готов", dodge]
 
 

@@ -31,6 +31,7 @@ const DEEDS := {
 	"skill2": {"when": "free", "down": "ability", "up": "let_go", "n": 2, "shift": true},
 	"skill3": {"when": "free", "down": "ability", "up": "let_go", "n": 3, "shift": true},
 	"skill4": {"when": "free", "down": "ability", "up": "let_go", "n": 4, "shift": true},
+	"quick": {"when": "hero", "down": "quick", "up": "let_quick_go", "shift": true},
 	"book1": {"when": "fight", "down": "from_book", "up": "let_go", "n": GrimoireView.FIRST, "shift": true},
 	"book2": {"when": "fight", "down": "from_book", "up": "let_go", "n": GrimoireView.FIRST + 1, "shift": true},
 	"book3": {"when": "fight", "down": "from_book", "up": "let_go", "n": GrimoireView.FIRST + 2, "shift": true},
@@ -340,6 +341,20 @@ func ability(number: int, alt: bool) -> void:
 		hold(number, alt)
 		return
 	use(number, alt, view._aim)
+
+
+## The key of the main bonus action of the class, whichever of 1–4 that lies on: the same press, place and command, with
+## Shift too. Only it is no digit, so it chooses nothing among the spells offered.
+func quick(other: bool) -> void:
+	view._spoken.by_hand()
+	var entry: Dictionary = Abilities.ALL[Abilities.quick(view._my_state()["kind"])]
+	ability(entry["key"], other or entry.has("alt"))
+
+
+func let_quick_go() -> void:
+	var id := Abilities.quick(view._my_state().get("kind", ""))
+	if id != "":
+		let_go(Abilities.ALL[id]["key"])
 
 
 ## An ability that needs no place on the floor.

@@ -8,7 +8,8 @@ extends RefCounted
 ## words, because its dictionary lacks some of them. aim: how it is aimed, a line of AIMS; the
 ## spells of the book call the same "shape". play: the game of the hands in the new way of
 ## fighting, only where it is not the way the class casts, see plays.gd. with: a spell without a
-## key of its own is reached through this one.
+## key of its own is reached through this one. quick: the main bonus action of the class, one for each, which in the new way
+## of fighting has a second key of its own (view/controls.gd, quick).
 
 const C := preload("res://core/config.gd")
 const Clock := preload("res://core/clock.gd")
@@ -33,22 +34,22 @@ const AIMS := {
 const ALL := {
 	"sword": {"class": "fighter", "key": 0, "name": "Удар мечом", "aim": "foe", "play": "aim"},
 	"shove": {"class": "fighter", "key": 1, "name": "Толкнуть", "aim": "beside", "play": "none"},
-	"second_wind": {"class": "fighter", "key": 2, "name": "Второе дыхание", "aim": "self", "play": "none"},
+	"second_wind": {"class": "fighter", "key": 2, "quick": true, "name": "Второе дыхание", "aim": "self", "play": "none"},
 	"action_surge": {"class": "fighter", "key": 3, "name": "Всплеск действий", "aim": "self", "play": "none"},
 	"grapple": {"class": "fighter", "key": 4, "name": "Захват", "aim": "beside", "play": "rhythm"},
 	"rogue_strike": {"class": "rogue", "key": 0, "name": "Выстрел или укол", "aim": "foe", "play": "aim"},
 	"swap_weapon": {"class": "rogue", "key": 1, "name": "Сменить оружие", "aim": "self", "play": "none"},
-	"cunning_action": {"class": "rogue", "key": 2, "name": "Отход или рывок", "aim": "self", "play": "none"},
+	"cunning_action": {"class": "rogue", "key": 2, "quick": true, "name": "Отход или рывок", "aim": "self", "play": "none"},
 	"hide": {"class": "rogue", "key": 3, "name": "Спрятаться", "aim": "self", "play": "none"},
 	"cunning_strike": {"class": "rogue", "key": 4, "name": "Скрытый удар", "aim": "self", "play": "none"},
 	"great_axe": {"class": "barbarian", "key": 0, "name": "Удар секирой", "aim": "foe", "play": "aim"},
 	"heave": {"class": "barbarian", "key": 1, "name": "Отбросить", "aim": "beside", "play": "none"},
-	"rage": {"class": "barbarian", "key": 2, "name": "Ярость", "aim": "self", "play": "rhythm"},
+	"rage": {"class": "barbarian", "key": 2, "quick": true, "name": "Ярость", "aim": "self", "play": "rhythm"},
 	"reckless": {"class": "barbarian", "key": 3, "name": "Безрассудная атака", "aim": "self", "play": "none"},
 	"hatchet": {"class": "barbarian", "key": 4, "name": "Метнуть топорик", "aim": "foe", "play": "aim"},
 
 	"fists": {"class": "monk", "key": 0, "name": "Удар рукой или ногой", "aim": "foe", "play": "aim"},
-	"flurry": {"class": "monk", "key": 1, "name": "Шквал ударов", "aim": "beside", "play": "notes"},
+	"flurry": {"class": "monk", "key": 1, "quick": true, "name": "Шквал ударов", "aim": "beside", "play": "notes"},
 	"flurry_style": {"class": "monk", "key": 1, "alt": true, "name": "Приём шквала", "aim": "self", "play": "none"},
 	"wind_step": {"class": "monk", "key": 2, "name": "Поступь ветра", "aim": "self", "play": "none"},
 	"patience": {"class": "monk", "key": 2, "alt": true, "name": "Терпеливая оборона", "aim": "self", "play": "none"},
@@ -65,7 +66,7 @@ const ALL := {
 		"voice": ["Жгучая кара", "Огонь, карай"], "heard": []},
 	"shining_smite": {"class": "paladin", "key": -3, "with": 1, "name": "Сияющая кара", "aim": "self", "play": "window", "circle": 2,
 		"voice": ["Сияющая кара", "Заря, карай"], "heard": []},
-	"lay_on_hands": {"class": "paladin", "key": 2, "name": "Наложение рук", "aim": "touch", "play": "hold",
+	"lay_on_hands": {"class": "paladin", "key": 2, "quick": true, "name": "Наложение рук", "aim": "touch", "play": "hold",
 		"voice": ["Наложение рук", "Руки, лечите"], "heard": []},
 	"portion": {"class": "paladin", "key": 2, "alt": true, "name": "Сколько отдать", "aim": "self", "play": "none"},
 	"sacred_weapon": {"class": "paladin", "key": 3, "name": "Священное оружие", "aim": "self", "play": "hold",
@@ -77,7 +78,7 @@ const ALL := {
 		"voice": ["Щит веры", "Вера, храни"], "heard": ["веры храни"]},
 
 	"ranger_weapons": {"class": "ranger", "key": 0, "name": "Лук и клинки", "aim": "foe", "play": "draw"},
-	"hunters_mark": {"class": "ranger", "key": 1, "name": "Метка охотника", "aim": "foe", "circle": 1,
+	"hunters_mark": {"class": "ranger", "key": 1, "quick": true, "name": "Метка охотника", "aim": "foe", "circle": 1,
 		"voice": ["Метка охотника", "Добыча, беги"], "heard": []},
 	"hunters_prey": {"class": "ranger", "key": 1, "alt": true, "name": "Приём охотника", "aim": "self", "play": "none"},
 	"ensnare": {"class": "ranger", "key": 2, "name": "Цепкие лозы", "aim": "self", "play": "window", "circle": 1,
@@ -125,7 +126,7 @@ const ALL := {
 	"fireball": {"class": "wizard", "key": 1, "name": "Огненный шар", "aim": "place", "circle": 3, "word": "шар",
 		"voice": ["Огненный шар", "Пламя, взорвись"],
 		"heard": ["пламя взорви", "пламя взорви с", "пламя взорвите", "пламя зори с"]},
-	"misty_step": {"class": "wizard", "key": 2, "name": "Туманный шаг", "aim": "place", "circle": 2,
+	"misty_step": {"class": "wizard", "key": 2, "quick": true, "name": "Туманный шаг", "aim": "place", "circle": 2,
 		"voice": ["Туманный шаг", "Туман, перенеси"], "heard": []},
 	"ice": {"class": "wizard", "key": 3, "name": "Ледяная полоса", "aim": "line", "circle": 2,
 		"voice": ["Ледяная полоса", "Лёд, стелись"], "heard": ["лёд стели", "лёд стели с"]},
@@ -141,7 +142,7 @@ const ALL := {
 	"element": {"class": "sorcerer", "key": 1, "alt": true, "name": "Сменить стихию", "aim": "self", "play": "none"},
 	"dragon_breath": {"class": "sorcerer", "key": 2, "name": "Дыхание дракона", "aim": "ally", "circle": 2,
 		"voice": ["Дыхание дракона", "Дракон, дыши"], "heard": []},
-	"innate_sorcery": {"class": "sorcerer", "key": 2, "alt": true, "name": "Врождённая магия", "aim": "self", "play": "none",
+	"innate_sorcery": {"class": "sorcerer", "key": 2, "alt": true, "quick": true, "name": "Врождённая магия", "aim": "self", "play": "none",
 		"voice": ["Врождённая магия", "Кровь, проснись"], "heard": []},
 	"sorcerer_fireball": {"class": "sorcerer", "key": 3, "name": "Огненный шар", "aim": "place", "circle": 3, "word": "шар",
 		"voice": ["Огненный шар", "Пламя, взорвись"],
@@ -155,7 +156,7 @@ const ALL := {
 
 	"eldritch_blast": {"class": "warlock", "key": 0, "name": "Мистический заряд", "aim": "foe", "play": "aim", "circle": 0, "word": "заряд",
 		"voice": ["Мистический заряд", "Бездна, ударь"], "heard": []},
-	"hex": {"class": "warlock", "key": 1, "name": "Сглаз", "aim": "foe", "circle": 3,
+	"hex": {"class": "warlock", "key": 1, "quick": true, "name": "Сглаз", "aim": "foe", "circle": 3,
 		"voice": ["Сглаз", "Дурной глаз"], "heard": []},
 	"hex_ability": {"class": "warlock", "key": 1, "alt": true, "name": "Чему мешает сглаз", "aim": "self", "play": "none"},
 	"darkness": {"class": "warlock", "key": 2, "name": "Тьма", "aim": "place", "circle": 3,
@@ -179,7 +180,7 @@ const ALL := {
 
 	"sacred_flame": {"class": "priest", "key": 0, "name": "Священное пламя", "aim": "foe", "circle": 0,
 		"voice": ["Священное пламя", "Свет, порази"], "heard": []},
-	"healing_word": {"class": "priest", "key": 1, "name": "Лечащее слово", "aim": "ally", "circle": 1,
+	"healing_word": {"class": "priest", "key": 1, "quick": true, "name": "Лечащее слово", "aim": "ally", "circle": 1,
 		"voice": ["Лечащее слово", "Раны, затянитесь"],
 		"heard": ["лечащий слово", "лечащего слово", "раны затяните с", "раны затяните"]},
 	"bless": {"class": "priest", "key": 2, "name": "Благословение", "aim": "allies", "circle": 1,
@@ -191,7 +192,7 @@ const ALL := {
 
 	"vicious_mockery": {"class": "bard", "key": 0, "name": "Злая насмешка", "aim": "foe", "play": "word", "circle": 0,
 		"voice": ["Злая насмешка", "Хохот, порази"], "heard": []},
-	"bardic_inspiration": {"class": "bard", "key": 1, "name": "Вдохновение", "aim": "friend", "play": "notes",
+	"bardic_inspiration": {"class": "bard", "key": 1, "quick": true, "name": "Вдохновение", "aim": "friend", "play": "notes",
 		"voice": ["Вдохновение", "Песня, веди"], "heard": []},
 	"dissonant_whispers": {"class": "bard", "key": 2, "name": "Шёпот разлада", "aim": "foe", "circle": 1,
 		"voice": ["Шёпот разлада", "Страх, гони"], "heard": []},
@@ -203,7 +204,7 @@ const ALL := {
 
 	"starry_wisp": {"class": "druid", "key": 0, "name": "Звёздный огонёк", "aim": "foe", "play": "aim", "circle": 0,
 		"voice": ["Звёздный огонёк", "Звезда, сияй"], "heard": []},
-	"wild_shape": {"class": "druid", "key": 1, "name": "Звериный облик", "aim": "self", "play": "none",
+	"wild_shape": {"class": "druid", "key": 1, "quick": true, "name": "Звериный облик", "aim": "self", "play": "none",
 		"voice": ["Звериный облик", "Зверь, проснись"], "heard": []},
 	"entangle": {"class": "druid", "key": 2, "name": "Цепкие корни", "aim": "place", "circle": 1,
 		"voice": ["Цепкие корни", "Корни, держите"], "heard": []},
@@ -227,6 +228,14 @@ static func spoken(kind: String) -> Array:
 static func by_key(kind: String, key: int, alt := false) -> String:
 	for id: String in ALL:
 		if ALL[id]["class"] == kind and ALL[id]["key"] == key and ALL[id].has("alt") == alt:
+			return id
+	return ""
+
+
+## The main bonus action of this class.
+static func quick(kind: String) -> String:
+	for id: String in ALL:
+		if ALL[id]["class"] == kind and ALL[id].has("quick"):
 			return id
 	return ""
 
@@ -371,6 +380,7 @@ static func faults(table: Dictionary = ALL) -> PackedStringArray:
 	var out := PackedStringArray()
 	var keys := {}
 	var phrases := {}
+	var quick := {} # class -> how many
 	for id: String in table:
 		var entry: Dictionary = table[id]
 		if entry["class"] == "pet":
@@ -384,6 +394,10 @@ static func faults(table: Dictionary = ALL) -> PackedStringArray:
 		if keys.has(place):
 			out.append("%s и %s делят клавишу" % [id, keys[place]])
 		keys[place] = id
+		if entry.has("quick"):
+			quick[entry["class"]] = quick.get(entry["class"], 0) + 1
+			if int(entry["key"]) not in [1, 2, 3, 4]:
+				out.append("%s: дубль есть только у клавиш 1–4" % id)
 		if not entry.has("voice"):
 			continue
 		if entry["voice"].size() != 2 or about(id) == "":
@@ -393,6 +407,9 @@ static func faults(table: Dictionary = ALL) -> PackedStringArray:
 			if phrases.has(plain) and phrases[plain] != id:
 				out.append("«%s»: и %s, и %s" % [phrase, id, phrases[plain]])
 			phrases[plain] = id
+	for kind: String in C.HEROES:
+		if quick.get(kind, 0) != 1:
+			out.append("%s: главных бонусных действий %d, а нужно одно" % [kind, quick.get(kind, 0)])
 	return out
 
 
