@@ -564,7 +564,7 @@ func _rebuke() -> void:
 		hero.hp = hp
 		hero.temp_hp = 0
 		sim.dice.script_faces(faces)
-		sim.strike(guard, hero, "Молот", 1, 8, 3, false, {"type": "bludgeoning"})
+		sim.Blows.strike(sim, guard, hero, "Молот", 1, 8, 3, false, {"type": "bludgeoning"})
 		return _of(sim.take_events(), "rebuke")
 	t.check(hero.react == "low", "below half health to begin with")
 	t.check(blow.call(38, [15, 1]).is_empty() and hero.slots == [0, 0, 2], "34 of 38: not yet")
@@ -596,7 +596,7 @@ func _rebuke() -> void:
 		_fresh(sim)
 		hero.hp = 38
 		sim.dice.script_faces([15, 1, 1, 1, 1, 1, 1])
-		sim.strike(guard, hero, "Лук", 1, 6, 3, true, {"type": "piercing"})
+		sim.Blows.strike(sim, guard, hero, "Лук", 1, 6, 3, true, {"type": "piercing"})
 		t.check(_of(sim.take_events(), "rebuke").size() == case[1], "at %.2f m" % case[0])
 	_done(sim)
 	t.groups_done += 1

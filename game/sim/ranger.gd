@@ -184,7 +184,7 @@ static func _loose(m: Node, actor: Actor, target: Actor, brace: String, goal: Ve
 		m.emit("wall", {"at": end})
 	elif brace != "":
 		m._hit_brace(actor, brace, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], "longbow")
-	elif target != null and m.strike(actor, target, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], true,
+	elif target != null and m.Blows.strike(m, actor, target, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], true,
 			{"type": arm["harm"], "arm": "longbow", "dis": actor.eye().distance_to(goal) > arm["near"], "to_hit": int(actor.stats["attack"]) + C.ARCHERY}) \
 			and Arms.masters("longbow", "slow") and target.in_fight():
 		target.lamed_until = m.tick + C.ROUND

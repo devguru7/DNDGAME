@@ -337,7 +337,7 @@ func _run() -> void:
 			"parry":
 				hero.hp = hero.max_hp
 				sim.dice.script_faces([15, 4, 10, 2, 5, 5])
-				sim.strike(sim.actors[100], hero, "Меч", 1, 8, 3, false)
+				sim.Blows.strike(sim, sim.actors[100], hero, "Меч", 1, 8, 3, false)
 				await _wait(0.22)
 		await _snap(shot)
 	for shot: String in ["ready", "smite", "smiteeyes", "searing", "burning", "shining", "hands", "hallow", "hallowed", "kneel"]: # the paladin
@@ -456,7 +456,7 @@ func _run() -> void:
 			"bite":
 				view._use(4, false, view._aim)
 				await _wait(0.1)
-				sim.strike(dog, guard, "Укус", 1, 6, 3, false, {"type": "piercing"})
+				sim.Blows.strike(sim, dog, guard, "Укус", 1, 6, 3, false, {"type": "piercing"})
 				await _wait(0.15)
 			"whistled":
 				view._aim["target"] = 0

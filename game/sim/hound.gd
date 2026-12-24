@@ -160,12 +160,12 @@ func _blow(m: Node, body: Actor, prey: Actor, shoots: bool) -> void:
 	body.attack_ready_at = m.tick + int(body.stats["interval"])
 	var dice: Array = body.stats["dice"]
 	if body.kind == "steed":
-		m.strike(body, prey, "Удар копытом", dice[0], dice[1], dice[2], false,
+		m.Blows.strike(m, body, prey, "Удар копытом", dice[0], dice[1], dice[2], false,
 			{"type": Pets.SPIRITS[body.look]["harm"], "to_hit": m.Scrolls.skill_of(m.actors[body.owner_id]) + m.Skills.PROFICIENCY})
 		return
 	if shoots:
 		m.emit("shot", {"actor": body.id, "from": body.eye(), "to": prey.at_height(1.2)})
-	m.strike(body, prey, body.stats["bow"] if shoots else body.stats["weapon"], dice[0], dice[1], dice[2], shoots,
+	m.Blows.strike(m, body, prey, body.stats["bow"] if shoots else body.stats["weapon"], dice[0], dice[1], dice[2], shoots,
 		{"type": "piercing"} if shoots else {"type": body.stats["harm"], "arm": body.stats.get("arm", "")})
 
 
@@ -173,7 +173,7 @@ func _blow(m: Node, body: Actor, prey: Actor, shoots: bool) -> void:
 static func bite(m: Node, body: Actor, prey: Actor) -> void:
 	body.attack_ready_at = m.tick + int(body.stats["interval"])
 	var teeth: Array = body.stats["dice"]
-	if m.strike(body, prey, "Укус", teeth[0], teeth[1], teeth[2], false, {"type": "piercing"}) and prey.in_fight() and not prey.prone and prey.radius < 0.6:
+	if m.Blows.strike(m, body, prey, "Укус", teeth[0], teeth[1], teeth[2], false, {"type": "piercing"}) and prey.in_fight() and not prey.prone and prey.radius < 0.6:
 		prey.fall_out()
 		prey.stands_at = 0
 		m.emit("tripped", {"actor": body.id, "target": prey.id})

@@ -256,7 +256,7 @@ func _cutting() -> void:
 		bard.reaction_ready_at = 0
 		sim.take_events()
 		_dice(sim, faces)
-		sim._roll_attack(guard, ally, "Удар стража", 1, 8, 3, false)
+		sim.Blows.strike(sim, guard, ally, "Удар стража", 1, 8, 3, false)
 		return _of(sim.take_events(), "attack")[0]["data"]
 	# +5 against AC 18.
 	var hit: Dictionary = blow.call([13, 1, 4])
@@ -277,7 +277,7 @@ func _cutting() -> void:
 	guard.stats["attack"] = 5
 	blow.call([13, 1, 4])
 	_dice(sim, [13, 5, 1])
-	sim._roll_attack(guard, ally, "Удар стража", 1, 8, 3, false)
+	sim.Blows.strike(sim, guard, ally, "Удар стража", 1, 8, 3, false)
 	t.check(_of(sim.take_events(), "attack")[-1]["data"]["hit"] and bard.verses == 3, "one reaction, one answer")
 	# Sight, reach and the last die.
 	Ailments.afflict(sim, bard, "blinded", 0, 0)
@@ -335,8 +335,8 @@ func _mockery() -> void:
 	t.check(not stung["saved"] and stung["damage"] == 7 and guard.hp == guard.max_hp - 7, "13+1 fails: 2d6")
 	sim.take_events()
 	_dice(sim, [18, 4, 18, 4])
-	sim._roll_attack(guard, bard, "Удар стража", 1, 8, 3, false)
-	sim._roll_attack(guard, bard, "Удар стража", 1, 8, 3, false)
+	sim.Blows.strike(sim, guard, bard, "Удар стража", 1, 8, 3, false)
+	sim.Blows.strike(sim, guard, bard, "Удар стража", 1, 8, 3, false)
 	var blows := _of(sim.take_events(), "attack")
 	t.check(blows[0]["data"]["dis"] and not blows[1]["data"]["dis"], "the next attack goes wrong, only that one")
 	stung = mock.call([14, 3, 4])

@@ -181,7 +181,7 @@ static func _wind_step(m: Node, actor: Actor) -> String:
 	var reason := _footwork(m, actor)
 	if reason != "":
 		return reason
-	var clean: bool = actor.poise > 0 and m._hostile_adjacent(actor)
+	var clean: bool = actor.poise > 0 and m.Blows.hostile_adjacent(m, actor)
 	if clean:
 		actor.poise -= 1
 		actor.disengage_until = m.tick + C.CUNNING_TICKS

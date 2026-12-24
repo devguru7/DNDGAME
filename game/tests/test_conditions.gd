@@ -52,7 +52,7 @@ func _swing(sim: Match, source: int, target: int, faces: Array = [5, 15]) -> Dic
 	sim.take_events()
 	(sim.actors[target] as Actor).hp = maxi(1, (sim.actors[target] as Actor).hp)
 	_dice(sim, faces + [1, 1, 1, 1])
-	sim._roll_attack(sim.actors[source], sim.actors[target], "Проба", 1, 4, 0, false)
+	sim.Blows.strike(sim, sim.actors[source], sim.actors[target], "Проба", 1, 4, 0, false)
 	return _of(sim.take_events(), "attack")[0]["data"]
 
 

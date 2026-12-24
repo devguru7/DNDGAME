@@ -432,13 +432,13 @@ func _goliath_answers() -> void:
 	_dice(sim, [15, 15, 3, 7])
 	stone.reaction_ready_at = sim.tick + 1000 # the shield of the other fighter stays down
 	storm.kin_ready = true
-	sim._roll_attack(guard, storm, "Удар стража", 1, 8, 3, false)
+	sim.Blows.strike(sim, guard, storm, "Удар стража", 1, 8, 3, false)
 	var clap := _one(sim, "thunderclap")
 	t.check(not clap.is_empty() and guard.hp == hp - int(clap["damage"]) and Kindred.left(storm, "thunder") == 2, "thunder for a wound: %s" % clap)
 	storm.reaction_ready_at = 0
 	hp = guard.hp
 	_dice(sim, [2, 2])
-	sim._roll_attack(guard, storm, "Удар стража", 1, 8, 3, false)
+	sim.Blows.strike(sim, guard, storm, "Удар стража", 1, 8, 3, false)
 	t.check(guard.hp == hp and Kindred.left(storm, "thunder") == 2, "a miss is not answered")
 	_done(sim)
 	t.groups_done += 1
@@ -589,7 +589,7 @@ func _infernal() -> void:
 	t.check(_gift(sim, "retort") == "" and hero.kin_ready, "the rebuke is ready")
 	var hp := guard.hp
 	_dice(sim, [15, 4, 6, 7, 2])
-	sim._roll_attack(guard, hero, "Удар стража", 1, 8, 3, false)
+	sim.Blows.strike(sim, guard, hero, "Удар стража", 1, 8, 3, false)
 	t.check(guard.hp == hp - 13 and Kindred.left(hero, "retort") == 0 and not hero.kin_ready, "2d10 of fire back: %d" % (hp - guard.hp))
 	t.check(_gift(sim, "retort") == "Дар исчерпан: его вернёт долгий отдых", "a fighter has nothing more")
 	var wizard: Actor = sim.actors[FRIEND]
@@ -602,7 +602,7 @@ func _infernal() -> void:
 	hp = guard.hp
 	var slots: Array = wizard.slots.duplicate()
 	_dice(sim, [15, 4, 6, 7, 2])
-	sim._roll_attack(guard, wizard, "Удар стража", 1, 8, 3, false)
+	sim.Blows.strike(sim, guard, wizard, "Удар стража", 1, 8, 3, false)
 	t.check(wizard.slots[0] == slots[0] - 1 and guard.hp == hp - 13, "a slot of the first circle: %s" % [wizard.slots])
 	_done(sim)
 	t.groups_done += 1
@@ -673,7 +673,7 @@ func _chthonic() -> void:
 	hero.react = "off"
 	_dice(sim, [17, 14, 6, 2, 20]) # the last one keeps the concentration
 	sim.take_events()
-	sim._roll_attack(guard, hero, "Удар стража", 1, 8, 3, false)
+	sim.Blows.strike(sim, guard, hero, "Удар стража", 1, 8, 3, false)
 	var blow := _one(sim, "attack")
 	t.check(blow["dis"] and blow["face"] == 14 and (not blow["hit"] or blow["damage"] == 7), "worse and weaker: %s" % blow)
 	hero.conc["next"] = sim.tick

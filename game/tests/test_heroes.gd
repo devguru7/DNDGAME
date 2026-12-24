@@ -101,7 +101,7 @@ func _ready_again(actor: Actor) -> void:
 
 func _strike(sim: Match, source: Actor, target: Actor) -> Dictionary:
 	sim.take_events()
-	sim._roll_attack(source, target, "Удар стража", 1, 8, 3, false)
+	sim.Blows.strike(sim, source, target, "Удар стража", 1, 8, 3, false)
 	var events := sim.take_events()
 	var data: Dictionary = _of(events, "attack")[0]["data"]
 	data["reactions"] = _of(events, "reaction").size()

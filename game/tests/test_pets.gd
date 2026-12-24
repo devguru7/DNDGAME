@@ -124,10 +124,10 @@ func _familiar_helps() -> void:
 	t.check(_of(sim.events, "pet_help").size() >= 1, "and one can see it")
 	friend.position = guard.position + Vector3(0, 0, 1.4)
 	_dice(sim, [3, 18, 4])
-	sim.strike(friend, guard, "Меч", 1, 8, 0, false)
+	sim.Blows.strike(sim, friend, guard, "Меч", 1, 8, 0, false)
 	t.check(_told(sim)["adv"], "the next blow of a friend is truer")
 	_dice(sim, [3, 18, 4])
-	sim.strike(friend, guard, "Меч", 1, 8, 0, false)
+	sim.Blows.strike(sim, friend, guard, "Меч", 1, 8, 0, false)
 	t.check(not _told(sim)["adv"], "only the next one")
 	bird.helping_until = 0
 	_step(sim, 170)
@@ -658,11 +658,11 @@ func _dead_obey() -> void:
 	_ready(sim)
 	t.check(_cast(sim, "animate_dead", {"aim": hero.position}) == "" and zombie.order == "heel" and bones.order == "heel", "back")
 	_dice(sim, [15, 4, 1, 1])
-	sim.strike(guard, zombie, "Алебарда", 1, 10, 0, false)
+	sim.Blows.strike(sim, guard, zombie, "Алебарда", 1, 10, 0, false)
 	t.check(_told(sim)["dis"], "who is told nothing dodges")
 	zombie.order = "stay"
 	_dice(sim, [15, 4, 1, 1])
-	sim.strike(guard, zombie, "Алебарда", 1, 10, 0, false)
+	sim.Blows.strike(sim, guard, zombie, "Алебарда", 1, 10, 0, false)
 	t.check(not _told(sim)["dis"], "on guard they do not")
 	# On guard: whoever comes near is met.
 	zombie.hp = 15

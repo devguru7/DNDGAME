@@ -325,7 +325,7 @@ static func _loose(m: Node, actor: Actor) -> void:
 	elif goal["brace"] != "":
 		m._hit_brace(actor, goal["brace"], facts["name"], facts["dice"][0], facts["dice"][1], bonus, key)
 	elif target != null and target.in_fight():
-		if m.strike(actor, target, facts["name"], facts["dice"][0], facts["dice"][1], bonus, true, {"type": facts["harm"], "arm": key}) \
+		if m.Blows.strike(m, actor, target, facts["name"], facts["dice"][0], facts["dice"][1], bonus, true, {"type": facts["harm"], "arm": key}) \
 				and volley["kind"] == "blast" and actor.repel and "repelling" in actor.gifts and target.in_fight():
 			_repel(m, actor, target)
 	actor.hidden = 0

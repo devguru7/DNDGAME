@@ -536,7 +536,7 @@ func _shield() -> void:
 		sim.dice._queue.clear()
 		sim.dice.script_faces([face, 4])
 		sim.take_events()
-		sim.strike(guard, hero, "Молот", 1, 8, 3, false, {"type": "bludgeoning"})
+		sim.Blows.strike(sim, guard, hero, "Молот", 1, 8, 3, false, {"type": "bludgeoning"})
 		return _of(sim.take_events(), "attack")[0]["data"]
 	var struck: Dictionary = blow.call(11) # 11 + 5 = 16, the very armour class
 	t.check(not struck["hit"] and hero.slots[0] == 3 and hero.shield_until > sim.tick and hero.hp == hero.max_hp, "a blow that just reaches is stopped for a slot: %s" % [struck])

@@ -122,7 +122,7 @@ func _grip_and_hold() -> void:
 	guard.sapped_until = 0
 	sim.take_events()
 	_dice(sim, [19, 2])
-	sim._roll_attack(guard, sim.actors[2], "Удар стража", 1, 8, 3, false)
+	sim.Blows.strike(sim, guard, sim.actors[2], "Удар стража", 1, 8, 3, false)
 	t.check(_of(sim.take_events(), "attack")[0]["data"]["dis"], "a held foe strikes others with disadvantage")
 	guard.escape_at = sim.tick + 1
 	_dice(sim, [11])
@@ -213,7 +213,7 @@ func _tricks() -> void:
 			"poison":
 				t.check(guard.has("poisoned"), "5+1 is poisoned")
 				sim.take_events()
-				sim._roll_attack(guard, sim.actors[2], "Удар стража", 1, 8, 3, false)
+				sim.Blows.strike(sim, guard, sim.actors[2], "Удар стража", 1, 8, 3, false)
 				t.check(_of(sim.take_events(), "attack")[0]["data"]["dis"], "poison spoils its blows")
 				guard.ailments[0]["next"] = sim.tick + 1
 				_dice(sim, [14])

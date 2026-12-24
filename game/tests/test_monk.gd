@@ -411,35 +411,35 @@ func _deflecting() -> void:
 	hero.hp = 38
 	hero.reaction_ready_at = 0
 	_dice(sim, [15, 8, 2, 11, 5, 6])
-	sim._roll_attack(guard, hero, "Удар стража", 1, 8, 3, false)
+	sim.Blows.strike(sim, guard, hero, "Удар стража", 1, 8, 3, false)
 	var seen := sim.take_events()
 	var back: Dictionary = _of(seen, "give_back")[0]["data"]
 	t.check(hero.hp == 38 and hero.poise == 4 and not back["saved"] and back["damage"] == 15 and guard.hp == 29, "stopped and given back: DEX 13 against 14, 2d8+4: %s" % [back])
 	hero.reaction_ready_at = 0
 	_dice(sim, [15, 8, 2, 12])
-	sim._roll_attack(guard, hero, "Удар стража", 1, 8, 3, false)
+	sim.Blows.strike(sim, guard, hero, "Удар стража", 1, 8, 3, false)
 	t.check(_of(sim.take_events(), "give_back")[0]["data"]["saved"] and guard.hp == 29 and hero.poise == 3, "14 saves; the point is gone")
 	# Shots go back as far as eighteen metres, blows only to an arm's length.
 	_put(sim, GUARD, FREE + Vector3(0, 0, -10))
 	await t.physics_frame
 	hero.reaction_ready_at = 0
 	_dice(sim, [15, 4, 9, 2, 1, 1])
-	sim._roll_attack(guard, hero, "Болт", 1, 6, 3, true, {"type": "piercing"})
+	sim.Blows.strike(sim, guard, hero, "Болт", 1, 6, 3, true, {"type": "piercing"})
 	t.check(_of(sim.take_events(), "give_back").size() == 1 and guard.hp == 23, "a bolt flies back")
 	hero.reaction_ready_at = 0
 	_dice(sim, [15, 4, 9, 2, 1, 1])
-	sim._roll_attack(guard, hero, "Удар стража", 1, 8, 3, false)
+	sim.Blows.strike(sim, guard, hero, "Удар стража", 1, 8, 3, false)
 	t.check(_of(sim.take_events(), "give_back").is_empty(), "a long arm's blow does not")
 	# Fire and light are not caught, and the modes are kept.
 	hero.reaction_ready_at = 0
 	_dice(sim, [15, 5])
-	sim._roll_attack(guard, hero, "Луч", 1, 8, 0, true, {"type": "radiant"})
+	sim.Blows.strike(sim, guard, hero, "Луч", 1, 8, 0, true, {"type": "radiant"})
 	t.check(_of(sim.take_events(), "reaction").is_empty(), "light cannot be caught")
 	_put(sim, GUARD, FREE + Vector3(1.2, 0, 0))
 	hero.react = "deflect"
 	hero.reaction_ready_at = 0
 	_dice(sim, [15, 8, 5])
-	sim._roll_attack(guard, hero, "Удар стража", 1, 8, 3, false)
+	sim.Blows.strike(sim, guard, hero, "Удар стража", 1, 8, 3, false)
 	seen = sim.take_events()
 	t.check(_of(seen, "reaction").size() == 1 and _of(seen, "give_back").is_empty() and hero.poise == 2, "to save focus: only turned aside")
 	for mode: String in ["attack", "off"]:

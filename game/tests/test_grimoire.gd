@@ -156,7 +156,7 @@ func _again(sim: Match, distance := 1.6) -> void:
 
 
 func _blow(sim: Match, more := {}) -> Dictionary:
-	return {"hit": sim.strike(sim.actors[GUARD], sim.actors[HERO], "Алебарда", 1, 10, 0, false, more), "data": _told(sim)}
+	return {"hit": sim.Blows.strike(sim, sim.actors[GUARD], sim.actors[HERO], "Алебарда", 1, 10, 0, false, more), "data": _told(sim)}
 
 
 ## What the table heard of the last attack.
@@ -320,14 +320,14 @@ func _wards() -> void:
 	_again(sim)
 	t.check(_cast(sim, "sanctuary", {"target": FRIEND}) == "" and hero.attack_ready_at <= sim.tick and hero.bonus_ready_at > sim.tick, "a bonus action")
 	_dice(sim, [1])
-	t.check(not sim.strike(guard, friend, "Алебарда", 1, 10, 0, false) and _of(sim.events, "attack").is_empty() and _of(sim.events, "grim_guard").size() == 1, "the blow is lost before it is rolled")
+	t.check(not sim.Blows.strike(sim, guard, friend, "Алебарда", 1, 10, 0, false) and _of(sim.events, "attack").is_empty() and _of(sim.events, "grim_guard").size() == 1, "the blow is lost before it is rolled")
 	_dice(sim, [20, 20, 5, 5])
-	t.check(sim.strike(guard, friend, "Алебарда", 1, 10, 0, false), "a strong will breaks through")
+	t.check(sim.Blows.strike(sim, guard, friend, "Алебарда", 1, 10, 0, false), "a strong will breaks through")
 	var dc: int = 15
 	_dice(sim, [dc - int(guard.stats["wis_save"]), 20, 5, 5])
-	t.check(sim.strike(guard, friend, "Алебарда", 1, 10, 0, false), "equal to the DC is enough")
+	t.check(sim.Blows.strike(sim, guard, friend, "Алебарда", 1, 10, 0, false), "equal to the DC is enough")
 	_dice(sim, [dc - int(guard.stats["wis_save"]) - 1, 20, 5, 5])
-	t.check(not sim.strike(guard, friend, "Алебарда", 1, 10, 0, false), "one below is not")
+	t.check(not sim.Blows.strike(sim, guard, friend, "Алебарда", 1, 10, 0, false), "one below is not")
 	friend.attack_ready_at = 0
 	friend.position = guard.position + Vector3(-0.8, 0, 0.8)
 	var why := sim.command(FRIEND, "attack", {"target": GUARD})
@@ -402,24 +402,24 @@ func _arms() -> void:
 	_cast(sim, "divine_favor")
 	hero.smite = "off"
 	_dice(sim, [15, 4, 3])
-	sim.strike(hero, guard, "Меч", 1, 8, 3, false, {"arm": "longsword"})
+	sim.Blows.strike(sim, hero, guard, "Меч", 1, 8, 3, false, {"arm": "longsword"})
 	var data: Dictionary = _told(sim)
 	t.check(data["damage"] == 4 + 3 + 3 and data["charms"] == [["Благоволение", [3], 1]], "a d4 of light on the hammer: %s" % [data.get("charms")])
 	_dice(sim, [15, 4])
-	sim.strike(hero, guard, "Огненный снаряд", 1, 8, 3, true, {"magic": true})
+	sim.Blows.strike(sim, hero, guard, "Огненный снаряд", 1, 8, 3, true, {"magic": true})
 	t.check(not _told(sim).has("charms"), "a spell is not a weapon")
 	_dice(sim, [20, 4, 4, 1, 2])
-	sim.strike(hero, guard, "Меч", 1, 8, 3, false, {"arm": "longsword"})
+	sim.Blows.strike(sim, hero, guard, "Меч", 1, 8, 3, false, {"arm": "longsword"})
 	t.check(_told(sim)["charms"][0][1] == [1, 2], "a critical hit doubles it")
 	# Magic Weapon: the exact edge of the roll.
 	_again(sim)
 	hero.smite = "off"
 	var need: int = ac - int(friend.stats["attack"])
 	_dice(sim, [need - 1])
-	t.check(not sim.strike(friend, guard, "Меч", 1, 8, 4, false, {"arm": "longsword"}), "one short without the spell")
+	t.check(not sim.Blows.strike(sim, friend, guard, "Меч", 1, 8, 4, false, {"arm": "longsword"}), "one short without the spell")
 	t.check(_cast(sim, "magic_weapon", {"target": FRIEND}) == "", "a weapon wakes")
 	_dice(sim, [need - 1, 5])
-	t.check(sim.strike(friend, guard, "Меч", 1, 8, 4, false, {"arm": "longsword"}) and _told(sim)["damage"] == 10, "one more to hit and to harm: %s" % [_told(sim).get("damage")])
+	t.check(sim.Blows.strike(sim, friend, guard, "Меч", 1, 8, 4, false, {"arm": "longsword"}) and _told(sim)["damage"] == 10, "one more to hit and to harm: %s" % [_told(sim).get("damage")])
 	_done(sim)
 
 	sim = await _with("wizard", ["true_strike", "enlarge", "vampiric_touch", "shocking_grasp"])
@@ -435,7 +435,7 @@ func _arms() -> void:
 	var before := friend.radius
 	t.check(_cast(sim, "enlarge", {"target": FRIEND}) == "" and friend.radius > before and friend.large_until > sim.tick, "the fighter grows")
 	_dice(sim, [15, 4, 2])
-	sim.strike(friend, guard, "Меч", 1, 8, 4, false, {"arm": "longsword"})
+	sim.Blows.strike(sim, friend, guard, "Меч", 1, 8, 4, false, {"arm": "longsword"})
 	t.check(_told(sim)["damage"] == 10, "and hits harder")
 	_dice(sim, [2, 17])
 	t.check(Powers.save(sim, friend, "str", 15)["face"] == 17, "and stands firmer")
@@ -612,9 +612,9 @@ func _places() -> void:
 	t.check(_cast(sim, "wind_wall", {"aim": hero.position + Vector3(1.7, 0, 0)}) == "", "a wall of wind")
 	t.check(Magic.windswept(sim, guard.eye(), hero.eye()) and not Magic.windswept(sim, guard.eye(), guard.eye() + Vector3(2, 0, 0)), "between them, not behind")
 	sim.events.clear()
-	t.check(not sim.strike(guard, hero, "Стрела", 1, 8, 3, true, {"arrow": true}) and _of(sim.events, "grim_guard").size() == 1 and _of(sim.events, "attack").is_empty(), "no arrow gets through")
+	t.check(not sim.Blows.strike(sim, guard, hero, "Стрела", 1, 8, 3, true, {"arrow": true}) and _of(sim.events, "grim_guard").size() == 1 and _of(sim.events, "attack").is_empty(), "no arrow gets through")
 	_dice(sim, [20, 5, 5])
-	t.check(sim.strike(guard, hero, "Огненный снаряд", 1, 10, 0, true, {"magic": true}), "a spell does")
+	t.check(sim.Blows.strike(sim, guard, hero, "Огненный снаряд", 1, 10, 0, true, {"magic": true}), "a spell does")
 	_done(sim)
 	t.groups_done += 1
 
@@ -825,16 +825,16 @@ func _minds() -> void:
 		match pick:
 			"harm":
 				_dice(sim, [15, 3, 7])
-				sim.strike(hero, guard, "Посох", 1, 6, 0, false)
+				sim.Blows.strike(sim, hero, guard, "Посох", 1, 6, 0, false)
 				t.check(guard.hp == guard.max_hp - 10, "a d8 on top of each blow: %d %s" % [guard.max_hp - guard.hp, _told(sim)])
 				_dice(sim, [15, 3])
-				sim.strike(friend, guard, "Меч", 1, 6, 0, false)
+				sim.Blows.strike(sim, friend, guard, "Меч", 1, 6, 0, false)
 				t.check(guard.hp == guard.max_hp - 13, "only from the one who has cursed")
 			"aim":
 				_dice(sim, [19, 2])
-				t.check(_blow(sim)["data"]["dis"] and not sim.strike(guard, friend, "Алебарда", 1, 1, 0, false) or true, "strikes the curser badly")
+				t.check(_blow(sim)["data"]["dis"] and not sim.Blows.strike(sim, guard, friend, "Алебарда", 1, 1, 0, false) or true, "strikes the curser badly")
 				_dice(sim, [19, 2, 1])
-				sim.strike(guard, friend, "Алебарда", 1, 10, 0, false)
+				sim.Blows.strike(sim, guard, friend, "Алебарда", 1, 10, 0, false)
 				t.check(not _told(sim)["dis"], "but nobody else")
 			"waste":
 				_dice(sim, [1])

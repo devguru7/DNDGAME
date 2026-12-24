@@ -17,6 +17,7 @@ func run(tree: SceneTree) -> void:
 	await _ninety_seconds()
 	await _replays_leave_nothing()
 	_manuals()
+	_rules_without_looks()
 
 
 ## A match without the wait for navigation: only positions matter here.
@@ -276,6 +277,80 @@ func _manuals() -> void:
 		var text := FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../docs").path_join(file))
 		t.check(text.get_slice("\n", 0).contains("сборка " + C.VERSION), "%s names the build %s: %s" % [file, C.VERSION, text.get_slice("\n", 0)])
 	t.groups_done += 1
+
+
+## The whole picture can be replaced without touching the rules: nothing in core/ and sim/, nor
+## whatever they load in their turn, asks for a file of view/. Names of files glued together from
+## pieces are beyond this check, except when a piece says "view/" itself.
+func _rules_without_looks() -> void:
+	var seen := {}
+	var wrong: Array[String] = []
+	var waiting: Array[String] = _scripts("res://core") + _scripts("res://sim")
+	while not waiting.is_empty():
+		var path: String = waiting.pop_back()
+		if seen.has(path):
+			continue
+		seen[path] = true
+		for link in _links(path, FileAccess.get_file_as_string(path)) + _held(path):
+			if _is_look(link):
+				wrong.append("%s -> %s" % [path, link])
+			elif link.get_extension() in ["gd", "tscn", "tres"] and FileAccess.file_exists(link):
+				waiting.append(link)
+	t.check(wrong.is_empty(), "the rules load nothing of the looks: %s" % [wrong])
+	t.check(seen.has("res://core/reach.gd") and seen.has("res://sim/blows.gd") and seen.has("res://sim/match.gd") and seen.size() >= 46, "all the rules are looked through: %d files" % seen.size())
+	# The check itself can tell: the window does load the looks, and every way of asking is seen.
+	t.check(_links("res://main.gd", FileAccess.get_file_as_string("res://main.gd")).any(_is_look) and _held("res://main.gd").any(_is_look), "the window is known to load them")
+	var uid := ResourceUID.id_to_text(ResourceLoader.get_resource_uid("res://view/hud.gd"))
+	for code: String in ['const A := preload("res://view/hud.gd")', 'var a := load("../view/hud.gd")', "var a = load('res://view/hud.gd')", 'extends "res://view/hud.gd"', 'var a := load("res://" + "view/hud.gd")',
+			'var red := "#ff0000" if load("res://view/hud.gd") else ""', 'const A := preload("%s")' % uid]:
+		t.check(_links("res://sim/any.gd", code).any(_is_look), "seen as a link to the looks: %s" % code)
+	for code: String in ['# drawn by "res://view/hud.gd"', 'var a := "a view of the yard"', 'const A := preload("res://core/cover.gd")', 'const A := preload("arena.gd")']:
+		t.check(not _links("res://sim/any.gd", code).any(_is_look), "no link to the looks: %s" % code)
+	t.groups_done += 1
+
+
+func _is_look(link: String) -> bool:
+	return link.begins_with("res://view") or link.contains("view/")
+
+
+func _scripts(folder: String) -> Array[String]:
+	var out: Array[String] = []
+	for file in DirAccess.get_files_at(folder):
+		if file.ends_with(".gd"):
+			out.append(folder.path_join(file))
+	for sub in DirAccess.get_directories_at(folder):
+		out.append_array(_scripts(folder.path_join(sub)))
+	return out
+
+
+## The files named by the strings and the global classes of this text, comments aside.
+func _links(path: String, text: String) -> Array[String]:
+	var out: Array[String] = []
+	var code := ""
+	for piece: RegExMatch in RegEx.create_from_string("\"((?:\\\\.|[^\"\\\\])*)\"|'((?:\\\\.|[^'\\\\])*)'|#.*|[^\"'#]+").search_all(text):
+		var said := piece.get_string(1) + piece.get_string(2)
+		if said == "":
+			code += piece.get_string().get_slice("#", 0)
+		elif said.begins_with("uid://"):
+			out.append(ResourceUID.get_id_path(ResourceUID.text_to_id(said)))
+		elif said.begins_with("res://"):
+			out.append(said)
+		elif said.contains("/") or said.ends_with(".gd"):
+			out.append(path.get_base_dir().path_join(said).simplify_path())
+	for one: Dictionary in ProjectSettings.get_global_class_list():
+		if RegEx.create_from_string("\\b%s\\b" % one["class"]).search(code) != null:
+			out.append(one["path"])
+	return out
+
+
+## The files the engine itself has loaded into the constants of a script.
+func _held(path: String) -> Array[String]:
+	var out: Array[String] = []
+	if path.ends_with(".gd"):
+		for value: Variant in (load(path) as Script).get_script_constant_map().values():
+			if value is Resource and value.resource_path != "":
+				out.append(value.resource_path)
+	return out
 
 
 func _ninety_seconds() -> void:

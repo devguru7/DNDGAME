@@ -235,7 +235,7 @@ static func attack(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: S
 	elif brace != "":
 		m._hit_brace(actor, brace, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], "sorcerous_burst")
 	elif target != null:
-		m.strike(actor, target, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], true, {"type": plan["element"], "arm": "sorcerous_burst", "spell": "sorcerous_burst", "adv": surging(m, actor)})
+		m.Blows.strike(m, actor, target, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], true, {"type": plan["element"], "arm": "sorcerous_burst", "spell": "sorcerous_burst", "adv": surging(m, actor)})
 		actor.hidden = 0
 	return ""
 
@@ -266,7 +266,7 @@ static func _orb(m: Node, actor: Actor, target: Actor) -> String:
 		var how := {"type": plan["element"], "spell": "chromatic_orb", "adv": surging(m, actor), "dis": false}
 		if struck.size() > 1:
 			how["from"] = from # it comes from the last one struck, not from the hands
-		if not m.strike(actor, next, NAMES["chromatic_orb"], 2 + int(plan["circle"]), 8, 0, true, how) or struck.size() > int(plan["circle"]) or not _alike(how.get("rolled", [])):
+		if not m.Blows.strike(m, actor, next, NAMES["chromatic_orb"], 2 + int(plan["circle"]), 8, 0, true, how) or struck.size() > int(plan["circle"]) or not _alike(how.get("rolled", [])):
 			break
 		from = next.eye()
 		next = _leap_to(m, actor, next, struck)

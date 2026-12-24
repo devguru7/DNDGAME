@@ -549,9 +549,9 @@ static func _bolt(m: Node, actor: Actor, id: String, circle: int, target: Actor,
 		options["type"] = actor.wound if pact else arm["harm"]
 		options["arm"] = key
 		options["blade"] = pact
-		m.strike(actor, target, arm["name"], arm["dice"][0], arm["dice"][1], _skill(actor), false, options)
+		m.Blows.strike(m, actor, target, arm["name"], arm["dice"][0], arm["dice"][1], _skill(actor), false, options)
 		return
-	hit = m.strike(actor, target, spell["name"], pool[0], pool[1], 0, ranged, options)
+	hit = m.Blows.strike(m, actor, target, spell["name"], pool[0], pool[1], 0, ranged, options)
 	match id:
 		"ray_of_frost":
 			if hit and target.in_fight():
@@ -812,7 +812,7 @@ static func _again(m: Node, actor: Actor, charm: Dictionary, target: Actor, aim:
 			_took(m, actor, cost)
 			var options := _aimed(m, actor, spell["harm"])
 			m.emit("grim_again", {"actor": actor.id, "spell": id, "from": actor.eye(), "at": target.at_height(1.2)})
-			var hit: bool = m.strike(actor, target, spell["name"], pool[0], pool[1], _skill(actor) if id == "flame_blade" else 0, false, options)
+			var hit: bool = m.Blows.strike(m, actor, target, spell["name"], pool[0], pool[1], _skill(actor) if id == "flame_blade" else 0, false, options)
 			if id == "vampiric_touch":
 				_drain(m, actor, hit, options)
 			return ""
@@ -880,7 +880,7 @@ static func _hammer(m: Node, actor: Actor, charm: Dictionary, victim: Actor) -> 
 	if victim == null:
 		return
 	var pool := G.pool("spiritual_weapon", charm["circle"])
-	m.strike(actor, victim, "Духовное оружие", pool[0], pool[1], _skill(actor), false, _aimed(m, actor, "force", {"from": (charm["at"] as Vector3) + Vector3(0, 1.5, 0), "near": true}))
+	m.Blows.strike(m, actor, victim, "Духовное оружие", pool[0], pool[1], _skill(actor), false, _aimed(m, actor, "force", {"from": (charm["at"] as Vector3) + Vector3(0, 1.5, 0), "near": true}))
 
 
 static func _throw_flame(m: Node, actor: Actor, spell: Dictionary, target: Actor, aim: Vector3, data: Dictionary) -> String:
@@ -901,7 +901,7 @@ static func _throw_flame(m: Node, actor: Actor, spell: Dictionary, target: Actor
 	actor.hidden = 0
 	m.emit("grim_again", {"actor": actor.id, "spell": "produce_flame", "from": actor.eye(), "at": goal})
 	if target != null:
-		m.strike(actor, target, spell["name"], 2, 8, 0, true, _aimed(m, actor, "fire"))
+		m.Blows.strike(m, actor, target, spell["name"], 2, 8, 0, true, _aimed(m, actor, "fire"))
 	elif rope:
 		m._hit_rope(actor, spell["name"], 2, 8, 0)
 		m.ignite(C.ROPE_POINT, 0.5)

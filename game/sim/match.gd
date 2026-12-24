@@ -12,6 +12,7 @@ const Footing := preload("res://core/footing.gd")
 const Reach := preload("res://core/reach.gd")
 const Finale := preload("res://core/finale.gd")
 const Dice := preload("res://core/dice.gd")
+const Blows := preload("res://sim/blows.gd")
 const Arena := preload("res://sim/arena.gd")
 const Actor := preload("res://sim/actor.gd")
 const Brain := preload("res://sim/brain.gd")
@@ -40,7 +41,6 @@ const Powers := preload("res://sim/powers.gd")
 const Save := preload("res://sim/save.gd")
 const Gear := preload("res://sim/gear.gd")
 const Scrolls := preload("res://sim/scrolls.gd")
-const Items := preload("res://core/items.gd")
 
 ## The moment before the finale, the point worth keeping whatever happens next.
 signal before_finale
@@ -983,7 +983,7 @@ func _attack_command(actor: Actor, data: Dictionary) -> String:
 				var charmed: Dictionary = Arms.ALL["shillelagh"]
 				actor.attack_ready_at = tick + int(charmed["every"])
 				actor.channel_until = 0
-				_roll_attack(actor, target, charmed["name"], charmed["dice"][0], charmed["dice"][1], charmed["dice"][2], false, {"type": charmed["harm"], "arm": "shillelagh"})
+				Blows.strike(self, actor, target, charmed["name"], charmed["dice"][0], charmed["dice"][1], charmed["dice"][2], false, {"type": charmed["harm"], "arm": "shillelagh"})
 				return ""
 			return _wisp(actor, target, to_rope, brace, aim_point) if actor.form == "" else Druid.maul(self, actor, target, to_rope, brace)
 		"monk":
@@ -1022,7 +1022,7 @@ func _melee(actor: Actor, target: Actor, to_rope: bool, brace: String, key: Stri
 			_hit_brace(actor, brace, weapon, count, sides, bonus, key)
 			return ""
 	if target != null and can_strike(actor, target):
-		var outcome := _roll_attack(actor, target, weapon, count, sides, bonus, false, {"type": arm["harm"], "arm": key, "sneak": actor.kind == "rogue", "vex": Arms.masters(key, "vex")})
+		var outcome := Blows.strike(self, actor, target, weapon, count, sides, bonus, false, {"type": arm["harm"], "arm": key, "sneak": actor.kind == "rogue", "vex": Arms.masters(key, "vex")})
 		if outcome and Arms.masters(key, "sap") and target.in_fight():
 			target.sapped_until = tick + C.SAP_TICKS
 		if outcome and Arms.masters(key, "cleave") and tick >= actor.cleave_at:
@@ -1044,7 +1044,7 @@ func beast_blow(actor: Actor, target: Actor, to_rope: bool, brace: String, weapo
 			_hit_brace(actor, brace, weapon, dice_set[0], dice_set[1], dice_set[2], key)
 			return 0
 	if target != null and can_strike(actor, target):
-		return int(_roll_attack(actor, target, weapon, dice_set[0], dice_set[1], dice_set[2], false, options))
+		return int(Blows.strike(self, actor, target, weapon, dice_set[0], dice_set[1], dice_set[2], false, options))
 	emit("whiff", {"actor": actor.id, "move": options.get("move", ""), "series": options.get("series", false)})
 	return 0
 
@@ -1058,13 +1058,8 @@ func _cleave(actor: Actor, first: Actor, key: String) -> void:
 				or not Reach.within(other.position, first.position, other.radius + first.radius) or not can_touch(actor, other):
 			continue
 		actor.cleave_at = tick + C.RECKLESS_TICKS
-		_roll_attack(actor, other, arm["name"] + " с размаха", arm["dice"][0], arm["dice"][1], 0, false, {"type": arm["harm"], "arm": key})
+		Blows.strike(self, actor, other, arm["name"] + " с размаха", arm["dice"][0], arm["dice"][1], 0, false, {"type": arm["harm"], "arm": key})
 		return
-
-
-## For the powers: one attack with everything that belongs to it.
-func strike(source: Actor, target: Actor, weapon: String, count: int, sides: int, bonus: int, ranged: bool, options: Dictionary = {}) -> bool:
-	return _roll_attack(source, target, weapon, count, sides, bonus, ranged, options)
 
 
 func _firebolt(actor: Actor, target: Actor, to_rope: bool, brace: String, aim_point: Vector3) -> String:
@@ -1091,7 +1086,7 @@ func _firebolt(actor: Actor, target: Actor, to_rope: bool, brace: String, aim_po
 	elif brace != "":
 		_hit_brace(actor, brace, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], "fire_bolt")
 	elif target != null:
-		_roll_attack(actor, target, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], true, {"type": arm["harm"], "arm": "fire_bolt"})
+		Blows.strike(self, actor, target, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], true, {"type": arm["harm"], "arm": "fire_bolt"})
 	actor.hidden = 0
 	return ""
 
@@ -1119,7 +1114,7 @@ func _wisp(actor: Actor, target: Actor, to_rope: bool, brace: String, aim_point:
 		_hit_rope(actor, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], "starry_wisp")
 	elif brace != "":
 		_hit_brace(actor, brace, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], "starry_wisp")
-	elif target != null and _roll_attack(actor, target, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], true, {"type": arm["harm"], "arm": "starry_wisp"}) and target.in_fight():
+	elif target != null and Blows.strike(self, actor, target, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], true, {"type": arm["harm"], "arm": "starry_wisp"}) and target.in_fight():
 		target.lit_until = tick + C.WISP_TICKS
 	actor.hidden = 0
 	return ""
@@ -1150,7 +1145,7 @@ func _bow(actor: Actor, target: Actor, to_rope: bool, brace: String, aim_point: 
 	elif brace != "":
 		_hit_brace(actor, brace, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], "shortbow")
 	elif target != null:
-		_roll_attack(actor, target, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], true, {"type": arm["harm"], "arm": "shortbow", "dis": distance > arm["near"], "sneak": true, "vex": Arms.masters("shortbow", "vex")})
+		Blows.strike(self, actor, target, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], true, {"type": arm["harm"], "arm": "shortbow", "dis": distance > arm["near"], "sneak": true, "vex": Arms.masters("shortbow", "vex")})
 	actor.hidden = 0
 	return ""
 
@@ -1189,242 +1184,6 @@ func dice_array(faces: Array) -> Array[int]:
 	var out: Array[int] = []
 	out.assign(faces)
 	return out
-
-
-func _hostile_adjacent(actor: Actor) -> bool:
-	for other: Actor in actors.values():
-		if other.is_foe() == actor.is_foe() or not other.can_act():
-			continue
-		if Reach.near(actor.position, other.position, other.radius) \
-				and Ailments.sees(other, actor) and line_clear(other.eye(), actor.eye()):
-			return true
-	return false
-
-
-func _ally_beside(source: Actor, target: Actor) -> bool:
-	for other: Actor in actors.values():
-		if other != source and other.is_foe() == source.is_foe() and other.can_act() and Reach.near(other.position, target.position, target.radius):
-			return true
-	return false
-
-
-## weapon: its name for the log. options: "arm", the key of core/arms.gd by which everything else
-## knows it; "arrow" for a shot of somebody without one; "dis" extra disadvantage, "sneak", "vex",
-## "reaction" for an opportunity attack.
-func _roll_attack(source: Actor, target: Actor, weapon: String, count: int, sides: int, bonus: int, ranged: bool, options: Dictionary = {}) -> bool:
-	var near := bool(options.get("near", Reach.within(source.position, target.position, target.radius)))
-	var arm: String = options.get("arm", "")
-	if Grimoire.guard(self, source, target, Arms.looses(arm) or options.get("arrow", false)) != "":
-		source.hidden = 0
-		return false
-	var states := Ailments.on_attack(self, source, target)
-	var charmed := Grimoire.tilt(self, source, target)
-	if source.kind == "barbarian":
-		if source.reckless and not bool(options.get("reaction", false)):
-			source.reckless_until = tick + C.RECKLESS_TICKS
-		Powers.prolong(self, source)
-	var advantage: bool = states[0] or bool(options.get("adv", false)) or (target.prone and near) or source.hidden > 0 or source.reckless_until > tick or target.reckless_until > tick
-	var disadvantage: bool = states[1] or (target.prone and not near) or (ranged and _hostile_adjacent(source)) \
-		or target.hidden > 0 or target.id == _chased or charmed[1] or bool(options.get("dis", false))
-	if source.form == "wolf" and _ally_beside(source, target): # Pack Tactics
-		advantage = true
-	if Monk.evades(self, target) and Ailments.sees(target, source):
-		disadvantage = true
-	if Paladin.shone(self, target):
-		advantage = true
-	if Pets.helped(self, source, target):
-		advantage = true
-	if Pets.wary(target):
-		disadvantage = true
-	if Kindred.outlined(self, target) and Ailments.sees(source, target):
-		advantage = true
-	if not ranged and Kindred.enfeebled(self, source):
-		disadvantage = true
-	if target.shaken_until > tick:
-		advantage = true
-		target.shaken_until = 0
-	if source.sapped_until > tick:
-		disadvantage = true
-		source.sapped_until = 0
-	if source.vex_until > tick and source.vex_target == target.id:
-		advantage = true
-		source.vex_until = 0
-	if source.is_foe() and not target.is_foe() and Powers.protect(self, source, target):
-		disadvantage = true
-	var face := Kindred.d20(self, source, advantage, disadvantage)
-	var bless := Powers.bless_die(self, source)
-	var edge := Items.edge(source.stats, arm, ranged)
-	var honed := Grimoire.edge(self, source, arm)
-	edge = [edge[0] + honed, edge[1] + honed]
-	bonus += edge[1]
-	var to_hit := int(options.get("to_hit", source.stats["attack"])) + bless - Ailments.burden(source) + edge[0]
-	if Paladin.hallowed(self, source) and not ranged:
-		to_hit += C.BLADE_BONUS
-	var cover: int = Cover.behind(get_world_3d().direct_space_state, options["from"], target.position, target.tall / 1.8) if options.has("from") else cover_of(source, target, ranged)
-	if cover == 2 and ranged and Gear.has(source, "war_wand") and not Arms.wields(arm): # half cover does not stop its owner's spells
-		cover = 0
-	var armor := Powers.armor(self, target) + cover
-	if options.has("spell"):
-		face = Sorcerer.seek(self, source, face, to_hit, armor)
-	var last := Powers.rescue(self, source, face, to_hit, armor, true)
-	face = last["face"]
-	to_hit += last["extra"]
-	var hit := Rules.attack_hits(face, to_hit, armor)
-	if hit and target.is_hero() and Powers.shield(self, target, face, face + to_hit, armor):
-		armor = Powers.armor(self, target) + cover
-		hit = Rules.attack_hits(face, to_hit, armor)
-	if hit and not target.is_foe() and face != 20:
-		to_hit -= Bard.cut(self, source, face + to_hit - armor)
-		hit = Rules.attack_hits(face, to_hit, armor)
-	var glass := Grimoire.mirrored(self, source, target) if hit else -1
-	hit = hit and glass == -1
-	var critical := hit and (face == 20 or (near and target.under("felled")))
-	var data := {
-		"actor": source.id, "target": target.id, "weapon": weapon, "face": face, "bonus": to_hit, "bless": bless,
-		"ac": armor, "hit": hit, "crit": critical, "adv": advantage, "dis": disadvantage, "cover": cover,
-	}
-	if glass != -1:
-		data["glass"] = glass
-	if options.has("move"):
-		data["move"] = options["move"]
-		data["series"] = options.get("series", false)
-	var trick := ""
-	var smite := {}
-	var spared := false
-	var total := 0
-	if hit:
-		var rolled := Rules.damage(dice, count, sides, bonus, critical)
-		if Kindred.savage(self, source, "piercing" if options.get("blade", false) else str(options.get("type", source.move("attack").get("harm", ""))), options.has("spell")):
-			var again := Rules.damage(dice, count, sides, bonus, critical)
-			data["savage"] = [rolled["total"], again["total"]]
-			if again["total"] > rolled["total"]:
-				rolled = again
-		if options.has("spell"):
-			Sorcerer.temper(self, source, rolled, sides, options["spell"])
-			options["rolled"] = rolled["faces"].slice(0, rolled["first"])
-			data["first"] = rolled["first"]
-		data["faces"] = rolled["faces"]
-		data["damage_bonus"] = bonus
-		data["sides"] = sides
-		total = Finale.blow(source.stats, rolled["total"])
-		if source.stats.get("might", 100) != 100:
-			data["might"] = source.stats["might"]
-		if Powers.raging(self, source):
-			total += C.RAGE_BONUS
-			data["damage_bonus"] += C.RAGE_BONUS
-			if source.reckless_until > tick and tick >= source.frenzy_at: # Frenzy: the first foe hit in a round
-				source.frenzy_at = tick + C.RECKLESS_TICKS
-				data["frenzy"] = dice.rolls(C.RAGE_BONUS * (2 if critical else 1), 6)
-				total += Rules.total(dice_array(data["frenzy"]))
-		var reaction := bool(options.get("reaction", false))
-		var has_advantage := advantage and not disadvantage
-		var has_disadvantage := disadvantage and not advantage
-		var eligible := bool(options.get("sneak", false)) and (reaction or tick >= source.sneak_ready_at)
-		if eligible and (has_advantage or (not has_disadvantage and _ally_beside(source, target))):
-			# A strike on someone else's move spends the reaction, not the main window.
-			if not reaction:
-				source.sneak_ready_at = tick + C.SNEAK_TICKS
-			if source.trick != "" and target.hp > 0:
-				trick = source.trick
-			var pool := 3 if trick == "" else 2
-			var extra := dice.rolls(pool * 2 if critical else pool, 6)
-			data["sneak"] = extra
-			total += Rules.total(extra)
-		if not target.is_foe():
-			total = maxi(0, total - Bard.cut(self, source, 0, "damage"))
-		if target.is_hero() and Powers.dodges(self, source, target):
-			total = Rules.half(total)
-			data["dodged"] = true
-		var harm: String = options.get("type", source.move("attack").get("harm", ""))
-		var turned := Monk.deflect(self, source, target, total, harm)
-		if turned > 0:
-			data["deflected"] = turned
-			total -= turned
-		harm = Paladin.harm(self, source, target, total, harm)
-		var hunt := Ranger.extra(self, source, target, critical)
-		if hunt.has("colossus"):
-			data["colossus"] = hunt["colossus"]
-			total += Rules.total(hunt["colossus"])
-		var left := Powers.soak(self, target, total, harm)
-		if left != total:
-			data["resisted" if left < total else "exposed"] = true
-			total = left
-		if not ranged and not reaction:
-			smite = Paladin.smite(self, source, target, total, critical)
-		if not smite.is_empty():
-			data["smite"] = smite
-			total += smite["damage"]
-		var curse := Warlock.extra(self, source, target, critical, bool(options.get("blade", false)))
-		if curse.has("doom"):
-			data["doom"] = curse["doom"]
-			total += Powers.soak(self, target, Rules.total(curse["doom"]), "force")
-		if curse.has("hex"):
-			data["hex"] = curse["hex"]
-			total += Powers.soak(self, target, Rules.total(curse["hex"]), "necrotic")
-		if hunt.has("mark"):
-			data["mark"] = hunt["mark"]
-			total += Powers.soak(self, target, Rules.total(hunt["mark"]), "force")
-		var giant := Kindred.extra(self, source, critical)
-		if not giant.is_empty():
-			data["giant"] = giant
-			total += Powers.soak(self, target, Rules.total(dice_array(giant["faces"])), giant["type"])
-		for charm: Array in Grimoire.extra(self, source, target, critical, options):
-			var gain := Powers.soak(self, target, Rules.total(dice_array(charm[1])), charm[2] if charm[2] != "" else harm) if charm[3] > 0 else -Rules.total(dice_array(charm[1]))
-			data.get_or_add("charms", []).append([charm[0], charm[1], charm[3]])
-			total = maxi(1 if total > 0 else 0, total + gain)
-		total = Kindred.weaken(self, source, total)
-		data["damage"] = total
-		options["dealt"] = total
-		if options.get("vex", false) and total > 0:
-			source.vex_target = target.id
-			source.vex_until = tick + C.VEX_TICKS
-		# A melee blow chosen in advance can take a monster alive.
-		spared = source.mercy and not ranged and target.is_foe() and total >= target.hp
-		if spared:
-			target.channel_until = 0
-			Powers.end_concentration(self, target, "down")
-			target.capture()
-	source.hidden = 0
-	source.stray = false
-	Ailments.broke_cover(self, source)
-	emit("attack", data)
-	if spared:
-		emit("captured", {"actor": target.id, "by": source.id})
-		Warlock.reap(self, target)
-		if source.kind == "warlock":
-			Warlock._boon(self, source)
-	elif hit:
-		hurt(target, total, critical)
-		if data.get("deflected", 0) > 0 and total == 0:
-			Monk.give_back(self, target, source, ranged, options.get("type", source.move("attack").get("harm", "")))
-		Paladin.seal(self, source, target, smite)
-		if data.has("doom") and target.in_fight():
-			target.fall_out()
-			target.stands_at = 0
-		if source.kind == "warlock" and target.is_foe() and not target.in_fight():
-			Warlock._boon(self, source)
-		if data.has("giant"):
-			Kindred.after_hit(self, target, data["giant"]["line"])
-		Kindred.answer(self, target, source)
-		Warlock.rebuke(self, target, source)
-		if not options.get("reaction", false):
-			Ranger.bind(self, source, target)
-		if trick != "":
-			Powers.cunning_strike(self, source, target, trick)
-	return hit
-
-
-## Partial cover from walls and, for shots, from whoever stands in between.
-func cover_of(source: Actor, target: Actor, ranged: bool) -> int:
-	var value := Cover.behind(get_world_3d().direct_space_state, source.eye(), target.position, 1.5 if target.kind == "keeper" else target.tall / 1.8)
-	if value == 0 and ranged:
-		var others: Array = []
-		for other: Actor in actors.values():
-			if other != source and other != target and other.in_fight() and not other.prone:
-				others.append([other.position, other.radius, other.tall])
-		if Cover.between(source.eye(), target.at_height(1.2), others):
-			value = Cover.HALF
-	return value
 
 
 func hurt(target: Actor, amount: int, critical: bool) -> void:
@@ -1637,39 +1396,8 @@ func _break_by_force(actor: Actor) -> String:
 	return ""
 
 
-## An attack on a thing: the state of the attacker weighs as in a fight. arm: the key of
-## core/arms.gd; whatever has none goes the way the hero's left button does. Returns the damage.
-func _hit_thing(actor: Actor, what: Dictionary, armor: int, weapon: String, count: int, sides: int, bonus: int, arm: String) -> int:
-	var strong := actor.kind == "barbarian"
-	if strong and actor.reckless:
-		actor.reckless_until = tick + C.RECKLESS_TICKS
-	var innate := arm == "fire_bolt" and actor.kind != "wizard" # the bolt of an infernal tiefling
-	var ranged := Arms.shoots(arm) if arm != "" else _shoots(actor)
-	var edge := Items.edge(actor.stats, arm, ranged)
-	bonus += edge[1]
-	var face := Kindred.d20(self, actor, actor.reckless_until > tick or actor.has("invisible"),
-		actor.under("clumsy") or Ailments.scared(self, actor) or (ranged and _hostile_adjacent(actor)))
-	var to_hit := (Kindred.skill(actor) if innate else int(actor.stats["attack"])) + Powers.bless_die(self, actor) - Ailments.burden(actor) + (C.BLADE_BONUS if Paladin.hallowed(self, actor) else 0) + (C.ARCHERY if arm == "longbow" else 0) + edge[0]
-	var last := Powers.rescue(self, actor, face, to_hit, armor, true)
-	face = last["face"]
-	to_hit += last["extra"]
-	var hit := Rules.attack_hits(face, to_hit, armor)
-	var data := {"actor": actor.id, "weapon": weapon, "face": face, "bonus": to_hit, "ac": armor, "hit": hit, "crit": face == 20}
-	data.merge(what)
-	var amount := 0
-	if hit:
-		if strong and Powers.raging(self, actor):
-			bonus += C.RAGE_BONUS
-		var rolled := Rules.damage(dice, count, sides, bonus, face == 20)
-		amount = rolled["total"]
-		data.merge({"faces": rolled["faces"], "damage_bonus": bonus, "sides": sides, "damage": amount})
-	Ailments.broke_cover(self, actor)
-	emit("attack", data)
-	return amount
-
-
 func _hit_rope(actor: Actor, weapon: String, count: int, sides: int, bonus: int, arm := "") -> void:
-	rope_hp = maxi(0, rope_hp - _hit_thing(actor, {"target": "rope"}, C.ROPE_AC, weapon, count, sides, bonus, arm))
+	rope_hp = maxi(0, rope_hp - Blows.hit_thing(self, actor, {"target": "rope"}, C.ROPE_AC, weapon, count, sides, bonus, arm))
 	if rope_hp == 0:
 		break_rope(str(actor.stats["name"]))
 
@@ -1707,7 +1435,7 @@ func _burn() -> void:
 
 
 func _hit_brace(actor: Actor, id: String, weapon: String, count: int, sides: int, bonus: int, arm := "") -> void:
-	var amount := _hit_thing(actor, {"target": "brace", "brace": id}, C.BRACE_AC, weapon, count, sides, bonus, arm)
+	var amount := Blows.hit_thing(self, actor, {"target": "brace", "brace": id}, C.BRACE_AC, weapon, count, sides, bonus, arm)
 	mission.damage_brace(self, id, amount, str(actor.stats["name"]))
 
 
@@ -1818,7 +1546,7 @@ func _resolve_swing(body: Actor) -> void:
 		emit("whiff", {"actor": body.id})
 	for victim: Actor in victims:
 		if guard_attacks:
-			_roll_attack(body, victim, move["name"], dice_set[0], dice_set[1], dice_set[2], false)
+			Blows.strike(self, body, victim, move["name"], dice_set[0], dice_set[1], dice_set[2], false)
 	# A heavy blow tears an iron brace off at once.
 	for id: String in Map.BRACES:
 		var point: Vector3 = Map.BRACES[id]["point"]
@@ -1859,7 +1587,7 @@ func _loose(body: Actor, hazard: Dictionary) -> void:
 	emit("arrow", {"actor": body.id, "from": body.eye(), "to": to if wall.is_empty() else wall["position"]})
 	if victim != null and guard_attacks and not Ailments.charmed_by(body, victim):
 		var dice_set: Array = move["dice"]
-		_roll_attack(body, victim, move["name"], dice_set[0], dice_set[1], dice_set[2], true, {"arrow": true})
+		Blows.strike(self, body, victim, move["name"], dice_set[0], dice_set[1], dice_set[2], true, {"arrow": true})
 
 
 func start_wave(body: Actor, direction: Vector3, target: int) -> void:
@@ -2149,11 +1877,11 @@ func _chase(attacker: Actor, mover: Actor) -> void:
 	attacker.face_towards(mover.position)
 	if attacker.kind == "druid" and attacker.form != "":
 		var beast: Dictionary = Druid.Forms.ALL[attacker.form]
-		_roll_attack(attacker, mover, beast["weapon"] + " вдогонку", beast["dice"][0], beast["dice"][1], beast["dice"][2], false, {"type": beast["harm"]})
+		Blows.strike(self, attacker, mover, beast["weapon"] + " вдогонку", beast["dice"][0], beast["dice"][1], beast["dice"][2], false, {"type": beast["harm"]})
 		return
 	if not Arms.CHASE.has(attacker.kind): # a monster
 		var dice_set: Array = attacker.move("attack")["dice"]
-		_roll_attack(attacker, mover, "Удар вдогонку", dice_set[0], dice_set[1], dice_set[2], false)
+		Blows.strike(self, attacker, mover, "Удар вдогонку", dice_set[0], dice_set[1], dice_set[2], false)
 		return
 	var key: String = Arms.CHASE[attacker.kind]
 	var arm: Dictionary = Arms.ALL[key]
@@ -2168,7 +1896,7 @@ func _chase(attacker: Actor, mover: Actor) -> void:
 		"monk":
 			weapon = Monk.MOVES[-1][1]
 			options.merge({"move": Monk.MOVES[-1][0], "series": true})
-	if not _roll_attack(attacker, mover, weapon + " вдогонку", arm["dice"][0], Arms.sides(key, attacker.grip, attacker.grappling), arm["dice"][2], false, options):
+	if not Blows.strike(self, attacker, mover, weapon + " вдогонку", arm["dice"][0], Arms.sides(key, attacker.grip, attacker.grappling), arm["dice"][2], false, options):
 		return
 	if Arms.masters(key, "sap") and mover.in_fight():
 		mover.sapped_until = tick + C.SAP_TICKS

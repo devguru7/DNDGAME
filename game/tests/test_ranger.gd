@@ -832,11 +832,11 @@ func _together() -> void:
 	guard = sim.actors[GUARD]
 	var rogue := _put(sim, 2, guard.position + Vector3(-1.2, 0, 0), guard.position)
 	rogue.weapon = "sword"
-	t.check(not sim._ally_beside(rogue, guard), "alone")
+	t.check(not sim.Blows.ally_beside(sim, rogue, guard), "alone")
 	_put(sim, HOUND, guard.position + Vector3(0, 0, 1))
-	t.check(sim._ally_beside(rogue, guard) and _hit(sim, [10, 1, 1, 1, 1, 1, 1], GUARD, 2).has("sneak"), "a hound at the heels opens the guard for a rogue")
+	t.check(sim.Blows.ally_beside(sim, rogue, guard) and _hit(sim, [10, 1, 1, 1, 1, 1, 1], GUARD, 2).has("sneak"), "a hound at the heels opens the guard for a rogue")
 	sim.actors[HOUND].hp = 0
-	t.check(not sim._ally_beside(rogue, guard), "a hurt one does not")
+	t.check(not sim.Blows.ally_beside(sim, rogue, guard), "a hurt one does not")
 	_done(sim)
 	t.groups_done += 1
 

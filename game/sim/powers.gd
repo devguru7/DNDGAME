@@ -202,7 +202,7 @@ static func throw_blade(m: Node, actor: Actor, target: Actor, aim: Vector3, key:
 		m.emit("wall", {"at": end})
 	elif target != null:
 		var options := {"type": arm["harm"], "arm": key, "dis": distance > arm["near"], "vex": Arms.masters(key, "vex")}
-		if m.strike(actor, target, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], true, options) and actor.kind == "monk":
+		if m.Blows.strike(m, actor, target, arm["name"], arm["dice"][0], arm["dice"][1], arm["dice"][2], true, options) and actor.kind == "monk":
 			Monk.landed(m, actor, target)
 	actor.hidden = 0
 	return ""

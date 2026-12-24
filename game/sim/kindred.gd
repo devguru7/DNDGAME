@@ -204,7 +204,7 @@ static func _shoot(m: Node, actor: Actor, target: Actor, aim: Vector3, gift: Str
 	elif brace != "":
 		m._hit_brace(actor, brace, weapon, count, sides, 0, gift)
 	elif target != null:
-		var hit: bool = m.strike(actor, target, weapon, count, sides, 0, ranged, {"type": type, "to_hit": skill(actor)})
+		var hit: bool = m.Blows.strike(m, actor, target, weapon, count, sides, 0, ranged, {"type": type, "to_hit": skill(actor)})
 		if hit and target.in_fight():
 			if gift == "sickness":
 				Ailments.afflict(m, target, "poisoned", actor.id, C.ROUND)
