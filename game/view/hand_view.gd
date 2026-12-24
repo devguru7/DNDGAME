@@ -124,8 +124,9 @@ static func chosen(state: Dictionary, new_way: bool) -> String:
 
 
 ## A question to the player, see Answers.foretells: [what R would do, whom it is about and what it gives].
-## me: the hero as in the snapshot, who: the name of a number.
-static func asked(ask: Dictionary, me: Dictionary, who: Callable) -> Array[String]:
+## me: the hero as in the snapshot, who: the name of a number, blow: promise() of the one at whoever leaves; the
+## moment is too short for more than its first line.
+static func asked(ask: Dictionary, me: Dictionary, who: Callable, blow := "") -> Array[String]:
 	var what: String = ask["what"]
 	var title: String = Hand.ASKED.get(what, Hand.ASKED_AFTER.get(what, ""))
 	if what == "kin_answer":
@@ -135,7 +136,9 @@ static func asked(ask: Dictionary, me: Dictionary, who: Callable) -> Array[Strin
 	var gives := "сила удара %d%% вместо %d%%" % [ask["then"], ask["now"]] if ask.has("now") else str(Hand.ANSWER_GIVES.get(what, ""))
 	var words := PackedStringArray()
 	if ask["source"] != 0:
-		words.append(("вас ранил: " if ask["after"] else "бьёт ") + str(who.call(ask["source"])))
+		words.append(("уходит: " if what == "leaving" else "вас ранил: " if ask["after"] else "бьёт ") + str(who.call(ask["source"])))
+	if blow != "":
+		words.append(blow.get_slice("\n", 0))
 	if gives != "":
 		words.append(gives)
 	return [title, " · ".join(words)]

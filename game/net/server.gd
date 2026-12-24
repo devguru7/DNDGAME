@@ -30,7 +30,7 @@ const SCHEMA := {
 	"skill": {"n": TYPE_INT, "alt": TYPE_BOOL, "target": TYPE_INT, "aim": TYPE_VECTOR3, "yaw": TYPE_FLOAT, "moment": TYPE_INT},
 	"spell": {"id": TYPE_STRING, "alt": TYPE_BOOL, "target": TYPE_INT, "aim": TYPE_VECTOR3, "yaw": TYPE_FLOAT, "pick": TYPE_STRING, "rope": TYPE_BOOL, "brace": TYPE_STRING, "moment": TYPE_INT},
 	"study": {"list": TYPE_ARRAY},
-	"react": {"mode": TYPE_STRING}, "answer": {"id": TYPE_INT}, "insp": {"value": TYPE_BOOL}, "drop": {},
+	"react": {"mode": TYPE_STRING}, "answer": {"id": TYPE_INT, "aim": TYPE_VECTOR3, "stroke": TYPE_STRING}, "insp": {"value": TYPE_BOOL}, "drop": {},
 	"inspire": {"seat": TYPE_INT}, "roll": {"seat": TYPE_INT}, "friendly": {"value": TYPE_BOOL}, "combat": {"value": TYPE_STRING},
 	"adjust": {"id": TYPE_INT, "delta": TYPE_INT, "reason": TYPE_STRING},
 	"afflict": {"id": TYPE_INT, "kind": TYPE_STRING, "source": TYPE_INT, "seconds": TYPE_INT}, "cure": {"id": TYPE_INT, "kind": TYPE_STRING}, "spawn": {"what": TYPE_STRING, "place": TYPE_INT, "at": TYPE_VECTOR3},

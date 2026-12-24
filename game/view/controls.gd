@@ -428,7 +428,8 @@ func reaction() -> void:
 		return
 	var asked: int = view._hud.answer_bar.press()
 	if asked != 0:
-		view.client.send_command("answer", {"id": asked})
+		var blow: Dictionary = view._aiming.chased() # at whoever leaves: it goes where the player points
+		view.client.send_command("answer", {"id": asked}.merged({} if blow.is_empty() else {"aim": blow["at"], "stroke": view._aiming.swept()}))
 	else:
 		ruling = 0.0
 		ruled = false

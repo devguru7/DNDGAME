@@ -1,11 +1,13 @@
 extends Control
 ## The question over the crosshair in the new way of fighting: a blow has come, or has just hurt the hero, and R would answer
 ## it. Big, with a strip that runs out: the moment is 0.6 s long. What may be answered the server says (Answers.foretells),
-## and it is the same question the press goes back with.
+## and it is the same question the press goes back with. A blow at whoever leaves is pointed by hand, so under the strip
+## lies its zone, the same as that of the left button has under the crosshair.
 
 const C := preload("res://core/config.gd")
 const Hand := preload("res://core/hand.gd")
 const HandView := preload("res://view/hand_view.gd")
+const HandZone := preload("res://view/hand_zone.gd")
 const Settings := preload("res://view/settings.gd")
 
 const ABOVE := 96.0 # pixels from the crosshair up to the strip: the one of the block and its words are lower
@@ -19,6 +21,7 @@ const DARK := Color(0, 0, 0, 0.65)
 
 var title := ""
 var line := ""
+var zone := HandZone.new()
 var left := 0.0 # of the moment, from 1 to 0
 var _id := 0 # what is asked now, 0 for nothing
 var _given := 0 # what has been answered
@@ -26,6 +29,9 @@ var _given := 0 # what has been answered
 
 func _init() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
+	zone.below = 24.0 - ABOVE
+	add_child(zone)
+	zone.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
 ## R goes down: the number of the question to answer, 0 when there is none or it has been answered.
@@ -45,7 +51,9 @@ func follow(view: Node) -> void:
 	if ask["id"] != _id:
 		_id = ask["id"]
 		view._sfx.play("ping")
-	var words := HandView.asked(ask, view._my_state(), view._who)
+	var blow: Dictionary = view._aiming.chased()
+	zone.follow(view, blow)
+	var words := HandView.asked(ask, view._my_state(), view._who, "" if blow.is_empty() else HandView.promise(blow, view.figures[ask["source"]].data, view._estimated_tick()))
 	title = "%s — %s" % [Settings.key_name("react"), words[0]]
 	line = words[1]
 	queue_redraw()

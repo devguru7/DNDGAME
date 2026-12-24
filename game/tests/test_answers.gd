@@ -47,7 +47,7 @@ func _table() -> void:
 		t.check(Hand.ways(cls).slice(1) == C.REACTIONS[cls] and Hand.ways(cls)[0][0] == Hand.ASK, "%s: asked first, then the settings of the old way" % cls)
 	for word: String in words:
 		t.check(int(Hand.ASKED.has(word)) + int(Hand.ASKED_AFTER.has(word)) + int(word in Hand.UNASKED) + int(word == "cut_save") == 1, "%s: it is known when it is asked about" % word)
-		t.check(word in Hand.UNASKED or word == "cut_save" or CASES.any(func(case: Array) -> bool: return case[2] == word) or word == "give_back", "%s: it is tried below" % word)
+		t.check(word in Hand.UNASKED or word == "cut_save" or CASES.any(func(case: Array) -> bool: return case[2] == word) or word == "give_back" or word == "leaving", "%s: it is tried below, the last one in test_chase" % word)
 	t.groups_done += 1
 
 

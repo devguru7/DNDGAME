@@ -1,0 +1,126 @@
+extends "res://tests/test_view_answers.gd"
+## A blow at whoever leaves in a real window: the question comes as the guard walks off, says how the blow would land and
+## shows its zone, and R strikes just so, where the player points.
+
+
+func run(tree: SceneTree) -> void:
+	t = tree
+	_main = Main.new()
+	_server = Server.new()
+	t.root.add_child(_server)
+	var port := 24000 + randi() % 8000
+	t.check(_server.start(port, {"gm": "mastercode", "hero": "herocode"}) == OK, "the server starts")
+	await _join("fighter", "herocode", port)
+	var sim: Node = _server.sim
+	sim.game_master("combat", {"value": Combat.NEW})
+	sim.game_master("start", {"scene": "yard"})
+	sim.brains.clear()
+	sim.guard_attacks = false
+	_client.event_received.connect(func(event: Dictionary) -> void: _heard.append(event))
+	_view._controls = Held.new()
+	_view._controls.setup(_view)
+	var hero: Node = sim.actors[_client.seat]
+	sim.actors[GUARD].max_hp = 9999
+	sim.gm_body = GUARD
+	await _promised(hero)
+	await _in_its_moment(hero)
+	await _let_go(hero)
+	await _with_a_rule(hero)
+	await _leave()
+	_server.queue_free()
+	_main.free()
+	await _frames(5)
+	t.groups_done += 1
+
+
+## The guard at arm's length turns and walks off on its own feet: whether the player is asked.
+func _walks_off(hero: Node) -> bool:
+	var sim: Node = _server.sim
+	var guard: Node = sim.actors[GUARD]
+	hero.reaction_ready_at = 0
+	guard.hp = 9999
+	guard.sapped_until = 0
+	guard.wish = Vector3.ZERO
+	_put(hero.id, Vector3(-1, 0, 6), Vector3(5, 0, 6))
+	_put(GUARD, Vector3(0.5, 0, 6), Vector3(5, 0, 6))
+	await _frames(6)
+	await _point(hero, guard, 0.0)
+	_heard.clear()
+	t.check(not _question().visible and not _question().zone.is_visible_in_tree(), "nothing is asked while the guard stands")
+	sim.set_input(GUARD, Vector2(1, 0), -PI / 2, false)
+	return await _until(func() -> bool: return _question().visible, 60)
+
+
+## From both cameras, pointed well, badly and past the guard: the words, the strip and the blow are one.
+func _promised(hero: Node) -> void:
+	var sim: Node = _server.sim
+	var guard: Node = sim.actors[GUARD]
+	var seen := {}
+	for first: bool in [false, true]:
+		_view._first = first
+		for side: float in [0.0, 0.3, 0.6, 1.6]:
+			var name := "%s, %.1f m aside" % ["from the eyes" if first else "over the shoulder", side]
+			t.check(await _walks_off(hero), "%s: the question comes" % name)
+			sim.replies[0]["until"] += 6000 # time enough to look at it
+			await _until(func() -> bool: return not guard.moving and _view.figures[GUARD].position.distance_to(guard.position) < 0.005, 90)
+			await _point(hero, guard, side)
+			await _until(func() -> bool: return absf(_view._estimated_tick() - _client.snap["tick"]) < 3.0, 10)
+			var blow: Dictionary = _view._aiming.chased()
+			seen[blow["clean"]] = true
+			t.check(_question().title == "R — ударить вслед" and _question().line == "уходит: %s · %s" % [guard.stats["name"], HandView.landing(blow["clean"])], "%s: %s" % [name, _question().line])
+			t.check(_question().zone.visible and _question().zone.bands.size() == 3 and not _view._hud.zone.visible, "%s: its zone, and none of the left button, which does not get there" % name)
+			var under: Array = _question().zone.bands.filter(func(band: Array) -> bool: return _question().zone.mark >= band[1] and _question().zone.mark <= band[2])
+			t.check((under[-1][0] if not under.is_empty() else "") == blow["clean"], "%s: the mark is over '%s': %s" % [name, blow["clean"], under])
+			_tap_r()
+			_tap_r(false)
+			await _over()
+			await _frames(4)
+			var told: Array = _told("attack")
+			t.check(told.size() == 1 and told[0]["data"]["clean"] == blow["clean"] and absf(told[0]["data"]["off"] - blow["off"]) <= 1.0 and told[0]["data"]["stroke"] == "thrust", "%s: '%s' of %.1f degrees was promised: %s" % [name, blow["clean"], blow["off"], told])
+			t.check((guard.hp < 9999) == (blow["clean"] != "") and hero.reaction_ready_at > 0 and not _question().visible, "%s: dealt and over" % name)
+	t.check(seen.size() == 4, "every kind of a blow was tried: %s" % [seen.keys()])
+	_view._first = false
+	t.groups_done += 1
+
+
+## Nobody helps the clock: R within the moment, and the mouse says which way the blade goes.
+func _in_its_moment(hero: Node) -> void:
+	t.check(await _walks_off(hero), "asked")
+	t.check(_question().left > 0.3, "with %.2f of the moment left" % _question().left)
+	_view._aiming._sway.clear()
+	_view._aiming.sway(Vector2(0.2, 0))
+	_tap_r()
+	_tap_r(false)
+	_client._last_message = {}
+	_tap_r()
+	_tap_r(false)
+	t.check(_client._last_message.is_empty(), "a second press sends nothing")
+	await _over()
+	await _frames(4)
+	var told: Array = _told("attack")
+	t.check(told.size() == 1 and told[0]["data"]["hit"] and told[0]["data"]["stroke"] == "left" and "вдогонку" in told[0]["data"]["weapon"], "struck from the left: %s" % [told])
+	t.check("вдогонку · слева · " in "\n".join(_view._hud._lines), "and it is in the journal")
+	t.groups_done += 1
+
+
+func _let_go(hero: Node) -> void:
+	t.check(await _walks_off(hero), "asked")
+	t.check(await _until(func() -> bool: return not _question().visible, 90) and not _question().zone.is_visible_in_tree(), "it goes by itself")
+	_tap_r()
+	_tap_r(false)
+	await _frames(6)
+	t.check(_view._hud._toast.text.begins_with("Сейчас отвечать не на что") and _told("attack").is_empty() and hero.reaction_ready_at == 0, "nobody was struck, and nothing is spent")
+	t.groups_done += 1
+
+
+## A setting that strikes by itself: told as a blow nobody has pointed.
+func _with_a_rule(hero: Node) -> void:
+	hero.asks = false
+	hero.react = "attack"
+	_view._floats._piles.clear()
+	t.check(not await _walks_off(hero), "nothing is asked")
+	var told: Array = _told("attack")
+	t.check(told.size() == 1 and told[0]["data"].has("chance"), "struck by itself: %s" % [told])
+	t.check("сила удара %d%%" % told[0]["data"]["chance"] in "\n".join(_view._hud._lines), "and the journal says how strongly")
+	hero.asks = true
+	t.groups_done += 1

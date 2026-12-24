@@ -15,18 +15,18 @@ const DARK := Color(0, 0, 0, 0.6)
 ## [how clean, from, to] in pixels to the right of the middle of the window, the widest first.
 var bands: Array = []
 var mark := 0.0
+var below := BELOW
 
 
 func _init() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 
 
-## view: the window of the game; on: whether there is a crosshair at all. A foe the hero does not
+## view: the window of the game; aim: the blow, as Aiming.look() tells of it. A foe the hero does not
 ## see has no zone, and nothing is drawn.
-func follow(view: Node, on: bool) -> void:
-	var aim: Dictionary = view._aim
+func follow(view: Node, aim: Dictionary) -> void:
 	bands = []
-	visible = on and aim.has("zone")
+	visible = aim.has("zone")
 	if visible:
 		var camera: Camera3D = view._camera
 		var me: Vector3 = view.figures[view._my_id()].position
@@ -57,7 +57,7 @@ static func _across(camera: Camera3D, me: Vector3, foe: Vector3, blow: Vector3, 
 
 
 func _draw() -> void:
-	var at := get_viewport_rect().size / 2 + Vector2(0, BELOW)
+	var at := get_viewport_rect().size / 2 + Vector2(0, below)
 	for band: Array in bands:
 		var tall: float = TALL[band[0]]
 		var box := Rect2(at.x + band[1], at.y - tall / 2, band[2] - band[1], tall)

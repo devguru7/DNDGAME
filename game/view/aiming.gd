@@ -231,7 +231,7 @@ func _at_thing(aim: Dictionary, me: Node, blade: bool, pointed: bool) -> void:
 			and Landing.clear(view.get_world_3d().direct_space_state, view._eye_at(state), spot):
 		aim["thing"] = thing
 		aim["blocked"] = false
-		aim.merge(_passes(me, thing, spot, Hand.THING, 0))
+		aim.merge(_passes(me, spot, Hand.THING, 0, _forgiven(thing)))
 		return
 	var bow: bool = beast == "" and state["kind"] == "ranger" and not aim["rope"] # an arrow gets to a lock
 	var foe := foe_near(me.position) if blade and not bow else 0
@@ -274,6 +274,11 @@ func stroke(aim: Dictionary) -> String:
 	# With nobody at hand a ranger shoots, whichever weapon was the last.
 	if not aim.has("at") and me["form"] == "" and (me["kind"] == "ranger" or Arms.ALL[Arms.left(me["kind"], me["weapon"])].has("far")):
 		return ""
+	return swept()
+
+
+## The side the mouse has just gone to.
+func swept() -> String:
 	var sum := Vector2.ZERO
 	for step: Array in _sway:
 		if Time.get_ticks_msec() - step[0] <= Hand.SWAY_MSEC:
@@ -295,18 +300,33 @@ func _by_hand(me: Node, foe: Node) -> bool:
 
 
 func _pointed(me: Node, foe: Node) -> Dictionary:
-	return _passes(me, foe.data["id"], foe.position, view._tome._body(foe), int(C.MONSTERS[foe.kind]["dex_save"]))
+	return _passes(me, foe.position, view._tome._body(foe), int(C.MONSTERS[foe.kind]["dex_save"]), _forgiven(foe.data["id"]))
+
+
+## What the server forgives to a blow of the left button at this foe or thing, [] for whom the hero does not see. id: as in
+## the snapshot, see Hand.foretells.
+func _forgiven(id: Variant) -> Array:
+	return view.client.snap.get("hand", {}).get(id, [])
+
+
+## The blow of R at whoever leaves, in the words of look(), {} when the hero is not asked about one.
+func chased() -> Dictionary:
+	var ask: Dictionary = view.client.snap.get("ask", {})
+	var me: Node = view.figures.get(view._my_id())
+	if ask.get("what", "") != "leaving" or me == null or not view.figures.has(ask["source"]):
+		return {}
+	var foe: Node = view.figures[ask["source"]]
+	return _passes(me, foe.position, view._tome._body(foe), int(C.MONSTERS[foe.kind]["dex_save"]), ask["hand"])
 
 
 ## The crosshair is a line over the floor, beside the hero's own: the blow goes to where it passes
-## what stands there, however high or low the player looks. id: as in the snapshot, see Hand.foretells.
-func _passes(me: Node, id: Variant, body: Vector3, radius: float, dex: int) -> Dictionary:
+## what stands there, however high or low the player looks. told: what is forgiven, see _forgiven.
+func _passes(me: Node, body: Vector3, radius: float, dex: int, told: Array) -> Dictionary:
 	var from: Vector3 = view._camera.global_position
 	var there := from + way() * maxf((body - from).dot(way()), 0.0)
 	var at := Vector3(there.x, body.y + 1.0, there.z)
 	var off := Hand.aside(me.position, Hand.line(me.position, way(), at), body)
 	var out := {"body": body, "at": at, "off": off}
-	var told: Array = view.client.snap.get("hand", {}).get(id, []) # nothing of whom the hero does not see
 	if not told.is_empty():
 		var wide := Hand.half(me.position, body, radius)
 		out.merge({"tilt": told[1], "zone": Hand.zone(wide, told[0], me.data["kind"], dex), "clean": Hand.judge(off, wide, told[0], me.data["kind"], dex)})

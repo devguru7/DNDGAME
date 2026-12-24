@@ -1,6 +1,6 @@
 extends RefCounted
-## The new way of fighting, on the server: a blow no player points, of a foe, whoever leads it, and of
-## whoever follows a hero. There is no d20: a blow that has found somebody lands, and the chance the
+## The new way of fighting, on the server: a blow no player points, of a foe, whoever leads it, of whoever
+## follows a hero, and of a hero whose setting strikes at whoever leaves. There is no d20: a blow that has found somebody lands, and the chance the
 ## rules would give it says how much of the damage comes through. Getting away before it comes is the
 ## business of sim/threats.gd. The formula is core/hand.gd, the other steps of the blow sim/blows.gd.
 ## Every function takes the match.
@@ -17,9 +17,9 @@ const Powers := preload("res://sim/powers.gd")
 const Reactions := preload("res://sim/reactions.gd")
 
 
-## Whether the blows of this one go so. A hero's own that turn to their target by themselves keep the d20.
-static func leads(m: Node, source: Actor) -> bool:
-	return m.combat == Combat.NEW and not source.is_hero()
+## Whether this blow goes so. A hero's other ones that turn to their target by themselves keep the d20.
+static func leads(m: Node, source: Actor, options: Dictionary) -> bool:
+	return m.combat == Combat.NEW and (not source.is_hero() or options.get("reaction", false))
 
 
 ## In place of Blows.decide, for the same fields of the blow. bonus: all there is to hit without the dice.

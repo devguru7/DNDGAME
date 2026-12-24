@@ -408,7 +408,7 @@ func _others() -> void:
 		sim.actors[OTHER].position = SKY + FAR
 		keeper.position = SKY + FAR
 		guard.position = SKY
-		for by: Array in [[guard, hero, not new], [hero, guard, true]]:
+		for by: Array in [[guard, hero, not new], [hero, guard, not new]]:
 			by[0].reaction_ready_at = 0
 			_dice(sim, [15, 4, 4])
 			sim.take_events()

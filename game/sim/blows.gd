@@ -94,7 +94,7 @@ static func strike(m: Node, source: Actor, target: Actor, weapon: String, count:
 	blow.told.merge(Hand.tells(m, source, options))
 	if Hand.leads(m, options):
 		Hand.decide(m, blow, bonus_of(m, blow))
-	elif Unaimed.leads(m, source):
+	elif Unaimed.leads(m, source, options):
 		Unaimed.decide(m, blow, bonus_of(m, blow))
 	else:
 		decide(m, blow)

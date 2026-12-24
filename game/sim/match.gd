@@ -809,7 +809,7 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 	if not actor.is_hero() and actor_id != gm_body:
 		return "Этим врагом управляет ИИ"
 	if kind == "answer": # whoever runs from fear still has a reaction
-		return Answers.press(self, actor, int(data.get("id", 0)))
+		return Answers.press(self, actor, data)
 	if actor.flee_until > tick:
 		return "Страх гонит прочь" if actor.is_hero() else "Бежит прочь от страха"
 	if kind in ["attack", "wave"] and not actor.is_hero() and Ailments.spellbound(actor, "suggestion"):

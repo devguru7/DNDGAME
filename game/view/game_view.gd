@@ -2226,7 +2226,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 	var color := Color(1.0, 0.3, 0.2) if _aim["blocked"] and not _shown.has("shot") else (Color(1.0, 0.75, 0.35) if marked else Color.WHITE)
 	var sights: bool = not master and not _gear.panel.visible and not _tome.open()
 	_hud.set_crosshair(sights, color)
-	_hud.zone.follow(self, sights and not _shown.has("shot"))
+	_hud.zone.follow(self, _aim if sights and not _shown.has("shot") else {})
 	_hud.shot_zone.follow(self, sights)
 	_hud.block_bar.follow(self, sights)
 	_hud.answer_bar.follow(self)

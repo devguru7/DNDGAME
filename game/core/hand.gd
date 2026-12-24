@@ -75,14 +75,18 @@ const ASKED := {
 	"evade": "кольцо уклонения", "endure": "стойкость камня",
 }
 ## And after the blow, to whoever it has hurt; "kin_answer" is called as the gift of the kind is.
-const ASKED_AFTER := {"give_back": "вернуть удар", "rebuke": "Адское возмездие", "kin_answer": ""}
+## Whoever walks out of the hero's reach is asked about in the same way: nothing waits, and the blow is pointed by hand.
+const ASKED_AFTER := {"give_back": "вернуть удар", "rebuke": "Адское возмездие", "kin_answer": "", "leaving": "ударить вслед"}
+## Such a blow gets so many metres further than the arm, as the foe goes on while the player makes up their mind: at a run
+## it is less than this in the whole moment.
+const FOLLOW := 4.0
 ## What it gives, on the second line. The part of a blow that comes through is told in numbers instead.
 const ANSWER_GIVES := {
 	"dodge": "половина урона", "deflect": "урон меньше на 1d10 + 9", "cut_damage": "урон меньше на 1d8", "evade": "если спасбросок не выйдет",
 	"endure": "урон меньше на 1d12 + Телосложение", "give_back": "тратит сосредоточение", "rebuke": "тратит ячейку",
 }
 ## These have no choice in them and no blow to wait with: they go by themselves whenever the setting is not "off".
-const UNASKED := ["leaving", "feather", "soft_landing"]
+const UNASKED := ["feather", "soft_landing"]
 ## The setting of R that is there only in the new way, and the first one in it: the player answers, key by key.
 const ASK := "ask"
 const ASK_WAY := [ASK, "по подсказке", []]

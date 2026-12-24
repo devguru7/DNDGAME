@@ -10,11 +10,14 @@ extends RefCounted
 
 const C := preload("res://core/config.gd")
 const Arms := preload("res://core/arms.gd")
+const Combat := preload("res://core/combat.gd")
 const Forms := preload("res://core/forms.gd")
+const HandRules := preload("res://core/hand.gd")
 const Reach := preload("res://core/reach.gd")
 const Actor := preload("res://sim/actor.gd")
 const Tempo := preload("res://sim/tempo.gd")
 const Ailments := preload("res://sim/ailments.gd")
+const Hand := preload("res://sim/hand.gd")
 const Monk := preload("res://sim/monk.gd")
 const Powers := preload("res://sim/powers.gd")
 
@@ -98,12 +101,16 @@ static func may_dodge(m: Node, source: Actor, target: Actor) -> bool:
 const CHASE := {"kind": "chase"}
 
 
-## Whether this creature would strike at someone walking out of its reach.
-static func guards_reach(m: Node, actor: Actor) -> bool:
+## Whether this creature would strike at someone walking out of its reach. about: whom, see agrees: a player is asked now, and
+## strikes later or not at all.
+static func guards_reach(m: Node, actor: Actor, about := {}) -> bool:
+	return may_guard(m, actor) and agrees(m, actor, "leaving", true, about)
+
+
+static func may_guard(m: Node, actor: Actor) -> bool:
 	if not ready(m, actor) or actor.prone:
 		return false
-	var armed: bool = m.guard_attacks and not m.Threats.shoots(actor) if actor.is_foe() else Arms.chase(actor.kind, actor.weapon) != ""
-	return armed and agrees(m, actor, "leaving")
+	return m.guard_attacks and not m.Threats.shoots(actor) if actor.is_foe() else Arms.chase(actor.kind, actor.weapon) != ""
 
 
 ## A tick of the match: one strike at whoever walks out of reach, before they cross the line.
@@ -114,7 +121,7 @@ static func step(m: Node, before: Dictionary) -> void:
 		if attacker == null or not ready(m, attacker) or m.Answers.holds(m, id, true):
 			continue
 		var mover := _leaver(m, attacker, before)
-		if mover == null or not guards_reach(m, attacker):
+		if mover == null or not guards_reach(m, attacker, {"source": mover.id}):
 			continue
 		var after := mover.position
 		mover.position = before[mover.id]
@@ -147,18 +154,52 @@ static func strike_leaving(m: Node, attacker: Actor, mover: Actor) -> void:
 	m._chased = 0
 
 
-static func _chase(m: Node, attacker: Actor, mover: Actor) -> void:
-	spend(m, attacker, "бьёт уходящего", mover.id)
-	attacker.face_towards(mover.position)
-	if attacker.kind == "druid" and attacker.form != "":
-		var beast: Dictionary = Forms.ALL[attacker.form]
-		m.Blows.strike(m, attacker, mover, beast["weapon"] + " вдогонку", beast["dice"][0], beast["dice"][1], beast["dice"][2], false, {"type": beast["harm"]})
+## The new way: a player strikes by hand at whoever has just left, where they stand by now. data: the command, where it is
+## pointed. A miss is a blow as well, and costs the reaction. may_follow has been asked by then: without it there is no question.
+static func follow(m: Node, hero: Actor, mover: Actor, data: Dictionary) -> void:
+	if not agrees(m, hero, "leaving"):
 		return
+	var aim: Variant = data.get("aim")
+	Hand.takes(m, hero, aim if aim is Vector3 and (aim as Vector3).is_finite() else hero.eye() + hero.forward() * 5.0, data)
+	_chase(m, hero, mover, true)
+
+
+## Whether such a blow still gets there: a step or two further than the arm, but not through a wall.
+static func may_follow(m: Node, hero: Actor, mover: Actor) -> bool:
+	return may_guard(m, hero) and mover.in_fight() and mover.hidden == 0 and Ailments.sees(hero, mover) and not Ailments.charmed_by(hero, mover) \
+		and Reach.near(hero.position, mover.position, mover.radius + HandRules.FOLLOW) and m.line_clear(hero.eye(), mover.eye())
+
+
+## by_hand: it goes where the player points, else the attacker turns to whoever leaves.
+static func _chase(m: Node, attacker: Actor, mover: Actor, by_hand := false) -> void:
+	spend(m, attacker, "бьёт уходящего", mover.id)
+	if not by_hand:
+		attacker.face_towards(mover.position)
 	if attacker.is_foe():
 		var dice_set: Array = attacker.move("attack")["dice"]
 		m.Blows.strike(m, attacker, mover, "Удар вдогонку", dice_set[0], dice_set[1], dice_set[2], false)
 		return
+	var blow := chases_with(m, attacker)
+	var options: Dictionary = blow["options"]
+	options["hand"] = by_hand
+	if not m.Blows.strike(m, attacker, mover, blow["weapon"] + " вдогонку", blow["dice"][0], blow["dice"][1], blow["dice"][2], false, options):
+		return
+	if options.has("arm") and Arms.masters(options["arm"], "sap") and mover.in_fight():
+		mover.sapped_until = m.tick + C.SAP_TICKS
+	if attacker.kind == "monk":
+		Monk.landed(m, attacker, mover)
+
+
+## The blow of a hero at whoever leaves: {"weapon": its name, "dice", "options": as for Blows.strike}.
+static func chases_with(m: Node, attacker: Actor) -> Dictionary:
+	# In the new way it is one blow with those of the left button, though the other body is out of reach by then.
+	var also := {"near": true, "reaction": true} if m.combat == Combat.NEW else {}
+	if attacker.kind == "druid" and attacker.form != "":
+		var beast: Dictionary = Forms.ALL[attacker.form]
+		return {"weapon": beast["weapon"], "dice": beast["dice"], "options": {"type": beast["harm"]}.merged(also)}
 	var key: String = Arms.CHASE[attacker.kind]
+	if attacker.kind == "druid" and m.combat == Combat.NEW: # the staff under its spell; forgotten in the old way, see PROGRESS.md, 2
+		key = m.Strikes.at_hand(m, attacker).get("arm", key)
 	var arm: Dictionary = Arms.ALL[key]
 	var weapon: String = arm["name"]
 	# A smite is a bonus action, and those belong to one's own turn: hence "reaction".
@@ -171,9 +212,4 @@ static func _chase(m: Node, attacker: Actor, mover: Actor) -> void:
 		"monk":
 			weapon = Monk.MOVES[-1][1]
 			options.merge({"move": Monk.MOVES[-1][0], "series": true})
-	if not m.Blows.strike(m, attacker, mover, weapon + " вдогонку", arm["dice"][0], Arms.sides(key, attacker.grip, attacker.grappling), arm["dice"][2], false, options):
-		return
-	if Arms.masters(key, "sap") and mover.in_fight():
-		mover.sapped_until = m.tick + C.SAP_TICKS
-	if attacker.kind == "monk":
-		Monk.landed(m, attacker, mover)
+	return {"weapon": weapon, "dice": [arm["dice"][0], Arms.sides(key, attacker.grip, attacker.grappling), arm["dice"][2]], "options": options.merged(also)}

@@ -120,9 +120,14 @@ static func foretells(m: Node, hero: Actor) -> Dictionary:
 		if not foe.is_foe() or not foe.in_fight() or not Reach.near(hero.position, foe.position, foe.radius + Hand.FORESEEN) \
 				or foe.hidden > 0 or not Ailments.sees(hero, foe):
 			continue
-		var blow: RefCounted = m.Blows.foreseen(m, hero, foe, options)
-		out[foe.id] = [_spare(m, hero, m.Blows.bonus_of(m, blow), [blow.advantage, blow.disadvantage]), int(blow.advantage) - int(blow.disadvantage)]
+		out[foe.id] = forgives(m, hero, foe, options)
 	return out
+
+
+## What is forgiven to one blow at one foe, in the same words. options: as for Blows.strike.
+static func forgives(m: Node, hero: Actor, foe: Actor, options: Dictionary) -> Array:
+	var blow: RefCounted = m.Blows.foreseen(m, hero, foe, options)
+	return [_spare(m, hero, m.Blows.bonus_of(m, blow), [blow.advantage, blow.disadvantage]), int(blow.advantage) - int(blow.disadvantage)]
 
 
 static func _foretell_thing(m: Node, hero: Actor, what: String, out: Dictionary) -> void:

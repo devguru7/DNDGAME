@@ -383,7 +383,7 @@ func _by_itself() -> void:
 	_dice(sim, [15, 4])
 	sim.Reactions.strike_leaving(sim, hero, guard)
 	told = _of(sim.take_events(), "attack")
-	t.check(told.size() == 1 and told[0]["data"].get("face", 0) == 15, "so does the blow at whoever leaves")
+	t.check(told.size() == 1 and not told[0]["data"].has("face") and told[0]["data"].has("chance"), "the blow at whoever leaves does not, when a setting deals it: see test_chase")
 	_dice(sim, [4])
 	sim.Blows.strike(sim, guard, hero, "Удар стража", 1, 8, 3, false)
 	told = _of(sim.take_events(), "attack")

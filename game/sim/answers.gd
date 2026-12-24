@@ -2,7 +2,7 @@ extends RefCounted
 ## The new way of fighting: the player answers with a reaction by hand. A blow of a foe that has found somebody is held
 ## here for a moment when a reaction would help, and lands when it is answered for, or when the moment is over: nothing
 ## waits any longer than that, whoever is at the table. What a wound may be answered with is asked after it and holds
-## nothing. The numbers are core/hand.gd; what a reaction needs and does lies with the reaction, see sim/reactions.gd.
+## nothing, and so is a blow at whoever walks away. The numbers are core/hand.gd; what a reaction needs and does lies with the reaction, see sim/reactions.gd.
 ## Both lists are plain data, they are saved as they are.
 ## Every function takes the match.
 
@@ -11,6 +11,7 @@ const Combat := preload("res://core/combat.gd")
 const HandRules := preload("res://core/hand.gd")
 const Actor := preload("res://sim/actor.gd")
 const Ailments := preload("res://sim/ailments.gd")
+const Hand := preload("res://sim/hand.gd")
 
 const BLOWS := ["swing", "aim", "chase"] # and the rest are waves and lights, thrown against
 
@@ -31,9 +32,10 @@ static func asks(m: Node, hero: Actor) -> bool:
 	return m.combat == Combat.NEW and hero.is_hero() and hero.asks and hero.seat not in m.away
 
 
-## Whether it is the player who decides about this answer now: while a blow of a foe lands, and not about what goes by itself.
+## Whether it is the player who decides about this answer now: while a blow of a foe lands, and not about what goes by itself;
+## and always about a blow of their own at whoever leaves.
 static func decides(m: Node, what: String) -> bool:
-	return not m.landing.is_empty() and what not in HandRules.UNASKED
+	return what == "leaving" or not m.landing.is_empty() and what not in HandRules.UNASKED
 
 
 # --- a blow --------------------------------------------------------------------
@@ -181,7 +183,10 @@ static func pressed(m: Node, hero: Actor, what: String) -> bool:
 # --- after a wound --------------------------------------------------------------
 
 ## One question to one hero, the newest: of two about one wound that of the class, which is asked after that of the kind.
+## Whoever leaves waits for nobody, but does not take the place of what is asked already: the player is pointing at it.
 static func _ask_after(m: Node, hero: Actor, what: String, about: Dictionary) -> void:
+	if what == "leaving" and m.replies.any(func(reply: Dictionary) -> bool: return reply["hero"] == hero.id and _stands(m, reply)):
+		return
 	m.replies = m.replies.filter(func(reply: Dictionary) -> bool: return reply["hero"] != hero.id)
 	m.replies.append({"id": _next(m), "hero": hero.id, "what": what, "until": m.tick + HandRules.ASK_TICKS, "about": about})
 
@@ -189,11 +194,13 @@ static func _ask_after(m: Node, hero: Actor, what: String, about: Dictionary) ->
 static func _stands(m: Node, reply: Dictionary) -> bool:
 	var hero: Actor = m.actors.get(reply["hero"])
 	var source: Actor = m.actors.get(reply["about"]["source"])
+	if hero != null and source != null and reply["what"] == "leaving":
+		return asks(m, hero) and m.Reactions.may_follow(m, hero, source)
 	return hero != null and source != null and source.in_fight() and asks(m, hero) and (hero.can_act() if reply["what"] == "give_back" else m.Reactions.ready(m, hero))
 
 
 ## The same call that has asked, once more: whether it is still possible is looked at again there.
-static func _reply(m: Node, hero: Actor, reply: Dictionary) -> bool:
+static func _reply(m: Node, hero: Actor, reply: Dictionary, data: Dictionary) -> bool:
 	var about: Dictionary = reply["about"]
 	var source: Actor = m.actors[about["source"]]
 	m.landing = {"reply": [hero.id, reply["what"]]}
@@ -204,6 +211,8 @@ static func _reply(m: Node, hero: Actor, reply: Dictionary) -> bool:
 			m.Warlock.rebuke(m, hero, source)
 		"kin_answer":
 			m.Kindred.answer(m, hero, source)
+		"leaving":
+			m.Reactions.follow(m, hero, source, data)
 	var done: bool = m.landing.has("done")
 	m.landing = {}
 	return done
@@ -211,12 +220,17 @@ static func _reply(m: Node, hero: Actor, reply: Dictionary) -> bool:
 
 # --- the player ----------------------------------------------------------------
 
-## R. id: the question the player has seen, so that a late press does not answer another one.
-static func press(m: Node, hero: Actor, id: int) -> String:
+## R. data: "id", the question the player has seen, so that a late press does not answer another one; with a blow at whoever
+## leaves also "aim" and "stroke", as with the left button.
+static func press(m: Node, hero: Actor, data: Dictionary) -> String:
+	var id := int(data.get("id", 0))
 	if m.combat != Combat.NEW:
 		return "Отвечать по подсказке можно только в новом бою"
 	if foretells(m, hero).get("id", 0) != id or id <= 0:
 		return "Поздно: отвечать уже не на что"
+	var wrong := Hand.refuses(m, data)
+	if wrong != "":
+		return wrong
 	for record: Dictionary in m.held:
 		if record["id"] == id:
 			record["asked"][hero.id]["yes"] = true
@@ -224,12 +238,13 @@ static func press(m: Node, hero: Actor, id: int) -> String:
 	for reply: Dictionary in m.replies:
 		if reply["id"] == id:
 			m.replies.erase(reply)
-			return "" if _reply(m, hero, reply) else "Ответить уже не выйдет: враг вне досягаемости"
+			return "" if _reply(m, hero, reply, data) else "Ответить уже не выйдет: враг вне досягаемости"
 	return ""
 
 
 ## For this player's screen: what R would answer now, {} for nothing. Of a foe the hero does not see neither the number nor the
 ## strength of the blow is told, only that it comes. "after": the blow is over, and what is asked is an answer to it.
+## "hand": what is forgiven to a blow at whoever leaves, see Hand.foretells.
 static func foretells(m: Node, hero: Actor) -> Dictionary:
 	if not asks(m, hero):
 		return {}
@@ -246,5 +261,8 @@ static func foretells(m: Node, hero: Actor) -> Dictionary:
 			return out
 	for reply: Dictionary in m.replies if not answered else []:
 		if reply["hero"] == hero.id and _stands(m, reply):
-			return {"id": reply["id"], "what": reply["what"], "until": reply["until"], "for": hero.id, "source": reply["about"]["source"], "after": true}
+			var out := {"id": reply["id"], "what": reply["what"], "until": reply["until"], "for": hero.id, "source": reply["about"]["source"], "after": true}
+			if reply["what"] == "leaving":
+				out["hand"] = Hand.forgives(m, hero, m.actors[out["source"]], m.Reactions.chases_with(m, hero)["options"])
+			return out
 	return {}
