@@ -2,7 +2,8 @@ extends Control
 ## The question over the crosshair in the new way of fighting: a blow has come, or has just hurt the hero, and R would answer
 ## it. Big, with a strip that runs out: the moment is 0.6 s long. What may be answered the server says (Answers.foretells),
 ## and it is the same question the press goes back with. A blow at whoever leaves is pointed by hand, so under the strip
-## lies its zone, the same as that of the left button has under the crosshair.
+## lies its zone, the same as that of the left button has under the crosshair. On a slow line the strip ends sooner than the
+## server's moment: an answer given by its end is in time.
 
 const C := preload("res://core/config.gd")
 const Hand := preload("res://core/hand.gd")
@@ -44,8 +45,11 @@ func press() -> int:
 
 func follow(view: Node) -> void:
 	var ask: Dictionary = view.client.snap.get("ask", {}) if not view.master else {}
-	left = 0.0 if ask.is_empty() else clampf((ask["until"] - view._estimated_tick()) / Hand.ASK_TICKS, 0.0, 1.0)
+	var tick: float = view._estimated_tick()
+	left = 0.0 if ask.is_empty() else clampf((ask["until"] - tick - Hand.unseen(view._lag())) / Hand.ASK_TICKS, 0.0, 1.0)
 	visible = left > 0.0
+	if visible and view._lag() > 0.0 and ask.has("came") and tick <= ask["came"] + Hand.HOLD_MOST: # a block or a roll has met it and is on its way
+		visible = not view._hud.block_bar.met(ask["came"]) and not view._hud.breath_bar.slips(ask["came"])
 	if not visible:
 		return
 	if ask["id"] != _id:

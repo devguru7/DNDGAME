@@ -22,6 +22,7 @@ const Flight := preload("res://sim/flight.gd")
 const Hand := preload("res://sim/hand.gd")
 const Block := preload("res://sim/block.gd")
 const Roll := preload("res://sim/roll.gd")
+const Lag := preload("res://sim/lag.gd")
 const Gear := preload("res://sim/gear.gd")
 const Kindred := preload("res://sim/kindred.gd")
 const Warlock := preload("res://sim/warlock.gd")
@@ -215,16 +216,19 @@ static func advance(m: Node) -> void:
 
 # --- come true ---------------------------------------------------------------
 
-## body: null for the lantern, which is nobody's.
-static func come_true(m: Node, body: Actor, threat: Dictionary) -> void:
-	var rolling := Roll.rolling(m)
+## body: null for the lantern, which is nobody's. came: the tick it has come at, when it had to be looked at once more: an
+## arrow somebody on a slow line has rolled from under flies on.
+static func come_true(m: Node, body: Actor, threat: Dictionary, came := -1) -> void:
+	var rolling := Roll.rolling(m, came)
 	var victims := found(m, body, threat, rolling)
-	if not rolling.is_empty():
+	if not rolling.is_empty() and came < 0:
 		for hero: Actor in found(m, body, threat):
 			if hero in rolling:
 				Roll.tell(m, body, hero)
-	var met := Block.met(m, body, threat, victims)
-	m.Answers.come(m, body, threat, victims.filter(func(actor: Actor) -> bool: return actor not in met), met)
+	came = m.tick if came < 0 else came
+	var late := Lag.waits(m, body, threat, victims, came)
+	var met := Block.met(m, body, threat, victims.filter(func(actor: Actor) -> bool: return not late.has(actor.id)), came)
+	m.Answers.come(m, body, threat, victims.filter(func(actor: Actor) -> bool: return actor not in met), met, late, came)
 
 
 ## The blows of arms and the arrows that are on their way: [who strikes, what come_true will be given, the tick].

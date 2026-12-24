@@ -102,6 +102,7 @@ var replies: Array = [] # and what a wound may be answered with
 var next_ask := 1
 var landing := {} # what has been answered to the blow that lands just now
 var away: Array = [] # seats whose player is not at the table; the server says so
+var lags := {} # seat -> how slow the line of its player is, in ticks, only when it is; the server says so too, see sim/lag.gd
 var hands_off := false # the master lets the situations go as planned, without a card
 var _offered: Dictionary = {} # hero id -> [when and in what state it was asked, the offers]
 var attended := false # somebody is at the master's place; the server says so

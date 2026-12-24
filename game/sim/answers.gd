@@ -12,6 +12,7 @@ const HandRules := preload("res://core/hand.gd")
 const Actor := preload("res://sim/actor.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Hand := preload("res://sim/hand.gd")
+const Lag := preload("res://sim/lag.gd")
 
 const BLOWS := ["swing", "aim", "chase"] # and the rest are waves and lights, thrown against
 
@@ -40,33 +41,86 @@ static func decides(m: Node, what: String) -> bool:
 
 # --- a blow --------------------------------------------------------------------
 
-## It has found its victims: it lands at once, or is held for whoever may answer. body: null for the lantern.
-static func come(m: Node, body: Actor, threat: Dictionary, victims: Array, met: Array) -> void:
+## It has found its victims: it lands at once, or is held for whoever may answer. body: null for the lantern. late: those of
+## the victims whose block or roll may still be on its way, see Lag.waits; came: the tick the blow has come at. The question and that
+## wait go side by side and are counted from one tick, so they do not add up.
+static func come(m: Node, body: Actor, threat: Dictionary, victims: Array, met: Array, late := {}, came := -1) -> void:
+	came = m.tick if came < 0 else came
 	var asked := _asked(m, body, threat, victims)
-	if asked.is_empty():
+	if asked.is_empty() and late.is_empty():
 		_deal(m, body, threat, victims, met, {})
 		return
-	var until: int = m.tick + HandRules.ASK_TICKS
-	var record := {"id": _next(m), "body": body.id if body != null else 0, "threat": threat, "until": until, "asked": asked,
+	var until: int = came
+	for id: int in asked: # an answer needs its time on the way as well
+		until = maxi(until, came + HandRules.ASK_TICKS + Lag.hold(m, m.actors[id]))
+	for id: int in late:
+		until = maxi(until, late[id])
+	var record := {"id": _next(m), "body": body.id if body != null else 0, "threat": threat, "came": came, "until": until, "asked": asked, "late": late,
 		"victims": victims.map(func(victim: Actor) -> int: return victim.id), "met": met.map(func(hero: Actor) -> int: return hero.id), "at": {}}
 	if threat["kind"] in BLOWS: # it is dealt where it came, wherever they run meanwhile
-		for actor: Actor in victims + [body]:
+		for actor: Actor in (victims if threat["kind"] != "aim" else m._party()) + [body]: # an arrow may fly on to somebody else
 			record["at"][actor.id] = actor.position
 	if threat["kind"] != "chase" and body != null: # the arm stays raised, and whoever has raised it is busy
 		body.windup_until = until
 	m.held.append(record)
 
 
-## A tick of the match, before new blows come true. A blow is gone with whoever deals it, like a raised arm.
+## A tick of the match, before new blows come true. A blow somebody is asked about is gone with whoever deals it, like a raised
+## arm; one that only waits for a slow line has come already, and lands whatever becomes of them.
 static func step(m: Node) -> void:
 	for record: Dictionary in m.held.duplicate():
 		var body: Actor = m.actors.get(record["body"])
-		if record["body"] != 0 and (body == null or not body.can_act() or record["threat"]["kind"] != "chase" and body.windup_until == 0):
+		if record["body"] != 0 and (body == null or not record["asked"].is_empty() and (not body.can_act() or record["threat"]["kind"] != "chase" and body.windup_until == 0)):
 			m.held.erase(record)
-		elif m.tick >= record["until"] or not record["asked"].keys().any(func(id: int) -> bool: return _awaited(m, record, id)):
+		elif not record["late"].is_empty() and _flies_on(m, body, record):
+			pass
+		elif m.tick >= record["until"] or record["late"].is_empty() and not record["asked"].keys().any(func(id: int) -> bool: return _awaited(m, record, id)):
 			m.held.erase(record)
 			_deal(m, body, record["threat"], _still(m, record["victims"]), _still(m, record["met"]), record["asked"], record["at"])
 	m.replies = m.replies.filter(func(reply: Dictionary) -> bool: return m.tick < reply["until"])
+
+
+## What has come meanwhile from those on a slow line: a block or a roll is judged by the tick of the blow, as if it had not
+## waited. Whether it is an arrow that flies on to whoever is next, and this record is over.
+static func _flies_on(m: Node, body: Actor, record: Dictionary) -> bool:
+	var late: Dictionary = record["late"]
+	var threat: Dictionary = record["threat"]
+	var now := _put(m, record["at"])
+	var rolled := false
+	for id: int in late.keys():
+		var one: Actor = m.actors.get(id)
+		if one != null and m.Roll.slips(m, one, record["came"]):
+			m.Roll.tell(m, body, one)
+			rolled = true
+			record["victims"].erase(id)
+		elif one != null and Lag.waited(m, one, body, threat, record["came"], late[id]):
+			continue
+		elif one != null and not m.Block.met(m, body, threat, [one] as Array[Actor], record["came"]).is_empty():
+			record["met"].append(id)
+			record["victims"].erase(id)
+		late.erase(id)
+	for id: int in record["asked"].keys(): # what would have saved somebody who is safe
+		var offer: Dictionary = record["asked"][id]
+		if offer["what"] == "cut_damage" and not record["victims"].is_empty():
+			offer["for"] = record["victims"][0]
+		elif offer["for"] not in record["victims"]:
+			record["asked"].erase(id)
+	var on: bool = rolled and threat["kind"] == "aim"
+	if on:
+		m.held.erase(record)
+		m.Threats.come_true(m, body, threat, record["came"])
+	_put(m, now)
+	return on
+
+
+## Everybody in these places. Returns where they were.
+static func _put(m: Node, at: Dictionary) -> Dictionary:
+	var were := {}
+	for id: int in at:
+		if m.actors.has(id):
+			were[id] = m.actors[id].position
+			m.actors[id].position = at[id]
+	return were
 
 
 ## Whether a blow of this body is held. chase: that at whoever leaves it, else that of a raised arm.
@@ -96,19 +150,14 @@ static func _awaited(m: Node, record: Dictionary, id: int) -> bool:
 
 ## asked: what was answered; at: where everybody stood when it came.
 static func _deal(m: Node, body: Actor, threat: Dictionary, victims: Array, met: Array, asked: Dictionary, at := {}) -> void:
-	var now := {}
-	for id: int in at:
-		if m.actors.has(id):
-			now[id] = m.actors[id].position
-			m.actors[id].position = at[id]
+	var now := _put(m, at)
 	m.landing = {"asked": asked}
 	if threat["kind"] != "chase":
 		m.Threats.land(m, body, threat, victims, met)
 	elif not victims.is_empty():
 		m.Reactions.strike_leaving(m, body, victims[0])
 	m.landing = {}
-	for id: int in now:
-		m.actors[id].position = now[id]
+	_put(m, now)
 
 
 # --- who is asked about what ----------------------------------------------------
@@ -188,7 +237,7 @@ static func _ask_after(m: Node, hero: Actor, what: String, about: Dictionary) ->
 	if what == "leaving" and m.replies.any(func(reply: Dictionary) -> bool: return reply["hero"] == hero.id and _stands(m, reply)):
 		return
 	m.replies = m.replies.filter(func(reply: Dictionary) -> bool: return reply["hero"] != hero.id)
-	m.replies.append({"id": _next(m), "hero": hero.id, "what": what, "until": m.tick + HandRules.ASK_TICKS, "about": about})
+	m.replies.append({"id": _next(m), "hero": hero.id, "what": what, "until": m.tick + HandRules.ASK_TICKS + Lag.hold(m, hero), "about": about})
 
 
 static func _stands(m: Node, reply: Dictionary) -> bool:
@@ -252,7 +301,7 @@ static func foretells(m: Node, hero: Actor) -> Dictionary:
 	for record: Dictionary in m.held if not answered else []:
 		if record["asked"].has(hero.id) and _awaited(m, record, hero.id):
 			var asked: Dictionary = record["asked"][hero.id]
-			var out := {"id": record["id"], "what": asked["what"], "until": record["until"], "for": asked["for"], "source": 0, "after": false}
+			var out := {"id": record["id"], "what": asked["what"], "until": record["until"], "came": record["came"], "for": asked["for"], "source": 0, "after": false}
 			var body: Actor = m.actors.get(record["body"])
 			if body != null and body.hidden == 0 and Ailments.sees(hero, body):
 				out["source"] = body.id

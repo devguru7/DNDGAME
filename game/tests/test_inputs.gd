@@ -8,6 +8,27 @@ const Server := preload("res://net/server.gd")
 const Client := preload("res://net/client.gd")
 const Inputs := preload("res://net/inputs.gd")
 
+## A line that notes what goes through it, and may lose the reliable commands: they come again later, as ENet does it.
+class Lossy extends "res://net/transport.gd":
+	var sent: Array = [] # [the frame, the message, whether it is reliable]
+	var loses := false
+	var lost: Array = []
+
+	func send(peer: ENetPacketPeer, message: Dictionary, reliable: bool = true) -> void:
+		if message["t"] == "cmd":
+			sent.append([Engine.get_process_frames(), message, reliable])
+			if loses and reliable:
+				lost.append([peer, message])
+				return
+		super.send(peer, message, reliable)
+
+	func again() -> void:
+		loses = false
+		for one: Array in lost:
+			super.send(one[0], one[1])
+		lost.clear()
+
+
 const HITCH := 8 # ticks the server stands still for: longer than what it keeps
 
 var t: SceneTree
@@ -75,6 +96,7 @@ func _start() -> void:
 	while _server.start(port, {"gm": "mastercode", "hero": "herocode"}) != OK:
 		port += 1
 	_client = Client.new()
+	_client._net = Lossy.new()
 	t.root.add_child(_client)
 	_client.start("127.0.0.1", port, "herocode", "fighter")
 	for i in 300:
@@ -150,6 +172,7 @@ func _after_a_hitch() -> void:
 	await _walk(20)
 	await _in_order(sim, refused)
 	await _lies(sim)
+	await _twice(sim, refused)
 	await _stop()
 	t.groups_done += 1
 
@@ -194,3 +217,50 @@ func _lies(sim: Node) -> void:
 			_client._net.send(_client._peer, {"t": "cmd", "id": _client._next_id, "epoch": _client._epoch, "ctl": _client.snap["ctl"], "after": after, "kind": "dodge", "data": {"dir": Vector2(0, 1)}}), flood)
 		t.check(got[0] > 0 and got[1] <= C.TPS / 5, "%s named: it goes all the same, after %d ticks" % [after, got[1]])
 		await _walk(30)
+
+
+## A block, a roll and an answer go twice in the new way, the second time by themselves and past what is lost: the server does each once,
+## answers it once to the player, and still does what was sent before them when that comes at last.
+func _twice(sim: Node, answers: Array) -> void:
+	var hero: Node = sim.actors[_client.seat]
+	var line: Lossy = _client._net
+	var all := {"block": {"moment": 0.0}, "dodge": {"dir": Vector2(0, 1)}, "answer": {"id": 1}, "react": {"mode": "off"}}
+	for combat: String in Combat.ALL:
+		sim.combat = combat
+		await _walk(10)
+		for kind: String in all:
+			await _walk(3)
+			line.sent.clear()
+			_client.send_command(kind, all[kind])
+			await _walk(4)
+			var twice: bool = combat == Combat.NEW and kind != "react"
+			t.check(line.sent.size() == (2 if twice else 1), "%s, %s: sent %d times" % [combat, kind, line.sent.size()])
+			t.check(not twice or line.sent[0][1] == line.sent[1][1] and line.sent[0][2] and not line.sent[1][2] and line.sent[1][0] > line.sent[0][0], "%s, %s: the same number, in a packet of its own that waits for no other" % [combat, kind])
+	sim.combat = Combat.NEW
+	await _walk(30)
+	hero.react = "first"
+	hero.asks = false
+	hero.block_ready_at = 0
+	hero.block_at = 0.0
+	answers.clear()
+	line.loses = true
+	_client.send_command("react", {"mode": "off"})
+	_client.send_command("block", {"moment": float(sim.tick)})
+	await _walk(6)
+	t.check(line.lost.size() == 2 and hero.block_at > 0.0 and hero.react == "first" and answers == [""], "the copy has come, what was before it has not: %s" % [answers])
+	var raised: float = hero.block_at
+	hero.block_ready_at = 0
+	line.again()
+	await _walk(6)
+	t.check(hero.react == "off" and hero.block_at == raised and answers == ["", ""], "and it comes at last, and the block is not raised once more: %s" % [answers])
+	# As fast as fingers go: ten of everything in a second, and nothing is thrown away as too much.
+	await _walk(40)
+	answers.clear()
+	line.sent.clear()
+	for i in 10:
+		for kind: String in ["dodge", "attack", "block", "answer"] if i % 2 == 0 else ["dodge", "attack"]:
+			_client.send_command(kind, all.get(kind, {"target": 0}))
+		await _walk(3)
+	await _walk(10)
+	t.check(line.sent.size() == 50 and answers.size() == 30, "thirty commands in fifty packets are all answered: %d, %d" % [line.sent.size(), answers.size()])
+	t.groups_done += 1

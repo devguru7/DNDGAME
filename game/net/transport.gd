@@ -3,6 +3,8 @@ extends RefCounted
 
 const RELIABLE := 0
 const FAST := 1
+## These the client sends twice in the new way of fighting: their moment is short, and a lost packet would come again too late.
+const TWICE := ["block", "dodge", "answer"]
 const MAX_INCOMING := 65536
 # A snapshot of a full party is 20 KB, fifteen datagrams: with two in a hundred lost every
 # fourth snapshot would never arrive. Squeezed it is two datagrams.

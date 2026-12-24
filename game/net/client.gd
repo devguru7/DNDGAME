@@ -2,6 +2,7 @@ extends Node
 ## Connection of one participant: sends intents, receives events and snapshots.
 
 const C := preload("res://core/config.gd")
+const Combat := preload("res://core/combat.gd")
 const Transport := preload("res://net/transport.gd")
 
 const ATTEMPTS := 3 # to reach the server at all; a refusal is never repeated
@@ -30,6 +31,8 @@ var _seq := 0
 var _recent: Array = []
 var _last_event := 0
 var _last_message := {}
+var _copies: Array = [] # [the frame it was sent in, the message]
+var _echoes := {} # number of a command sent twice -> whether it has been answered
 var _epoch := 0
 var _target: Array = []
 var _attempt := 1
@@ -122,6 +125,8 @@ func _process(delta: float) -> void:
 		if _beat >= 0.5: # tells the server this connection is alive, whatever the role
 			_beat = 0.0
 			_net.send(_peer, {"t": "alive"}, false)
+	while not _copies.is_empty() and _copies[0][0] < Engine.get_process_frames():
+		_net.send(_peer, _copies.pop_front()[1], false) # past the reliable ones: those wait for whatever is lost before them
 	_net.flush()
 
 
@@ -153,6 +158,8 @@ func _handle(message: Dictionary) -> void:
 			if message["epoch"] != _epoch:
 				_epoch = message["epoch"]
 				_next_id = 0
+				_copies.clear()
+				_echoes.clear()
 				_recent.clear()
 			snapshot_received.emit(snap)
 		"faces":
@@ -164,6 +171,12 @@ func _handle(message: Dictionary) -> void:
 				_last_event = event["id"]
 				event_received.emit(event)
 		"ack":
+			var id: int = message["id"]
+			if _echoes.get(id, false): # the answer to the copy
+				_echoes.erase(id)
+				return
+			if _echoes.has(id):
+				_echoes[id] = true
 			command_answered.emit(message["ok"], message["reason"])
 
 
@@ -173,6 +186,11 @@ func send_command(kind: String, data: Dictionary = {}) -> void:
 	_next_id += 1
 	_last_message = {"t": "cmd", "id": _next_id, "epoch": _epoch, "ctl": snap["ctl"], "after": _seq, "kind": kind, "data": data}
 	_net.send(_peer, _last_message)
+	if kind in Transport.TWICE and snap["combat"] == Combat.NEW:
+		_copies.append([Engine.get_process_frames(), _last_message]) # in a datagram of its own
+		_echoes[_next_id] = false
+		if _echoes.size() > 32:
+			_echoes.erase(_echoes.keys()[0])
 
 
 ## Re-sends the previous packet unchanged, as a flaky network would.

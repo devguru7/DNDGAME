@@ -304,7 +304,7 @@ func block() -> void:
 	var state: Dictionary = view._my_state()
 	if not _may("fight") or state["hp"] <= 0 or view.client.snap.get("paused", false):
 		return
-	var tick: float = view._estimated_tick()
+	var tick: float = view._blow_tick()
 	if state["prone"] or view.client.snap.get("block", {}).get("ready", 0) > tick: # the strip says why; a closer look needs no refusal
 		return
 	view.client.send_command("block", {"moment": tick})
@@ -448,7 +448,7 @@ func dodge() -> void:
 		view.client.send_command("stand")
 		return
 	var move := move_vector()
-	var tick: float = view._estimated_tick()
+	var tick: float = view._blow_tick()
 	var then: float = view._predictor.comes_at() if view._predictor.active() else tick
 	var ready: bool = view._my_state().get("dodge_ready", 0) <= then
 	if view._aiming.new_way() and not view.master: # a roll: the server is told the moment the player saw, as with a block

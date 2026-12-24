@@ -13,6 +13,7 @@ const Reach := preload("res://core/reach.gd")
 const Actor := preload("res://sim/actor.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Hand := preload("res://sim/hand.gd")
+const Lag := preload("res://sim/lag.gd")
 
 
 ## The key goes down. data: "moment", the tick the player saw then, with its fraction.
@@ -25,31 +26,41 @@ static func raise(m: Node, hero: Actor, data: Dictionary) -> String:
 		return "Лёжа не закрыться"
 	if m.tick < hero.block_ready_at:
 		return "Рука ещё не вернулась"
-	var saw: Variant = data.get("moment")
-	hero.block_at = clampf(saw, m.tick - HandRules.BLOCK_LATE, m.tick + 1.0) if saw is float and is_finite(saw) else float(m.tick)
+	hero.block_at = HandRules.believed(data.get("moment"), m.tick, Lag.of(m, hero))
 	hero.block_ready_at = m.tick + HandRules.BLOCK_PAUSE
 	m.emit("block", {"actor": hero.id})
 	return ""
 
 
-## Those of the ones it has found who turn this blow aside. It is told, and nothing is left of it for them.
-static func met(m: Node, body: Actor, threat: Dictionary, victims: Array[Actor]) -> Array[Actor]:
+## Those of the ones it has found who turn this blow aside. It is told, and nothing is left of it for them. came: the tick
+## it has come at, when it has waited for them.
+static func met(m: Node, body: Actor, threat: Dictionary, victims: Array[Actor], came := -1) -> Array[Actor]:
 	var out: Array[Actor] = []
 	if m.combat != Combat.NEW or not m.guard_attacks or body == null or threat["kind"] not in ["swing", "aim"]:
 		return out
+	came = m.tick if came < 0 else came
 	for hero in victims:
-		var early: float = m.tick - hero.block_at
+		var early: float = came - hero.block_at
 		if not hero.is_hero() or not hero.can_act() or hero.block_at <= 0.0 or early < 0.0 or early > HandRules.BLOCK_PAUSE:
 			continue # nothing was raised against it
-		var why := _hinders(m, hero, body, threat)
-		var wide := window(m, hero)
-		if why == "" and HandRules.meets(hero.block_at, m.tick, wide):
+		if stands(m, hero, body, threat, came):
 			hero.block_ready_at = m.tick
 			out.append(hero)
 			m.emit("blocked", {"actor": hero.id, "source": body.id, "kept": true})
 		else:
-			m.emit("blocked", {"actor": hero.id, "source": body.id, "kept": false, "why": why, "early": maxf(early / C.TPS - wide, 0.0)}, [hero.seat])
+			m.emit("blocked", {"actor": hero.id, "source": body.id, "kept": false, "why": _hinders(m, hero, body, threat), "early": maxf(early / C.TPS - window(m, hero), 0.0)}, [hero.seat])
 	return out
+
+
+## Whether the block of this hero meets what comes at this tick.
+static func stands(m: Node, hero: Actor, body: Actor, threat: Dictionary, came: int) -> bool:
+	return body != null and threat["kind"] in ["swing", "aim"] and hero.is_hero() and hero.can_act() and hero.block_at > 0.0 \
+		and _hinders(m, hero, body, threat) == "" and HandRules.meets(hero.block_at, came, window(m, hero))
+
+
+## Whether this hero may still press against a blow that has come: only the turn of the head may be on its way as well.
+static func may(m: Node, hero: Actor, body: Actor, threat: Dictionary) -> bool:
+	return body != null and threat["kind"] in ["swing", "aim"] and hero.is_hero() and m.tick >= hero.block_ready_at and _hinders(m, hero, body, threat) in ["", "turn"]
 
 
 ## For how many seconds this hero's block stands: by the bonus to hit of what is in the hands. Whoever would strike with

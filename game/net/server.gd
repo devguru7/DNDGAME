@@ -9,12 +9,14 @@ const Inputs := preload("res://net/inputs.gd")
 const Save := preload("res://sim/save.gd")
 const Kin := preload("res://core/kin.gd")
 const Guise := preload("res://core/guise.gd")
+const Hand := preload("res://core/hand.gd")
 
 signal event_published(event: Dictionary)
 
 const GM_SEAT := 0
 const MAX_HEROES := 5
 const COMMANDS_PER_SECOND := 40
+const KEPT := 64 # an older command than so many before the newest one is not done any more
 const HELLO_MSEC := 6000
 const BAD_CODES := 5
 const BAD_CODE_MSEC := 60000
@@ -236,6 +238,7 @@ func _physics_process(_delta: float) -> void:
 			peer.peer_disconnect_now()
 			_peers.erase(peer)
 	_expire(now)
+	sim.lags = _lags()
 	_obey()
 	_feed_inputs()
 	sim.attended = _seats.has(GM_SEAT) and _seats[GM_SEAT]["peer"] != null
@@ -248,6 +251,22 @@ func _physics_process(_delta: float) -> void:
 			save_game("auto")
 	_broadcast()
 	_net.flush()
+
+
+## Seat -> the way to that player and back in ticks, of those on a slow line. Whatever they say of it is not asked.
+func _lags() -> Dictionary:
+	var out := {}
+	for seat: int in _seats:
+		var peer: ENetPacketPeer = _seats[seat]["peer"]
+		var slow := Hand.lag(_way(peer)) if peer != null and seat != GM_SEAT else 0.0
+		if slow > 0.0:
+			out[seat] = slow
+	return out
+
+
+## There and back, in milliseconds.
+static func _way(peer: ENetPacketPeer) -> int:
+	return int(peer.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME))
 
 
 func _receive() -> void:
@@ -458,9 +477,9 @@ func _handle(peer: ENetPacketPeer, message: Dictionary) -> void:
 	if type == "input":
 		_input_message(seat, message)
 	elif type == "cmd":
-		if int(session["budget"]) <= 0:
+		if session["budget"] <= 0:
 			return
-		session["budget"] -= 1
+		session["budget"] -= 0.5 if message.get("kind") in Transport.TWICE else 1.0 # it comes with a copy of itself
 		_queue.append([peer, message, _clock + Inputs.LIMIT])
 
 
@@ -535,7 +554,8 @@ func _early(item: Array) -> bool:
 	return after is int and (_seats[_peers[item[0]]["seat"]]["inputs"] as Inputs).before(after) > 1
 
 
-## A repeated command id returns the original answer and changes nothing.
+## A repeated command id returns the original answer and changes nothing. A copy may overtake a command sent before it that was
+## lost on the way: that one is still done when it comes.
 func _execute(peer: ENetPacketPeer, message: Dictionary) -> void:
 	if not _peers.has(peer):
 		return
@@ -554,13 +574,13 @@ func _execute(peer: ENetPacketPeer, message: Dictionary) -> void:
 	if acks.has(id):
 		_net.send(peer, acks[id])
 		return
-	if id <= int(record["last"]):
+	if id <= int(record["last"]) - KEPT:
 		return
-	record["last"] = id
+	record["last"] = maxi(id, int(record["last"]))
 	var reason := _perform(seat, str(message.get("kind", "")), message.get("data", {}), int(message.get("ctl", -1)))
 	var ack := {"t": "ack", "id": id, "ok": reason == "", "reason": reason}
 	acks[id] = ack
-	if acks.size() > 64:
+	if acks.size() > 2 * KEPT: # so none is forgotten that might come again
 		acks.erase(acks.keys()[0])
 	_net.send(peer, ack)
 
@@ -629,7 +649,7 @@ func roster() -> Array[Dictionary]:
 		var peer: Variant = record["peer"]
 		var ping := 0
 		if peer != null:
-			ping = int((peer as ENetPacketPeer).get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME))
+			ping = _way(peer)
 		out.append({"seat": seat, "name": record["name"], "cls": record["cls"], "ready": record["ready"],
 			"connected": peer != null, "ping": ping, "expired": record["expired"],
 			"left": 0 if peer != null else maxi(0, int(reserve_seconds - (now - int(record["lost"])) / 1000.0))})

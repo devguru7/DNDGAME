@@ -10,6 +10,7 @@ const Combat := preload("res://core/combat.gd")
 const HandRules := preload("res://core/hand.gd")
 const Actor := preload("res://sim/actor.gd")
 const Ailments := preload("res://sim/ailments.gd")
+const Lag := preload("res://sim/lag.gd")
 const Tempo := preload("res://sim/tempo.gd")
 
 
@@ -27,8 +28,7 @@ static func begin(m: Node, hero: Actor, data: Dictionary) -> String:
 		why = m._dodge(hero, data.get("dir", Vector2.ZERO))
 	if why != "":
 		return why
-	var saw: Variant = data.get("moment")
-	hero.rolled_at = clampf(saw, m.tick - HandRules.BLOCK_LATE, m.tick + 1.0) if saw is float and is_finite(saw) else float(m.tick)
+	hero.rolled_at = HandRules.believed(data.get("moment"), m.tick, Lag.of(m, hero))
 	# The next one may follow as soon as this one no longer saves, but nobody turns back in the middle of a leap.
 	hero.dodge_ready_at = m.tick + (C.LEAP_TICKS if hero.leaping else roundi(HandRules.ROLL_SAFE * C.TPS))
 	hero.fresh_at = HandRules.spent(hero.fresh_at, m.tick, HandRules.ROLL_BREATH)
@@ -75,15 +75,20 @@ static func _breathless(m: Node, hero: Actor, cost: int) -> String:
 
 # --- a blow goes past ------------------------------------------------------------
 
-## Whether what comes in this very tick goes past this body. A steed leaps with whoever rides it.
-static func slips(m: Node, body: Actor) -> bool:
+## Whether what comes goes past this body. A steed leaps with whoever rides it. came: the tick of it, when it has waited.
+static func slips(m: Node, body: Actor, came := -1) -> bool:
 	var hero: Actor = m.actors.get(body.rider, body)
-	return m.combat == Combat.NEW and hero.rolled_at > 0.0 and hero.dodge_until >= m.tick and HandRules.meets(hero.rolled_at, m.tick, HandRules.ROLL_SAFE)
+	return m.combat == Combat.NEW and hero.rolled_at > 0.0 and hero.dodge_until >= m.tick and HandRules.meets(hero.rolled_at, m.tick if came < 0 else came, HandRules.ROLL_SAFE)
 
 
 ## All of those in the party.
-static func rolling(m: Node) -> Array:
-	return m._party().filter(func(actor: Actor) -> bool: return slips(m, actor)) if m.combat == Combat.NEW and m.guard_attacks else []
+static func rolling(m: Node, came := -1) -> Array:
+	return m._party().filter(func(actor: Actor) -> bool: return slips(m, actor, came)) if m.combat == Combat.NEW and m.guard_attacks else []
+
+
+## Whether this hero may still roll now.
+static func may(m: Node, hero: Actor) -> bool:
+	return hero.is_hero() and _hinders(hero) == "" and m.tick >= hero.dodge_ready_at and _breathless(m, hero, HandRules.ROLL_BREATH) == ""
 
 
 ## source: null for the lantern.

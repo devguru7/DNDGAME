@@ -58,7 +58,7 @@ const BLOCKS := [[0, 0.25], [5, 0.30], [7, 0.33], [9, 0.36]]
 const BLOCK_PAUSE := 30
 ## Whoever strikes has to be before the hero: so many degrees to each side of the look.
 const BLOCK_SIDE := 60.0
-## The press is judged by the moment the player saw, not older than so many ticks.
+## The press is judged by the moment the player saw, not older than so many ticks, see `believed`.
 const BLOCK_LATE := 6
 ## Why a block would not help; the screen says it beforehand.
 const BLOCK_NOT := {"turn": "повернитесь к врагу", "prone": "лёжа не закрыться", "unseen": "врага не видно", "arrow": "стрелу держит только щит: уйдите с полосы", "wave": "этого не отбить: уйдите с полосы"}
@@ -79,6 +79,18 @@ const DASH_AFTER := float(C.DODGE_TICKS) / C.TPS
 const DASH_PAUSE := C.ROUND
 ## The server waits so many ticks after a roll for the dash that grows out of it: the way of the command.
 const DASH_LATE := 10
+
+# --- a slow line -----------------------------------------------------------------
+
+## What the player presses gets to the server late by the way there and back. A blow that has come waits for it, and the
+## strip on the player's screen runs ahead by what the wait does not cover: so a press in the last moment of the strip is in time on any
+## line. The way is measured by the server, in milliseconds; less than this is only the waiting for the next frame and the next
+## tick, which is there in one room too: nothing waits then. See sim/lag.gd.
+const SLOW_FROM := 60
+## A blow waits no longer than so many ticks, the last whole one within 150 ms, nor longer than the way takes.
+const HOLD_MOST := 4
+## So many of them are not promised on the strip: one is the server's own turn, one for a line that trembles or loses a packet.
+const HOLD_SPARE := 2
 
 # --- to withdraw and to elude ----------------------------------------------------
 
@@ -261,6 +273,34 @@ static func block_window(bonus: float) -> float:
 ## Whether a block raised at this moment meets a blow that comes at that one. Both in ticks, wide in seconds.
 static func meets(pressed: float, comes: float, wide: float) -> bool:
 	return pressed <= comes and comes - pressed <= wide * C.TPS + 0.001
+
+
+## The way there and back in ticks, 0 when there is nothing to speak of. msec: as the server has measured it.
+static func lag(msec: int) -> float:
+	return 0.0 if msec < SLOW_FROM else msec * C.TPS / 1000.0
+
+
+## For how many ticks a blow waits for whoever is so far away.
+static func hold(slow: float) -> int:
+	return mini(ceili(slow), HOLD_MOST)
+
+
+## By how many ticks the strip runs ahead of the last snapshot.
+static func lead(slow: float) -> float:
+	return slow + HOLD_SPARE - hold(slow) if slow > 0.0 else 0.0
+
+
+## And how much of the strip of a question is not shown: an answer given later than that would not be in time.
+static func unseen(slow: float) -> float:
+	return slow + HOLD_SPARE if slow > 0.0 else 0.0
+
+
+## The moment of a press that gets there at this tick. saw: what the client says of it. What has come so far cannot have been
+## pressed just now, and nothing is older than the way.
+static func believed(saw: Variant, tick: int, slow: float) -> float:
+	var least := minf(ceilf(slow), BLOCK_LATE) if slow > 0.0 else float(BLOCK_LATE)
+	var said: float = saw if saw is float and is_finite(saw) else float(tick)
+	return clampf(said, tick - least, tick + 1.0 - (slow - lead(slow)))
 
 
 ## The breath of a hero, from 1 to 0. fresh: the tick it is whole again at.

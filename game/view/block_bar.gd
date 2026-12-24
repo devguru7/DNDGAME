@@ -4,7 +4,7 @@ extends Control
 ## the key of the roll, is the time for that. A wave and the lantern's light are there too: only a roll is against them,
 ## and to walk away. What comes, how long
 ## a block stands and why it would not help the server says beforehand (Block.foretells), so the strip never promises
-## what the server will not do.
+## what the server will not do. On a slow line the strip runs ahead of the raised arm: pressed by it, the block gets there in time.
 
 const C := preload("res://core/config.gd")
 const Hand := preload("res://core/hand.gd")
@@ -32,6 +32,11 @@ var _raised := -INF # the tick of the last press, as it was sent
 var _last := -INF # when the last blow that could be met has come
 
 
+## Whether a press has met what came at this tick, by the player's own screen.
+func met(comes: float) -> bool:
+	return comes == _last and Hand.meets(_raised, comes, wide)
+
+
 func _init() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 
@@ -45,7 +50,7 @@ func press(tick: float) -> bool:
 ## view: the window of the game; on: whether there is a crosshair at all.
 func follow(view: Node, on: bool) -> void:
 	var told: Dictionary = view.client.snap.get("block", {})
-	var tick: float = view._estimated_tick()
+	var tick: float = view._blow_tick()
 	var coming: Array = told.get("blows", []) + view.client.snap.get("roll", []).map(func(sweep: Array) -> Array: return [sweep[0], sweep[1], "wave"])
 	coming = coming.filter(func(blow: Array) -> bool: return blow[1] >= tick)
 	coming.sort_custom(func(a: Array, b: Array) -> bool: return a[1] < b[1])

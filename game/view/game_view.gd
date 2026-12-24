@@ -412,6 +412,16 @@ func _estimated_tick() -> float:
 	return client.snap.get("tick", 0) + _snap_age * C.TPS
 
 
+## How slow the line of this player is, in ticks, as the server has measured it and reckons with it.
+func _lag() -> float:
+	return Hand.lag(int(_mine_in_roster().get("ping", 0))) if _aiming.new_way() and not master else 0.0
+
+
+## The tick a blow is waited for by, and a block and a roll are pressed by: ahead of the snapshots as far as the server does not wait.
+func _blow_tick() -> float:
+	return _estimated_tick() + Hand.lead(_lag())
+
+
 ## Own attacks animate on the press; the server's echo must not restart them.
 ## own_too: a blow that followed by itself, so nobody drew it when a key went down.
 func _swing(actor: int, move := "", own_too := false, stroke := "") -> void:
@@ -2251,7 +2261,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 	_hud.zone.follow(self, _aim if sights and not _shown.has("shot") else {})
 	_hud.shot_zone.follow(self, sights)
 	var fights: bool = sights and _aiming.new_way() and phase == "running" and not state.is_empty() and state["hp"] > 0
-	_hud.breath_bar.follow(tick, _controls.fresh(), fights)
+	_hud.breath_bar.follow(_blow_tick(), _controls.fresh(), fights)
 	_hud.turn_bar.follow(state, tick, fights)
 	_hud.block_bar.follow(self, sights)
 	_hud.answer_bar.follow(self)
