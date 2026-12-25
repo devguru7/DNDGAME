@@ -5,6 +5,7 @@ extends "res://tests/test_answers.gd"
 
 const Lag := preload("res://sim/lag.gd")
 const Threat := preload("res://sim/threats.gd")
+const Ports := preload("res://tests/ports.gd")
 
 const MOST := 4 # ticks a blow waits for a press: 0.13 s
 const NEVER := 1 << 40
@@ -31,6 +32,7 @@ func run(tree: SceneTree) -> void:
 	_longest(sim)
 	_answered(sim)
 	_done(sim)
+	await _left_alone()
 
 
 func _reckoned() -> void:
@@ -463,4 +465,48 @@ func _old(sim: Match) -> void:
 		t.check(sim.held.is_empty() and (_landed(seen) or not _of(seen, "arrow").is_empty()), "'%s': in its own tick" % blow)
 	t.check(Lag.of(sim, sim.actors[1]) == 0.0, "and nothing is measured by it")
 	sim.combat = Combat.NEW
+	t.groups_done += 1
+
+
+## The relay of the other suites, udp_proxy.gd, when the one who started it is gone and cannot kill it: it carries on while the
+## server speaks, however seldom, and ends by itself when only the players are left.
+func _left_alone() -> void:
+	var server := PacketPeerUDP.new()
+	var port := Ports.spare()
+	t.check(server.bind(port, "127.0.0.1") == OK, "a server for the relay")
+	var relay := Ports.away()
+	var ready := OS.get_user_data_dir().path_join("alone-%d" % port)
+	var id := OS.create_process(OS.get_executable_path(), ["--headless", "--no-header", "--log-file", ready + ".log", "--path", ProjectSettings.globalize_path("res://"),
+		"--script", "res://tests/udp_proxy.gd", "--", "--listen=%d" % relay, "--target=%d" % port, "--delay=0", "--loss=0", "--idle=1.5", "--ready-file=" + ready])
+	for i in 900:
+		if FileAccess.file_exists(ready):
+			break
+		await t.create_timer(0.02).timeout
+	var player := PacketPeerUDP.new()
+	player.connect_to_host("127.0.0.1", relay)
+	var answers := 0
+	for i in 12: # three seconds, twice as long as its patience
+		player.put_packet([i])
+		await t.create_timer(0.25).timeout
+		if server.get_available_packet_count() > 0:
+			server.get_packet()
+			server.set_dest_address(server.get_packet_ip(), server.get_packet_port())
+			server.put_packet([i])
+		while player.get_available_packet_count() > 0:
+			player.get_packet()
+			answers += 1
+	t.check(answers >= 6 and OS.is_process_running(id), "the relay stays while the server speaks: %d answers" % answers)
+	server.close()
+	var waited := 0
+	while OS.is_process_running(id) and waited < 40:
+		player.put_packet([waited])
+		await t.create_timer(0.25).timeout
+		waited += 1
+	t.check(not OS.is_process_running(id), "nobody but the player speaks: the relay ends by itself")
+	if OS.is_process_running(id):
+		OS.kill(id)
+	else:
+		t.check(OS.get_process_exit_code(id) == 0, "and that is no failure")
+	for path: String in [ready, ready + ".log"]:
+		DirAccess.remove_absolute(path)
 	t.groups_done += 1
