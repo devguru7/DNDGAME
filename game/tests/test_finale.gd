@@ -11,6 +11,7 @@ const Actor := preload("res://sim/actor.gd")
 const Save := preload("res://sim/save.gd")
 const Server := preload("res://net/server.gd")
 const Client := preload("res://net/client.gd")
+const Ports := preload("res://tests/ports.gd")
 
 const PARTY := ["fighter", "wizard", "rogue", "priest", "bard"]
 ## Heroes -> health, blows in a round, 11 rolled for the anchor, 12 rolled for the wave.
@@ -202,7 +203,7 @@ func _join(port: int, code: String, cls: String = "", hero_name: String = "") ->
 
 ## Over sockets: a player leaves in the middle of the finale and another one comes.
 func _coming_and_going() -> void:
-	var port := 20000 + randi() % 20000
+	var port := Ports.spare()
 	var server := Server.new()
 	t.root.add_child(server)
 	t.check(server.start(port, {"gm": "master-code", "hero": "hero-code"}) == OK, "the server starts")

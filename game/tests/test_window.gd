@@ -31,7 +31,7 @@ func run(tree: SceneTree) -> void:
 	_main = Main.new()
 	_server = Server.new()
 	t.root.add_child(_server)
-	var port := 32000 + randi() % 8000
+	var port := Ports.spare()
 	t.check(_server.start(port, {"gm": "mastercode", "hero": "herocode"}) == OK, "window test server starts")
 	await _hero_window(port)
 	await _master_window(port)

@@ -32,7 +32,7 @@ func _run() -> void:
 			share.append(ids[i])
 	server = Server.new()
 	root.add_child(server)
-	var port := 20000 + randi() % 20000
+	var port := Ports.spare()
 	server.start(port, {"gm": "gm", "hero": "hero"})
 	server.sim.guard_attacks = false
 	var master: bool = options["seat"] == "gm"

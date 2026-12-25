@@ -27,16 +27,16 @@ func _table(delay: int) -> void:
 	_main = Main.new()
 	_server = Server.new()
 	t.root.add_child(_server)
-	var port := 24000 + randi() % 8000
-	while _server.start(port, {"gm": "mastercode", "hero": "herocode"}) != OK:
-		port += 1
+	var port := Ports.spare()
+	t.check(_server.start(port, {"gm": "mastercode", "hero": "herocode"}) == OK, "the server starts")
 	var ready := OS.get_user_data_dir().path_join("past-%d" % port)
 	var proxy := 0
+	var relay := Ports.away()
 	if delay > 0:
 		proxy = OS.create_process(OS.get_executable_path(), ["--headless", "--no-header", "--log-file", ready + ".log", "--path", ProjectSettings.globalize_path("res://"),
-			"--script", "res://tests/udp_proxy.gd", "--", "--listen=%d" % (port + 10001), "--target=%d" % port, "--delay=%d" % delay, "--loss=0", "--ready-file=" + ready])
+			"--script", "res://tests/udp_proxy.gd", "--", "--listen=%d" % relay, "--target=%d" % port, "--delay=%d" % delay, "--loss=0", "--ready-file=" + ready])
 		t.check(await _until(func() -> bool: return FileAccess.file_exists(ready), 900), "the line is there")
-	await _join("wizard", "herocode", port + (10001 if delay > 0 else 0))
+	await _join("wizard", "herocode", relay if delay > 0 else port)
 	var sim: Node = _server.sim
 	sim.game_master("combat", {"value": Combat.NEW})
 	sim.game_master("start", {"scene": "yard"})

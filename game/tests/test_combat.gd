@@ -78,7 +78,7 @@ func _choice() -> void:
 
 ## Over real sockets, as on a dedicated server: the master is a client like the others.
 func _room() -> void:
-	var port := 20000 + randi() % 20000
+	var port := Ports.spare()
 	var server := _server(port)
 	var boris: Client = await _join(port, "hero-code", "fighter", "Боря")
 	t.check(boris.snap["combat"] == Combat.OLD, "a server without a master waits with the old way")

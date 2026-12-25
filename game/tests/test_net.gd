@@ -11,6 +11,7 @@ const Arena := preload("res://sim/arena.gd")
 const Gear := preload("res://sim/gear.gd")
 const Conditions := preload("res://core/conditions.gd")
 const Predictor := preload("res://view/predictor.gd")
+const Ports := preload("res://tests/ports.gd")
 
 var t: SceneTree
 var server: Node
@@ -52,6 +53,7 @@ func _pure() -> void:
 		t.check(Invite.decode(junk).is_empty(), "junk invitation rejected: " + junk.left(20))
 	_overtaking()
 	_squeezed()
+	_ports()
 	t.check(Server.clean_name("  Очень\nдлинное имя героя!!! ").length() <= C.NAME_LIMIT, "names are trimmed")
 
 
@@ -67,6 +69,23 @@ func _overtaking() -> void:
 	client._handle({"t": "snap", "epoch": 1, "tick": 7})
 	t.check(seen[0] == 1 and client.snap["tick"] == 7, "the first snapshot after the welcome is taken")
 	client.free()
+
+
+## A suite that opens a server never stumbles on a port another suite or the system has taken.
+func _ports() -> void:
+	var held: Array[PacketPeerUDP] = []
+	var left: Array[int] = []
+	for i in 8:
+		left.append(Ports.spare(Ports.AWAY, Ports.AWAY + 400))
+		held.append(PacketPeerUDP.new())
+		t.check(left[-1] > 0 and held[-1].bind(left[-1]) == OK, "the port it names can be opened: %d" % left[-1])
+	var last := left[-1]
+	t.check(left.all(func(port_held: int) -> bool: return left.count(port_held) == 1), "and is never one that is held: %s" % [left])
+	t.check(Ports.spare(last, last + 1) == 0, "0 when all of them are")
+	held[-1].close()
+	t.check(Ports.spare(last, last + 1) == last, "a port let go is free again")
+	for peer in held:
+		peer.close()
 
 
 ## The server's long messages travel squeezed. Nobody can send the server a small packet that
@@ -104,12 +123,8 @@ func _wait(seconds: float) -> void:
 func _start() -> void:
 	server = Server.new()
 	t.root.add_child(server)
-	port = 0
-	for attempt in 20:
-		var candidate := 20000 + randi() % 20000
-		if server.start(candidate, {"gm": "master-code", "hero": "hero-code"}) == OK:
-			port = candidate
-			break
+	port = Ports.spare()
+	t.check(server.start(port, {"gm": "master-code", "hero": "hero-code"}) == OK, "net test server starts")
 	server.sim.guard_attacks = false
 
 

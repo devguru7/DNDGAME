@@ -8,13 +8,14 @@ func run(tree: SceneTree) -> void:
 	_main = Main.new()
 	_server = Server.new()
 	t.root.add_child(_server)
-	var port := 24000 + randi() % 8000
+	var port := Ports.spare()
 	t.check(_server.start(port, {"gm": "mastercode", "hero": "herocode"}) == OK, "the server starts")
+	var relay := Ports.away()
 	var ready := OS.get_user_data_dir().path_join("lag-%d" % port)
 	var proxy := OS.create_process(OS.get_executable_path(), ["--headless", "--no-header", "--log-file", ready + ".log", "--path", ProjectSettings.globalize_path("res://"),
-		"--script", "res://tests/udp_proxy.gd", "--", "--listen=%d" % (port + 10001), "--target=%d" % port, "--delay=150", "--loss=0", "--ready-file=" + ready])
+		"--script", "res://tests/udp_proxy.gd", "--", "--listen=%d" % relay, "--target=%d" % port, "--delay=150", "--loss=0", "--ready-file=" + ready])
 	t.check(await _until(func() -> bool: return FileAccess.file_exists(ready), 900), "the line is there")
-	await _join("wizard", "herocode", port + 10001)
+	await _join("wizard", "herocode", relay)
 	var sim: Node = _server.sim
 	sim.game_master("combat", {"value": Combat.NEW})
 	sim.game_master("start", {"scene": "yard"})

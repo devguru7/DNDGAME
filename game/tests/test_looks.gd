@@ -17,6 +17,7 @@ const Motion := preload("res://view/motion.gd")
 const Wardrobe := preload("res://view/wardrobe.gd")
 const Pets := preload("res://core/pets.gd")
 const Gallery := preload("res://tests/gallery.gd")
+const Ports := preload("res://tests/ports.gd")
 
 const STEP := 1.0 / 60.0
 
@@ -420,11 +421,8 @@ func _joining() -> void:
 	var server := Server.new()
 	server.save_dir = folder
 	t.root.add_child(server)
-	var port := 0
-	for i in 20:
-		port = 20000 + randi() % 20000
-		if server.start(port, {"gm": "master-code", "hero": "hero-code"}) == OK:
-			break
+	var port := Ports.spare()
+	t.check(server.start(port, {"gm": "master-code", "hero": "hero-code"}) == OK, "looks test server starts")
 	var reasons: Array = []
 	var forger := Client.new()
 	t.root.add_child(forger)

@@ -3,6 +3,7 @@ extends "res://tests/test_heroes.gd"
 
 const Server := preload("res://net/server.gd")
 const Client := preload("res://net/client.gd")
+const Ports := preload("res://tests/ports.gd")
 
 var _kinds: Array = C.HEROES.keys()
 
@@ -356,7 +357,7 @@ func _held(path: String) -> Array[String]:
 func _ninety_seconds() -> void:
 	var server := Server.new()
 	t.root.add_child(server)
-	var port := 30000 + randi() % 9000
+	var port := Ports.spare()
 	server.start(port, {"gm": "gm-code", "hero": "hero-code"})
 	server.sim.game_master("start", {"scene": "yard"}) # the room frees a seat at once, a battle holds it
 	server.sim.brains.clear()

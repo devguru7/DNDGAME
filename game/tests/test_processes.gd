@@ -2,6 +2,7 @@ extends RefCounted
 ## Real server, game master and heroes as separate processes over ENet.
 
 const Invite := preload("res://net/invite.gd")
+const Ports := preload("res://tests/ports.gd")
 
 const STEPS := 5
 
@@ -50,7 +51,7 @@ func _read(path: String) -> String:
 func _session(escape: bool) -> void:
 	var dir := OS.get_user_data_dir().path_join("processes-%d-%d" % [Time.get_ticks_usec(), int(escape)])
 	DirAccess.make_dir_recursive_absolute(dir)
-	var port := 20000 + randi() % 20000
+	var port := Ports.away()
 	var crypto := Crypto.new()
 	var gm := crypto.generate_random_bytes(12).hex_encode()
 	var hero := crypto.generate_random_bytes(12).hex_encode()
@@ -117,8 +118,8 @@ func _session(escape: bool) -> void:
 func _full_table() -> void:
 	var dir := OS.get_user_data_dir().path_join("table-%d" % Time.get_ticks_usec())
 	DirAccess.make_dir_recursive_absolute(dir)
-	var port := 20000 + randi() % 10000
-	var relay := port + 10001
+	var port := Ports.away()
+	var relay := Ports.away()
 	var tokens := {"gm": "table-master", "hero": "table-hero"}
 	_spawn(dir, "server", {"TB_ROSTER": JSON.stringify(tokens)},
 		PackedStringArray(["--server", "--scenario", "--port=%d" % port, "--ready-file=" + dir.path_join("ready")]))
@@ -155,7 +156,7 @@ func _protected() -> void:
 	var dir := OS.get_user_data_dir().path_join("dtls-%d" % Time.get_ticks_usec())
 	var data := dir.path_join("server-data")
 	DirAccess.make_dir_recursive_absolute(dir)
-	var port := 20000 + randi() % 20000
+	var port := Ports.away()
 	_spawn(dir, "server", {"TB_EXPECT_ERRORS": "1"}, PackedStringArray(["--server", "--scenario", "--port=%d" % port, "--data=" + data,
 		"--public-address=127.0.0.1", "--ready-file=" + dir.path_join("ready")]))
 	var up: bool = await _wait(func() -> bool: return FileAccess.file_exists(dir.path_join("ready")), 60.0)

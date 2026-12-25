@@ -26,7 +26,7 @@ func run(tree: SceneTree) -> void:
 	_main = Main.new()
 	_server = Server.new()
 	t.root.add_child(_server)
-	var port := 24000 + randi() % 8000
+	var port := Ports.spare()
 	t.check(_server.start(port, {"gm": "mastercode", "hero": "herocode"}) == OK, "the server starts")
 	for kind: String in ["fighter", "ranger", "bard", "rogue"]:
 		await _join(kind, "herocode", port)

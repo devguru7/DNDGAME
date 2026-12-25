@@ -453,7 +453,7 @@ func _table() -> void:
 	_server = Server.new()
 	t.root.add_child(_server)
 	_server.save_dir = "user://guise-saves-%d" % OS.get_process_id()
-	var port := 32000 + randi() % 8000
+	var port := Ports.spare()
 	t.check(_server.start(port, {"gm": "mastercode", "hero": "herocode"}) == OK, "guise test server starts")
 	var gm: Array = await _enter(port, "mastercode", "fighter", "", "", "")
 	var one: Array = await _enter(port, "herocode", "bard", "Мирон", "tiefling:infernal", "hair=curls;horns=crown;ears=up", "Поёт о море.")

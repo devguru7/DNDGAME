@@ -13,6 +13,7 @@ const Client := preload("res://net/client.gd")
 const Kin := preload("res://core/kin.gd")
 const Pets := preload("res://sim/pets.gd")
 const Following := preload("res://core/pets.gd")
+const Ports := preload("res://tests/ports.gd")
 
 const TICKS := 1800 # one minute; minutes=5 watches the memory longer, with the clock four times faster
 const WORDS := ["attack", "go", "attack", "heel"] # what the companions are told by turns
@@ -34,7 +35,7 @@ func _run() -> void:
 	var server := Server.new()
 	root.add_child(server)
 	server.set_physics_process(false) # called by hand below, inside physics frames, and timed
-	var port := 27000 + randi() % 2000
+	var port := Ports.spare()
 	server.start(port, {"gm": "perf-master", "hero": "perf-hero"})
 	server.save_dir = OS.get_cache_dir().path_join("thirdbell-perf-%d" % port)
 	DirAccess.make_dir_recursive_absolute(server.save_dir)

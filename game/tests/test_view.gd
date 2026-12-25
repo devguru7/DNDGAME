@@ -13,6 +13,7 @@ const Forms := preload("res://core/forms.gd")
 const Ranger := preload("res://sim/ranger.gd")
 const SpellPage := preload("res://view/spell_page.gd")
 const Crowd := preload("res://tests/crowd.gd")
+const Ports := preload("res://tests/ports.gd")
 
 ## The left button of each class.
 const LEFT := {
@@ -218,7 +219,7 @@ func _classes(half: Array) -> void:
 	_main = Main.new() # only its helpers are used; it is never added to the tree
 	_server = Server.new()
 	t.root.add_child(_server)
-	var port := 24000 + randi() % 8000
+	var port := Ports.spare()
 	t.check(_server.start(port, {"gm": "mastercode", "hero": "herocode"}) == OK, "view test server starts")
 	var started := false
 	for cls: String in half:
@@ -410,7 +411,7 @@ func _yard_of(kind: String) -> void:
 	_main = Main.new()
 	_server = Server.new()
 	t.root.add_child(_server)
-	_port = 24000 + randi() % 8000
+	_port = Ports.spare()
 	t.check(_server.start(_port, {"gm": "mastercode", "hero": "herocode"}) == OK, "beast test server starts")
 	await _join(kind, "herocode", _port)
 	var sim: Node = _server.sim

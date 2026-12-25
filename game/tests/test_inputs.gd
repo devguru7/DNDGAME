@@ -7,6 +7,7 @@ const Combat := preload("res://core/combat.gd")
 const Server := preload("res://net/server.gd")
 const Client := preload("res://net/client.gd")
 const Inputs := preload("res://net/inputs.gd")
+const Ports := preload("res://tests/ports.gd")
 
 ## A line that notes what goes through it, and may lose the reliable commands: they come again later, as ENet does it.
 class Lossy extends "res://net/transport.gd":
@@ -102,9 +103,8 @@ func _patience() -> void:
 func _start() -> void:
 	_server = Server.new()
 	t.root.add_child(_server)
-	var port := 24000 + randi() % 8000
-	while _server.start(port, {"gm": "mastercode", "hero": "herocode"}) != OK:
-		port += 1
+	var port := Ports.spare()
+	t.check(_server.start(port, {"gm": "mastercode", "hero": "herocode"}) == OK, "the server starts")
 	_client = Client.new()
 	_client._net = Lossy.new()
 	t.root.add_child(_client)

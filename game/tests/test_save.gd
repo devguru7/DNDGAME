@@ -12,6 +12,7 @@ const Proposals := preload("res://sim/proposals.gd")
 const Save := preload("res://sim/save.gd")
 const Server := preload("res://net/server.gd")
 const Client := preload("res://net/client.gd")
+const Ports := preload("res://tests/ports.gd")
 
 var t: SceneTree
 var _dir := ""
@@ -234,7 +235,7 @@ func _close(server: Server) -> void:
 
 
 func _over_sockets() -> void:
-	var port := 20000 + randi() % 20000
+	var port := Ports.spare()
 	var server := _server(port)
 	var gm: Client = await _join(port, "master-code")
 	var boris: Client = await _join(port, "hero-code", "fighter", "Боря")

@@ -34,7 +34,7 @@ func _back() -> void:
 func _enter(cls: String, look: String) -> void:
 	server = Server.new()
 	root.add_child(server)
-	var port := 20000 + randi() % 20000
+	var port := Ports.spare()
 	server.start(port, {"gm": "gm", "hero": "hero"})
 	server.sim.guard_attacks = false
 	main.join({"address": "127.0.0.1", "port": port, "code": "hero", "cls": cls, "look": look, "origin": options["kin"], "guise": "", "name": "Мирон", "certificate": ""})

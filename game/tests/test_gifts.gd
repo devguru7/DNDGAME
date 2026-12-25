@@ -17,7 +17,7 @@ func _kins() -> void:
 	_main = Main.new()
 	_server = Server.new()
 	t.root.add_child(_server)
-	var port := 24000 + randi() % 8000
+	var port := Ports.spare()
 	t.check(_server.start(port, {"gm": "mastercode", "hero": "herocode"}) == OK, "species test server starts")
 	var sim: Node = _server.sim
 	var started := false

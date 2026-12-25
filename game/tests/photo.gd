@@ -8,6 +8,7 @@ const KinView := preload("res://view/kin_view.gd")
 const Map := preload("res://core/map.gd")
 const Server := preload("res://net/server.gd")
 const Crowd := preload("res://tests/crowd.gd")
+const Ports := preload("res://tests/ports.gd")
 
 var options := {"cls": "fighter", "look": "", "frames": "menu,wardrobe,room,yard,left,eyes,fight,pier,gallery", "name": "photo", "seat": "hero", "kin": "", "guise": "", "gift": "", "after": "0.35", "with": "fighter,wizard,rogue,priest,barbarian"}
 var main: Node
@@ -100,7 +101,7 @@ func _run() -> void:
 		main.show_menu("")
 	server = Server.new()
 	root.add_child(server)
-	var port := 20000 + randi() % 20000
+	var port := Ports.spare()
 	server.start(port, {"gm": "gm", "hero": "hero"})
 	server.sim.guard_attacks = false
 	var master: bool = options["seat"] == "gm"

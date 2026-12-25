@@ -50,7 +50,7 @@ func _window() -> void:
 	_main = Main.new()
 	_server = Server.new()
 	t.root.add_child(_server)
-	var port := 24000 + randi() % 8000
+	var port := Ports.spare()
 	t.check(_server.start(port, {"gm": "mastercode", "hero": "herocode"}) == OK, "the server starts")
 	await _join("ranger", "herocode", port)
 	_server.sim.game_master("start", {"scene": "mission"})
