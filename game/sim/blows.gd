@@ -11,7 +11,7 @@ const Arms := preload("res://core/arms.gd")
 const Cover := preload("res://core/cover.gd")
 const Reach := preload("res://core/reach.gd")
 const HandRules := preload("res://core/hand.gd")
-const Footing := preload("res://core/footing.gd")
+const Charge := preload("res://sim/charge.gd")
 const Finale := preload("res://core/finale.gd")
 const Items := preload("res://core/items.gd")
 const Actor := preload("res://sim/actor.gd")
@@ -243,7 +243,7 @@ static func damage(m: Node, blow: Blow) -> void:
 		# A strike on someone else's move spends the reaction, not the main window.
 		if not blow.reaction:
 			source.sneak_ready_at = m.tick + C.SNEAK_TICKS
-		if source.trick != "" and target.hp > 0 and (source.trick != "trip" or Footing.falls(m.combat, target.prone, target.steady_until, m.tick)): # no die is given for nothing
+		if source.trick != "" and target.hp > 0 and (source.trick != "trip" or Charge.falls(m, source, target)): # no die is given for nothing
 			blow.trick = source.trick
 		var pool := 3 if blow.trick == "" else 2
 		var extra: Array[int] = m.dice.rolls(pool * 2 if critical else pool, 6)
@@ -282,7 +282,7 @@ static func damage(m: Node, blow: Blow) -> void:
 	if hunt.has("mark"):
 		told["mark"] = hunt["mark"]
 		total += Powers.soak(m, target, Rules.total(hunt["mark"]), "force")
-	var giant := Kindred.extra(m, source, critical)
+	var giant := Kindred.extra(m, source, target, critical)
 	if not giant.is_empty():
 		told["giant"] = giant
 		total += Powers.soak(m, target, Rules.total(m.dice_array(giant["faces"])), giant["type"])
@@ -356,7 +356,7 @@ static func aftermath(m: Node, blow: Blow) -> void:
 		if told.get("deflected", 0) > 0 and blow.total == 0:
 			Monk.give_back(m, target, source, blow.ranged, blow.type)
 		Paladin.seal(m, source, target, blow.smite)
-		if told.has("doom") and target.in_fight() and Footing.falls(m.combat, target.prone, target.steady_until, m.tick):
+		if told.has("doom") and target.in_fight() and Charge.falls(m, source, target):
 			target.fall_out()
 			target.stands_at = 0
 		if source.kind == "warlock" and target.is_foe() and not target.in_fight():

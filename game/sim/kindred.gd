@@ -17,6 +17,7 @@ const Tempo := preload("res://sim/tempo.gd")
 const Shots := preload("res://sim/shots.gd")
 const Flight := preload("res://sim/flight.gd")
 const Ailments := preload("res://sim/ailments.gd")
+const Charge := preload("res://sim/charge.gd")
 const Bard := preload("res://sim/bard.gd")
 const Ranger := preload("res://sim/ranger.gd")
 const Sorcerer := preload("res://sim/sorcerer.gd")
@@ -491,8 +492,8 @@ static func lure(m: Node, at: Vector3, wise: Array = []) -> int:
 # --- by itself ----------------------------------------------------------------------------
 
 ## A blow of the giants for a hit with any attack roll: {"faces", "type", "line"} or nothing.
-static func extra(m: Node, source: Actor, critical: bool) -> Dictionary:
-	if of(source) != "goliath" or not source.kin_ready or source.line not in ["fire", "frost", "hill"]:
+static func extra(m: Node, source: Actor, target: Actor, critical: bool) -> Dictionary:
+	if of(source) != "goliath" or not source.kin_ready or source.line not in ["fire", "frost", "hill"] or source.line == "hill" and not Charge.falls(m, source, target):
 		return {}
 	var gift: String = Kin.gifts("goliath", source.line)[0]
 	if left(source, gift) <= 0:

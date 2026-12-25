@@ -7,7 +7,7 @@ const Ranger := preload("res://sim/ranger.gd")
 const Arms := preload("res://core/arms.gd")
 const Combat := preload("res://core/combat.gd")
 const Pets := preload("res://core/pets.gd")
-const Footing := preload("res://core/footing.gd")
+const Charge := preload("res://sim/charge.gd")
 
 const NEAR := 2.2 # it rests this close to its owner
 const FAR := 6.0 # beyond this it runs
@@ -188,7 +188,7 @@ static func bite(m: Node, body: Actor, prey: Actor) -> void:
 	Tempo.spend_main(m, body, int(body.stats["interval"]))
 	var teeth: Array = body.stats["dice"]
 	if m.Blows.strike(m, body, prey, "Укус", teeth[0], teeth[1], teeth[2], false, {"type": "piercing"}) and prey.in_fight() and not prey.prone and prey.radius < 0.6 \
-			and Footing.falls(m.combat, false, prey.steady_until, m.tick):
+			and Charge.falls(m, body, prey):
 		prey.fall_out()
 		prey.stands_at = 0
 		m.emit("tripped", {"actor": body.id, "target": prey.id})

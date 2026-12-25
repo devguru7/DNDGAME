@@ -179,11 +179,59 @@ func _firm(sim: Node, seat: int) -> void:
 	for kind: String in ["fighter", "paladin"]:
 		t.check(_view._firm({"kind": kind}, foe, 1000) == "\n" + HandRules.unsapped(1090, 1000) and _view._firm({"kind": kind}, foe, 1090) == "" and _view._firm({"kind": kind}, foe.merged({"sapped": 1050}, true), 1000) == "", "%s: the sword: %s" % [kind, _view._firm({"kind": kind}, foe, 1000)])
 	t.check(_view._firm({"kind": "barbarian"}, foe, 1000) == "", "an axe spoils nothing")
+	t.check(_view._firm({"kind": "wizard", "line": "hill", "blood": {"ready": true}}, firm.merged({"prone": false, "steady": 1090}, true), 1000) == "\nВраг крепко стоит: сбить можно через 3 с" \
+		and _view._firm({"kind": "wizard", "line": "hill", "blood": {"ready": false}}, firm.merged({"prone": false, "steady": 1090}, true), 1000) == "", "a hill goliath with the gift ready is told, with the gift held back is not")
+	await _boss(sim, seat, told)
 	sim.combat = "old"
 	t.rest(sim.actors[seat])
 	await _until(func() -> bool: return not _view._aiming.new_way())
 	foe["steady"] = 1090
 	t.check(blows.all(func(mine: Dictionary) -> bool: return _view._firm(mine, foe, 1000) == ""), "in the old way they throw down whoever stands")
+
+
+## A boss falls only to a run-up: the line over it says so until the hero has run up, and the server answers the key with the same.
+func _boss(sim: Node, seat: int, told: Array) -> void:
+	var hero: Node = sim.actors[seat]
+	var at := Vector3(0, 0, 6)
+	var boss: Node = sim._spawn_monster(104, "keeper", at, at - Vector3(1, 0, 0))
+	sim.brains.clear()
+	var line := func() -> String: return _view._firm(_view._my_state(), _view.figures[104].data, _view._estimated_tick())
+	_put(seat, at - Vector3(1.8, 0, 0), at)
+	hero.fresh_at = 0
+	_view._yaw = -PI / 2
+	t.rest(hero)
+	hero.shoved = false
+	var needs := "Босса валит только разбег: 3 м бегом прямо на него"
+	t.check(await _until(func() -> bool: return _view.figures.has(104) and _view._aim.get("target", 0) == 104 and line.call() == "\n" + needs), "beside a boss: %s, %s" % [_view._aim.get("target", 0), line.call() if _view.figures.has(104) else ""])
+	t.check(_view._firm({"kind": "druid", "form": "wolf"}, _view.figures[104].data, 1000) == "", "a wolf is not sent to run: its teeth do not throw down anybody so large")
+	told.clear()
+	_press(KEY_1, true)
+	t.check(await _until(func() -> bool: return not told.is_empty()) and told[0] == [false, needs] and not boss.prone and hero.attack_ready_at <= sim.tick, "the server says the same, and takes nothing: %s" % [told])
+	_put(seat, at - Vector3(5.6, 0, 0), at)
+	await _frames(6)
+	told.clear()
+	sim.dice._queue.clear()
+	sim.dice.script_faces([1])
+	for code: Key in [KEY_SHIFT, KEY_W]:
+		_steer(code, true)
+	var ran := await _until(func() -> bool: return line.call() == "" and _view._aim.get("target", 0) == 104)
+	_press(KEY_1, true)
+	for code: Key in [KEY_SHIFT, KEY_W]:
+		_steer(code, false)
+	t.check(ran and await _until(func() -> bool: return not told.is_empty()) and told[0][0] and boss.prone, "after a run the line is gone, and the key throws it down: %s, %s" % [ran, told])
+	sim.dice._queue.clear()
+	sim.actors.erase(104)
+	boss.queue_free()
+	_put(seat, Vector3(-8.0, 0, 0.5), Vector3.ZERO)
+	await _until(func() -> bool: return not _view.figures.has(104))
+
+
+func _steer(code: Key, down: bool) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = code
+	event.pressed = down
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
 
 
 ## Arrows on the floor, in the new way, before one who shoots none: they glint for nobody and have no name, the key takes them

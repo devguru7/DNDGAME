@@ -142,6 +142,14 @@ const STEP_MOST := 0.7
 const STANCE_PAUSE := C.ROUND
 const ELUDE_TICKS := C.ROUND
 
+# --- a boss is thrown down -------------------------------------------------------
+
+## A boss (the word in C.MONSTERS) falls only to whoever has run up to it: so many metres at a run straight at it, no more than so
+## many degrees aside, and the blow comes not later than so many ticks after the last step. See core/footing.gd, sim/charge.gd.
+const RUN_UP := 3.0
+const RUN_UP_SIDE := 30.0
+const RUN_UP_LATE := C.TPS / 2
+
 # --- nobody plays this hero just now ----------------------------------------------
 
 ## The spans here are of people and lines, not of the rules: a longer turn does not change them.

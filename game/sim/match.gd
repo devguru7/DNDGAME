@@ -54,6 +54,7 @@ const Gear := preload("res://sim/gear.gd")
 const Quiver := preload("res://sim/quiver.gd")
 const Rest := preload("res://sim/rest.gd")
 const Shelter := preload("res://sim/shelter.gd")
+const Charge := preload("res://sim/charge.gd")
 const Scrolls := preload("res://sim/scrolls.gd")
 
 ## The moment before the finale, the point worth keeping whatever happens next.
@@ -1442,6 +1443,7 @@ func step() -> void:
 			actor.hidden = 0 # running is louder than a whisper
 			emit("found", {"actor": actor.id, "by": 0})
 	Pets.carry(self)
+	Charge.step(self, before)
 	if phase != "running":
 		return
 	_drag(before)

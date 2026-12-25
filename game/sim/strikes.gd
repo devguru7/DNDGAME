@@ -9,12 +9,12 @@ const Map := preload("res://core/map.gd")
 const Rules := preload("res://core/rules.gd")
 const Arms := preload("res://core/arms.gd")
 const Combat := preload("res://core/combat.gd")
-const Footing := preload("res://core/footing.gd")
 const Forms := preload("res://core/forms.gd")
 const Reach := preload("res://core/reach.gd")
 const Actor := preload("res://sim/actor.gd")
 const Tempo := preload("res://sim/tempo.gd")
 const Ailments := preload("res://sim/ailments.gd")
+const Charge := preload("res://sim/charge.gd")
 const Blows := preload("res://sim/blows.gd")
 const Hand := preload("res://sim/hand.gd")
 const Shots := preload("res://sim/shots.gd")
@@ -210,7 +210,7 @@ static func shove(m: Node, actor: Actor, target_id: int, knock: bool) -> String:
 		return "Нет цели рядом"
 	if Ailments.charmed_by(actor, target):
 		return Powers.CHARMED
-	var firm := Footing.holds(target.prone, target.steady_until, m.tick) if knock else ""
+	var firm := Charge.holds(m, actor, target) if knock else ""
 	if firm != "":
 		return firm
 	Tempo.spend_shove(m, actor, C.SWORD_INTERVAL)

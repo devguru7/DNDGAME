@@ -14,6 +14,7 @@ const Grimoire := preload("res://core/grimoire.gd")
 const Pets := preload("res://core/pets.gd")
 const Stocks := preload("res://core/stocks.gd")
 const Combat := preload("res://core/combat.gd")
+const Footing := preload("res://core/footing.gd")
 const Breath := preload("res://sim/breath.gd")
 
 var id := 0
@@ -58,6 +59,7 @@ var winded := false # out of breath: walks until some of it is back, see sim/bre
 var dash_short := false # the dash below is that of a bonus action
 var gait := "" # what a run costs now, a word of sim/breath.gd; recomputed by the server every tick
 var ran := false # the last step was made by the run key
+var run_up: Array = [] # a run straight on, in the new way: [from, to, the tick of the last step], see sim/charge.gd
 var rolls := 0 # so many steps aside so far: the player's screen knows by it which of its own have begun
 var open_until := 0 # has just struck: a perfect blow is critical, see core/hand.gd
 var hand_at := Vector3.ZERO # where the player points the blow, over the floor
@@ -658,6 +660,8 @@ func state() -> Dictionary:
 			out["winded"] = true
 		if dash_short:
 			out["dash_short"] = true
+	if Footing.long_enough(run_up, clock):
+		out["run_up"] = run_up
 	if steady_until > 0:
 		out["steady"] = steady_until
 	if sap_at > 0:

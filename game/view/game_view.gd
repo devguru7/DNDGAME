@@ -2362,23 +2362,25 @@ func _firm(mine: Dictionary, foe: Dictionary, tick: float) -> String:
 	var shoves: bool = Abilities.by_key(mine["kind"], 1) in ["shove", "heave"]
 	var spent := Turns.shoved(mine, tick) if shoves else ""
 	var reasons: Array[String] = [spent]
-	if spent == "" and not foe["prone"] and (shoves or _aiming.new_way() and _fells(mine)):
-		reasons.append(Footing.holds(false, foe.get("steady", 0), tick))
+	if spent == "" and not foe["prone"] and (shoves or _aiming.new_way() and _fells(mine, foe)):
+		reasons.append(Footing.holds(false, foe.get("steady", 0), tick, Footing.rooted(client.snap.get("combat", ""), foe["kind"], foe["pos"], mine.get("run_up", []), tick)))
 	var arm := Arms.left(mine["kind"], mine.get("weapon", ""))
 	if arm != "" and Arms.masters(arm, "sap") and foe.get("sapped", 0) <= tick:
 		reasons.append(Hand.unsapped(foe.get("sap_at", 0), tick))
 	return "".join(reasons.map(func(reason: String) -> String: return "" if reason == "" else "\n" + reason))
 
 
-## Whether what this hero has chosen for the next blow would throw a foe down.
-static func _fells(mine: Dictionary) -> bool:
+## Whether what this hero has chosen for the next blow would throw this foe down.
+static func _fells(mine: Dictionary, foe: Dictionary) -> bool:
+	if mine.get("line", "") == "hill" and mine["blood"]["ready"]:
+		return true
 	match str(mine["kind"]):
 		"rogue":
 			return mine["trick"] == "trip"
 		"monk":
 			return mine["style"] == "topple"
 		"druid":
-			return mine["form"] == "wolf"
+			return mine["form"] == "wolf" and not Footing.boss(foe["kind"]) # too large for its teeth
 		"warlock":
 			return mine["pact"]["dooming"] and mine["weapon"] == "blade"
 	return false

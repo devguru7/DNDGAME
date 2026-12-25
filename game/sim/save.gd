@@ -37,7 +37,7 @@ const ACTOR_FIELDS := ["seat", "hp", "max_hp", "yaw", "attack_ready_at", "dodge_
 	"studied", "sealed", "prayed", "away_until", "feathered", "leaping"]
 # Identity, data rebuilt from the config, and whatever keys were held before the pause.
 const ACTOR_SKIPPED := ["id", "focus", "kind", "look", "guise", "bio", "stats", "moving", "radius", "base_speed", "tall", "eyes", "kin", "line", "lent", "_capsule", "buffered", "past", "moment", "slowed", "mired", "flying", "springy", "fears", "gloom",
-	"wish", "running", "ran", "gait", "input_until", "rolls"]
+	"wish", "running", "ran", "run_up", "gait", "input_until", "rolls"]
 
 # The checkpoint before the countdown is a smaller snapshot, kept in the mission. What a body has left to spend goes into
 # it by itself, core/stocks.gd names all of that; here is the rest of it: what was chosen, learned or lasts for hours.
