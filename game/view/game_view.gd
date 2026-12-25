@@ -2334,10 +2334,15 @@ func _about_shot(shot: Dictionary, here: Variant, tick: float) -> String:
 	return name + HandView.promise_shot(shot, foe, foe["ac"] if by is int else C.ROPE_AC if by == "rope" else C.BRACE_AC, tick)
 
 
-## For those who shove: why Shift with it would not throw this foe down, on a line of its own.
+## For those who shove: why it may not be done now, or would not throw this foe down with Shift, on a line of its own.
 ## That a foe lies is already said beside its name.
 func _firm(mine: Dictionary, foe: Dictionary, tick: float) -> String:
-	if Abilities.by_key(mine["kind"], 1) not in ["shove", "heave"] or foe["prone"]:
+	if Abilities.by_key(mine["kind"], 1) not in ["shove", "heave"]:
+		return ""
+	var spent := Turns.shoved(mine, tick)
+	if spent != "":
+		return "\n" + spent
+	if foe["prone"]:
 		return ""
 	var reason := Footing.holds(false, foe.get("steady", 0), tick)
 	return "" if reason == "" else "\n" + reason
@@ -2508,14 +2513,15 @@ func _abilities(state: Dictionary, tick: float) -> String:
 	var main := turn_wait(state, Turns.button(state), tick)
 	var bonus := turn_wait(state, Turns.BONUS, tick)
 	var k := skill_key
+	var shove := "Толкнуть (Shift — сбить)" if Turns.shoved(state, tick) == "" else "Толчок уже был"
 	var dodge: String = _roll_line() + "    " + _stance_line(state) if _aiming.new_way() else "%s Уход%s" % [Settings.key_name("dodge"), _seconds(state["dodge_ready"] - tick)]
 	match str(state["kind"]):
 		"fighter":
 			var two: bool = state["grip"] == "two"
-			return "ЛКМ %s%s    %s Толкнуть (Shift — сбить)    %s Дыхание ×%d%s    %s Всплеск ×%d    %s    %s %s    %s" % [Arms.ALL["longsword"]["name"] + (" 1d%d" % Arms.sides("longsword", state["grip"], state["grappling"]) if two else ""), main, k.call(1), k.call(2),
+			return "ЛКМ %s%s    %s %s    %s Дыхание ×%d%s    %s Всплеск ×%d    %s    %s %s    %s" % [Arms.ALL["longsword"]["name"] + (" 1d%d" % Arms.sides("longsword", state["grip"], state["grappling"]) if two else ""), main, k.call(1), shove, k.call(2),
 				state["winds"], bonus, k.call(3), state["surges"], ("%s Захват" % k.call(4)) if two else "%s Захват: нужна рука" % k.call(4), Settings.key_name("grip"), "Взять щит" if two else "Двумя руками", dodge]
 		"barbarian":
-			return "ЛКМ %s%s    %s Толкнуть (Shift — сбить)    %s Ярость ×%d%s    %s Безрассудно: %s    %s %s ×%d    %s" % [Arms.ALL["greataxe"]["name"], main, k.call(1), k.call(2), state["rages"], bonus,
+			return "ЛКМ %s%s    %s %s    %s Ярость ×%d%s    %s Безрассудно: %s    %s %s ×%d    %s" % [Arms.ALL["greataxe"]["name"], main, k.call(1), shove, k.call(2), state["rages"], bonus,
 				k.call(3), "ДА" if state["reckless"] else "нет", k.call(4), Arms.ALL["handaxe"]["name"], state["hatchets"], dodge]
 		"monk":
 			return "ЛКМ %s%s    %s Шквал (Shift — приём)%s    %s Шаг ветра%s (Shift — защита)    %s Оглушить: %s%s    %s Кинжал ×%d    %s" % [Arms.ALL["fist"]["name"], main, k.call(1), bonus,

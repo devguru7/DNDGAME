@@ -6,7 +6,8 @@ extends RefCounted
 ##
 ## clocks: Actor.clocks(), which is also in the snapshot of every body. "attack_ready", "bonus_ready", "reaction_ready": the tick
 ## each is back at. Of a hero in the new way, and only when there is something to tell: "hands", the tick the next blow may begin
-## at; "blows", what is left of an Attack action begun, good until "blows_until"; "extra", until when one more action is there.
+## at; "blows", what is left of an Attack action begun, good until "blows_until", "shoved" when a shove was among those made;
+## "extra", until when one more action is there.
 
 const C := preload("res://core/config.gd")
 const Forms := preload("res://core/forms.gd")
@@ -35,6 +36,11 @@ static func left(clocks: Dictionary, what: String, tick: float) -> float:
 ## How many blows are left of the Attack action begun.
 static func blows(clocks: Dictionary, tick: float) -> int:
 	return clocks.get("blows", 0) if clocks.get("blows_until", 0) > tick else 0
+
+
+## Why the next blow may not be a shove, though it may be a blow: one in an action. "" when it may.
+static func shoved(clocks: Dictionary, tick: float) -> String:
+	return "Толчок — раз за действие, остался удар" if clocks.get("shoved", false) and blows(clocks, tick) > 0 else ""
 
 
 ## How many blows the left button makes of one action; 0 when it is a spell, which takes the whole of it. form: of a druid, "".

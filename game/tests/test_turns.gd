@@ -27,6 +27,7 @@ func run(tree: SceneTree) -> void:
 	await _old_way()
 	await _surge()
 	await _whole()
+	await _one_shove()
 	await _wonder()
 	await _haste()
 	await _busy_hands()
@@ -192,6 +193,93 @@ func _whole() -> void:
 	_again(sim)
 	t.check(sim.command(1, "shove", {"target": GUARD}) == "" and hero.blows == 1, "a push is one of the two")
 	_done(sim)
+	t.groups_done += 1
+
+
+## One shove in an action, whichever of its blows it is; the other one is a blow. The grapple has no such limit.
+func _one_shove() -> void:
+	for kind: String in ["fighter", "barbarian"]:
+		var sim := await _fight(kind)
+		var hero := _again(sim)
+		var guard: Actor = sim.actors[GUARD]
+		var shove := func(knock := false) -> String:
+			_stay(sim)
+			sim.dice._queue.clear()
+			sim.dice.script_faces([1])
+			return sim.command(1, "shove", {"target": GUARD, "knock": knock})
+		var pause := func() -> void:
+			sim.tick += maxi(hero.hands_at - sim.tick, 0)
+			_stay(sim)
+		# A shove and a blow, a blow and a shove.
+		t.check(shove.call() == "" and hero.blows == 1 and hero.state()["shoved"], "%s: a shove" % kind)
+		var clocks := hero.clocks()
+		var stood := guard.position
+		var words: String = sim.command(1, "shove", {"target": GUARD})
+		t.check(words == Turns.shoved(clocks, sim.tick) and words.begins_with("Толчок — раз за действие"), "%s: at once after it: %s" % [kind, words])
+		pause.call()
+		stood = guard.position
+		sim.take_events()
+		for knock: bool in [false, true]:
+			t.check(sim.command(1, "shove", {"target": GUARD, "knock": knock}) == words and sim.command(1, "skill", {"n": 1, "alt": knock, "target": GUARD}) == words, "%s: no second shove, down %s" % [kind, knock])
+		t.check(hero.clocks() == clocks and guard.position == stood and not guard.prone and sim.take_events().is_empty(), "%s: and it costs nothing" % kind)
+		t.check(_hit(sim) == "" and hero.blows == 0 and hero.attack_ready_at == clocks["attack_ready"], "%s: but the blow is there" % kind)
+		pause.call()
+		t.check(shove.call().begins_with("Удары этого хода уже потрачены: ещё "), "%s: the turn is over" % kind)
+		sim.tick = hero.attack_ready_at
+		t.check(_hit(sim) == "" and not hero.state().has("shoved"), "%s: the next turn, a blow first" % kind)
+		pause.call()
+		t.check(shove.call(true) == "" and guard.prone and hero.blows == 0, "%s: and a shove after it" % kind)
+		# A blow not made is lost with its turn, and the shove of that turn is forgotten.
+		_again(sim)
+		t.check(shove.call() == "", "%s: a shove" % kind)
+		sim.tick += C.ROUND
+		t.check(shove.call() == "" and hero.blows == 1, "%s: the next turn has its own" % kind)
+		if kind != "fighter":
+			_done(sim)
+			continue
+		# The surge is another action with a shove of its own; the blow left of the first one goes first.
+		_again(sim)
+		hero.surges = 1
+		t.check(shove.call() == "" and sim.command(1, "skill", {"n": 3}) == "" and shove.call() == words, "the surge does not make two shoves of one action")
+		t.check(_hit(sim) == "" and hero.blows == 0, "the blow left")
+		pause.call()
+		t.check(shove.call() == "" and hero.extra_until == 0 and hero.blows == 1, "the shove of the second action")
+		pause.call()
+		t.check(shove.call() == words and _hit(sim) == "", "and a blow")
+		# Something else done with the surge meanwhile does not give the first action another shove.
+		_again(sim)
+		hero.surges = 1
+		t.check(shove.call() == "" and sim.command(1, "skill", {"n": 3}) == "" and sim.command(1, "withdraw", {}) == "", "a shove, the surge and away")
+		pause.call()
+		t.check(shove.call() == words and _hit(sim) == "", "still one shove")
+		_again(sim)
+		sim.Scrolls.quicken(sim, hero, C.ROUND * 9)
+		t.check(shove.call() == "", "in haste")
+		pause.call()
+		t.check(_hit(sim) == "", "in haste, a blow")
+		pause.call()
+		t.check(hero.blows == 1 and shove.call() == words and _hit(sim) == "", "the blow of haste belongs to the same action")
+		# A grapple is a blow as it was.
+		_again(sim)
+		hero.haste_until = 0
+		hero.grip = "two"
+		t.check(shove.call() == "", "a shove before the grapple")
+		pause.call()
+		t.check(sim.command(1, "skill", {"n": 4, "target": GUARD}) == "" and hero.blows == 0, "a shove and a grapple")
+		# Half done, it is still half done after a load.
+		_again(sim)
+		hero.grip = ""
+		shove.call()
+		var kept := Save._take(hero, Save.ACTOR_FIELDS)
+		hero.shoved = false
+		Save._give(hero, Save.ACTOR_FIELDS, kept)
+		t.check(hero.shoved, "saved and given back")
+		sim.combat = Combat.OLD
+		_again(sim)
+		t.check(shove.call() == "" and not hero.shoved and not hero.state().has("shoved"), "the old way")
+		sim.tick = hero.attack_ready_at
+		t.check(shove.call() == "", "has no such limit")
+		_done(sim)
 	t.groups_done += 1
 
 

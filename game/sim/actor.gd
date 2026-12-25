@@ -80,6 +80,7 @@ var reaction_ready_at := 0
 var hands_at := 0 # when the next blow may begin
 var blows := 0 # what is left of an Attack action
 var blows_until := 0
+var shoved := false # one of the blows of this Attack action was a shove
 var extra_until := 0 # one more action, of the surge
 var slot_lock_until := 0
 var react := "" # the chosen reaction mode
@@ -612,6 +613,8 @@ func clocks() -> Dictionary:
 		out["hands"] = hands_at
 	if blows > 0:
 		out.merge({"blows": blows, "blows_until": blows_until})
+		if shoved:
+			out["shoved"] = true
 	if extra_until > 0:
 		out["extra"] = extra_until
 	return out

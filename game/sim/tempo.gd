@@ -71,6 +71,11 @@ static func blow_refusal(m: Node, actor: Actor, old := "Действие ещё 
 	return _refusal(m, actor, blow_left(m, actor), old, "Удары этого хода уже потрачены")
 
 
+## Beside blow_refusal, of a shove alone.
+static func shove_refusal(m: Node, actor: Actor) -> String:
+	return Turns.shoved(actor.clocks(), m.tick)
+
+
 ## The same of the left button, whichever of the two it needs.
 static func button_refusal(m: Node, actor: Actor) -> String:
 	if not by_turns(m, actor):
@@ -113,7 +118,14 @@ static func spend_blow(m: Node, actor: Actor, ticks: int) -> void:
 		_take_action(m, actor)
 		actor.blows = maxi(_blows(actor), 1) - 1
 		actor.blows_until = m.tick + C.ROUND
+		actor.shoved = false
 	actor.hands_at = m.tick + ticks
+
+
+## The same when the blow is a shove: one in an action. Which action the next blow would be of, core/turns.gd knows.
+static func spend_shove(m: Node, actor: Actor, ticks: int) -> void:
+	spend_blow(m, actor, ticks)
+	actor.shoved = by_turns(m, actor)
 
 
 ## The action of this turn, or the one more there is.

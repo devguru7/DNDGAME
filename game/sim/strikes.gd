@@ -195,7 +195,9 @@ static func _at_rope(m: Node, actor: Actor) -> bool:
 
 
 static func shove(m: Node, actor: Actor, target_id: int, knock: bool) -> String:
-	var early: String = Tempo.blow_refusal(m, actor, "Атака ещё не восстановилась")
+	var early: String = Tempo.shove_refusal(m, actor)
+	if early == "":
+		early = Tempo.blow_refusal(m, actor, "Атака ещё не восстановилась")
 	if early != "":
 		return early
 	var target: Actor = m.actors.get(target_id)
@@ -206,7 +208,7 @@ static func shove(m: Node, actor: Actor, target_id: int, knock: bool) -> String:
 	var firm := Footing.holds(target.prone, target.steady_until, m.tick) if knock else ""
 	if firm != "":
 		return firm
-	Tempo.spend_blow(m, actor, C.SWORD_INTERVAL)
+	Tempo.spend_shove(m, actor, C.SWORD_INTERVAL)
 	actor.channel_until = 0
 	actor.face_towards(target.position)
 	var use_strength := int(target.stats["str_save"]) >= int(target.stats["dex_save"])

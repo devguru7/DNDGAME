@@ -118,6 +118,24 @@ func _firm(sim: Node, seat: int) -> void:
 	t.check(await _until(func() -> bool: return not told.is_empty()) and not told[0][0] and str(told[0][1]).contains("Враг крепко стоит") and not guard.prone, "and the server answers the key with the same words: %s" % [told])
 	guard.steady_until = sim.tick
 	t.check(await _until(func() -> bool: return line.call() == ""), "when the time is out the line is gone")
+	# In the new way there is one shove in an action, and that is said beforehand too.
+	sim.combat = "new"
+	t.rest(sim.actors[seat])
+	sim.dice.script_faces([20])
+	var keys := func() -> String: return _view._abilities(_view._my_state(), _view._estimated_tick())
+	t.check(await _until(func() -> bool: return _view._aiming.new_way()) and line.call() == "" and "Толкнуть (Shift — сбить)" in keys.call(), "nothing is said before the first: %s" % keys.call())
+	told.clear()
+	_press(KEY_1)
+	t.check(await _until(func() -> bool: return not told.is_empty()) and told[0][0] and await _until(func() -> bool: return line.call() == "\nТолчок — раз за действие, остался удар"), "after a shove the line over the foe: %s %s" % [told, line.call()])
+	t.check("Толчок уже был" in keys.call(), "and the line of the keys: %s" % keys.call())
+	told.clear()
+	_press(KEY_1)
+	t.check(await _until(func() -> bool: return not told.is_empty()) and not told[0][0] and "\n" + str(told[0][1]) == line.call(), "the server says the same: %s" % [told])
+	sim.actors[seat].blows_until = sim.tick
+	t.check(await _until(func() -> bool: return line.call() == ""), "with the end of the turn it is gone")
+	sim.combat = "old"
+	t.rest(sim.actors[seat])
+	await _until(func() -> bool: return not _view._aiming.new_way())
 
 
 func _master(port: int) -> void:
