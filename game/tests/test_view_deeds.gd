@@ -297,6 +297,10 @@ func _senses(sim: Node, seat: int) -> void:
 	var keys := func() -> String: return _view._abilities(_view.figures[7].data, _view._estimated_tick())
 	t.check(await _until(func() -> bool: return _view.figures.has(7) and not _client.snap.get("watched", true)) and "Спрятаться    " in keys.call(), "behind its back nothing is said: " + keys.call())
 	t.check(mark.call() == null or not mark.call().visible, "and nothing hangs over it")
+	t.check(_view._blood.hiding() == " · помеха: кольчуга гремит", "the mail is told of beside the gift of hiding: " + _view._blood.hiding())
+	_put(seat, Vector3(-4.6, 0, 0.5), Vector3(-3, 0, 0.5))
+	t.check(await _until(func() -> bool: return "помеха: кольчуга гремит" in _text()), "and beside the crate: " + _text())
+	_put(seat, Vector3(3, 0, 6), Vector3(8, 0, 6))
 	sim.actors[seat].loud_until = sim.tick + 20
 	t.check(await _until(func() -> bool: return mark.call() != null and mark.call().visible and mark.call().text == "? прислушивается"), "it listens")
 	t.check(await _until(func() -> bool: return mark.call().visible and mark.call().text == "! заметил"), "it has noticed somebody")

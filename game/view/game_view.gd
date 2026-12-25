@@ -879,7 +879,7 @@ func _on_event(event: Dictionary) -> void:
 		"stowed":
 			_hud.add_log("%s убирает булаву, освобождая руку" % _who(actor))
 		"hide":
-			_hud.add_log("%s прячется · Скрытность %d + %d против %d · %s" % [_who(actor), data["face"], data["bonus"], data["dc"], "успех" if data["success"] else "провал"])
+			_hud.add_log("%s прячется · Скрытность %d + %d против %d · %s" % [_who(actor), data["face"], data["bonus"], data["dc"], "успех" if data["success"] else "провал"] + Skills.rattle(data.get("mail", "")))
 		"found":
 			_hud.add_log("%s обнаружен" % _who(actor) if data["by"] != 0 else "%s выдаёт себя шумом" % _who(actor))
 		"search":
@@ -1264,7 +1264,7 @@ func _on_event(event: Dictionary) -> void:
 			_sfx.play("heal")
 		"proposal_roll":
 			_hud.add_log("%s · %s %d + %d против СЛ %d · %s%s" % [_who(data["target"]) if data.get("target", 0) != 0 else _who(actor), "спасбросок" if data["skill"] == "save" else Skills.title(data["skill"]), data["face"], data["bonus"], data["dc"],
-				"успех" if data["success"] else "провал", " (скрыто)" if data["hidden"] else ""])
+				"успех" if data["success"] else "провал", " (скрыто)" if data["hidden"] else ""] + Skills.rattle(data.get("mail", "")))
 		"proposal_done":
 			var verdict: String = {"allowed": "мастер разрешает", "success": "получилось", "failure": "не получилось",
 				"resolved": "мастер принял решение", "rejected": "мастер отклоняет", "cancelled": "отменено мастером", "closed": "не состоялось"}[data["verdict"]]

@@ -145,7 +145,7 @@ func show_queue(proposals: Array, tick := 0.0) -> void:
 		var entry: Dictionary = Situations.ALL[_sit]
 		_title.text = "%s · ситуация%s\n%s" % [item["name"], waiting, entry["title"]]
 		_story.text = "%s\nУспех: %s\nПровал: %s" % [entry["goal"], entry["win"], entry["lose"]]
-		_planned.text = "По замыслу: %s СЛ %d%s · ещё %d с" % [Skills.LIST[entry["skill"]][1], entry["dc"], {1: ", преимущество", -1: ", помеха"}.get(int(item.get("odds", 0)), ""),
+		_planned.text = "По замыслу: %s СЛ %d%s · ещё %d с" % [Skills.LIST[entry["skill"]][1], entry["dc"], {1: ", преимущество", -1: ", помеха"}.get(int(item.get("odds", 0)), "") + Skills.rattle(item.get("mail", "")),
 			maxi(0, ceili((float(item["answer_by"]) - tick) / C.TPS))]
 	set_deferred("offset_top", offset_bottom) # shrink to the new contents, growing upward
 	_form.visible = not rolled

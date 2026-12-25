@@ -55,6 +55,7 @@ const Quiver := preload("res://sim/quiver.gd")
 const Rest := preload("res://sim/rest.gd")
 const Shelter := preload("res://sim/shelter.gd")
 const Senses := preload("res://sim/senses.gd")
+const Mail := preload("res://sim/mail.gd")
 const Charge := preload("res://sim/charge.gd")
 const Will := preload("res://sim/will.gd")
 const Scrolls := preload("res://sim/scrolls.gd")
@@ -1707,6 +1708,7 @@ func snapshot(for_master: bool, seat: int = -1, list: Array[Dictionary] = bodies
 				snap["block"] = Block.foretells(self, actors[seat])
 				snap["roll"] = Roll.foretells(self, actors[seat])
 				snap["ask"] = Answers.foretells(self, actors[seat])
+				snap["mail"] = Mail.rattles(self, actors[seat])
 				if Powers.may_hide(actors[seat]):
 					snap["watched"] = Powers.seen_by_foe(self, actors[seat])
 			if Grimoire.G.ROOM.has(actors[seat].kind):

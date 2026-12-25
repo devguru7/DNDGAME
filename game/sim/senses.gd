@@ -14,6 +14,7 @@ const HandRules := preload("res://core/hand.gd")
 const Reach := preload("res://core/reach.gd")
 const Actor := preload("res://sim/actor.gd")
 const Ailments := preload("res://sim/ailments.gd")
+const Mail := preload("res://sim/mail.gd")
 
 const HEARS := "hears"
 const SEES := "sees"
@@ -92,7 +93,9 @@ static func noise(m: Node, who: Actor) -> float:
 		return 0.0
 	if who.loud_until > m.tick or who.moving and (who.ran or who.dash_until > m.tick):
 		return HandRules.NOISES["loud"]
-	return HandRules.NOISES["walk" if who.moving else "still"]
+	if not who.moving:
+		return HandRules.NOISES["still"]
+	return HandRules.NOISES["walk" if Mail.rattles(m, who) == "" else "mail"]
 
 
 static func hears(m: Node, foe: Actor, who: Actor) -> bool:

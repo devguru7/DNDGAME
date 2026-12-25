@@ -99,7 +99,7 @@ func _eyes() -> void:
 
 
 func _noises() -> void:
-	var sim := await _yard(["fighter"])
+	var sim := await _yard(["barbarian"]) # without armour that is heard: that is test_mail.gd
 	var guard: Actor = sim.actors[GUARD]
 	var hero: Actor = sim.actors[1]
 	for way: Array in [["stands", 1.5], ["walks", 4.0], ["runs", 9.0], ["dashes", 9.0], ["strikes", 9.0], ["hides", 0.0]]:

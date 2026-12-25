@@ -387,6 +387,8 @@ func prompt(state: Dictionary, ordinary: String) -> String:
 		var help := ""
 		if choice[2] != 0 and view.figures.has(choice[2]):
 			help = ", помогает %s: преимущество" % view.figures[choice[2]].data["name"]
+		if entry["skill"] == "stealth":
+			help += Skills.rattle(view.client.snap.get("mail", ""))
 		text = "%s — %s (%s %+d%s)\n%s" % [use, entry["title"].to_lower(), Skills.LIST[entry["skill"]][1], choice[1], help, entry["goal"]]
 	if all.size() > 1:
 		text += "\nShift+%s — другое дело здесь (%d из %d)" % [use, _pick + 1, all.size()]
@@ -433,7 +435,7 @@ func manner(data: Dictionary) -> String:
 		out = " · преимущество" if data["mode"] > 0 else " · помеха"
 	if data.get("helper", 0) != 0:
 		out += ", помогает " + view._who(data["helper"])
-	return out
+	return out + Skills.rattle(data.get("mail", ""))
 
 
 ## The lines of the epilogue that the group has earned on the way.

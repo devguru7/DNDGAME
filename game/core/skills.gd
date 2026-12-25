@@ -41,5 +41,10 @@ static func handy(hero: Dictionary, skill: String) -> bool:
 	return skill in hero.get("tools", []) and (skill in hero.get("skills", []) or skill in hero.get("expertise", []))
 
 
+## Beside a Stealth check, before it and after. mail: the armour, see sim/mail.gd.
+static func rattle(mail: String) -> String:
+	return "" if mail == "" else " · помеха: %s гремит" % mail
+
+
 static func title(skill: String) -> String:
 	return "%s (%s)" % [ABILITY_NAMES[LIST[skill][0]], LIST[skill][1]]

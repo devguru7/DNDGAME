@@ -8,6 +8,7 @@ const C := preload("res://core/config.gd")
 const Turns := preload("res://core/turns.gd")
 const Clock := preload("res://core/clock.gd")
 const Kin := preload("res://core/kin.gd")
+const Skills := preload("res://core/skills.gd")
 const Following := preload("res://core/pets.gd")
 const Map := preload("res://core/map.gd")
 const Forms := preload("res://core/forms.gd")
@@ -82,6 +83,11 @@ func gift(state: Dictionary) -> String:
 	return _gift
 
 
+## Beside the gift of hiding: whether there is any here, and what will hinder it.
+func hiding() -> String:
+	return view.watched() + Skills.rattle(view.client.snap.get("mail", ""))
+
+
 ## Returns whether the gift waits for the key to be let go, with its place shown meanwhile.
 func press(state: Dictionary, other: bool, aim: Dictionary) -> bool:
 	var all := gifts(state)
@@ -92,7 +98,7 @@ func press(state: Dictionary, other: bool, aim: Dictionary) -> bool:
 	if other:
 		if all.size() > 1:
 			_gift = all[(all.find(now) + 1) % all.size()]
-		view.tell("%s — %s%s" % [Kin.GIFTS[_gift]["name"], TEXTS[_gift], view.watched() if _gift == "hide" else ""])
+		view.tell("%s — %s%s" % [Kin.GIFTS[_gift]["name"], TEXTS[_gift], hiding() if _gift == "hide" else ""])
 		return false
 	if placed(state):
 		return true

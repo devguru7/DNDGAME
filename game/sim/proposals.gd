@@ -6,6 +6,7 @@ const C := preload("res://core/config.gd")
 const Clock := preload("res://core/clock.gd")
 const Skills := preload("res://core/skills.gd")
 const Situations := preload("res://sim/situations.gd")
+const Mail := preload("res://sim/mail.gd")
 const Wonders := preload("res://sim/wonders.gd")
 
 const CONSEQUENCES := {
@@ -114,6 +115,8 @@ func add_situation(match_node: Node, actor: Node, id: String) -> void:
 	var hot: bool = match_node.brains.values().any(func(brain: RefCounted) -> bool: return brain.target_id != 0)
 	items[_next] = {"id": _next, "seat": actor.id, "name": actor.stats["name"], "cls": actor.kind, "about": "deed", "text": entry["title"], "state": "open",
 		"sit": id, "odds": Situations.odds(match_node, actor, id), "answer_by": match_node.tick + (C.ASK_FIGHT_TICKS if hot else C.ASK_TICKS)}
+	if entry["skill"] == "stealth":
+		items[_next]["mail"] = Mail.rattles(match_node, actor)
 	match_node.emit("proposal", {"pid": _next, "actor": actor.id, "about": "deed", "text": entry["title"]}, [actor.id])
 	_next += 1
 
@@ -240,7 +243,7 @@ func _roll(match_node: Node, item: Dictionary, data: Dictionary, note: String) -
 		"win": win, "lose": lose, "note": note, "face": roll["face"], "bonus": roll["bonus"], "success": roll["success"]}, true)
 	var audience: Variant = [] if item["hidden"] else null
 	match_node.emit("proposal_roll", {"pid": item["id"], "actor": item["seat"], "skill": skill, "face": roll["face"],
-		"bonus": roll["bonus"], "dc": dc, "success": item["success"], "hidden": item["hidden"], "target": item.get("target", 0) if skill == "save" else 0}, audience)
+		"bonus": roll["bonus"], "dc": dc, "success": item["success"], "hidden": item["hidden"], "target": item.get("target", 0) if skill == "save" else 0}.merged(roll.get("why", {})), audience)
 	return ""
 
 

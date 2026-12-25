@@ -212,7 +212,7 @@ static func resolve(m: Node, actor: Actor, id: String, ruling: Dictionary) -> Di
 	var roll: Dictionary = m.Powers.check(m, actor, skill, dc, mode, listener(m, actor, id))
 	var hidden: bool = ruling.get("hidden", false)
 	m.emit("check", {"actor": actor.id, "skill": Skills.title(skill), "face": roll["face"], "bonus": roll["bonus"], "dc": dc, "success": roll["success"],
-		"mode": mode, "helper": friend.id if friend != null else 0, "situation": id}, [] if hidden else null)
+		"mode": mode, "helper": friend.id if friend != null else 0, "situation": id}.merged(roll["why"]), [] if hidden else null)
 	settle(m, actor, id, roll["success"], str(ruling.get("note", "")), roll["face"] + roll["bonus"])
 	return roll
 

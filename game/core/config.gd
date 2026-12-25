@@ -111,10 +111,12 @@ const SPAWN_FIGHTER := Vector3(-7.0, 0.0, 0.5)
 const SPAWN_WIZARD := Vector3(-6.0, 0.0, -6.0)
 const SPAWN_GUARD := Vector3(6.0, 0.0, 1.5)
 
+## mail: armour that is heard and hinders Stealth (SRD p. 92), see sim/mail.gd. The priest has none: 18 is a shield, Dexterity and
+## a breastplate, which the figure wears.
 const HEROES := {
 	"fighter": {
 		"name": "Воин", "max_hp": 49, "ac": 18, "str_save": 7, "dex_save": 1, "con_save": 6, "int_save": 0, "wis_save": 1, "cha_save": -1,
-		"athletics": 7, "attack": 7,
+		"athletics": 7, "attack": 7, "mail": "кольчуга",
 		"abilities": {"str": 18, "dex": 12, "con": 16, "int": 10, "wis": 13, "cha": 8},
 		"hit_die": 10, "skills": ["athletics", "perception"], "expertise": [],
 	},
@@ -162,7 +164,7 @@ const HEROES := {
 	},
 	"paladin": {
 		"name": "Паладин", "max_hp": 44, "ac": 19, "str_save": 4, "dex_save": 0, "con_save": 2, "int_save": -1, "wis_save": 3, "cha_save": 6,
-		"athletics": 7, "attack": 7,
+		"athletics": 7, "attack": 7, "mail": "кольчуга",
 		"abilities": {"str": 18, "dex": 10, "con": 14, "int": 8, "wis": 10, "cha": 16},
 		"hit_die": 10, "skills": ["athletics", "persuasion", "insight", "religion"], "expertise": [],
 	},

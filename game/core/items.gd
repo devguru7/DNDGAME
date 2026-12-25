@@ -22,12 +22,12 @@ const SLOTS := {
 ## slot: where it is worn; bond: needs attunement; who: classes that may use it, "cast"
 ## for any that casts spells; use: what the key does with it; charges: how often.
 ## Numbers: ac, saves, checks, score (an ability becomes this), eager (advantage in a
-## skill), arm with edge (a weapon by its key in core/arms.gd and its bonus), aim (spell attacks), shots (bows).
+## skill), muffles (heavy armour is not heard, sim/mail.gd), arm with edge (a weapon by its key in core/arms.gd and its bonus), aim (spell attacks), shots (bows).
 const ALL := {
 	"cloak_protection": {"name": "Плащ защиты", "page": 216, "slot": "cloak", "bond": true, "ac": 1, "saves": 1, "text": "+1 к КД и ко всем спасброскам"},
 	"ring_protection": {"name": "Кольцо защиты", "page": 238, "slot": "ring", "bond": true, "ac": 1, "saves": 1, "text": "+1 к КД и ко всем спасброскам"},
 	"cloak_elvenkind": {"name": "Плащ эльфов", "page": 215, "slot": "cloak", "bond": true, "eager": ["stealth"], "blur": 5, "text": "преимущество в Скрытности; высматривать вас труднее"},
-	"boots_elvenkind": {"name": "Сапоги эльфов", "page": 213, "slot": "feet", "eager": ["stealth"], "text": "шаги бесшумны, преимущество в Скрытности"},
+	"boots_elvenkind": {"name": "Сапоги эльфов", "page": 213, "slot": "feet", "eager": ["stealth"], "muffles": true, "text": "шаги бесшумны, преимущество в Скрытности"},
 	"gauntlets_ogre": {"name": "Рукавицы силы огра", "page": 223, "slot": "hands", "bond": true, "score": {"str": 19}, "text": "Сила становится 19"},
 	"headband_intellect": {"name": "Обруч интеллекта", "page": 225, "slot": "head", "bond": true, "score": {"int": 19}, "text": "Интеллект становится 19"},
 	"amulet_health": {"name": "Амулет здоровья", "page": 209, "slot": "neck", "bond": true, "score": {"con": 19}, "text": "Телосложение становится 19"},

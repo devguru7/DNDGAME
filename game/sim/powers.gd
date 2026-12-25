@@ -17,6 +17,7 @@ const Shots := preload("res://sim/shots.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Senses := preload("res://sim/senses.gd")
 const Will := preload("res://sim/will.gd")
+const Mail := preload("res://sim/mail.gd")
 const Bard := preload("res://sim/bard.gd")
 const Druid := preload("res://sim/druid.gd")
 const Monk := preload("res://sim/monk.gd")
@@ -90,7 +91,7 @@ static func save(m: Node, actor: Actor, ability: String, dc: int, cover := 0, fa
 
 ## The one ability check of the game: a lock, a talk, a card of the master. mode is what
 ## the situation gives: 1 advantage, -1 disadvantage; the conditions add their own, a
-## listener charmed by the hero is easier to talk to, and a bard performs by playing.
+## listener charmed by the hero is easier to talk to, and a bard performs by playing. "why": what has hindered it, for the event.
 static func check(m: Node, actor: Actor, skill: String, dc: int, mode := 0, listener: Actor = null) -> Dictionary:
 	var charmed: Array = Grimoire.check_tilt(m, actor, skill)
 	var bonus: int = Skills.bonus(actor.stats, skill) - Ailments.burden(actor) + int(charmed[0]) + (Ranger.hush(m, actor) if skill == "stealth" else 0)
@@ -100,12 +101,13 @@ static func check(m: Node, actor: Actor, skill: String, dc: int, mode := 0, list
 		strong = true
 	var fond: bool = listener != null and skill in Skills.SOCIAL and Ailments.charmed_by(listener, actor)
 	var played: bool = skill == "performance" and Skills.handy(actor.stats, skill) or skill in actor.stats.get("gear", {}).get("eager", [])
-	var face := Kindred.d20(m, actor, mode > 0 or charmed[1] or fond or played or strong and (raging(m, actor) or actor.large_until > m.tick), mode < 0 or charmed[2] or Ailments.weak(m, actor, Skills.LIST[skill][0]))
+	var mail := Mail.rattles(m, actor) if skill == "stealth" else ""
+	var face := Kindred.d20(m, actor, mode > 0 or charmed[1] or fond or played or strong and (raging(m, actor) or actor.large_until > m.tick), mode < 0 or charmed[2] or mail != "" or Ailments.weak(m, actor, Skills.LIST[skill][0]))
 	var last := rescue(m, actor, face, bonus, dc)
 	face = last["face"]
 	bonus += last["extra"]
 	bonus += tactical(m, actor, face + bonus, dc)
-	return {"face": face, "bonus": bonus, "success": face + bonus >= dc}
+	return {"face": face, "bonus": bonus, "success": face + bonus >= dc, "why": {} if mail == "" else {"mail": mail}}
 
 
 ## Tactical Mind: a fighter adds 1d10 to a failed ability check. The use of Second Wind
@@ -836,7 +838,7 @@ static func _hide(m: Node, actor: Actor, with_action := false) -> String:
 	if roll["success"]:
 		actor.hidden = roll["face"] + roll["bonus"] + int(actor.stats.get("gear", {}).get("blur", 0))
 		actor.hide_serial += 1
-	m.emit("hide", {"actor": actor.id, "face": roll["face"], "bonus": roll["bonus"], "dc": C.HIDE_DC, "success": roll["success"]})
+	m.emit("hide", {"actor": actor.id, "face": roll["face"], "bonus": roll["bonus"], "dc": C.HIDE_DC, "success": roll["success"]}.merged(roll["why"]))
 	return ""
 
 

@@ -177,9 +177,9 @@ const WORDS_AFTER := C.TPS
 
 ## Eyes see so many degrees to each side of where the head is turned; how far is `sight` in C.MONSTERS. See sim/senses.gd.
 const SIGHT_SIDE := 60.0
-## From how many metres a hero is heard, whichever way the foe looks: standing, walking, and running, striking or casting
-## aloud. Whoever hides is not heard at all.
-const NOISES := {"still": 1.5, "walk": 4.0, "loud": 9.0}
+## From how many metres a hero is heard, whichever way the foe looks: standing, walking, walking in armour that
+## rattles, and running, striking or casting aloud. Whoever hides is not heard at all.
+const NOISES := {"still": 1.5, "walk": 4.0, "mail": 6.0, "loud": 9.0}
 ## Through a wall, as a part of that.
 const THROUGH_WALL := 0.5
 ## A blow and the words of a spell are in the air for so long.
