@@ -67,7 +67,7 @@ static func use(m: Node, actor: Actor, gift: String, target: Actor, aim: Vector3
 		"bonus":
 			reason = Tempo.bonus_refusal(m, actor)
 		"action":
-			reason = Tempo.main_refusal(m, actor)
+			reason = Tempo.spell_refusal(m, actor) if entry.get("magic", false) else Tempo.main_refusal(m, actor)
 		"attack":
 			reason = Tempo.blow_refusal(m, actor)
 	if reason != "":

@@ -434,8 +434,9 @@ static func _pearl(m: Node, actor: Actor, thing: Dictionary) -> String:
 		return "Сначала настройтесь: надеть"
 	if thing["left"] <= 0:
 		return "Жемчужина отдала силу и погасла до завтра"
-	if not Tempo.main_ready(m, actor):
-		return Tempo.main_refusal(m, actor)
+	var reason: String = Tempo.spell_refusal(m, actor)
+	if reason != "":
+		return reason
 	var full := Stocks.slots_of(actor.kind)
 	for circle: int in [3, 2, 1]:
 		if actor.slots[circle - 1] < full[circle - 1]:

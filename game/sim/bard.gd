@@ -134,7 +134,7 @@ static func mock(m: Node, actor: Actor, target: Actor) -> String:
 
 ## Dissonant Whispers: 3d6, and whoever fails spends the reaction on running away.
 static func whispers(m: Node, actor: Actor, target: Actor, highest: bool) -> String:
-	var reason: String = Tempo.main_refusal(m, actor)
+	var reason: String = Tempo.spell_refusal(m, actor)
 	if reason == "":
 		reason = _reach(m, actor, target, true)
 	if reason != "":
@@ -194,7 +194,7 @@ static func run_from(m: Node, target: Actor, from: Actor, far: float) -> bool:
 
 ## Hypnotic Pattern: a square of nine metres, turned the way the bard looks.
 static func pattern(m: Node, actor: Actor, aim: Vector3) -> String:
-	var reason: String = Tempo.main_refusal(m, actor)
+	var reason: String = Tempo.spell_refusal(m, actor)
 	if reason != "":
 		return reason
 	var slot: Dictionary = m.Powers._slot(m, actor, 3, false)

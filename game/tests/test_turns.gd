@@ -26,6 +26,7 @@ func run(tree: SceneTree) -> void:
 	await _held()
 	await _old_way()
 	await _surge()
+	await _no_magic()
 	await _whole()
 	await _one_shove()
 	await _wonder()
@@ -166,6 +167,72 @@ func _surge() -> void:
 	t.check(Tempo.main_ready(sim, hero), "the extra action waits for a turn")
 	sim.tick += 1
 	t.check(not Tempo.main_ready(sim, hero), "and no longer")
+	_done(sim)
+	t.groups_done += 1
+
+
+## The one more action is not for a spell, whoever casts it: the blood of the fighter or a wand. Everything else is as before.
+func _no_magic() -> void:
+	var words := "Всплеск действий — не для магии, своё действие потрачено: ещё "
+	var seen := {}
+	for origin: String in ["elf:wood", "elf:drow", "gnome:forest", "tiefling:infernal", "tiefling:abyssal", "tiefling:chthonic", "dragonborn:red"]:
+		var sim: Match = await _party([])
+		sim.phase = "lobby"
+		sim.add_hero(1, "fighter", "", "", origin)
+		sim.phase = "running"
+		sim.combat = Combat.NEW
+		sim.tick = 1000
+		var hero: Actor = sim.actors[1]
+		var guard: Actor = sim.actors[GUARD]
+		for gift: String in Kin.gifts(hero.kin, hero.line):
+			var facts: Dictionary = Kin.GIFTS[gift]
+			if facts["cost"] not in ["action", "attack"]:
+				continue
+			var name := "%s, %s" % [origin, gift]
+			var use := func() -> String:
+				return sim.command(1, "kin", {"id": gift, "target": GUARD if facts["aim"] == "foe" else 0, "aim": guard.position + Vector3(0, 1.0, 0)})
+			var surged := func() -> void:
+				_again(sim)
+				hero.surges = 1
+				hero.slot_lock_until = 0
+			# The action is gone, the surge is there.
+			surged.call()
+			t.check(sim.command(1, "withdraw", {}) == "" and sim.command(1, "skill", {"n": 3}) == "", "%s: away, and the surge" % name)
+			var before := [hero.clocks(), hero.kin_used.duplicate(true), hero.temp_hp, hero.conc.duplicate(true), guard.hp]
+			var magic: bool = facts.get("magic", false)
+			var said: String = use.call()
+			var wait := Turns.left(hero.clocks(), Turns.MAGIC, sim.tick)
+			seen[gift] = magic
+			if not magic:
+				t.check(said == "" and hero.extra_until == 0, "%s: a breath is a blow, not a spell: %s" % [name, said])
+				continue
+			t.check(said.begins_with(words) and wait == C.ROUND, "%s: %s" % [name, said])
+			t.check([hero.clocks(), hero.kin_used, hero.temp_hp, hero.conc, guard.hp] == before, "%s: and it costs nothing" % name)
+			t.check(TurnBar.read(hero.state(), sim.tick)[0].slice(1) == [true, 1.0, "· не магия"], "%s: the plate: %s" % [name, TurnBar.read(hero.state(), sim.tick)[0]])
+			t.check(_hit(sim) == "" and hero.extra_until == 0 and hero.blows == 1, "%s: a blow is made with it" % name)
+			# The action of the turn is there: it goes on the spell, the surge waits.
+			surged.call()
+			t.check(sim.command(1, "skill", {"n": 3}) == "", "%s: the surge first" % name)
+			said = use.call()
+			t.check(said == "" and hero.extra_until > sim.tick and hero.attack_ready_at == sim.tick + C.ROUND, "%s: the spell takes the plain action: %s" % [name, said])
+			sim.tick += Turns.PAUSE
+			t.check(use.call().begins_with(words) and _hit(sim) == "", "%s: and the other one is a blow again" % name)
+		_done(sim)
+	var spells := Kin.GIFTS.keys().filter(func(gift: String) -> bool: return Kin.GIFTS[gift]["cost"] == "action" and gift != "hide")
+	t.check(spells.all(func(gift: String) -> bool: return seen.get(gift, false)) and seen["cone"] == false, "every spell of the blood was tried: %s" % seen)
+	# Things: a wand casts, a flask is thrown.
+	var sim := await _fight("fighter")
+	var hero := _again(sim)
+	hero.surges = 1
+	var wand := Gear.add(sim, "wand_missiles", 1)
+	var flask := Gear.add(sim, "acid", 1)
+	sim.command(1, "withdraw", {})
+	sim.command(1, "skill", {"n": 3})
+	var charges: int = wand["left"]
+	var said := sim.command(1, "item", {"do": "use", "id": wand["id"], "target": GUARD})
+	t.check(said.begins_with(words) and wand["left"] == charges and hero.lent == 0, "a wand: %s" % said)
+	t.check(sim.command(1, "item", {"do": "use", "id": flask["id"], "target": GUARD}) == "" and hero.extra_until == 0, "a flask is no magic")
+	t.check(sim.command(1, "item", {"do": "use", "id": wand["id"], "target": GUARD}).begins_with("Действие этого хода уже потрачено: ещё "), "without the surge the words are the plain ones")
 	_done(sim)
 	t.groups_done += 1
 

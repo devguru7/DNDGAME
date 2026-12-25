@@ -197,7 +197,7 @@ static func _lay(m: Node, actor: Actor, target: Actor) -> String:
 
 ## Command, of the five words always "Grovel": down on the ground, and the turn is gone.
 static func _command(m: Node, actor: Actor, target: Actor) -> String:
-	var reason: String = Tempo.main_refusal(m, actor)
+	var reason: String = Tempo.spell_refusal(m, actor)
 	if reason != "":
 		return reason
 	if target == null or not target.is_foe() or not target.in_fight():

@@ -277,7 +277,7 @@ static func bind(m: Node, actor: Actor, target: Actor) -> void:
 
 
 static func _thorns(m: Node, actor: Actor, aim: Vector3) -> String:
-	var reason: String = Tempo.main_refusal(m, actor)
+	var reason: String = Tempo.spell_refusal(m, actor)
 	if reason != "":
 		return reason
 	var slot: Dictionary = m.Powers._slot(m, actor, 2, false)
@@ -327,7 +327,7 @@ static func tread(m: Node, before: Dictionary) -> void:
 # --- the party on the march ------------------------------------------------------
 
 static func _trackless(m: Node, actor: Actor) -> String:
-	var reason: String = Tempo.main_refusal(m, actor)
+	var reason: String = Tempo.spell_refusal(m, actor)
 	if reason != "":
 		return reason
 	var slot: Dictionary = m.Powers._slot(m, actor, 2, false)
@@ -347,7 +347,7 @@ static func hush(m: Node, actor: Actor) -> int:
 
 
 static func _stride(m: Node, actor: Actor, target: Actor) -> String:
-	var reason: String = Tempo.main_refusal(m, actor)
+	var reason: String = Tempo.spell_refusal(m, actor)
 	if reason != "":
 		return reason
 	var ally := target if target != null and not target.is_foe() else actor

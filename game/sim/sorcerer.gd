@@ -134,7 +134,7 @@ static func _plan(m: Node, actor: Actor, spell: String, bonus_action := false) -
 		actor.craft.clear()
 		return {"reason": "Не хватает очков чародейства: приём снят"}
 	var quick := bonus_action or "quickened" in used
-	var reason: String = Tempo.bonus_refusal(m, actor) if quick else Tempo.main_refusal(m, actor)
+	var reason: String = Tempo.bonus_refusal(m, actor) if quick else Tempo.spell_refusal(m, actor)
 	if reason == "":
 		reason = Sorcery.wrong_element(spell, actor.element)
 	if reason != "":
@@ -384,7 +384,7 @@ static func exhale(m: Node, actor: Actor) -> String:
 	var caster := breath_of(m, actor)
 	if caster == null:
 		return "Дыхания дракона на вас нет"
-	var reason: String = Tempo.main_refusal(m, actor)
+	var reason: String = Tempo.spell_refusal(m, actor)
 	if reason != "":
 		return reason
 	Tempo.spend_main(m, actor, C.SORCERER_INTERVAL)

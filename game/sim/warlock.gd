@@ -70,7 +70,7 @@ static func use_gift(m: Node, actor: Actor, gift: String) -> String:
 			actor.wound = Pact.next_of(Pact.HARMS.keys(), actor.wound)
 			return ""
 		"vigor":
-			var reason: String = Tempo.main_refusal(m, actor)
+			var reason: String = Tempo.spell_refusal(m, actor)
 			if reason != "":
 				return reason
 			if actor.temp_hp >= C.VIGOR:
@@ -148,7 +148,7 @@ static func _boon(m: Node, actor: Actor) -> void:
 
 ## Why this spell cannot be cast now, or "". Every slot of the pact is of circle III.
 static func _can_cast(m: Node, actor: Actor, bonus := false) -> String:
-	var reason: String = Tempo.bonus_refusal(m, actor) if bonus else Tempo.main_refusal(m, actor)
+	var reason: String = Tempo.bonus_refusal(m, actor) if bonus else Tempo.spell_refusal(m, actor)
 	return reason if reason != "" else str(m.Powers._slot(m, actor, 1, false)["reason"]).replace("Нет свободных ячеек", "Ячейки договора пусты: их вернёт короткий отдых")
 
 
@@ -504,7 +504,7 @@ static func fading(m: Node, actor: Actor) -> Actor:
 
 
 static func spare(m: Node, actor: Actor, ally: Actor) -> String:
-	var reason: String = Tempo.main_refusal(m, actor)
+	var reason: String = Tempo.spell_refusal(m, actor)
 	if reason != "":
 		return reason
 	Tempo.spend_main(m, actor, C.PRIEST_INTERVAL)

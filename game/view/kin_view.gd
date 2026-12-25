@@ -216,7 +216,7 @@ func key_line(state: Dictionary, tick: float) -> String:
 	if now == "" or state["form"] != "":
 		return ""
 	var cost: String = Kin.GIFTS[now]["cost"]
-	var takes: String = Turns.BONUS if cost == "bonus" else "" if not view._aiming.new_way() else {"action": Turns.ACTION, "attack": Turns.BLOW}.get(cost, "")
+	var takes: String = Turns.BONUS if cost == "bonus" else "" if not view._aiming.new_way() else Turns.MAGIC if Kin.GIFTS[now].get("magic", false) else {"action": Turns.ACTION, "attack": Turns.BLOW}.get(cost, "")
 	return "%s %s%s    " % [Settings.key_name("gift"), Kin.short(now), ("" if takes == "" else view.turn_wait(state, takes, tick)) + (view.hurry_note() if now == "rush" else "")]
 
 

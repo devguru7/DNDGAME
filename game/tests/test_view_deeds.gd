@@ -133,6 +133,10 @@ func _firm(sim: Node, seat: int) -> void:
 	t.check(await _until(func() -> bool: return not told.is_empty()) and not told[0][0] and "\n" + str(told[0][1]) == line.call(), "the server says the same: %s" % [told])
 	sim.actors[seat].blows_until = sim.tick
 	t.check(await _until(func() -> bool: return line.call() == ""), "with the end of the turn it is gone")
+	# With only the action of the surge left, the line of a gift that is a spell waits, a breath does not.
+	var gift := func(more: Dictionary) -> String:
+		return _view._blood.key_line(_view._my_state().merged({"form": "", "attack_ready": 1090, "extra": 1150, "hands": 0, "blows": 0}, true).merged(more, true), 1000)
+	t.check("Снаряд (3.0 с)" in gift.call({"kin": "tiefling", "line": "infernal"}) and " с)" not in gift.call({"kin": "dragonborn", "line": "red"}), "the line of a gift: %s" % gift.call({"kin": "tiefling", "line": "infernal"}))
 	sim.combat = "old"
 	t.rest(sim.actors[seat])
 	await _until(func() -> bool: return not _view._aiming.new_way())

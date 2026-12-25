@@ -97,7 +97,7 @@ func place(shown: Dictionary, id: String, alt: bool, state: Dictionary, aim: Dic
 	if id == "find_familiar" and not all.is_empty() and (alt and _flat(me.position, at) <= Rules.HEEL and foe == 0 or not alt and aim["ally"] == all[0].data["id"]):
 		shown["target"] = all[0].data["id"]
 		view._marker.ring(all[0].position, 0.4, Spellwork.light(id))
-		line = "%s — спрятать за грань мира%s" % [all[0].data["name"], _wait(state, Turns.ACTION)]
+		line = "%s — спрятать за грань мира%s" % [all[0].data["name"], _wait(state, Turns.MAGIC)]
 	elif not all.is_empty() and not _anew(id, all, state, me, foe, at):
 		line = _command(shown, id, all, alt, state, me, aim, at, foe)
 	else:
@@ -147,7 +147,7 @@ func _call(shown: Dictionary, id: String, all: Array, alt: bool, state: Dictiona
 	var tone := Spellwork.light(id, view._tome.pick(state, id))
 	if id == "find_familiar" and state.get("pocket", "") != "":
 		view._marker.ring(me.position, 0.9, tone)
-		return "Вернуть из-за грани: %s%s" % [_name("familiar", state["pocket"]), _wait(state, Turns.ACTION)]
+		return "Вернуть из-за грани: %s%s" % [_name("familiar", state["pocket"]), _wait(state, Turns.MAGIC)]
 	var chosen: String = view._tome.pick_name(id, view._tome.pick(state, id))
 	var line: String = spell["name"] + (" · " + chosen if chosen != "" else "")
 	var circle: int = view._tome._circle(state, id, alt)
@@ -183,7 +183,7 @@ func _call(shown: Dictionary, id: String, all: Array, alt: bool, state: Dictiona
 				line += "\nВстанет: " + ("зомби, " + str(view.figures[found["body"]].data["name"]) if found.has("body") else "скелет с луком")
 			if all.size() >= Table.HORDE:
 				shown["reason"] = "Больше %d мертвецов вам не удержать" % Table.HORDE
-	return line + _wait(state, Turns.ACTION)
+	return line + _wait(state, Turns.MAGIC)
 
 
 ## The words of sim/pets.gd: told and order.

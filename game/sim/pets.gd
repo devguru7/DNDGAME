@@ -90,7 +90,7 @@ static func cast(m: Node, actor: Actor, id: String, data: Dictionary, target: Ac
 			return _pocket(m, actor, mine[0])
 		return told(m, actor, mine, target, aim, bool(data.get("alt", false)))
 	var spell: Dictionary = G.ALL[id]
-	var reason: String = Tempo.main_refusal(m, actor)
+	var reason: String = Tempo.spell_refusal(m, actor)
 	if reason != "":
 		return reason
 	if id == "find_familiar" and actor.pocket != "": # no words are needed to open the pocket
@@ -225,7 +225,7 @@ static func stall(space: PhysicsDirectSpaceState3D, from: Vector3, eye: Vector3,
 
 ## Into the pocket between the worlds, and out of danger.
 static func _pocket(m: Node, actor: Actor, pet: Actor) -> String:
-	var reason: String = Tempo.main_refusal(m, actor)
+	var reason: String = Tempo.spell_refusal(m, actor)
 	if reason != "":
 		return reason
 	m.Grimoire._took(m, actor, "main")

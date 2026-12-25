@@ -83,15 +83,15 @@ const LEGACY := {"infernal": "fire", "abyssal": "poison", "chthonic": "necrotic"
 ## What the gift key does. cost: action, bonus, attack (one blow of the class), none (a
 ## readiness that is switched); times: how often before a long rest, 0 for as often as you
 ## like; circle: a spell, so after the free casting a slot of that circle will do; aim: what
-## has to be pointed at; keep: concentration.
+## has to be pointed at; keep: concentration; magic: the action is a spell, which the surge of a fighter does not give.
 const GIFTS := {
 	"step": {"name": "Туманный шаг", "cost": "bonus", "times": 1, "circle": 2, "aim": "place"},
-	"stride": {"name": "Скороход", "cost": "action", "times": 1, "circle": 1, "aim": "ally"},
-	"trackless": {"name": "Бесследное передвижение", "short": "Тихий шаг", "cost": "action", "times": 1, "circle": 2, "aim": "self", "keep": true},
-	"faerie": {"name": "Волшебный огонь", "cost": "action", "times": 1, "circle": 1, "aim": "place", "keep": true},
-	"darkness": {"name": "Тьма", "cost": "action", "times": 1, "circle": 2, "aim": "place", "keep": true},
+	"stride": {"name": "Скороход", "cost": "action", "magic": true, "times": 1, "circle": 1, "aim": "ally"},
+	"trackless": {"name": "Бесследное передвижение", "short": "Тихий шаг", "cost": "action", "magic": true, "times": 1, "circle": 2, "aim": "self", "keep": true},
+	"faerie": {"name": "Волшебный огонь", "cost": "action", "magic": true, "times": 1, "circle": 1, "aim": "place", "keep": true},
+	"darkness": {"name": "Тьма", "cost": "action", "magic": true, "times": 1, "circle": 2, "aim": "place", "keep": true},
 	"stone_sense": {"name": "Чувство камня", "cost": "bonus", "times": PB, "aim": "self"},
-	"illusion": {"name": "Звук-обманка", "cost": "action", "times": 0, "aim": "place"},
+	"illusion": {"name": "Звук-обманка", "cost": "action", "magic": true, "times": 0, "aim": "place"},
 	"toy": {"name": "Заводная шкатулка", "short": "Шкатулка", "cost": "bonus", "times": 0, "aim": "self"},
 	"jaunt": {"name": "Облачный прыжок", "cost": "bonus", "times": PB, "aim": "place"},
 	"burn": {"name": "Огонь великана", "cost": "none", "times": PB, "aim": "self", "ready": true},
@@ -102,14 +102,14 @@ const GIFTS := {
 	"large": {"name": "Великанский рост", "short": "Рост", "cost": "bonus", "times": 1, "aim": "self"},
 	"hide": {"name": "Спрятаться", "cost": "action", "times": 0, "aim": "self"},
 	"rush": {"name": "Прилив сил", "cost": "bonus", "times": PB, "aim": "self", "brief": true},
-	"fire_bolt": {"name": "Огненный снаряд", "short": "Снаряд", "cost": "action", "times": 0, "aim": "foe", "things": true},
+	"fire_bolt": {"name": "Огненный снаряд", "short": "Снаряд", "cost": "action", "magic": true, "times": 0, "aim": "foe", "things": true},
 	"retort": {"name": "Адское возмездие", "short": "Возмездие", "cost": "none", "times": 1, "circle": 1, "aim": "self", "ready": true},
-	"spray": {"name": "Ядовитые брызги", "cost": "action", "times": 0, "aim": "foe"},
-	"sickness": {"name": "Луч болезни", "cost": "action", "times": 1, "circle": 1, "aim": "foe"},
-	"hold": {"name": "Удержание личности", "short": "Удержание", "cost": "action", "times": 1, "circle": 2, "aim": "foe", "keep": true},
-	"touch": {"name": "Леденящее касание", "cost": "action", "times": 0, "aim": "foe"},
-	"vigor": {"name": "Псевдожизнь", "cost": "action", "times": 1, "circle": 1, "aim": "self"},
-	"enfeeble": {"name": "Луч слабости", "cost": "action", "times": 1, "circle": 2, "aim": "foe", "keep": true},
+	"spray": {"name": "Ядовитые брызги", "cost": "action", "magic": true, "times": 0, "aim": "foe"},
+	"sickness": {"name": "Луч болезни", "cost": "action", "magic": true, "times": 1, "circle": 1, "aim": "foe"},
+	"hold": {"name": "Удержание личности", "short": "Удержание", "cost": "action", "magic": true, "times": 1, "circle": 2, "aim": "foe", "keep": true},
+	"touch": {"name": "Леденящее касание", "cost": "action", "magic": true, "times": 0, "aim": "foe"},
+	"vigor": {"name": "Псевдожизнь", "cost": "action", "magic": true, "times": 1, "circle": 1, "aim": "self"},
+	"enfeeble": {"name": "Луч слабости", "cost": "action", "magic": true, "times": 1, "circle": 2, "aim": "foe", "keep": true},
 	"cone": {"name": "Дыхание конусом", "cost": "attack", "times": PB, "aim": "front", "pool": "breath"},
 	"line": {"name": "Дыхание полосой", "cost": "attack", "times": PB, "aim": "front", "pool": "breath"},
 }

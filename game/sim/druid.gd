@@ -147,7 +147,7 @@ static func maul(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: Str
 
 ## Entangle: roots over a square of six metres; everyone else in it tries to break out.
 static func _entangle(m: Node, actor: Actor, aim: Vector3) -> String:
-	var reason: String = Tempo.main_refusal(m, actor)
+	var reason: String = Tempo.spell_refusal(m, actor)
 	if reason != "":
 		return reason
 	var slot: Dictionary = m.Powers._slot(m, actor, 1, false)
@@ -236,7 +236,7 @@ static func struggle(m: Node, actor: Actor) -> String:
 
 ## Call Lightning: a cloud for ten minutes, the first bolt falls at once.
 static func _storm(m: Node, actor: Actor, aim: Vector3) -> String:
-	var reason: String = Tempo.main_refusal(m, actor)
+	var reason: String = Tempo.spell_refusal(m, actor)
 	if reason != "":
 		return reason
 	var slot: Dictionary = m.Powers._slot(m, actor, 3, false)
@@ -254,7 +254,7 @@ static func _storm(m: Node, actor: Actor, aim: Vector3) -> String:
 
 ## Another bolt from the same cloud: an action, but no slot and no words.
 static func _bolt(m: Node, actor: Actor, aim: Vector3) -> String:
-	var reason: String = Tempo.main_refusal(m, actor)
+	var reason: String = Tempo.spell_refusal(m, actor)
 	if reason != "":
 		return reason
 	var point := _seen_point(m, actor, aim)
@@ -300,7 +300,7 @@ static func in_bolt(point: Vector3, at: Vector3, radius: float) -> bool:
 ## Circle of the Land: a use of Wild Shape becomes thorns for the foes and flowers for the
 ## most wounded companion in the same three metres. The druid chooses, so nobody else suffers.
 static func _lands_aid(m: Node, actor: Actor, aim: Vector3) -> String:
-	var reason: String = Tempo.main_refusal(m, actor)
+	var reason: String = Tempo.spell_refusal(m, actor)
 	if reason != "":
 		return reason
 	if actor.shapes <= 0:
@@ -346,7 +346,7 @@ static func in_gift(center: Vector3, middle: Vector3, radius: float) -> bool:
 
 ## Cure Wounds: an action and a touch, 2d8 for every circle of the slot. A ranger knows it too.
 static func cure_wounds(m: Node, actor: Actor, target: Actor, highest: bool, wisdom := 4, interval := C.DRUID_INTERVAL) -> String:
-	var reason: String = Tempo.main_refusal(m, actor)
+	var reason: String = Tempo.spell_refusal(m, actor)
 	if reason != "":
 		return reason
 	var ally := target if target != null and not target.is_foe() else actor

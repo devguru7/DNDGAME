@@ -283,7 +283,7 @@ func place(shown: Dictionary, number: int, alt: bool, aim: Dictionary, yaw: floa
 		line += " · " + pick_name(id, pick(state, id))
 	if not again and spell.get("keep", false) and state["conc"] != "":
 		line += " · сменит: " + view.conc_name(state["conc"])
-	var wait := Turns.left(state, Turns.BONUS if (spell["again"] if again else spell.get("time", "main")) == "bonus" else Turns.ACTION, view._estimated_tick()) / C.TPS
+	var wait := Turns.left(state, Turns.BONUS if (spell["again"] if again else spell.get("time", "main")) == "bonus" else Turns.MAGIC, view._estimated_tick()) / C.TPS
 	if wait > 0.05 and not (again and spell["again"] == "free"):
 		line += " · через %.1f с" % wait
 	shown["note"] = line + ("" if shown["note"] == "" else "\n" + str(shown["note"]))

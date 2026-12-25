@@ -540,7 +540,7 @@ static func _grapple(m: Node, actor: Actor, target: Actor) -> String:
 
 ## Three darts of 1d4+1 and one more for every higher circle. They cannot miss.
 static func _missiles(m: Node, actor: Actor, target: Actor, highest: bool) -> String:
-	var reason := Tempo.main_refusal(m, actor)
+	var reason := Tempo.spell_refusal(m, actor)
 	if reason != "":
 		return reason
 	if target == null or not target.is_foe() or not target.in_fight():
@@ -594,7 +594,7 @@ static func cunning_strike(m: Node, actor: Actor, target: Actor, trick: String) 
 
 ## Channel Divinity. Light mends a friend or burns a foe for 1d8+4.
 static func _divine_spark(m: Node, actor: Actor, target: Actor) -> String:
-	var reason := Tempo.main_refusal(m, actor)
+	var reason := Tempo.spell_refusal(m, actor)
 	if reason != "":
 		return reason
 	if actor.sparks <= 0:
@@ -700,7 +700,7 @@ static func _surge(m: Node, actor: Actor) -> String:
 
 
 static func _fireball(m: Node, actor: Actor, aim: Vector3) -> String:
-	var reason := Tempo.main_refusal(m, actor)
+	var reason := Tempo.spell_refusal(m, actor)
 	if reason != "":
 		return reason
 	var slot := _slot(m, actor, 3, false)
@@ -773,7 +773,7 @@ static func _misty_step(m: Node, actor: Actor, aim: Vector3, exact := false) -> 
 
 
 static func _ice(m: Node, actor: Actor) -> String:
-	var reason := Tempo.main_refusal(m, actor)
+	var reason := Tempo.spell_refusal(m, actor)
 	if reason != "":
 		return reason
 	var slot := _slot(m, actor, 2, false)
@@ -873,7 +873,7 @@ static func _healing_word(m: Node, actor: Actor, target: Actor, highest: bool) -
 
 ## The aimed ally first, then the priest, then whoever stands nearest.
 static func _bless(m: Node, actor: Actor, target: Actor, highest: bool) -> String:
-	var reason := Tempo.main_refusal(m, actor)
+	var reason := Tempo.spell_refusal(m, actor)
 	if reason != "":
 		return reason
 	var slot := _slot(m, actor, 1, highest)

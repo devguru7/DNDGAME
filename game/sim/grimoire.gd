@@ -153,7 +153,7 @@ static func cast(m: Node, actor: Actor, id: String, data: Dictionary) -> String:
 		return _again(m, actor, held, target, aim, data)
 	if not spell.get("mute", false) and hushed(m, actor):
 		return HUSHED
-	var reason: String = Tempo.bonus_refusal(m, actor) if spell.get("time", "main") == "bonus" else Tempo.main_refusal(m, actor)
+	var reason: String = Tempo.bonus_refusal(m, actor) if spell.get("time", "main") == "bonus" else Tempo.spell_refusal(m, actor)
 	if reason != "":
 		return reason
 	var circle := 0
@@ -835,7 +835,7 @@ static func _again(m: Node, actor: Actor, charm: Dictionary, target: Actor, aim:
 	var id: String = charm["id"]
 	var spell: Dictionary = G.ALL[id]
 	var cost: String = spell["again"]
-	var reason: String = Tempo.bonus_refusal(m, actor) if cost == "bonus" else (Tempo.main_refusal(m, actor) if cost == "main" else "")
+	var reason: String = Tempo.bonus_refusal(m, actor) if cost == "bonus" else (Tempo.spell_refusal(m, actor) if cost == "main" else "")
 	if reason != "":
 		return reason
 	if cost == "free" and m.tick < int(charm["left"]):

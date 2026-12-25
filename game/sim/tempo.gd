@@ -56,14 +56,25 @@ static func blow_left(m: Node, actor: Actor) -> int:
 	return int(Turns.left(actor.clocks(), Turns.BLOW, m.tick))
 
 
+## The whole action, when it is for a spell or for a thing that casts one.
+static func spell_left(m: Node, actor: Actor) -> int:
+	return int(Turns.left(actor.clocks(), Turns.MAGIC, m.tick))
+
+
 ## How long until the left button does something: for some it is a blow, for others a spell and the whole action.
 static func button_left(m: Node, actor: Actor) -> int:
-	return blow_left(m, actor) if _blows(actor) > 0 else main_left(m, actor)
+	return blow_left(m, actor) if _blows(actor) > 0 else spell_left(m, actor)
 
 
 ## What to tell the player whose action is not ready, "" when it is.
 static func main_refusal(m: Node, actor: Actor) -> String:
 	return _refusal(m, actor, main_left(m, actor), "Действие ещё не восстановилось", "Действие этого хода уже потрачено")
+
+
+static func spell_refusal(m: Node, actor: Actor) -> String:
+	var wait := spell_left(m, actor)
+	var spent := "Действие этого хода уже потрачено" if wait == main_left(m, actor) else "Всплеск действий — не для магии, своё действие потрачено"
+	return _refusal(m, actor, wait, "Действие ещё не восстановилось", spent)
 
 
 ## old: what the old way calls it.
@@ -80,7 +91,7 @@ static func shove_refusal(m: Node, actor: Actor) -> String:
 static func button_refusal(m: Node, actor: Actor) -> String:
 	if not by_turns(m, actor):
 		return "" if main_ready(m, actor) else "Атака ещё не восстановилась"
-	return blow_refusal(m, actor) if _blows(actor) > 0 else main_refusal(m, actor)
+	return blow_refusal(m, actor) if _blows(actor) > 0 else spell_refusal(m, actor)
 
 
 static func bonus_refusal(m: Node, actor: Actor) -> String:
@@ -99,6 +110,7 @@ static func _refusal(m: Node, actor: Actor, wait: int, old: String, turn: String
 # --- a deed is paid for ----------------------------------------------------------
 
 ## A whole action. ticks: until the next one, where there are no turns.
+## A spell asks spell_refusal first, so it never comes here for the one more action of the surge.
 static func spend_main(m: Node, actor: Actor, ticks: int) -> void:
 	if by_turns(m, actor):
 		_take_action(m, actor)
@@ -182,7 +194,7 @@ static func hurry_main(m: Node, actor: Actor, ticks := 0) -> void:
 	actor.hands_at = mini(actor.hands_at, m.tick + ticks)
 
 
-## One more action, for so long as a turn lasts. Where there are no turns the action comes back at once instead.
+## One more action, for anything but a spell, for so long as a turn lasts. Where there are no turns the action comes back at once instead.
 static func one_more_action(m: Node, actor: Actor) -> void:
 	if by_turns(m, actor):
 		actor.extra_until = m.tick + C.ROUND

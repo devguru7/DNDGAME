@@ -39,7 +39,7 @@ static func read(state: Dictionary, tick: float) -> Array:
 			elif on and Turns.by_button(state) > 1:
 				note = "· ударов %d" % Turns.by_button(state)
 			if state.get("extra", 0) > tick:
-				note = "· ещё одно" if begun == 0 and state["attack_ready"] > tick else note + " +1"
+				note = "· не магия" if begun == 0 and state["attack_ready"] > tick else note + " +1"
 		out.append([what, on, clampf(1.0 - wait / C.ROUND, 0.0, 1.0), note])
 	return out
 

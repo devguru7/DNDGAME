@@ -7,12 +7,13 @@ extends RefCounted
 ## clocks: Actor.clocks(), which is also in the snapshot of every body. "attack_ready", "bonus_ready", "reaction_ready": the tick
 ## each is back at. Of a hero in the new way, and only when there is something to tell: "hands", the tick the next blow may begin
 ## at; "blows", what is left of an Attack action begun, good until "blows_until", "shoved" when a shove was among those made;
-## "extra", until when one more action is there.
+## "extra", until when one more action is there, not for magic.
 
 const C := preload("res://core/config.gd")
 const Forms := preload("res://core/forms.gd")
 
 const ACTION := "action" # a whole one
+const MAGIC := "magic" # a whole one for a spell: the one more there is of the surge will not do
 const BLOW := "blow" # one blow of the Attack action, the first or one that is left of it
 const BONUS := "bonus"
 const REACTION := "reaction"
@@ -28,7 +29,7 @@ static func left(clocks: Dictionary, what: String, tick: float) -> float:
 		REACTION:
 			return maxf(clocks["reaction_ready"] - tick, 0.0)
 	var hands := maxf(clocks.get("hands", 0) - tick, 0.0)
-	if what == BLOW and blows(clocks, tick + hands) > 0 or clocks.get("extra", 0) > tick + hands:
+	if what == BLOW and blows(clocks, tick + hands) > 0 or what != MAGIC and clocks.get("extra", 0) > tick + hands:
 		return hands
 	return maxf(clocks["attack_ready"] - tick, hands)
 
@@ -58,4 +59,4 @@ static func by_button(state: Dictionary) -> int:
 
 
 static func button(state: Dictionary) -> String:
-	return BLOW if by_button(state) > 0 else ACTION
+	return BLOW if by_button(state) > 0 else MAGIC

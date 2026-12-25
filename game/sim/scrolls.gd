@@ -98,7 +98,7 @@ static func hasted(m: Node, actor: Actor) -> bool:
 
 
 static func _haste(m: Node, actor: Actor, target: Actor, only_ask: bool) -> String:
-	var reason: String = Tempo.main_refusal(m, actor)
+	var reason: String = Tempo.spell_refusal(m, actor)
 	if reason != "":
 		return reason
 	var ally := target if target != null and target.is_hero() and target.in_fight() else actor
@@ -163,7 +163,7 @@ static func fresh_dead(m: Node, actor: Actor) -> Actor:
 
 
 static func _revivify(m: Node, actor: Actor, only_ask: bool) -> String:
-	var reason: String = Tempo.main_refusal(m, actor)
+	var reason: String = Tempo.spell_refusal(m, actor)
 	if reason != "":
 		return reason
 	var fallen := fresh_dead(m, actor)
