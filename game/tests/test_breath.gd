@@ -25,8 +25,9 @@ func run(tree: SceneTree) -> void:
 	sim.get_parent().queue_free()
 	for kind: String in HURRIES:
 		await _hurries(kind)
-	for kind: String in C.HEROES:
-		await _a_minute(kind)
+	var all: Array = C.HEROES.keys()
+	for i in range(0, all.size(), 4):
+		await _a_minute(all.slice(i, i + 4))
 	t.groups_done += 1
 
 
@@ -232,43 +233,49 @@ func _foreseen(sim: Match) -> void:
 
 # --- the dashes of a bonus action ----------------------------------------------------
 
-func _with(kind: String) -> Match:
+func _with(kind: String, others := []) -> Match:
 	var world := SubViewport.new()
 	world.own_world_3d = true
 	world.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	t.root.add_child(world)
 	var sim := Match.new()
 	world.add_child(sim)
-	sim.add_hero(HERO, kind, "", "", "orc:" if kind == "fighter" else "")
+	_joins(sim, HERO, kind)
+	for i in others.size():
+		_joins(sim, HERO + 1 + i, others[i])
 	await t.physics_frame
 	await t.physics_frame
 	sim.game_master("combat", {"value": Combat.NEW})
 	sim.game_master("start", {"scene": "yard"})
-	sim.actors[HERO].asks = false
+	for id in range(HERO, HERO + 1 + others.size()):
+		sim.actors[id].asks = false
 	return sim
 
 
-func _hurry(sim: Match, again := false) -> String:
-	match HURRIES.get(sim.actors[HERO].kind, ""):
+func _joins(sim: Match, id: int, kind: String) -> void:
+	sim.add_hero(id, kind, "", "", "orc:" if kind == "fighter" else "")
+	sim.actors[id].studied.append("expeditious_retreat")
+
+
+func _hurry(sim: Match, again := false, id := HERO) -> String:
+	match HURRIES.get(sim.actors[id].kind, ""):
 		"cunning":
-			return sim.command(HERO, "skill", {"n": 2, "alt": true, "aim": Vector3.ZERO, "target": 0})
+			return sim.command(id, "skill", {"n": 2, "alt": true, "aim": Vector3.ZERO, "target": 0})
 		"wind_step":
-			return sim.command(HERO, "skill", {"n": 2, "alt": false, "aim": Vector3.ZERO, "target": 0})
+			return sim.command(id, "skill", {"n": 2, "alt": false, "aim": Vector3.ZERO, "target": 0})
 		"rush":
-			return sim.command(HERO, "kin", {"id": "rush", "target": 0, "aim": Vector3.ZERO})
+			return sim.command(id, "kin", {"id": "rush", "target": 0, "aim": Vector3.ZERO})
 		"expeditious_retreat":
 			if not again:
 				sim.charms.clear()
-				sim.actors[HERO].conc = {}
-			return sim.command(HERO, "spell", {"id": "expeditious_retreat", "target": 0, "aim": Vector3.ZERO})
+				sim.actors[id].conc = {}
+			return sim.command(id, "spell", {"id": "expeditious_retreat", "target": 0, "aim": Vector3.ZERO})
 	return "Рывка нет"
 
 
 func _hurries(kind: String) -> void:
 	var sim := await _with(kind)
 	var hero := _alert(sim)
-	if kind == "wizard":
-		hero.studied.append("expeditious_retreat")
 	var own := hero.base_speed / C.WALK_SPEED
 	var name: String = HURRIES[kind]
 	var purse := func() -> Array: return [hero.bonus_ready_at, hero.kin_used.duplicate(), hero.slots.duplicate(), hero.poise, hero.fresh_at, hero.temp_hp, hero.dash_until]
@@ -307,25 +314,37 @@ func _hurries(kind: String) -> void:
 
 ## Everything a player can press to get away in a minute while the action is kept for a bow: on open ground nobody with an ordinary
 ## walk makes more than 5.7 m/s with a dash for a bonus action and 5.0 without one; others as many times their own walk.
-func _a_minute(kind: String) -> void:
-	var sim := await _with(kind)
-	var hero: Actor = sim.actors[HERO]
-	hero.studied.append("expeditious_retreat")
-	for way: String in ["run", "roll"] + (["hurry"] if kind in HURRIES else []):
+func _a_minute(kinds: Array) -> void:
+	var sim := await _with(kinds[0], kinds.slice(1))
+	for way: String in ["run", "roll", "hurry"]:
 		_alert(sim)
-		var gone := 0.0
+		var gone := {}
+		for id: int in range(HERO, HERO + kinds.size()):
+			var hero: Actor = sim.actors[id]
+			hero.fresh_at = 0
+			hero.winded = false
+			hero.dash_until = 0
+			hero.dodge_until = 0
+			hero.dash_short = false
+			hero.bonus_ready_at = 0
+			gone[id] = 0.0
 		for i in SPAN:
-			hero.position = HOME
-			hero.kin_used.clear()
-			sim.set_input(HERO, Vector2(0, 1), 0.0, true)
-			if way == "hurry" and hero.bonus_ready_at <= sim.tick:
-				_hurry(sim, true)
-			if way == "roll" and hero.dodge_until < sim.tick:
-				sim.command(HERO, "dodge", {"dir": Vector2(0, 1)})
+			for id: int in gone:
+				var hero: Actor = sim.actors[id]
+				hero.position = HOME + Vector3(0, 0, -1.5 * (id - HERO))
+				hero.kin_used.clear()
+				sim.set_input(id, Vector2(0, 1), 0.0, true)
+				if way == "hurry" and hero.bonus_ready_at <= sim.tick:
+					_hurry(sim, true, id)
+				if way == "roll" and hero.dodge_until < sim.tick:
+					sim.command(id, "dodge", {"dir": Vector2(0, 1)})
 			sim.step()
-			gone += hero.flat_distance(HOME)
-		var pace := gone * C.TPS / SPAN / hero.base_speed * C.WALK_SPEED
-		var limits := [5.4, 5.7] if way == "hurry" else [4.7, 5.0]
-		t.check(pace > limits[0] and pace <= limits[1], "%s, %s: %.2f m/s in the mean of a minute" % [kind, way, pace])
+			for id: int in gone:
+				gone[id] += sim.actors[id].flat_distance(HOME + Vector3(0, 0, -1.5 * (id - HERO)))
+		for id: int in gone:
+			var hero: Actor = sim.actors[id]
+			var pace: float = gone[id] * C.TPS / SPAN / hero.base_speed * C.WALK_SPEED
+			var limits := [5.4, 5.7] if way == "hurry" and hero.kind in HURRIES else [4.7, 5.0]
+			t.check(pace > limits[0] and pace <= limits[1], "%s, %s: %.2f m/s in the mean of a minute" % [hero.kind, way, pace])
 	sim.get_parent().queue_free()
 	t.groups_done += 1

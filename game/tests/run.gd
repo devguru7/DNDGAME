@@ -8,12 +8,14 @@ extends SceneTree
 ## Loaded at run time: a script that does not compile must fail the run, not hang it.
 ## From the quickest to the slowest by the last full run, which starts them from the end: a long
 ## suite begun late would keep the whole run waiting. The run prints the seconds of each.
-const SUITES := ["test_foes", "test_lag", "test_tempo", "test_moves", "test_blows", "test_threats", "test_roll", "test_breath", "test_stance", "test_combat", "test_quick", "test_conditions", "test_shots", "test_block", "test_round", "test_wonders", "test_abilities", "test_monk", "test_finale", "test_controls", "test_their_arrows", "test_reactions", "test_paladin", "test_ranger", "test_arms", "test_sorcerer", "test_pets", "test_gear", "test_warlock", "test_save", "test_heroes", "test_unaimed", "test_sim", "test_flight", "test_past", "test_stocks", "test_looks", "test_kin", "test_barbarian", "test_chase", "test_hand", "test_grimoire", "test_view_wonders", "test_bard", "test_turns", "test_answers", "test_guise", "test_situations", "test_reach", "test_keyed", "test_view_deeds", "test_druid", "test_view_grimoire", "test_view_pets", "test_view_block", "test_inputs", "test_view_roll", "test_view_stance", "test_view_answers", "test_view_past", "test_view_keyed", "test_window", "test_regressions", "test_view_chase", "test_view_gear", "test_gifts", "test_mission", "test_view_flight", "test_view", "test_view_hand", "test_view_lag", "test_view_more", "test_processes", "test_view_charms_more", "test_view_charms", "test_net", "test_view_lists", "test_practice_more", "test_practice", "test_view_beast", "test_voice"]
+const SUITES := ["test_foes", "test_shots", "test_threats", "test_tempo", "test_blows", "test_conditions", "test_stocks", "test_moves", "test_monk", "test_roll", "test_finale", "test_stance", "test_wonders", "test_their_arrows", "test_combat", "test_round", "test_reactions", "test_paladin", "test_block", "test_sorcerer", "test_pets", "test_ranger", "test_controls", "test_arms", "test_lag", "test_gear", "test_unaimed", "test_abilities", "test_warlock", "test_save", "test_past", "test_quick", "test_flight", "test_breath", "test_view_stance", "test_sim", "test_chase", "test_barbarian", "test_view_block", "test_view_answers", "test_kin", "test_heroes", "test_hand", "test_answers", "test_view_wonders", "test_looks", "test_bard", "test_turns", "test_guise", "test_reach", "test_situations", "test_view_chase", "test_keyed", "test_view_deeds", "test_grimoire", "test_druid", "test_view_pets", "test_view_keyed", "test_window", "test_view_grimoire", "test_view_gear", "test_gifts", "test_view_roll", "test_inputs", "test_view_past", "test_view_flight", "test_mission", "test_view", "test_regressions", "test_view_more", "test_view_lists", "test_practice", "test_view_charms_more", "test_view_hand", "test_view_lag", "test_practice_more", "test_view_beast", "test_processes", "test_view_charms", "test_net", "test_voice"]
 
 ## So many of the first ones, the quick, go several to a process: starting the engine and reading the
 ## game takes two seconds of a core, as long as many of them last.
 const QUICK := 35
 const TOGETHER := 5
+## Said to such a process: the game itself is compiled by the one that started it.
+const PART := "part"
 
 ## A script error anywhere fails the run, even inside a signal handler.
 class Watch extends Logger:
@@ -28,7 +30,7 @@ var checks := 0
 var failures := 0
 # A script error silently aborts a test group, so every group has to report its end.
 var groups_done := 0
-const GROUPS := 598
+const GROUPS := 589
 
 
 func check(condition: bool, label: String) -> void:
@@ -60,20 +62,24 @@ func _run() -> void:
 		if argument.begins_with("only="):
 			only = argument.trim_prefix("only=").split(",")
 	# Nothing is worth running if something does not compile; stop at once. The whole run looks at
-	# every suite before it starts one, a part only at its own: compiling all of them takes seven
-	# seconds of a core, and fifty processes doing that over again were half of the whole run.
-	var paths: Array[String] = ["res://main.gd", "res://sim/match.gd", "res://net/server.gd", "res://view/game_view.gd"]
+	# everything while the first suites are already going, a part of it only at its own suites: compiling
+	# all of them takes a core for a dozen seconds, and the whole game two, fifty processes over.
+	var paths: Array[String] = []
+	if PART not in OS.get_cmdline_user_args():
+		paths.assign(["res://main.gd", "res://sim/match.gd", "res://net/server.gd", "res://view/game_view.gd"])
 	for suite: String in SUITES:
 		if only.is_empty() or suite in only:
 			paths.append("res://tests/%s.gd" % suite)
-	for path in paths:
-		var script := load(path) as GDScript
-		if script == null or not script.can_instantiate():
-			printerr("FAIL " + path + " does not compile")
+	var apart := only.is_empty() and "serial" not in OS.get_cmdline_user_args()
+	if not apart:
+		for path in paths:
+			if not _compiles(path):
+				quit(1)
+				return
+	if apart:
+		if not await _apart(paths):
 			quit(1)
 			return
-	if only.is_empty() and "serial" not in OS.get_cmdline_user_args():
-		await _apart()
 		_verdict()
 		return
 	for suite: String in SUITES:
@@ -90,8 +96,17 @@ func _run() -> void:
 	_verdict()
 
 
+func _compiles(path: String) -> bool:
+	var script := load(path) as GDScript
+	if script != null and script.can_instantiate():
+		return true
+	printerr("FAIL " + path + " does not compile")
+	return false
+
+
 ## The suites in processes of their own; the output is repeated here and the counts are added up.
-func _apart() -> void:
+## Meanwhile everything in `paths` is compiled here. Returns false if something of it does not: then nothing goes on.
+func _apart(paths: Array[String]) -> bool:
 	var waiting: Array[PackedStringArray] = []
 	for i in range(0, QUICK, TOGETHER):
 		waiting.append(PackedStringArray(SUITES.slice(i, mini(i + TOGETHER, QUICK))))
@@ -102,14 +117,20 @@ func _apart() -> void:
 	var seats := clampi(OS.get_processor_count() * 3, 4, 12) # they mostly wait: a third of a core each
 	var line := RegEx.create_from_string("PART (\\S+) checks=(\\d+) failures=(\\d+) script_errors=(\\d+) groups=(\\d+) seconds=(\\S+)")
 	var complaint := RegEx.create_from_string("(?m)^(SCRIPT ERROR|ERROR|Parse Error):.*$")
-	while not waiting.is_empty() or not running.is_empty():
+	while not waiting.is_empty() or not running.is_empty() or not paths.is_empty():
 		while running.size() < seats and not waiting.is_empty():
 			var suites: PackedStringArray = waiting.pop_front()
 			var log_file := OS.get_user_data_dir().path_join("run-%d-%s.log" % [OS.get_process_id(), suites[0]])
 			var id := OS.create_process(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"),
-				"--log-file", log_file, "--script", "res://tests/run.gd", "--", "only=" + ",".join(suites)])
+				"--log-file", log_file, "--script", "res://tests/run.gd", "--", "only=" + ",".join(suites), PART])
 			running[id] = [suites, log_file]
-		await create_timer(0.1).timeout
+		if paths.is_empty():
+			await create_timer(0.1).timeout
+		elif not _compiles(paths.pop_front()):
+			for id: int in running:
+				OS.kill(id)
+				DirAccess.remove_absolute(running[id][1])
+			return false
 		for id: int in running.keys():
 			if OS.is_process_running(id):
 				continue
@@ -135,6 +156,7 @@ func _apart() -> void:
 				watch.script_errors += int(found.get_string(4))
 				groups_done += int(found.get_string(5))
 			running.erase(id)
+	return true
 
 
 func _verdict() -> void:
