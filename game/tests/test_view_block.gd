@@ -80,7 +80,7 @@ func _in_time(hero: Node) -> void:
 		t.check(await _until(func() -> bool: return _bar().visible, 60) and _bar().word == "ПКМ в конце полосы" and _bar().left > _bar().wide, "the strip comes with the arm: '%s', %.2f s left" % [_bar().word, _bar().left])
 		t.check(is_equal_approx(_bar().wide, Hand.block_window(7)), "and knows the window of this hero: %.2f" % _bar().wide)
 		t.check(await _until(func() -> bool: return _bar().word == "ПКМ!", 60), "then says when")
-		t.check(_bar().left <= _bar().wide + 0.01, "at %.2f s of %.2f" % [_bar().left, _bar().wide])
+		t.check(_bar().left <= _bar().wide - Hand.SCREEN_AHEAD / C.TPS + 0.001, "at %.2f s of %.2f" % [_bar().left, _bar().wide])
 		_click(MOUSE_BUTTON_RIGHT)
 		t.check(_view.figures[hero.id]._motion.playing() == "guard", "the shield is up on the press")
 		_click(MOUSE_BUTTON_RIGHT, false)

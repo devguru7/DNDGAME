@@ -34,7 +34,7 @@ func press(tick: float) -> void:
 
 ## Whether what comes at this tick will go past: the player has just rolled.
 func slips(comes: float) -> bool:
-	return Hand.meets(_rolled, comes, Hand.ROLL_SAFE)
+	return Hand.promised(_rolled, comes, Hand.ROLL_SAFE)
 
 
 ## tick: that of the blows. fresh: see Hand.breath, with what the server has not told of yet, reckoned at `now`.

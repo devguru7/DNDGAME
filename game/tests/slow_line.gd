@@ -131,7 +131,8 @@ func _table() -> void:
 	for kind: String in PLAYERS:
 		children.append(_child("res://tests/slow_line.gd", kind + ".log", ["class=" + kind, "port=%d" % relay, "told=" + _base + "what", "log=" + _base + kind]))
 	var sim: Node = _server.sim
-	var here := await _until(func() -> bool: return sim.actors.size() >= PLAYERS.size() and _server.roster().all(func(row: Dictionary) -> bool: return row["ping"] > 0), 30.0)
+	# By name: the guard of the yard is there before anybody has come.
+	var here := await _until(func() -> bool: return range(PLAYERS.size()).all(func(i: int) -> bool: return _hero(i) != null) and _server.roster().all(func(row: Dictionary) -> bool: return row["ping"] > 0), 30.0)
 	check(here, "both players are at the table")
 	if here:
 		sim.game_master("combat", {"value": Combat.NEW})

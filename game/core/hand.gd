@@ -132,6 +132,9 @@ const LOOK_BACK := 6
 const REMEMBERED := 15
 ## What is over it on a slow line the screen makes up for: it leads the foes on the way they go, by no more than so many ticks.
 const AHEAD_MOST := 3.0
+## A server that has stumbled for a moment is behind the clock of the screen, and it believes no press to be made later
+## than now. So a strip says "now" by so many ticks later than the time for it begins, see `promised`.
+const SCREEN_AHEAD := 1.0
 ## Whoever goes further than this in a tick has not walked there: a shove, not a step. In metres.
 const STEP_MOST := 0.7
 
@@ -368,6 +371,11 @@ static func block_window(bonus: float) -> float:
 ## Whether a block raised at this moment meets a blow that comes at that one. Both in ticks, wide in seconds.
 static func meets(pressed: float, comes: float, wide: float) -> bool:
 	return pressed <= comes and comes - pressed <= wide * C.TPS + 0.001
+
+
+## What a screen says of it: never sooner than the server would agree.
+static func promised(pressed: float, comes: float, wide: float) -> bool:
+	return meets(pressed, comes, wide - SCREEN_AHEAD / C.TPS)
 
 
 ## The way there and back in ticks, 0 when there is nothing to speak of. msec: as the server has measured it.

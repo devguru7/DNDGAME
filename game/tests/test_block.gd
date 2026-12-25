@@ -33,6 +33,12 @@ func _reckoning() -> void:
 		t.check(is_equal_approx(Hand.block_window(bonus), WINDOWS[bonus]), "%+d: %.4f s" % [bonus, Hand.block_window(bonus)])
 		var wide: float = WINDOWS[bonus] * C.TPS
 		t.check(Hand.meets(100.0, 100.0, WINDOWS[bonus]) and Hand.meets(100.0 - wide, 100.0, WINDOWS[bonus]) and not Hand.meets(100.0 - wide - 0.02, 100.0, WINDOWS[bonus]) and not Hand.meets(100.01, 100.0, WINDOWS[bonus]), "%+d: both ends of it" % bonus)
+		# The first moment the screen says "now", whatever part of a tick its clock is in, with the server a whole tick behind it.
+		for part in 10:
+			var now := 80.0 + part * 0.1
+			while not Hand.promised(now, 100.0, WINDOWS[bonus]):
+				now += 0.1
+			t.check(now <= 100.0 and Hand.meets(Hand.believed(now, floori(now) - 1, 0.0), 100.0, WINDOWS[bonus]), "%+d: the server agrees with the strip at %.1f" % [bonus, now])
 	t.check(is_equal_approx(Hand.block_window(7.5), 0.3375), "a blessing is not a whole number")
 	for case: Array in [[{"kept": true}, "удар отбит"], [{"kept": false, "why": "", "early": 0.234}, "Блок не помог: рано на 0,23 с"], [{"kept": false, "why": "turn", "early": 0.0}, "Блок не помог: повернитесь к врагу"]]:
 		t.check(HandView.blocked(case[0]) == case[1], HandView.blocked(case[0]))
