@@ -80,7 +80,7 @@ func _bird(port: int) -> void:
 	t.check("Приказ: сова" in _view._hud._abilities.text and "Поиск фамильяра" not in _view._hud._abilities.text, "the key has a new name: " + _view._hud._abilities.text)
 	t.check("Сова  1/1 · рядом" in "\n".join(_view._pets.resources(_view.hero(), _view._estimated_tick())), "and the panel tells how it is")
 	var figure: Node = _view.figures[bird]
-	await _until(func() -> bool: return figure.away_from_perch() < 0.1 and not figure.aloft)
+	await _until(func() -> bool: return figure._air != Vector3.INF and figure.away_from_perch() < 0.1 and not figure.aloft) # it is drawn from its first frame on
 	t.check(not figure.aloft and figure._air.y > hero.position.y + 1.2 and _view.figures[me].position.distance_to(figure._air) < 1.8, "it sits on the shoulder, not on the floor: %s" % [figure._air])
 	await _point_at(figure._air)
 	t.check(_view._aim["ally"] != bird, "and is not aimed at by accident")

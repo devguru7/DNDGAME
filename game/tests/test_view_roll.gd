@@ -86,7 +86,7 @@ func _saves(hero: Node) -> void:
 		_client._last_message = {}
 		_space(true)
 		var sent: Dictionary = _client._last_message
-		t.check(sent.get("kind", "") == "dodge" and absf(sent["data"]["moment"] - _view._estimated_tick()) < 0.01, "it is sent as the key goes down: %s" % sent)
+		t.check(sent.get("kind", "") == "dodge" and absf(sent["data"]["moment"] - _view._blow_tick()) < 0.01, "it is sent as the key goes down, with the tick of the strip: %s" % sent) # a busy machine measures a slow line even here
 		_space(false)
 		await t.process_frame
 		await t.process_frame

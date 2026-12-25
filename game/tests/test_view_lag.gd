@@ -2,6 +2,8 @@ extends "res://tests/test_view_answers.gd"
 ## A real window 150 ms away from the server each way, through tests/udp_proxy.gd: what is pressed by the strips on the
 ## screen in the middle of their time is in time on the server. In one room the strips are where they were.
 
+var _asked_in := {} # question -> the first snapshot with it
+
 
 func run(tree: SceneTree) -> void:
 	t = tree
@@ -61,6 +63,9 @@ func _two_players() -> void:
 func _in_the_middle(hero: Node) -> void:
 	var sim: Node = _server.sim
 	t.check(sim.lags.get(hero.seat, 0.0) > 9.0 and Hand.hold(sim.lags[hero.seat]) == Hand.HOLD_MOST, "it is measured, by nobody's word: %s" % [sim.lags])
+	_client.snapshot_received.connect(func(snap: Dictionary) -> void:
+		if not snap.get("ask", {}).is_empty() and not _asked_in.has(snap["ask"]["id"]):
+			_asked_in[snap["ask"]["id"]] = snap)
 	for what: String in ["block", "roll", "answer", "block", "roll", "answer"]:
 		_put(hero.id, Vector3(-1, 0, 6), Vector3(5, 0, 6))
 		await _frames(12)
@@ -83,7 +88,7 @@ func _in_the_middle(hero: Node) -> void:
 				hero.pinned_until = sim.tick + 9999 # only the moment saves; a roll goes through it
 				_view._controls.dodge()
 		else:
-			t.check(await _until(func() -> bool: return _question().visible, 120) and _question().left > 0.45, "there is time to answer: %.2f" % _question().left)
+			await _time_to_answer(comes)
 			await _until(func() -> bool: return _question().left < 0.25, 60)
 			_tap_r()
 			_tap_r(false)
@@ -100,6 +105,21 @@ func _in_the_middle(hero: Node) -> void:
 			t.check(hero.hp == 200 and _told("attack").is_empty() and _told("blocked" if what == "block" else "slipped").size() >= 1, "%s by the strip: %d, %s" % [what, hero.hp, _heard.map(func(event: Dictionary) -> String: return event["kind"])])
 			t.check(not flashed and hero.slots[0] == 4, "%s: and nothing is asked" % what)
 	t.groups_done += 1
+
+
+## How long the question is on the screen, reckoned in the ticks of the server: a machine that is busy with something else draws late,
+## and measures a slower line than there is. On this one, 300 ms there and back, more than 0.45 of the 0.6 s are left when the first
+## snapshot with the question gets here, and what is shown goes down to the end of the strip by the line as it was measured.
+func _time_to_answer(comes: int) -> void:
+	t.check(await _until(func() -> bool: return _question().visible, 120), "the question is there")
+	var ask: Dictionary = _client.snap["ask"]
+	var first: Dictionary = _asked_in[ask["id"]]
+	t.check(ask["came"] == comes and ask["until"] - ask["came"] == Hand.ASK_TICKS + Hand.HOLD_MOST, "the server waits for the answer and for its way: %d to %d" % [ask["came"], ask["until"]])
+	t.check(first["ask"]["id"] == ask["id"] and first["tick"] - ask["came"] < C.SNAPSHOT_EVERY, "and asks at once: %d ticks later" % (first["tick"] - ask["came"]))
+	var there := float(ask["until"] - first["tick"]) - Hand.unseen(Hand.lag(300))
+	t.check(there / Hand.ASK_TICKS > 0.45, "there is time to answer: %.2f" % (there / Hand.ASK_TICKS))
+	_question().follow(_view)
+	t.check(is_equal_approx(_question().left, clampf((ask["until"] - _view._estimated_tick() - Hand.unseen(_view._lag())) / Hand.ASK_TICKS, 0.0, 1.0)), "and the strip says how much: %.2f" % _question().left)
 
 
 ## A question that has come while the block or the roll against that very blow is on its way is not shown; any other is.
