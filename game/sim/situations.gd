@@ -12,6 +12,7 @@ const S := preload("res://core/situations.gd")
 const Actor := preload("res://sim/actor.gd")
 const Tempo := preload("res://sim/tempo.gd")
 const Ailments := preload("res://sim/ailments.gd")
+const Senses := preload("res://sim/senses.gd")
 
 const FAR := "Подойдите ближе"
 const THREAD_X := 8.4
@@ -105,7 +106,7 @@ static func refusal(m: Node, actor: Actor, id: String) -> String:
 			if actor.mount != 0:
 				return m.Pets.Table.reins(actor.mount, "hide")
 			if m.Powers.seen_by_foe(m, actor) if id == "patrol" else _over_the_crate(m, actor):
-				return "Вас видят: уйдите за полное укрытие" if id == "patrol" else "Вас видят: пусть ящик будет между вами и врагом"
+				return (Senses.EXPOSED if Senses.leads(m) else "Вас видят: уйдите за полное укрытие") if id == "patrol" else "Вас видят: пусть ящик будет между вами и врагом"
 		"chain":
 			if m.cargo != "intact":
 				return "Груз уже упал"
@@ -127,7 +128,7 @@ static func refusal(m: Node, actor: Actor, id: String) -> String:
 ## The crate hides only those who crouch: it is lower than a hero's eyes.
 static func _over_the_crate(m: Node, actor: Actor) -> bool:
 	return m.actors.values().any(func(foe: Actor) -> bool:
-		return foe.is_foe() and foe.can_act() and Ailments.sees(foe, actor) and m.line_clear(foe.eye(), actor.at_height(0.5)))
+		return foe.is_foe() and foe.can_act() and (Senses.heeds(m, foe, actor) if Senses.leads(m) else Ailments.sees(foe, actor)) and m.line_clear(foe.eye(), actor.at_height(0.5)))
 
 
 static func options(m: Node, actor: Actor) -> Array[String]:

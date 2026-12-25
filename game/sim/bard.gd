@@ -129,7 +129,7 @@ static func mock(m: Node, actor: Actor, target: Actor) -> String:
 		target.sapped_until = m.tick + C.MOCK_TICKS
 	m.emit("mock", {"actor": actor.id, "target": target.id, "face": roll["face"], "bonus": roll["bonus"], "dc": C.SPELL_DC,
 		"saved": roll["saved"], "damage": amount})
-	m.hurt(target, amount, false)
+	m.hurt(target, amount, false, actor)
 	return ""
 
 
@@ -153,7 +153,7 @@ static func whispers(m: Node, actor: Actor, target: Actor, highest: bool) -> Str
 	var ran := false
 	m.emit("whispers", {"actor": actor.id, "target": target.id, "face": roll["face"], "bonus": roll["bonus"], "dc": C.SPELL_DC,
 		"saved": roll["saved"], "damage": amount})
-	m.hurt(target, amount, false)
+	m.hurt(target, amount, false, actor)
 	if not roll["saved"] and target.in_fight():
 		ran = _drive_off(m, target, actor)
 	if ran:

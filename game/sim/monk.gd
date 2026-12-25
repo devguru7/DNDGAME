@@ -270,7 +270,7 @@ static func give_back(m: Node, actor: Actor, source: Actor, ranged: bool, type: 
 		amount = m.Powers.soak(m, source, Rules.total(m.dice.rolls(2, C.FIST_DIE)) + 4, type)
 	m.emit("give_back", {"actor": actor.id, "target": source.id, "ranged": ranged, "ability": "ЛОВ", "face": roll["face"], "bonus": roll["bonus"],
 		"dc": C.MONK_DC, "saved": roll["saved"], "damage": amount})
-	m.hurt(source, amount, false)
+	m.hurt(source, amount, false, actor)
 
 
 ## Slow Fall: what is left of the damage of a fall.

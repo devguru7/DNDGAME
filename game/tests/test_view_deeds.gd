@@ -118,6 +118,7 @@ func _hero(port: int) -> void:
 	t.check(_view._deeds._props.values().all(func(prop: Node3D) -> bool: return not prop.visible), "the free fight has none of it")
 	await _firm(sim, seat)
 	await _strewn(sim, seat)
+	await _senses(sim, seat)
 	for result: String in ["wreck", "mirrors"]:
 		var lines := Deeds.aftermath({"deeds": {"sailor": "won", "bird": "won"}}, result)
 		t.check(lines.size() == 2 and lines[0].contains("жив") and lines[1].contains("шлюпки") == (result == "wreck"), "the epilogue remembers them: %s" % [lines])
@@ -273,6 +274,40 @@ func _strewn(sim: Node, seat: int) -> void:
 	sim.things.clear()
 	sim.combat = "old"
 	await _until(func() -> bool: return not _view._aiming.new_way())
+
+
+## What a foe knows of the heroes, over its name, and whether there is any hiding from it, beside the key.
+func _senses(sim: Node, seat: int) -> void:
+	sim.combat = "new"
+	sim.guard_attacks = false
+	t.check(await _until(func() -> bool: return _view._aiming.new_way()) and not _client.snap.has("watched"), "whoever cannot hide is not told")
+	var kin: String = sim.actors[seat].kin
+	sim.actors[seat].kin = "halfling"
+	var guard: Node = sim.actors[100]
+	guard.prone = false
+	guard.windup_until = 0
+	_put(100, Vector3(8, 0, 6), Vector3(20, 0, 6))
+	_put(seat, Vector3(3, 0, 6), Vector3(8, 0, 6))
+	sim.add_hero(7, "rogue")
+	_put(7, Vector3(-10, 0, -8), Vector3.ZERO)
+	sim.brains[100] = (load("res://sim/brain.gd") as Script).new()
+	sim.brains[100].home = guard.position
+	sim.brains[100].gaze = guard.yaw
+	var mark := func() -> Label3D: return _view.figures[100]._senses
+	var keys := func() -> String: return _view._abilities(_view.figures[7].data, _view._estimated_tick())
+	t.check(await _until(func() -> bool: return _view.figures.has(7) and not _client.snap.get("watched", true)) and "Спрятаться    " in keys.call(), "behind its back nothing is said: " + keys.call())
+	t.check(mark.call() == null or not mark.call().visible, "and nothing hangs over it")
+	sim.actors[seat].loud_until = sim.tick + 20
+	t.check(await _until(func() -> bool: return mark.call() != null and mark.call().visible and mark.call().text == "? прислушивается"), "it listens")
+	t.check(await _until(func() -> bool: return mark.call().visible and mark.call().text == "! заметил"), "it has noticed somebody")
+	t.check(await _until(func() -> bool: return _client.snap["watched"]) and "Спрятаться (вас видят)" in keys.call(), "and there is no hiding: " + keys.call())
+	t.check(await _until(func() -> bool: return not mark.call().visible), "the mark goes")
+	sim.brains.clear()
+	sim._remove(7)
+	sim.actors[seat].kin = kin
+	sim.guard_attacks = true
+	sim.combat = "old"
+	t.check(await _until(func() -> bool: return not _client.snap.has("watched") and not _view.figures.has(7)) and _view.watched() == "", "the old way says nothing of it")
 
 
 func _master(port: int) -> void:

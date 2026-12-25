@@ -290,7 +290,7 @@ static func _strike(m: Node, actor: Actor, point: Vector3) -> void:
 		var amount: int = m.Powers.soak(m, other, Rules.half(total) if roll["saved"] else total, "lightning")
 		roll.merge({"actor": other.id, "damage": amount})
 		victims.append(roll)
-		m.hurt(other, amount, false)
+		m.hurt(other, amount, false, actor)
 	m.emit("blast", {"total": total, "dc": C.SPELL_DC, "victims": victims, "what": "Молния"})
 	m.alert(point)
 
@@ -334,7 +334,7 @@ static func _lands_aid(m: Node, actor: Actor, aim: Vector3) -> String:
 		var amount: int = m.Powers.soak(m, other, Rules.half(total) if roll["saved"] else total, "necrotic")
 		roll.merge({"actor": other.id, "damage": amount})
 		victims.append(roll)
-		m.hurt(other, amount, false)
+		m.hurt(other, amount, false, actor)
 	if not victims.is_empty():
 		m.emit("blast", {"total": total, "dc": C.SPELL_DC, "victims": victims, "what": "Дары земли"})
 	if friend != null:

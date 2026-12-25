@@ -170,6 +170,25 @@ const FORGET_TICKS := 6 * C.TPS
 ## a plain blow, so it is no answer to one. It costs what Dodge costs: only while the action is there and is not used.
 const WORDS_AFTER := C.TPS
 
+# --- what a foe knows of the heroes ------------------------------------------------
+
+## Eyes see so many degrees to each side of where the head is turned; how far is `sight` in C.MONSTERS. See sim/senses.gd.
+const SIGHT_SIDE := 60.0
+## From how many metres a hero is heard, whichever way the foe looks: standing, walking, and running, striking or casting
+## aloud. Whoever hides is not heard at all.
+const NOISES := {"still": 1.5, "walk": 4.0, "loud": 9.0}
+## Through a wall, as a part of that.
+const THROUGH_WALL := 0.5
+## A blow and the words of a spell are in the air for so long.
+const LOUD_TICKS := C.TPS
+## A foe that has noticed somebody calls its comrades from so many metres.
+const CRY := 9.0
+## At a noise it first stands and turns to it: 0.5 s, and so many degrees a second.
+const PRICK_TICKS := 15
+const TURN_PACE := 240.0
+## The mark over it, that it has noticed somebody, is there for so long.
+const NOTICED_TICKS := 45
+
 # --- a reaction is asked for ----------------------------------------------------
 
 ## A blow that has found somebody waits so long for whoever may answer it: 0.6 s. After it a reaction to the wound may be

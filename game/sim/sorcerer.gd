@@ -404,7 +404,7 @@ static func exhale(m: Node, actor: Actor) -> String:
 		var amount: int = m.Powers.soak(m, other, Rules.half(total) if roll["saved"] else total, element)
 		roll.merge({"actor": other.id, "damage": amount})
 		victims.append(roll)
-		m.hurt(other, amount, false)
+		m.hurt(other, amount, false, actor)
 	m.emit("blast", {"total": total, "dc": goal, "victims": victims, "what": "Дыхание дракона", "element": element})
 	if element == "fire" and Sorcery.in_cone(tip, actor.forward(), C.BREATH_LENGTH, C.ROPE_POINT, 0.0):
 		m.ignite(tip, C.BREATH_LENGTH)

@@ -92,7 +92,7 @@ func press(state: Dictionary, other: bool, aim: Dictionary) -> bool:
 	if other:
 		if all.size() > 1:
 			_gift = all[(all.find(now) + 1) % all.size()]
-		view.tell("%s — %s" % [Kin.GIFTS[_gift]["name"], TEXTS[_gift]])
+		view.tell("%s — %s%s" % [Kin.GIFTS[_gift]["name"], TEXTS[_gift], view.watched() if _gift == "hide" else ""])
 		return false
 	if placed(state):
 		return true

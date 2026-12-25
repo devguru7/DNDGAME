@@ -336,5 +336,5 @@ static func sacred_flame(m: Node, actor: Actor, target: Actor) -> String:
 		amount = Powers.soak(m, target, Rules.total(m.dice_array(faces)), arm["harm"])
 	m.emit("flame", {"actor": actor.id, "target": target.id, "face": roll["face"], "bonus": roll["bonus"], "dc": C.SPELL_DC,
 		"saved": roll["saved"], "damage": amount, "faces": faces})
-	m.hurt(target, amount, false)
+	m.hurt(target, amount, false, actor)
 	return ""

@@ -15,6 +15,7 @@ const Actor := preload("res://sim/actor.gd")
 const Tempo := preload("res://sim/tempo.gd")
 const Shots := preload("res://sim/shots.gd")
 const Ailments := preload("res://sim/ailments.gd")
+const Senses := preload("res://sim/senses.gd")
 const Will := preload("res://sim/will.gd")
 const Bard := preload("res://sim/bard.gd")
 const Druid := preload("res://sim/druid.gd")
@@ -562,7 +563,7 @@ static func _missiles(m: Node, actor: Actor, target: Actor, highest: bool) -> St
 	var faces: Array[int] = m.dice.rolls(2 + int(slot["circle"]), 4)
 	var total := soak(m, target, Rules.total(faces) + faces.size(), "force")
 	m.emit("missiles", {"actor": actor.id, "target": target.id, "from": actor.eye(), "faces": faces, "damage": total})
-	m.hurt(target, total, false)
+	m.hurt(target, total, false, actor)
 	return ""
 
 
@@ -626,7 +627,7 @@ static func _divine_spark(m: Node, actor: Actor, target: Actor) -> String:
 		amount = Rules.half(amount)
 	amount = soak(m, goal, amount, "radiant")
 	m.emit("spark", {"actor": actor.id, "target": goal.id, "face": roll["face"], "bonus": roll["bonus"], "dc": C.SPELL_DC, "saved": roll["saved"], "damage": amount})
-	m.hurt(goal, amount, false)
+	m.hurt(goal, amount, false, actor)
 	return ""
 
 
@@ -721,7 +722,7 @@ static func explode(m: Node, actor: Actor, aim: Vector3, total: int, dc: int, el
 		var amount := soak(m, other, Rules.half(total) if roll["saved"] else total, element)
 		roll.merge({"actor": other.id, "damage": amount})
 		victims.append(roll)
-		m.hurt(other, amount, false)
+		m.hurt(other, amount, false, actor)
 	m.emit("blast", {"total": total, "dc": dc, "victims": victims, "what": "Огненный шар", "element": element})
 	if element == "fire":
 		m.ignite(center, C.FIREBALL_RADIUS)
@@ -802,12 +803,19 @@ static func _cunning(m: Node, actor: Actor, dash: bool) -> String:
 
 
 static func seen_by_foe(m: Node, actor: Actor) -> bool:
+	if Senses.leads(m):
+		return Senses.watcher(m, actor) != null
 	for other: Actor in m.actors.values():
 		if not other.is_foe() or not other.can_act() or not Ailments.sees(other, actor):
 			continue
 		if (m.line_clear(other.eye(), actor.eye()) or m.line_clear(other.eye(), actor.at_height(0.8))) and not Kindred.behind_somebody(m, other, actor):
 			return true
 	return false
+
+
+## Whoever has the word "hide" on a key: only they are told whether they are seen.
+static func may_hide(actor: Actor) -> bool:
+	return actor.kind == "rogue" or actor.form != "" or actor.kin == "halfling" or actor.conc.get("kind", "") == "trackless"
 
 
 static func _hide(m: Node, actor: Actor, with_action := false) -> String:
@@ -819,7 +827,7 @@ static func _hide(m: Node, actor: Actor, with_action := false) -> String:
 	if actor.hidden > 0:
 		return "Вы уже скрыты"
 	if seen_by_foe(m, actor):
-		return "Вас видят: уйдите за полное укрытие"
+		return Senses.EXPOSED if Senses.leads(m) else "Вас видят: уйдите за полное укрытие"
 	if with_action:
 		Tempo.spend_main(m, actor, C.DRUID_INTERVAL)
 	else:

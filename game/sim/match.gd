@@ -54,6 +54,7 @@ const Gear := preload("res://sim/gear.gd")
 const Quiver := preload("res://sim/quiver.gd")
 const Rest := preload("res://sim/rest.gd")
 const Shelter := preload("res://sim/shelter.gd")
+const Senses := preload("res://sim/senses.gd")
 const Charge := preload("res://sim/charge.gd")
 const Will := preload("res://sim/will.gd")
 const Scrolls := preload("res://sim/scrolls.gd")
@@ -151,6 +152,7 @@ func _spawn_monster(actor_id: int, actor_kind: String, at: Vector3, towards: Vec
 	add_child(body)
 	var brain := Brain.new()
 	brain.home = at
+	brain.gaze = body.yaw
 	brains[actor_id] = brain
 	return body
 
@@ -609,6 +611,7 @@ func _release() -> void:
 		body.wish = Vector3.ZERO
 		if brains.has(gm_body) and not mission.active():
 			brains[gm_body].home = body.position # in the free fight it stays where it was left
+			brains[gm_body].gaze = body.yaw
 	guard_ver += 1
 	emit("ai_resume", {"actor": gm_body, "order": body.order if body != null else ""})
 	gm_body = 0
@@ -794,6 +797,7 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 	looking = {}
 	if why == "":
 		Rest.obeyed(self, actor, kind, peace)
+		Senses.obeyed(self, actor, kind, data)
 	if eludes:
 		Stance.acted(self, actor, before)
 	return why
@@ -1005,7 +1009,8 @@ func dice_array(faces: Array) -> Array[int]:
 	return out
 
 
-func hurt(target: Actor, amount: int, critical: bool) -> void:
+## by: whoever has dealt it with their own hand or spell; nobody for a fall, a trap or a fire.
+func hurt(target: Actor, amount: int, critical: bool, by: Actor = null) -> void:
 	if target.dead or amount <= 0:
 		return
 	target.channel_until = 0
@@ -1013,6 +1018,7 @@ func hurt(target: Actor, amount: int, critical: bool) -> void:
 	target.stray = false
 	if brains.has(target.id):
 		brains[target.id].wake()
+		Senses.wounded(self, target, by)
 	Ailments.struck(self, target)
 	amount = Kindred.endure(self, target, amount)
 	if amount <= 0:
@@ -1263,7 +1269,7 @@ func _cargo_impact() -> void:
 ## Something loud happened there: the free monsters come to look.
 func alert(point: Vector3) -> void:
 	for id: int in brains:
-		if id != gm_body and not actors[id].has("deafened"):
+		if id != gm_body and not actors[id].has("deafened") and not Senses.minds_its_own(self, actors[id]):
 			brains[id].last_seen = point
 			brains[id].search_until = tick + 8 * C.TPS
 	emit("alert", {"at": point})
@@ -1609,6 +1615,9 @@ func bodies() -> Array[Dictionary]:
 		var shelter := Shelter.told(self, actor)
 		if shelter != "":
 			entry["shelter"] = shelter
+		var senses := Senses.mark(self, actor)
+		if senses != "":
+			entry["senses"] = senses
 		if actor.stats.has("gear"):
 			entry["worn"] = actor.stats["gear"]["worn"]
 		entry["marked"] = Ranger.hunters(self, actor)
@@ -1698,6 +1707,8 @@ func snapshot(for_master: bool, seat: int = -1, list: Array[Dictionary] = bodies
 				snap["block"] = Block.foretells(self, actors[seat])
 				snap["roll"] = Roll.foretells(self, actors[seat])
 				snap["ask"] = Answers.foretells(self, actors[seat])
+				if Powers.may_hide(actors[seat]):
+					snap["watched"] = Powers.seen_by_foe(self, actors[seat])
 			if Grimoire.G.ROOM.has(actors[seat].kind):
 				snap["book"] = {"studied": actors[seat].studied, "sealed": actors[seat].sealed, "calm": Grimoire.calm(self),
 					"prayed": _heroes().filter(func(hero: Actor) -> bool: return hero.prayed).map(func(hero: Actor) -> int: return hero.id)}

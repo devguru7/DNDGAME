@@ -273,7 +273,7 @@ static func found(m: Node, body: Actor, threat: Dictionary, rolling := []) -> Ar
 		"wave":
 			out = _in_strip(m, body, threat)
 		_:
-			out = _in_light(m, threat)
+			out = in_light(m, threat)
 	return out if rolling.is_empty() else out.filter(func(actor: Actor) -> bool: return actor not in rolling)
 
 
@@ -334,7 +334,7 @@ static func _in_strip(m: Node, body: Actor, threat: Dictionary) -> Array[Actor]:
 	return out
 
 
-static func _in_light(m: Node, threat: Dictionary) -> Array[Actor]:
+static func in_light(m: Node, threat: Dictionary) -> Array[Actor]:
 	var from: Vector3 = threat["from"]
 	var out: Array[Actor] = []
 	for actor: Actor in m._party():

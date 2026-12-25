@@ -4,7 +4,7 @@ extends SceneTree
 ## familiar, a steed and eight raised dead. The server saves the game by itself, as a real one does.
 ## The code is not 0 when a tick has gone over its time. Nothing else may run on the machine.
 ## godot --headless --path game --script res://tests/perf.gd -- pets=no minutes=8
-## pets=no: the older scene, a warlock for the wizard and nobody but the hounds.
+## combat=new: the new way of fighting. pets=no: the older scene, a warlock for the wizard and nobody but the hounds.
 
 const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
@@ -27,11 +27,14 @@ func _run() -> void:
 	await process_frame
 	var minutes := 1
 	var followed := true
+	var combat := "old"
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("minutes="):
 			minutes = argument.to_int()
 		elif argument == "pets=no":
 			followed = false
+		elif argument.begins_with("combat="):
+			combat = argument.trim_prefix("combat=")
 	var server := Server.new()
 	root.add_child(server)
 	server.set_physics_process(false) # called by hand below, inside physics frames, and timed
@@ -55,6 +58,7 @@ func _run() -> void:
 	for i in 60:
 		await physics_frame
 		server._physics_process(1.0 / C.TPS)
+	sim.game_master("combat", {"value": combat})
 	sim.game_master("start", {"scene": "mission"})
 	sim.mission.stage = "gallery"
 	for i in 5:

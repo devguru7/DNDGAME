@@ -393,7 +393,7 @@ static func _throw(m: Node, actor: Actor, thing: Dictionary, target: Actor, at_r
 	m.emit("flask", told)
 	if roll["saved"]:
 		return ""
-	m.hurt(target, amount, false)
+	m.hurt(target, amount, false, actor)
 	if facts["harm"] == "fire" and target.in_fight():
 		kindle(m, target)
 	return ""

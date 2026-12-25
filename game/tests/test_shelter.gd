@@ -52,6 +52,7 @@ func _fight(classes: Array, combat := Combat.NEW) -> Match:
 	sim.brains[GUARD] = Brain.new()
 	sim.brains[GUARD].home = guard.position + Vector3(4, 0, 0)
 	await t.physics_frame
+	sim.brains[GUARD].choose_target(sim, guard, sim.tick) # it stands face to face with them: in the new way it must not turn home first
 	return sim
 
 

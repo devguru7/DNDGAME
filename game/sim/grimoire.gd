@@ -661,7 +661,7 @@ static func _wound(m: Node, actor: Actor, other: Actor, amount: int, type: Strin
 	if total > 0 and _cursed(m, actor, other, "harm"):
 		total += m.Powers.soak(m, other, m.dice.roll(8), "necrotic")
 	m.emit("grim_touch", _row(m, actor, other, id, roll, total))
-	m.hurt(other, total, false)
+	m.hurt(other, total, false, actor)
 	return total
 
 
@@ -692,7 +692,7 @@ static func _blast(m: Node, actor: Actor, id: String, circle: int, plan: Diction
 	var asleep: Array = []
 	for entry: Array in after:
 		var other: Actor = entry[0]
-		m.hurt(other, entry[1], false)
+		m.hurt(other, entry[1], false, actor)
 		if entry[2] or not other.in_fight():
 			continue
 		match id:
@@ -743,7 +743,7 @@ static func _mind(m: Node, actor: Actor, id: String, circle: int, plan: Dictiona
 	var held: Array = []
 	for entry: Array in after:
 		var other: Actor = entry[0]
-		m.hurt(other, entry[1], false)
+		m.hurt(other, entry[1], false, actor)
 		if not other.in_fight() or (entry[2] and id != "heat_metal"):
 			continue
 		if id in ["hideous_laughter", "blindness"]:

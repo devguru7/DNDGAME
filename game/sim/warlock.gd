@@ -488,7 +488,7 @@ static func rebuke(m: Node, actor: Actor, source: Actor) -> void:
 	roll.merge({"actor": source.id, "damage": amount})
 	m.emit("rebuke", {"actor": actor.id, "target": source.id})
 	m.emit("blast", {"total": total, "dc": C.SPELL_DC, "victims": [roll], "what": "Адское возмездие", "element": "fire"})
-	m.hurt(source, amount, false)
+	m.hurt(source, amount, false, actor)
 	if not source.in_fight():
 		_boon(m, actor)
 

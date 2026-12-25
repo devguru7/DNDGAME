@@ -2594,7 +2594,7 @@ func _abilities(state: Dictionary, tick: float) -> String:
 			var again: String = "Молния ещё раз" if state["conc"] == "storm" else "Молния"
 			if state["form"] != "":
 				var beast: Dictionary = Forms.ALL[state["form"]]
-				return "ЛКМ %s%s    %s Вернуть облик%s    %s Спрятаться%s    %s" % [beast["weapon"], main, k.call(1), bonus, k.call(2),
+				return "ЛКМ %s%s    %s Вернуть облик%s    %s Спрятаться%s%s    %s" % [beast["weapon"], main, k.call(1), bonus, k.call(2), watched(),
 					"    %s %s" % [k.call(3), again] if state["conc"] == "storm" else "", dodge]
 			return "ЛКМ Огонёк%s    %s Облик: %s (Shift — другой)%s    %s Корни (Shift — Дары земли)    %s %s    %s Лечение рукой    %s" % [main, k.call(1),
 				str(Forms.ALL[state["shape"]]["name"]).to_lower(), bonus, k.call(2), k.call(3), again, k.call(4), dodge]
@@ -2610,8 +2610,13 @@ func _abilities(state: Dictionary, tick: float) -> String:
 			for entry: Array in C.TRICKS:
 				if entry[0] == state["trick"]:
 					trick = entry[1]
-			return "ЛКМ %s%s    %s Сменить оружие    %s Отход%s (Shift — рывок%s)%s    %s Спрятаться    %s Скрытый удар: %s    %s" % [weapon, main, k.call(1), k.call(2), " бонусом" if _aiming.new_way() else "", hurry_note(), bonus, k.call(3), k.call(4), trick, dodge]
+			return "ЛКМ %s%s    %s Сменить оружие    %s Отход%s (Shift — рывок%s)%s    %s Спрятаться%s    %s Скрытый удар: %s    %s" % [weapon, main, k.call(1), k.call(2), " бонусом" if _aiming.new_way() else "", hurry_note(), bonus, k.call(3), watched(), k.call(4), trick, dodge]
 	return "ЛКМ Священное пламя%s    %s Лечащее слово (Shift — сильнее)%s    %s Благословение    %s Щит веры    %s Искра ×%d    %s" % [main, k.call(1), bonus, k.call(2), k.call(3), k.call(4), state["sparks"], dodge]
+
+
+## Beside the word "hide", in the new way: the server has said that there is no hiding here.
+func watched() -> String:
+	return " (вас видят)" if client.snap.get("watched", false) else ""
 
 
 ## How long until this may be done, for the line of the keys; "" when it may. what: a word of core/turns.gd.

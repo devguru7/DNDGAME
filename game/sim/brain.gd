@@ -10,6 +10,7 @@ const Actor := preload("res://sim/actor.gd")
 const Tempo := preload("res://sim/tempo.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Shelter := preload("res://sim/shelter.gd")
+const Senses := preload("res://sim/senses.gd")
 
 ## A dog is a nuisance, its master is the danger; a bird is hardly worth a blow. In metres.
 const NUISANCE := {"hound": 4.0, "familiar": 9.0, "steed": 2.0, "zombie": 1.0, "skeleton": 1.0}
@@ -31,6 +32,11 @@ var errand_until := 0 # sent away by a false order
 var errand_to := Vector3.ZERO
 var listens_until := 0 # the keeper thinks of its vow
 var _shunned: Dictionary = {} # hero id -> until when a sanctuary keeps this monster off
+# The new way of fighting, for sim/senses.gd.
+var known: Dictionary = {} # hero id -> until when it is remembered where this one is, whichever way the eyes are turned
+var pricked_until := 0 # stands and listens before it goes to look
+var noticed_at := 0
+var gaze := 0.0 # the side it watches on its post
 
 var _path := PackedVector3Array()
 var _path_goal := Vector3.INF
@@ -50,6 +56,7 @@ func take_order(match_node: Node, body: Actor, order: String) -> void:
 	if order == "guard":
 		guard_point = body.position
 		home = body.position
+		gaze = body.yaw
 	elif order == "retreat":
 		retreat_to = home
 		var farthest := -INF
@@ -88,7 +95,10 @@ func wake() -> void:
 ## How far this hero is noticed: by ear alone when the eyes do not help, and hardly at all
 ## by somebody who is busy with an errand or sure that everything is in order.
 func _senses(body: Actor, hero: Actor, tick: int) -> float:
-	var far: float = float(body.stats["sight"]) if Ailments.sees(body, hero) else C.EARSHOT
+	return dulled(float(body.stats["sight"]) if Ailments.sees(body, hero) else C.EARSHOT, tick)
+
+
+func dulled(far: float, tick: int) -> float:
 	if errand_until > tick:
 		return minf(far, C.ERRAND_SIGHT)
 	return minf(far, C.LULL_SIGHT) if lulled_until > tick else far
@@ -100,7 +110,7 @@ func notice(match_node: Node, body: Actor, tick: int) -> void:
 		if not hero.is_hero() or hero.hidden == 0 or not hero.in_fight():
 			continue
 		var distance := body.flat_distance(hero.position)
-		if distance > _senses(body, hero, tick) or not match_node.line_clear(body.eye(), hero.eye()):
+		if not Senses.searches(match_node, body, hero) if Senses.leads(match_node) else distance > _senses(body, hero, tick) or not match_node.line_clear(body.eye(), hero.eye()):
 			continue
 		var sense := int(body.stats["perception"])
 		var found := distance <= 2.0 or 10 + sense >= hero.hidden
@@ -114,16 +124,23 @@ func notice(match_node: Node, body: Actor, tick: int) -> void:
 			match_node.emit("found", {"actor": hero.id, "by": body.id})
 
 
-## Choose a visible hero; keep the current one unless another is clearly better.
-func choose_target(match_node: Node, body: Actor, tick: int) -> void:
+## Whether this one is to be fought at all, seen or not.
+func may_choose(match_node: Node, body: Actor, actor: Actor) -> bool:
+	return not (actor.is_foe() or not actor.in_fight() or actor.hidden > 0 or actor.stray or actor.rider != 0 or Shelter.passed_over(match_node, actor) or Ailments.charmed_by(body, actor) or _shunned.get(actor.id, 0) > match_node.tick)
+
+
+## Choose a visible hero; keep the current one unless another is clearly better. Returns all it could choose from.
+func choose_target(match_node: Node, body: Actor, tick: int) -> Array[Actor]:
+	var seen: Array[Actor] = []
 	var best: Actor = null
 	var best_score := -INF
 	var current_score := -INF
 	for actor: Actor in match_node.actors.values():
-		if actor.is_foe() or not actor.in_fight() or actor.hidden > 0 or actor.stray or actor.rider != 0 or Shelter.passed_over(match_node, actor) or Ailments.charmed_by(body, actor) or _shunned.get(actor.id, 0) > tick:
+		if not may_choose(match_node, body, actor):
 			continue
-		if body.flat_distance(actor.position) > _senses(body, actor, tick) or not match_node.line_clear(body.eye(), actor.eye()):
+		if not Senses.finds(match_node, body, actor) if Senses.leads(match_node) else body.flat_distance(actor.position) > _senses(body, actor, tick) or not match_node.line_clear(body.eye(), actor.eye()):
 			continue
+		seen.append(actor)
 		var score := _score(match_node, body, actor)
 		if actor.id == target_id:
 			current_score = score
@@ -132,13 +149,14 @@ func choose_target(match_node: Node, body: Actor, tick: int) -> void:
 			best = actor
 	if best == null:
 		target_id = 0
-		return
+		return seen
 	if current_score != -INF:
 		if tick - held_since < C.GUARD_KEEP_TARGET or best_score < current_score + maxf(0.3, absf(current_score) * 0.2):
-			return
+			return seen
 	if best.id != target_id:
 		target_id = best.id
 		held_since = tick
+	return seen
 
 
 ## Follows the navigation mesh. Height is ignored: the body finds its own floor.
@@ -176,7 +194,10 @@ func think(match_node: Node, body: Actor, tick: int) -> void:
 		return
 	if tick % 6 == body.id % 6:
 		notice(match_node, body, tick)
-		choose_target(match_node, body, tick)
+		var idle := target_id == 0
+		var seen := choose_target(match_node, body, tick)
+		if Senses.leads(match_node) and errand_until <= tick:
+			Senses.looked(match_node, body, seen, idle)
 	var target: Actor = match_node.actors.get(target_id)
 	if target != null and (not target.in_fight() or target.hidden > 0 or target.stray or Shelter.passed_over(match_node, target) or Ailments.charmed_by(body, target) or not match_node.line_clear(body.eye(), target.eye())):
 		target = null
@@ -217,6 +238,10 @@ func think(match_node: Node, body: Actor, tick: int) -> void:
 		elif Tempo.main_ready(match_node, body):
 			match_node.Bard.shake(match_node, body, dreamer)
 		return
+	if target == null and pricked_until > tick:
+		intent = "прислушивается"
+		Senses.stands(match_node, body)
+		return
 	match body.kind:
 		"lookout":
 			_lookout(match_node, body, target, tick)
@@ -224,6 +249,8 @@ func think(match_node: Node, body: Actor, tick: int) -> void:
 			_keeper(match_node, body, target, tick)
 		_:
 			_guard(match_node, body, target, tick)
+	if target == null and body.wish == Vector3.ZERO and Senses.leads(match_node):
+		Senses.stands(match_node, body)
 
 
 ## Whether it begins its ordinary blow from here.

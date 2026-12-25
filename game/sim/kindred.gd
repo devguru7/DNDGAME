@@ -23,6 +23,8 @@ const Ranger := preload("res://sim/ranger.gd")
 const Sorcerer := preload("res://sim/sorcerer.gd")
 const Warlock := preload("res://sim/warlock.gd")
 
+## These gifts are made without a word and do not give away whoever hides.
+const QUIET := ["hide", "toy", "stone_sense", "rush"]
 const BLADES := ["slashing", "piercing", "bludgeoning"]
 const BLOW := {"fighter": C.SWORD_INTERVAL, "wizard": C.FIREBOLT_INTERVAL, "rogue": C.ROGUE_INTERVAL, "priest": C.PRIEST_INTERVAL, "barbarian": C.AXE_INTERVAL,
 	"bard": C.BARD_INTERVAL, "druid": C.DRUID_INTERVAL, "monk": C.MONK_INTERVAL, "paladin": C.SWORD_INTERVAL, "ranger": C.RANGER_INTERVAL,
@@ -103,7 +105,7 @@ static func use(m: Node, actor: Actor, gift: String, target: Actor, aim: Vector3
 		"attack":
 			Tempo.spend_blow(m, actor, pace(actor, false))
 	actor.channel_until = 0
-	if gift not in ["hide", "toy", "stone_sense", "rush"]:
+	if gift not in QUIET:
 		actor.hidden = 0
 	return ""
 
@@ -324,7 +326,7 @@ static func _breathe(m: Node, actor: Actor, shape: String) -> String:
 		var amount: int = m.Powers.soak(m, other, Rules.half(total) if roll["saved"] else total, element)
 		roll.merge({"actor": other.id, "damage": amount})
 		victims.append(roll)
-		m.hurt(other, amount, false)
+		m.hurt(other, amount, false, actor)
 	m.emit("blast", {"total": total, "dc": dc, "victims": victims, "what": "Дыхание дракона", "element": element})
 	if element == "fire" and reaches(tip, dir, shape, C.ROPE_POINT, 0.0):
 		m.ignite(tip, C.KIN_LINE)
@@ -563,7 +565,7 @@ static func answer(m: Node, actor: Actor, source: Actor) -> void:
 		m.Reactions.spend(m, actor, "отвечает громом", source.id)
 		var loud: int = m.Powers.soak(m, source, m.dice.roll(8), "thunder")
 		m.emit("thunderclap", {"actor": actor.id, "target": source.id, "damage": loud})
-		m.hurt(source, loud, false)
+		m.hurt(source, loud, false, actor)
 		return
 	m.Reactions.spend(m, actor, "возвращает боль пламенем", source.id)
 	var total: int = Rules.total(m.dice.rolls(maxi(2, circle + 1), 10))
@@ -573,7 +575,7 @@ static func answer(m: Node, actor: Actor, source: Actor) -> void:
 	roll.merge({"actor": source.id, "damage": amount})
 	m.emit("rebuke", {"actor": actor.id, "target": source.id})
 	m.emit("blast", {"total": total, "dc": dc, "victims": [roll], "what": "Адское возмездие", "element": "fire"})
-	m.hurt(source, amount, false)
+	m.hurt(source, amount, false, actor)
 
 
 ## Relentless Endurance: an orc who would fall stays at one hit point, once a day.

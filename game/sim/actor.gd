@@ -59,6 +59,7 @@ var winded := false # out of breath: walks until some of it is back, see sim/bre
 var dash_short := false # the dash below is that of a bonus action
 var gait := "" # what a run costs now, a word of sim/breath.gd; recomputed by the server every tick
 var ran := false # the last step was made by the run key
+var loud_until := 0 # a blow or the words of a spell are still in the air: sim/senses.gd
 var run_up: Array = [] # a run straight on, in the new way: [from, to, the tick of the last step], see sim/charge.gd
 var rolls := 0 # so many steps aside so far: the player's screen knows by it which of its own have begun
 var open_until := 0 # has just struck: a perfect blow is critical, see core/hand.gd

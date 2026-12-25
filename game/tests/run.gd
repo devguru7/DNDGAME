@@ -11,7 +11,7 @@ extends SceneTree
 ## slowest by the last full run, which starts them from the end: a long one begun late would keep the whole run waiting.
 ## The run prints the seconds of each suite.
 const SUITES := [
-	"test_foes,test_shots,test_threats,test_tempo,test_blows,test_stocks,test_roll,test_moves,test_their_arrows,test_quiver,test_wonders,test_combat,test_finale,test_pets,test_reactions",
+	"test_foes,test_shots,test_threats,test_tempo,test_blows,test_stocks,test_roll,test_moves,test_their_arrows,test_quiver,test_wonders,test_combat,test_finale,test_pets,test_reactions,test_senses",
 	"test_monk,test_round,test_conditions,test_paladin,test_sorcerer,test_stance,test_arms,test_footing,test_gear,test_controls",
 	"test_ranger,test_block,test_abilities,test_warlock,test_unaimed,test_save,test_past",
 	"test_will,test_flight,test_rest,test_quick,test_sim",
@@ -49,7 +49,7 @@ var checks := 0
 var failures := 0
 # A script error silently aborts a test group, so every group has to report its end.
 var groups_done := 0
-const GROUPS := 638
+const GROUPS := 652
 
 
 func check(condition: bool, label: String) -> void:

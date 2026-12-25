@@ -16,6 +16,7 @@ const Pets := preload("res://core/pets.gd")
 const Forms := preload("res://core/forms.gd")
 const Wild := preload("res://view/wild.gd")
 const WillMarks := preload("res://view/will_marks.gd")
+const SenseMark := preload("res://view/sense_mark.gd")
 const HandView := preload("res://view/hand_view.gd")
 const OPEN := Color(1.0, 0.8, 0.2, 0.55) # laid over a body that is open to a critical blow
 const Wind := preload("res://view/wind.gd")
@@ -67,6 +68,7 @@ var _motion: RefCounted = Motion.new() # or BeastMotion, which answers to the sa
 var _joints: Dictionary = {}
 var _label := Label3D.new()
 var _will: WillMarks # of a boss, in the new way
+var _senses: SenseMark # of a foe, in the new way
 var _flinch := 0.0
 var _windup := 0.0
 var _swings := 0
@@ -405,7 +407,17 @@ func apply(state: Dictionary) -> void:
 	_label.text = "" if own else "%s\n%d/%d HP%s" % [state["name"], state["hp"], state["max_hp"], status]
 	if kind == "familiar" and not own and state["hp"] == state["max_hp"] and status == "": # nobody counts the feathers of a whole bird
 		_label.text = state["name"]
+	_show_senses(state.get("senses", ""))
 	_label.modulate = Color(OPEN, 1.0) if open else Color(1.0, 0.72, 0.5) if C.MONSTERS.has(kind) else Color(0.85, 0.95, 1.0)
+
+
+## What a foe knows of the heroes, over its name: a word of view/sense_mark.gd or "".
+func _show_senses(senses: String) -> void:
+	if senses != "" and _senses == null:
+		_senses = SenseMark.new()
+		_senses.setup(_label)
+	if _senses != null:
+		_senses.follow("" if own else senses)
 
 
 ## The marks under the name of a boss that stands. left: how often its will may still turn a save.

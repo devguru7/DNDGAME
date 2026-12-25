@@ -34,7 +34,7 @@ const ACTOR_FIELDS := ["seat", "hp", "max_hp", "yaw", "attack_ready_at", "dodge_
 	"points", "restored", "innates", "innate_until", "element", "known", "craft", "crafted",
 	"gifts", "pledged", "cunning", "rite", "beams", "repel", "wound", "forged", "hexing", "dooming", "doom_at",
 	"kin_used", "kin_ready", "large_until", "savage_at", "tremor_until", "chilled_until", "mirage", "brews", "ablaze", "pinned_until",
-	"studied", "sealed", "prayed", "away_until", "feathered", "leaping"]
+	"studied", "sealed", "prayed", "away_until", "feathered", "leaping", "loud_until"]
 # Identity, data rebuilt from the config, and whatever keys were held before the pause.
 const ACTOR_SKIPPED := ["id", "focus", "kind", "look", "guise", "bio", "stats", "moving", "radius", "base_speed", "tall", "eyes", "kin", "line", "lent", "_capsule", "buffered", "past", "moment", "slowed", "mired", "flying", "springy", "fears", "gloom",
 	"wish", "running", "ran", "run_up", "gait", "input_until", "rolls"]
@@ -48,7 +48,7 @@ const CHECKPOINT_FIELDS := ["inspiration", "splinters", "weapon", "react", "asks
 	"kin_used", "kin_ready", "brews", "studied", "pocket", "pocket_hp"]
 
 const BRAIN_FIELDS := ["target_id", "held_since", "intent", "last_seen", "search_until", "home", "post", "wave_at",
-	"guard_point", "retreat_to", "_searched", "lulled_until", "errand_until", "errand_to", "listens_until", "_shunned"]
+	"guard_point", "retreat_to", "_searched", "lulled_until", "errand_until", "errand_to", "listens_until", "_shunned", "known", "pricked_until", "noticed_at", "gaze"]
 const BRAIN_SKIPPED := ["_path", "_path_goal", "_path_index", "_repath_at"] # the route is asked for again
 
 const MISSION_FIELDS := ["scene", "stage", "braces", "turned", "gate_open", "stance", "talk", "clues",

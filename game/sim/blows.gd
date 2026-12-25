@@ -352,7 +352,7 @@ static func aftermath(m: Node, blow: Blow) -> void:
 		if source.kind == "warlock":
 			Warlock._boon(m, source)
 	elif blow.hit:
-		m.hurt(target, blow.total, blow.critical)
+		m.hurt(target, blow.total, blow.critical, blow.source)
 		if told.get("deflected", 0) > 0 and blow.total == 0:
 			Monk.give_back(m, target, source, blow.ranged, blow.type)
 		Paladin.seal(m, source, target, blow.smite)
