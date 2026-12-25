@@ -299,7 +299,7 @@ func _dwarf() -> void:
 	hero.tremor_until = 0
 	_fresh(sim)
 	t.check(_gift(sim, "stone_sense") == "Дар исчерпан: его вернёт долгий отдых", "three times and no more")
-	Powers.rest(sim)
+	sim.Rest.gives(sim)
 	t.check(Kindred.left(hero, "stone_sense") == 0, "a short rest does not bring it back")
 	_done(sim)
 	t.groups_done += 1
@@ -548,7 +548,7 @@ func _orc() -> void:
 	_gift(sim, "rush")
 	_fresh(sim)
 	t.check(_gift(sim, "rush") == "Дар исчерпан: его вернёт короткий отдых", "three times")
-	Powers.rest(sim)
+	sim.Rest.gives(sim)
 	t.check(Kindred.left(hero, "rush") == 3, "a short rest brings it back")
 	hero.temp_hp = 0
 	hero.hp = 7

@@ -1141,6 +1141,14 @@ func _on_event(event: Dictionary) -> void:
 			for line: Dictionary in data["heroes"]:
 				_hud.add_log("  %s: +%d HP, костей хитов %d" % [_who(line["actor"]), line["healed"], line["dice"]])
 			_sfx.play("heal")
+		"rest_begun":
+			_hud.add_log("Короткий отдых: %s" % Clock.span(data["ticks"]))
+			_sfx.play("ping")
+		"rest_broken":
+			var why: String = _hud.RestBar.broken(data["why"], _who(actor))
+			_hud.toast(why)
+			_hud.add_log(why)
+			_sfx.play("deny")
 		"chat":
 			_hud.add_chat(data["who"], data["text"])
 			_sfx.play("ping")
@@ -2284,6 +2292,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 	var fights: bool = sights and _aiming.new_way() and phase == "running" and not state.is_empty() and state["hp"] > 0
 	_hud.breath_bar.follow(_blow_tick(), _controls.fresh(), _controls.breath_tick(), _controls.run_left(), fights)
 	_hud.turn_bar.follow(state, tick, fights)
+	_hud.rest_bar.follow(mission.get("rest", []), tick, phase == "running")
 	_hud.block_bar.follow(self, sights)
 	_hud.answer_bar.follow(self)
 	var outcome := ""

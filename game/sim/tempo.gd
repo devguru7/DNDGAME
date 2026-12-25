@@ -227,3 +227,8 @@ static func stamp(actor: Actor) -> Dictionary:
 static func idle_since(actor: Actor, kept: Dictionary) -> bool:
 	var now := stamp(actor)
 	return now["main"] == kept["main"] and now["bonus"] == kept["bonus"] and now["turn"] == kept.get("turn", now["turn"])
+
+
+## The same of the action alone, whatever the hands are busy with: another one here later, and a blow or an action has been paid for.
+static func paid(actor: Actor) -> Array:
+	return [actor.attack_ready_at, actor.blows, actor.extra_until]

@@ -37,6 +37,8 @@ var tried: Dictionary = {} # situation -> seats that failed since the last rest
 var notes: Array = [] # {"id", "text", "seats"}: what only some of the group have learned
 var beam_lead := C.BEAM_WARNING # settled at every bell, so that a beam is never skipped or doubled
 var jammed_until := 0
+var rests := 0 # how many of the short rests of this mission are gone, sim/rest.gd
+var rest_until := 0 # the one that goes on now
 
 
 ## keep_checkpoint survives a restore; a new run forgets everything.
@@ -60,6 +62,8 @@ func reset() -> void:
 	notes = []
 	beam_lead = C.BEAM_WARNING
 	jammed_until = 0
+	rests = 0
+	rest_until = 0
 
 
 func active() -> bool:
@@ -157,7 +161,7 @@ func game_master(match_node: Node, kind: String, data: Dictionary) -> String:
 		return "Сцена не запущена"
 	match kind:
 		"rest":
-			return _rest(match_node)
+			return match_node.Rest.begin(match_node)
 		"stance":
 			if talk == "told":
 				return "Механик уже всё рассказал"
@@ -207,21 +211,6 @@ func _say(match_node: Node, who: String, text: String) -> String:
 	if clean == "" or who not in SPEAKERS:
 		return "Нечего сказать"
 	match_node.emit("say", {"who": who, "text": clean})
-	return ""
-
-
-## An hour of quiet: hit dice, breath and prayers come back.
-func _rest(match_node: Node) -> String:
-	if stage == "finale":
-		return "Во время отсчёта не отдохнуть"
-	for foe: Actor in match_node.actors.values():
-		if not foe.is_foe() or not foe.in_fight():
-			continue
-		for hero: Actor in match_node.actors.values():
-			if hero.is_hero() and not hero.dead and foe.position.distance_to(hero.position) < 25.0 and match_node.line_clear(foe.eye(), hero.eye()):
-				return "Рядом враг: отдохнуть не получится"
-	match_node.Powers.rest(match_node)
-	tried.clear() # rested, everybody may have another go
 	return ""
 
 
@@ -353,7 +342,7 @@ func _save_checkpoint(match_node: Node) -> void:
 	for actor: Actor in match_node.actors.values():
 		bodies.append({"id": actor.id, "kind": actor.kind, "hp": actor.hp, "dead": actor.dead, "captured": actor.captured,
 			"dying": actor.dying, "stable": actor.stable, "tally": actor.tally.duplicate(), "pos": actor.position,
-			"name": actor.stats["name"], "kept": Save.kept(actor)})
+			"name": actor.stats["name"], "kept": Save.kept(actor, match_node)})
 		if match_node.minds.has(actor.id):
 			bodies[-1].merge({"look": actor.look, "circle": actor.circle, "owner": actor.owner_id})
 		if actor.risen:
@@ -362,7 +351,7 @@ func _save_checkpoint(match_node: Node) -> void:
 		"talk": talk, "stance": stance, "clues": clues.duplicate(), "lock_key": lock_key,
 		"deeds": deeds.duplicate(true), "tried": tried.duplicate(true), "notes": notes.duplicate(true),
 		"things": match_node.things.duplicate(true), "next_thing": match_node.next_thing, "bones": match_node.bones.duplicate(),
-		"cargo": "intact" if match_node.cargo == "intact" else "landed", "rope_hp": match_node.rope_hp}
+		"cargo": "intact" if match_node.cargo == "intact" else "landed", "rope_hp": match_node.rope_hp, "rests": rests}
 
 
 func apply_checkpoint(saved: Dictionary) -> void:
@@ -376,6 +365,8 @@ func apply_checkpoint(saved: Dictionary) -> void:
 	deeds = saved.get("deeds", {}).duplicate(true)
 	tried = saved.get("tried", {}).duplicate(true)
 	notes = saved.get("notes", []).duplicate(true)
+	rests = int(saved.get("rests", 0))
+	rest_until = 0
 	beam_lead = C.BEAM_WARNING
 	jammed_until = 0
 	stage = "gallery"
@@ -411,6 +402,7 @@ func step(match_node: Node) -> void:
 				stage = "yard"
 				match_node.emit("stage", {"stage": stage})
 				break
+	match_node.Rest.step(match_node)
 	if stage != "finale":
 		return
 	var elapsed: int = match_node.tick - finale_start

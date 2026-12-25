@@ -165,7 +165,7 @@ func _giving() -> void:
 	bard.verses = 0
 	bard.slots = [0, 0, 0] as Array[int]
 	t.check(_skill(sim, BARD, 1, 0, Vector3.ZERO, true) != "" and bard.verses == 0, "nor out of nothing")
-	Powers.rest(sim)
+	sim.Rest.gives(sim)
 	t.check(bard.verses == 4, "a short rest gives all four back")
 	_done(sim)
 	t.groups_done += 1

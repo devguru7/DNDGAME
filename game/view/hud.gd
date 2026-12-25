@@ -25,6 +25,7 @@ const BlockBar := preload("res://view/block_bar.gd")
 const BreathBar := preload("res://view/breath_bar.gd")
 const TurnBar := preload("res://view/turn_bar.gd")
 const AnswerBar := preload("res://view/answer_bar.gd")
+const RestBar := preload("res://view/rest_bar.gd")
 
 var _root := Control.new()
 var _group := Label.new()
@@ -63,6 +64,7 @@ var block_bar := BlockBar.new() # when to press against a blow; the same
 var breath_bar := BreathBar.new() # what is left for rolls and dashes; the same
 var turn_bar := TurnBar.new() # the action, the bonus action and the reaction; the same
 var answer_bar := AnswerBar.new() # what R would answer right now; the same
+var rest_bar := RestBar.new() # the short rest that goes on; the same
 var _invite := VBoxContainer.new()
 var _dark := ColorRect.new() # a blinded hero sees no more than this
 var _gm_panel := PanelContainer.new()
@@ -178,6 +180,9 @@ func _arrange() -> void:
 		var size := Fit.write(entry[0], entry[1], middle, high - y, entry[2])
 		Fit.put(entry[0], Vector2((room.x - size.x) / 2, y), size)
 		y += size.y + (3.0 if size.y > 0.0 else 0.0)
+	if rest_bar.visible:
+		rest_bar.position = Vector2((room.x - rest_bar.size.x) / 2, y)
+		y += rest_bar.size.y + 3.0
 	var told := Fit.write(_toast, _toast_text, middle, high - y, [18, 16, 14])
 	Fit.put(_toast, Vector2((room.x - told.x) / 2, high - told.y), told)
 
@@ -306,6 +311,7 @@ func setup(master: bool) -> void:
 	_root.add_child(breath_bar)
 	breath_bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(turn_bar)
+	_root.add_child(rest_bar)
 	_root.add_child(answer_bar)
 	answer_bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_label(_crosshair, Control.PRESET_CENTER, 24)

@@ -819,7 +819,7 @@ static func _heal(m: Node, actor: Actor, id: String, circle: int, friends: Array
 	var pool := G.pool(id, circle, "heal")
 	var rows: Array = []
 	if id == "prayer_of_healing": # ten minutes of peace are a short rest as well
-		m.Powers.rest(m, friends)
+		m.Rest.gives(m, friends)
 	for friend: Actor in friends:
 		if id == "prayer_of_healing":
 			friend.prayed = true

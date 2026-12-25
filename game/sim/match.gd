@@ -52,6 +52,7 @@ const Powers := preload("res://sim/powers.gd")
 const Save := preload("res://sim/save.gd")
 const Gear := preload("res://sim/gear.gd")
 const Quiver := preload("res://sim/quiver.gd")
+const Rest := preload("res://sim/rest.gd")
 const Scrolls := preload("res://sim/scrolls.gd")
 
 ## The moment before the finale, the point worth keeping whatever happens next.
@@ -780,9 +781,12 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 	var actor: Actor = actors.get(actor_id)
 	var eludes: bool = actor != null and actor.eluding_until > tick
 	var before: Dictionary = Tempo.stamp(actor) if eludes else {}
+	var peace: Variant = Rest.stamp(self, actor)
 	looking = Past.looks(self, actor)
 	var why := _obey(actor_id, kind, data)
 	looking = {}
+	if why == "":
+		Rest.obeyed(self, actor, kind, peace)
 	if eludes:
 		Stance.acted(self, actor, before)
 	return why
@@ -1007,6 +1011,7 @@ func hurt(target: Actor, amount: int, critical: bool) -> void:
 	if amount <= 0:
 		return
 	Grimoire.stung(self, target, amount)
+	Rest.stirred(self, target, "wound")
 	var taken := amount
 	if target.hp > 0: # temporary hit points go first; the blow still shakes concentration
 		var buffer := mini(target.temp_hp, amount)
@@ -1658,6 +1663,7 @@ func snapshot(for_master: bool, seat: int = -1, list: Array[Dictionary] = bodies
 	}
 	if combat == Combat.NEW:
 		snap["strewn"] = Quiver.packed(self)
+		snap["mission"]["rest"] = [mission.rest_until, mission.rests]
 	if for_master: # secrets are filtered on the server, not hidden on the client
 		var intents := {}
 		var orders := {}

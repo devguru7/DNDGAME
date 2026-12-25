@@ -371,7 +371,7 @@ func _footwork() -> void:
 	hero.poise = 0
 	t.check(_skill(sim, HERO, 3, 0, Vector3.ZERO, true) != "" and hero.poise == 0, "once until a long rest")
 	hero.hp = 38
-	Powers.rest(sim)
+	sim.Rest.gives(sim)
 	t.check(hero.poise == 5 and hero.renewed, "a short rest gives the focus back, not the second breath")
 	_done(sim)
 	t.groups_done += 1

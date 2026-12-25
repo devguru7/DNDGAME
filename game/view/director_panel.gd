@@ -3,6 +3,8 @@ extends PanelContainer
 
 signal ruling(kind: String, data: Dictionary)
 
+const RestBar := preload("res://view/rest_bar.gd")
+const Stocks := preload("res://core/stocks.gd")
 const Skills := preload("res://core/skills.gd")
 const Mission := preload("res://sim/mission.gd")
 const Situations := preload("res://core/situations.gd")
@@ -131,7 +133,9 @@ func refresh(snap: Dictionary, heroes: Array) -> void:
 		_state.text = "Свободный бой: миссия не идёт, доступны только реплики."
 	for control: Control in _talk_controls:
 		(control as Button).disabled = not (running and active and talk == "")
-	_rest.disabled = not (running and active and mission.get("stage", "") != "finale")
+	var rest: Array = mission.get("rest", [])
+	_rest.text = RestBar.button(rest)
+	_rest.disabled = not (running and active and mission.get("stage", "") != "finale") or not rest.is_empty() and (rest[0] > 0 or rest[1] >= Stocks.RESTS)
 	_skip.disabled = not (running and active and mission.get("stage", "") == "pier")
 	_countdown.disabled = not (running and active and mission.get("stage", "") != "finale")
 	_checkpoint.disabled = not (active and mission.get("checkpoint", false))

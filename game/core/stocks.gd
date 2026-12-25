@@ -8,7 +8,12 @@ extends RefCounted
 ## line of its own, that this has already served and waits for a long rest. new: whatever of the line is different in the
 ## new way of fighting (core/combat.gd). The slots are the same in both.
 
+const C := preload("res://core/config.gd")
 const Combat := preload("res://core/combat.gd")
+
+## The new way: so many short rests in a mission, and each takes so long. In the old one they are neither counted nor waited for.
+const RESTS := 2
+const REST_TICKS := 30 * C.TPS
 
 const FULL := "full"
 const SLOTS := [4, 3, 2] # circles I, II, III

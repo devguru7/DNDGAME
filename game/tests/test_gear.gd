@@ -360,7 +360,7 @@ func _drinks() -> void:
 	_ready(sim)
 	sim.command(FRIEND, "attack", {"target": 100})
 	t.check(not friend.has("invisible"), "until the first blow")
-	Powers.rest(sim)
+	sim.Rest.gives(sim)
 	t.check(hero.brews.is_empty() and friend.brews.is_empty() and hero.stats["abilities"]["str"] == 18 and not Powers.blessed(sim, hero), "an hour of rest is longer than any potion")
 	_done(sim)
 	t.groups_done += 1
@@ -509,7 +509,7 @@ func _tools() -> void:
 	Powers.heal(sim, friend, 5)
 	friend.hit_dice = 1
 	_dice(sim, [4])
-	Powers.rest(sim)
+	sim.Rest.gives(sim)
 	t.check(friend.hp == 5 + (4 + 2) * 2, "hit dice heal double: %d" % friend.hp)
 	_done(sim)
 	t.groups_done += 1

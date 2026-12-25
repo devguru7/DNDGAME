@@ -298,12 +298,12 @@ func _font() -> void:
 	t.check(hero.slots == [4, 3, 2] and hero.points == 5, "gone after a long rest")
 	# A short rest gives back two, once.
 	hero.points = 1
-	Powers.rest(sim)
+	sim.Rest.gives(sim)
 	t.check(hero.points == 3 and hero.restored, "Sorcerous Restoration")
-	Powers.rest(sim)
+	sim.Rest.gives(sim)
 	t.check(hero.points == 3, "once until a long rest")
 	hero.refill()
-	Powers.rest(sim)
+	sim.Rest.gives(sim)
 	t.check(not hero.restored, "a full pool does not use it up")
 	_done(sim)
 	t.groups_done += 1

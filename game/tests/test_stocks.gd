@@ -8,7 +8,6 @@ const Stocks := preload("res://core/stocks.gd")
 const Match := preload("res://sim/match.gd")
 const Actor := preload("res://sim/actor.gd")
 const Gear := preload("res://sim/gear.gd")
-const Powers := preload("res://sim/powers.gd")
 const Save := preload("res://sim/save.gd")
 
 ## Of everybody and of each class: [after a long rest, after a short one when all was spent, after another one].
@@ -138,9 +137,9 @@ func _rests(party: Array) -> void:
 			hero.refill(combat)
 		_compare(sim, 0, combat + ", whole")
 		sim._heroes().map(_spend)
-		Powers.rest(sim)
+		sim.Rest.gives(sim)
 		_compare(sim, 1, combat + ", rested")
-		Powers.rest(sim)
+		sim.Rest.gives(sim)
 		_compare(sim, 2, combat + ", rested again")
 		# To the checkpoint with so much, away with nothing, back.
 		var had := {}

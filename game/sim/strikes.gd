@@ -36,6 +36,8 @@ static func swing(m: Node, actor: Actor, data: Dictionary) -> String:
 		return wrong
 	var ready := Tempo.button_left(m, actor) == 0
 	var reason := _attack(m, actor, data)
+	if reason == "":
+		m.Rest.stirred(m, actor, "blow")
 	if ready and reason == "":
 		Scrolls.again(m, actor)
 	return reason

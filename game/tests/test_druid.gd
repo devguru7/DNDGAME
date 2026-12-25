@@ -100,10 +100,10 @@ func _shift() -> void:
 	druid.slots = [0, 0, 0]
 	t.check(_skill(sim, DRUID, 1) != "" and druid.form == "", "without uses and slots there is nothing to pay with")
 	druid.hp = 38
-	Powers.rest(sim)
+	sim.Rest.gives(sim)
 	t.check(druid.shapes == 1 and druid.slots == [0, 0, 0], "a short rest gives one use back")
-	Powers.rest(sim)
-	Powers.rest(sim)
+	sim.Rest.gives(sim)
+	sim.Rest.gives(sim)
 	t.check(druid.shapes == 2, "never more than two")
 	druid.refill()
 	t.check(druid.shapes == 2 and druid.slots == Array(Stocks.SLOTS), "a long one gives everything")

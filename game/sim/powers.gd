@@ -647,30 +647,6 @@ static func _potion(m: Node, actor: Actor, target: Actor) -> String:
 	return ""
 
 
-## A short rest: hit dice until whole, then what core/stocks.gd gives back. only: whom a prayer
-## reaches; nobody means everybody.
-static func rest(m: Node, only: Array = []) -> void:
-	var lines: Array = []
-	for hero: Actor in _all(m):
-		if not only.is_empty() and hero not in only or not hero.is_hero() or hero.dead or hero.hp <= 0:
-			continue
-		var before := hero.hp
-		while hero.hp < hero.max_hp and hero.hit_dice > 0:
-			hero.hit_dice -= 1
-			heal(m, hero, maxi(1, m.dice.roll(int(hero.stats["hit_die"])) + Skills.modifier(int(hero.stats["abilities"]["con"]))) * (2 if Gear.has(hero, "periapt_closure") else 1))
-		hero.catch_breath(m.combat)
-		hero.prey_at = 0
-		hero.kin_used.erase("rush")
-		hero.brews.clear() # an hour is an hour for a potion too
-		Ailments.lift(m, hero, "potion")
-		Gear.refit(m, hero)
-		for pet: Actor in m.Pets.owned(m, hero.id):
-			if pet.stats.get("type", "") != "undead": # their wounds do not close by themselves
-				heal(m, pet, pet.max_hp)
-		lines.append({"actor": hero.id, "healed": hero.hp - before, "dice": hero.hit_dice})
-	m.emit("rest", {"heroes": lines})
-
-
 static func _second_wind(m: Node, actor: Actor) -> String:
 	var reason := Tempo.bonus_refusal(m, actor)
 	if reason != "":

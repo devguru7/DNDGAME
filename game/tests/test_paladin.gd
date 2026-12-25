@@ -266,7 +266,7 @@ func _blade() -> void:
 	Powers.heal(sim, hero, 10)
 	t.check(_skill(sim, HERO, 3) == Paladin.NO_CHANNEL, "and lighting it again costs a use there is not")
 	hero.hp = hero.max_hp
-	Powers.rest(sim)
+	sim.Rest.gives(sim)
 	t.check(hero.sparks == 1 and hero.lay == 25, "a short rest gives one back")
 	_done(sim)
 	t.groups_done += 1

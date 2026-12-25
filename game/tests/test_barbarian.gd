@@ -238,7 +238,7 @@ func _kept() -> void:
 	t.check(twin.rages == 2 and twin.rage_until - other.tick == left and twin.hatchets == 1 and twin.reckless and twin.frenzy_at - other.tick == 70, "a save keeps the rage, its time and the hatchets")
 	hero.hp = 20
 	_dice(sim, [12, 12, 12, 12, 12])
-	Powers.rest(sim)
+	sim.Rest.gives(sim)
 	t.check(hero.rages == 3 and hero.hatchets == 4 and hero.hp > 20, "a short rest gives one rage back")
 	for key: String in ["rages", "rage", "reckless", "reckless_until", "hatchets"]:
 		t.check(hero.state().has(key), "the players see " + key)

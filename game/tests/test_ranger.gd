@@ -288,7 +288,7 @@ func _prey() -> void:
 	hero.prey_at = sim.tick
 	t.check(_hit(sim, [20, 5, 5, 7, 8]).get("colossus", []) == [7, 8], "again on the edge of the next, doubled by a critical")
 	t.check(_skill(sim, HERO, 1, 0, Vector3.ZERO, true) != "" and hero.prey == "colossus", "the trick has served and stays until a rest")
-	Powers.rest(sim)
+	sim.Rest.gives(sim)
 	t.check(not hero.prey_used and _skill(sim, HERO, 1, 0, Vector3.ZERO, true) == "" and hero.prey == "horde", "after a rest it may be another")
 	# Horde Breaker: the same weapon, a neighbour of the first.
 	_ready_again(hero)
@@ -778,7 +778,7 @@ func _hound_hurt() -> void:
 	_dice(sim, [8, 8])
 	t.check(_skill(sim, HERO, 4, HOUND, Vector3.ZERO, true) == "" and hound.hp == 5, "and a spell heals it whole, never above its five")
 	sim.hurt(hound, 3, false)
-	Powers.rest(sim)
+	sim.Rest.gives(sim)
 	t.check(hound.hp == 5, "a rest too")
 	# Foes prefer the hero, but they do see the dog.
 	_put(sim, 2, Vector3(-18, 0, 0))

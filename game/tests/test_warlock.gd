@@ -791,7 +791,7 @@ func _rite_and_rest() -> void:
 	t.check(sim.command(HERO, "gift", {"id": "rite"}).contains("долгий отдых"), "once")
 	hero.hp = 20
 	sim.dice._queue.clear()
-	Powers.rest(sim)
+	sim.Rest.gives(sim)
 	t.check(hero.slots == [0, 0, 2] and hero.hp > 20 and hero.cunning, "a short rest brings both back, not the rite")
 	hero.refill()
 	t.check(not hero.cunning, "a long one does")

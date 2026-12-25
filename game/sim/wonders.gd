@@ -85,6 +85,7 @@ static func cast(m: Node, actor: Actor, item: Dictionary) -> String:
 	if spell["keep"]:
 		m.Powers._concentrate(m, actor, {"kind": MARK + id, "until": m.tick + _lasts(spell), "targets": []})
 	item["paid"] = circle
+	m.Rest.stirred(m, actor, "spell")
 	m.emit("wonder", {"actor": actor.id, "spell": id, "circle": circle, "ritual": free and int(spell["circle"]) > 0})
 	return ""
 

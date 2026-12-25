@@ -27,10 +27,38 @@ func _text() -> String:
 	return _view._place_prompt(_client.snap, _view._my_state(), _client.snap["mission"]) # a window without a mouse asks to be clicked instead
 
 
+## A short rest in the new way: the strip is on the screen of whoever sits here, master or player, and a broken one says why.
+func _camp(sim: Node, disturb: Callable, words: String) -> void:
+	sim.game_master("combat", {"value": "new"})
+	sim.game_master("start", {"scene": "mission"})
+	sim.brains.clear()
+	var bar: Control = _view._hud.rest_bar
+	await _until(func() -> bool: return _client.snap["phase"] == "running" and _client.snap["mission"].has("rest"))
+	await _frames(2)
+	t.check(not bar.visible, "no strip without a rest")
+	t.check(sim.game_master("rest", {}) == "" and await _until(func() -> bool: return bar.visible), "the strip is there")
+	t.check(bar.words.begins_with("Короткий отдых: ещё ") and bar.part < 0.1 and get_rect(bar).intersection(get_rect(_view._hud._prompt)).get_area() == 0.0, "it has just begun: %s, %.2f" % [bar.words, bar.part])
+	disturb.call()
+	t.check(await _until(func() -> bool: return not bar.visible and words in _view._hud._toast_text), "broken, and said why: %s" % _view._hud._toast_text)
+	t.check(sim.game_master("rest", {}) == "" and await _until(func() -> bool: return bar.visible), "another one")
+	sim.mission.rest_until = sim.tick + 1
+	t.check(await _until(func() -> bool: return not bar.visible and _client.snap["mission"]["rest"] == [0, 1]), "over, one is gone")
+	sim.game_master("lobby", {})
+	sim.game_master("combat", {"value": "old"})
+	await _until(func() -> bool: return _client.snap["phase"] == "lobby")
+
+
+func get_rect(node: Control) -> Rect2:
+	return Rect2(node.global_position, node.size) if node.visible else Rect2()
+
+
 func _hero(port: int) -> void:
 	await _join("fighter", "herocode", port)
 	var sim: Node = _server.sim
 	var seat: int = _client.seat
+	await _camp(sim, func() -> void:
+		sim.actors[seat].face_towards(Vector3(-40, 0, 0))
+		sim.command(seat, "attack", {"target": 0, "aim": sim.actors[seat].eye() + Vector3(-3, 0, 0), "moment": sim.tick}), "сорван: %s бьёт" % sim.actors[seat].stats["name"])
 	var hero: Node = sim.actors[seat]
 	sim.game_master("start", {"scene": "mission"})
 	sim.brains.clear()
@@ -214,6 +242,13 @@ func _master(port: int) -> void:
 	director._listing = true
 	await _frames(6)
 	t.check(director._clues.text.contains("Понять, чего боится механик · Проницательность 12 · не вышло: Лев"), "the list says who has tried: %s" % director._clues.text)
+	var rest: Button = director._rest
+	t.check(rest.text == "Короткий отдых группы" and not rest.disabled, "the old way counts no rests: " + rest.text)
+	for case: Array in [[[0, 0], "осталось 2 из 2", false], [[0, 1], "осталось 1 из 2", false], [[0, 2], "осталось 0 из 2", true], [[99, 1], "отдыхает", true]]:
+		var shown: Dictionary = _client.snap.duplicate(true)
+		shown["mission"]["rest"] = case[0]
+		director.refresh(shown, [])
+		t.check(case[1] in rest.text and rest.disabled == case[2], "%s: %s" % [case[0], rest.text])
 	director._hands_off.button_pressed = true
 	t.check(await _until(func() -> bool: return sim.hands_off), "the switch reaches the server")
 	sim.dice._queue.clear()

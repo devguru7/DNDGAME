@@ -52,7 +52,7 @@ const BRAIN_FIELDS := ["target_id", "held_since", "intent", "last_seen", "search
 const BRAIN_SKIPPED := ["_path", "_path_goal", "_path_index", "_repath_at"] # the route is asked for again
 
 const MISSION_FIELDS := ["scene", "stage", "braces", "turned", "gate_open", "stance", "talk", "clues",
-	"finale_start", "odds", "phase2", "reinforced", "lock_key", "checkpoint", "deeds", "tried", "notes", "beam_lead", "jammed_until"]
+	"finale_start", "odds", "phase2", "reinforced", "lock_key", "checkpoint", "deeds", "tried", "notes", "beam_lead", "jammed_until", "rests", "rest_until"]
 
 const PROPOSAL_FIELDS := ["items", "_next"]
 
@@ -85,8 +85,12 @@ static func _give(target: Object, fields: Array, saved: Dictionary) -> void:
 
 
 ## What the checkpoint remembers of a body besides its state.
-static func kept(actor: Object) -> Dictionary:
-	return _take(actor, Stocks.fields() + CHECKPOINT_FIELDS)
+static func kept(actor: Object, m: Node) -> Dictionary:
+	var out := _take(actor, Stocks.fields() + CHECKPOINT_FIELDS)
+	if m.combat == Combat.NEW: # the old way forgets the one, and the other lasts too long there
+		out["mercy"] = actor.mercy
+		out["bardic_until"] = maxi(0, actor.bardic_until - m.tick) # the clock begins at nought again
+	return out
 
 
 static func capture(m: Node) -> Dictionary:
