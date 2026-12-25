@@ -109,7 +109,7 @@ static func says(line: Dictionary, word: String, combat: String) -> Variant:
 
 ## How much there is at most.
 static func full(kind: String, field: String, combat := Combat.OLD) -> Variant:
-	var most: Variant = says(of(kind)[field], "full", combat)
+	var most: Variant = says(EVERYBODY[field] if EVERYBODY.has(field) else ALL[kind][field], "full", combat)
 	return most.duplicate() if most is Array else most
 
 

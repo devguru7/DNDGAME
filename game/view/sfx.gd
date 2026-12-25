@@ -18,10 +18,12 @@ const BOOK := ["lead", "wood", "aim", "hex", "colors", "fog", "berry", "grease",
 const PETS := ["hoot", "caw", "screech", "squeak", "neigh", "snort", "hoof", "groan", "rattle", "summon", "gallop", "unearth"]
 const MONK := ["fist", "foot", "parry", "stun", "step", "breath"]
 
-var _streams: Dictionary = {}
+static var _streams: Dictionary = {} # made once for all the windows of one start of the game
 
 
 func _ready() -> void:
+	if not _streams.is_empty():
+		return
 	_streams = {
 		"swing": _make(0.14, 420.0, 180.0, 0.7), "hit": _make(0.16, 160.0, 60.0, 0.45),
 		"block": _make(0.18, 1400.0, 900.0, 0.1), "fire": _make(0.3, 700.0, 120.0, 0.6),

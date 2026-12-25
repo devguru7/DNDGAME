@@ -329,6 +329,8 @@ static func rough_ground(m: Node, actor: Actor) -> bool:
 	if actor.flying:
 		return false
 	for caster: Actor in m.actors.values():
+		if caster.conc.is_empty():
+			continue
 		if caster.conc.get("kind", "") == "entangle" and Druid.rooted_ground(caster.conc["zone"]["at"], caster.conc["zone"]["dir"], actor.position):
 			return true
 		if caster.conc.get("kind", "") == "spikes" and Ranger.thorny(caster.conc["zone"]["at"], actor.position):

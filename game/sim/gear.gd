@@ -31,9 +31,12 @@ static func add(m: Node, kind: String, owner: int, at := Vector3.ZERO, n := 1) -
 
 
 static func of(m: Node, owner: int, worn: Variant = null) -> Array:
-	var ids: Array = m.things.keys()
+	var ids: Array = []
+	for id: int in m.things: # asked many times a tick
+		if m.things[id]["owner"] == owner and (worn == null or m.things[id]["worn"] == worn):
+			ids.append(id)
 	ids.sort()
-	return ids.map(func(id: int) -> Dictionary: return m.things[id]).filter(func(thing: Dictionary) -> bool: return thing["owner"] == owner and (worn == null or thing["worn"] == worn))
+	return ids.map(func(id: int) -> Dictionary: return m.things[id])
 
 
 static func has(actor: Actor, kind: String) -> bool:

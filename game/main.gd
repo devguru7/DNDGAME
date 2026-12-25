@@ -3,7 +3,6 @@ extends Node
 ## Invitation secrets travel through the environment, never through the command line.
 
 const C := preload("res://core/config.gd")
-const Server := preload("res://net/server.gd")
 const Client := preload("res://net/client.gd")
 const Invite := preload("res://net/invite.gd")
 const Identity := preload("res://net/identity.gd")
@@ -12,7 +11,7 @@ const Voice := preload("res://voice/voice.gd")
 
 const SESSION_FILE := "user://session.cfg"
 
-var server: Server
+var server: Node # net/server.gd, see _new_server
 var client: Client
 var _screen: Node
 var _options: Dictionary = {}
@@ -35,6 +34,11 @@ func _ready() -> void:
 		join(_ticket())
 	else:
 		show_menu("")
+
+
+## Only whoever hosts needs the rules: the rest of the players do without reading them.
+func _new_server() -> Node:
+	return (load("res://net/server.gd") as Script).new()
 
 
 func _port() -> int:
@@ -90,7 +94,7 @@ func _serve() -> void:
 	var scenario: Script = null
 	if _options.has("scenario"):
 		scenario = _test_resource("res://tests/scenario.gd")
-	server = Server.new()
+	server = _new_server()
 	add_child(server)
 	server.verbose = true
 	if not roster is Dictionary or _options.has("data"):
@@ -171,9 +175,9 @@ func show_menu(error: String) -> void:
 ## Local host: the simulation and the game master's window in one application.
 func host(port: int) -> void:
 	_clear()
-	server = Server.new()
+	server = _new_server()
 	add_child(server)
-	var tokens := {"gm": Server.make_token(), "hero": Server.make_token()}
+	var tokens := {"gm": server.make_token(), "hero": server.make_token()}
 	server.save_dir = str(_options.get("data", ProjectSettings.globalize_path("user://saves")))
 	if server.start(port, tokens) != OK:
 		show_menu("Не удалось открыть UDP-порт %d. Закройте другую копию игры или смените порт." % port)
@@ -186,9 +190,9 @@ func host(port: int) -> void:
 ## A yard for one: the same server and rules, a dummy and a patient friend, no master.
 func practice(cls: String, look: String, origin := "", guise := "") -> void:
 	_clear()
-	server = Server.new()
+	server = _new_server()
 	add_child(server)
-	var tokens := {"gm": Server.make_token(), "hero": Server.make_token()}
+	var tokens := {"gm": server.make_token(), "hero": server.make_token()}
 	var port := 0
 	for attempt in 20: # any free port: nobody else joins
 		port = 41000 + randi() % 20000

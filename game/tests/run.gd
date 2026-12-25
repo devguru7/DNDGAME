@@ -11,25 +11,20 @@ extends SceneTree
 ## slowest by the last full run, which starts them from the end: a long one begun late would keep the whole run waiting.
 ## The run prints the seconds of each suite.
 const SUITES := [
-	"test_foes,test_shots,test_threats,test_tempo,test_blows,test_stocks,test_roll,test_moves,test_their_arrows,test_quiver,test_wonders,test_combat,test_finale,test_pets,test_reactions,test_senses,test_mail,test_targets,test_backing,test_leap,test_harpoon",
-	"test_monk,test_round,test_conditions,test_paladin,test_sorcerer,test_stance,test_arms,test_footing,test_gear,test_controls",
-	"test_ranger,test_block,test_abilities,test_warlock,test_unaimed,test_save,test_past",
-	"test_will,test_flight,test_rest,test_quick,test_sim",
-	"test_breath,test_chase,test_barbarian,test_heroes",
-	"test_lag,test_kin,test_looks,test_hand",
-	"test_view_stance,test_view_block,test_view_answers,test_view_wonders",
-	"test_answers,test_shelter,test_bard",
-	"test_view_chase,test_view_pets",
-	"test_reach,test_guise,test_situations",
-	"test_view_shelter,test_view_deeds",
-	"test_turns,test_keyed",
-	"test_window,test_view_keyed",
-	"test_gifts,test_grimoire",
-	"test_inputs,test_druid",
-	"test_view_grimoire,test_view_gear",
-	"test_view_roll,test_view_past",
-	"test_mission", "test_view_flight", "test_view", "test_regressions", "test_view_more", "test_view_lists", "test_practice", "test_view_charms_more", "test_view_hand",
-	"test_view_lag", "test_practice_more", "test_view_beast", "test_view_charms", "test_processes", "test_net", "test_voice",
+	"test_view_beast,test_gifts,test_view_keyed",
+	"test_view_lag,test_view_grimoire,test_looks",
+	"test_view_charms,test_view_gear,test_view_shelter",
+	"test_view_charms_more,test_view,test_quick,test_view_wonders",
+	"test_voice,test_view_chase,test_view_stance",
+	"test_practice,test_view_flight,test_view_pets,test_view_block",
+	"test_practice_more,test_view_roll,test_guise,test_view_answers",
+	"test_view_hand,test_view_past,test_view_deeds,test_controls",
+	"test_view_lists,test_view_more,test_window,test_abilities",
+	"test_regressions,test_situations,test_reach,test_flight,test_barbarian,test_save,test_gear,test_footing,test_reactions,test_combat,test_mail",
+	"test_net,test_turns,test_chase,test_sim,test_backing,test_warlock,test_arms,test_monk,test_wonders,test_roll,test_foes",
+	"test_processes,test_druid,test_harpoon,test_answers,test_round,test_targets,test_unaimed,test_sorcerer,test_stance,test_quiver,test_blows,test_tempo",
+	"test_breath,test_inputs,test_heroes,test_lag,test_bard,test_hand,test_kin,test_ranger,test_block,test_finale,test_conditions,test_moves,test_shots,test_threats",
+	"test_mission,test_grimoire,test_shelter,test_keyed,test_leap,test_past,test_rest,test_will,test_senses,test_paladin,test_pets,test_their_arrows,test_stocks",
 ]
 
 ## Said to such a process: the game itself is compiled by the one that started it.
@@ -132,7 +127,7 @@ func _apart(paths: Array[String]) -> bool:
 		waiting.append(together.split(","))
 	waiting.reverse() # the longest are at the end of the list
 	var running := {} # process -> [suites, log file]
-	var seats := clampi(OS.get_processor_count() * 3, 4, 12) # they mostly wait: a third of a core each
+	var seats := clampi(OS.get_processor_count() * 3 + 2, 4, 14) # they mostly wait: a third of a core each
 	var line := RegEx.create_from_string("PART (\\S+) checks=(\\d+) failures=(\\d+) script_errors=(\\d+) groups=(\\d+) seconds=(\\S+)")
 	var complaint := RegEx.create_from_string("(?m)^(SCRIPT ERROR|ERROR|Parse Error):.*$")
 	while not waiting.is_empty() or not running.is_empty() or not paths.is_empty():

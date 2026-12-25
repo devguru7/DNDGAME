@@ -275,7 +275,11 @@ func set_door(open: bool) -> void:
 		_bake()
 
 
-## Walkable polygons are baked from the colliders, so navigation matches collision.
+## Walkable polygons are baked from the colliders, so navigation matches collision. The walls are the same in every match, so
+## what has been baked once, for the open door and for the closed one, serves them all.
+static var _baked := {}
+
+
 func build_navigation() -> NavigationRegion3D:
 	_region = NavigationRegion3D.new()
 	add_child(_region)
@@ -284,6 +288,9 @@ func build_navigation() -> NavigationRegion3D:
 
 
 func _bake() -> void:
+	if _baked.has(_door_open):
+		_region.navigation_mesh = _baked[_door_open]
+		return
 	var mesh := NavigationMesh.new()
 	mesh.cell_size = 0.25
 	mesh.cell_height = 0.25
@@ -296,3 +303,4 @@ func _bake() -> void:
 	NavigationServer3D.parse_source_geometry_data(mesh, source, self)
 	NavigationServer3D.bake_from_source_geometry_data(mesh, source)
 	_region.navigation_mesh = mesh
+	_baked[_door_open] = mesh

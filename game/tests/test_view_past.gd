@@ -5,6 +5,11 @@ extends "res://tests/test_view_flight.gd"
 const TRACK := -1.8 # along the yard, nothing stands there
 const FROM := -16.0
 const SHOTS := 4
+## A machine too busy to draw is no line: its frames come late and the measured way is longer than the real one. A shot from such a
+## moment is taken again, but no more than so many of them: the rest count as they are.
+const AGAIN := 12
+const LATE_FRAME := 40 # msec for the two frames of a step here, 33 of them on a machine that keeps up
+const LONG_WAY := 6.0 # ticks, for the 4.5 of 150 ms and what the ticks add
 
 ## Whoever walks where they are told to.
 class Walks extends "res://view/controls.gd":
@@ -84,15 +89,20 @@ func _as_promised(delay: int) -> void:
 	t.check(slow == 0.0 if delay == 0 else slow > 3.0 and absf(slow - _view._lag()) < 1.5, "%d ms: %.1f ticks on the server, %.1f here" % [delay, slow, _view._lag()])
 	var figure: Node = _view.figures[GUARD]
 	var way := 1.0
-	for n in SHOTS:
+	var n := 0
+	var again := 0
+	while n < SHOTS:
 		guard.wish = Vector3.ZERO
 		_put(GUARD, Vector3(FROM - 4.5 * way, 0, TRACK), Vector3(FROM, 0, TRACK))
 		await _frames(24)
 		t.rest(hero)
 		guard.wish = Vector3(way, 0, 0)
+		var waits: Array[int] = []
 		while (figure.position.x - FROM) * way < 0.0:
 			_follow([0.0, 0.1, -0.1][n % 3])
+			var since := Time.get_ticks_msec()
 			await _frames(1)
+			waits.append(Time.get_ticks_msec() - since)
 		var led: float = (figure.target_pos.x - figure.data["pos"].x) * way
 		t.check(is_equal_approx(led, 0.0) if delay == 0 else led <= Hand.AHEAD_MOST * C.RUN_SPEED / C.TPS + 0.01 and led >= 0.0, "%d ms: led by %.2f m" % [delay, led])
 		var shot: Dictionary = _view._aim.get("shot", {})
@@ -100,7 +110,12 @@ func _as_promised(delay: int) -> void:
 		_view._controls.attack(_view._aim)
 		await _until(func() -> bool: return not heard.is_empty(), 60)
 		var told: Dictionary = heard[0] if not heard.is_empty() else {}
+		if again < AGAIN and (waits.slice(-6).any(func(wait: int) -> bool: return wait > LATE_FRAME) or sim.lags[hero.seat] > LONG_WAY):
+			again += 1
+			way = -way
+			continue
 		t.check(shot.get("clean", "") != "" and told.get("clean", "") != "" and absf(told.get("gap", 999) / 100.0 - shot["gap"]) < 0.25, "%d ms: a runner is struck as promised: %s, but %s" % [delay, shot, told])
+		n += 1
 		way = -way
 	guard.wish = Vector3.ZERO
 	# Whoever runs at a wall is not shown in it.

@@ -173,8 +173,9 @@ func _led(hero: Node, kind: String) -> void:
 			t.check(await _until(func() -> bool: return _view._controls.precise, 60), "held, the right button brings the look closer")
 		var look := _drag(case[0])
 		t.check(Vector2(_view._yaw, _view._pitch).is_equal_approx(look), "%s: the look is at %.4f, %.4f, not %s" % [name, _view._yaw, _view._pitch, look])
-		if case[3] > 0.0:
-			await t.create_timer(case[3]).timeout
+		var moved := Time.get_ticks_msec() # by the clock on the wall, as the screen counts it: a timer of the game runs ahead after a slow frame
+		while Time.get_ticks_msec() - moved < case[3] * 1000.0:
+			await t.process_frame
 		hero.nick_at = sim.tick + 9999
 		var blade: String = _view._aiming.blade_now(_view._aim)
 		_client._last_message = {}

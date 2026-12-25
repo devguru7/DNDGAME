@@ -48,6 +48,8 @@ func _lookout() -> void:
 		var shot := -1
 		for i in C.ROUND + 40:
 			var was := foe.position
+			if not new:
+				_dice(sim, [15]) # the blow after it hits: it is the d20 that decides there
 			var events := _steps(sim, 1)
 			follows += _follows(events)
 			if _count(events, "withdraw") > 0:
