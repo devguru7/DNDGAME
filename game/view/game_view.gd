@@ -1476,8 +1476,8 @@ func quick_spells() -> Array:
 	var state := hero()
 	if not GrimoireView.reads(state):
 		return []
-	return _tome.keys(state).filter(func(id: String) -> bool: return id != "") + Abilities.ALL.keys().filter(func(id: String) -> bool:
-		return Abilities.ALL[id]["class"] == "pet" and not _pets.mine(Abilities.ALL[id]["spell"]).is_empty()) # a companion hears its master
+	return _tome.keys(state).filter(func(id: String) -> bool: return id != "") + Abilities.of("pet").filter(func(id: String) -> bool:
+		return not _pets.mine(Abilities.ALL[id]["spell"]).is_empty()) # a companion hears its master
 
 
 func may_cast() -> bool:

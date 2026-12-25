@@ -98,10 +98,18 @@ static func starts(kind: String, book: Array = []) -> Dictionary:
 
 static func exact(kind: String, text: String, book: Array = []) -> String:
 	for id: String in spoken(kind, book):
-		for phrase: String in _ways(id):
-			if Abilities.normal(phrase) == text:
-				return id
+		if text in _plain_ways(id):
+			return id
 	return ""
+
+
+static var _plain := {} # ability -> its phrases as they are compared: asked for every piece of sound
+
+
+static func _plain_ways(id: String) -> Array:
+	if not _plain.has(id):
+		_plain[id] = _ways(id).map(Abilities.normal)
+	return _plain[id]
 
 
 static func syllables(text: String) -> int:

@@ -218,8 +218,15 @@ const ALL := {
 }
 
 
+static var _of := {} # class -> its ids: asked several times a frame, and the table never changes
+
+
+## Its ids in the order of the table; not to be written to.
 static func of(kind: String) -> Array:
-	return ALL.keys().filter(func(id: String) -> bool: return ALL[id]["class"] == kind)
+	if not _of.has(kind):
+		_of[kind] = ALL.keys().filter(func(id: String) -> bool: return ALL[id]["class"] == kind)
+		_of[kind].make_read_only()
+	return _of[kind]
 
 
 static func spoken(kind: String) -> Array:
@@ -227,16 +234,16 @@ static func spoken(kind: String) -> Array:
 
 
 static func by_key(kind: String, key: int, alt := false) -> String:
-	for id: String in ALL:
-		if ALL[id]["class"] == kind and ALL[id]["key"] == key and ALL[id].has("alt") == alt:
+	for id: String in of(kind):
+		if ALL[id]["key"] == key and ALL[id].has("alt") == alt:
 			return id
 	return ""
 
 
 ## The main bonus action of this class.
 static func quick(kind: String) -> String:
-	for id: String in ALL:
-		if ALL[id]["class"] == kind and ALL[id].has("quick"):
+	for id: String in of(kind):
+		if ALL[id].has("quick"):
 			return id
 	return ""
 

@@ -59,9 +59,9 @@ func _starts() -> void:
 	for index in parties.size():
 		var party: Array = parties[index]
 		for scene: String in bad:
-			sim.game_master("lobby", {})
-			for seat in range(1, 6):
+			for seat in range(1, 6): # before the room: it would first seat the last party once more
 				sim.remove_hero(seat)
+			sim.game_master("lobby", {})
 			for j in party.size():
 				sim.add_hero(j + 1, _kinds[party[(j + index) % party.size()]])
 			var reason := sim.game_master("start", {"scene": scene})
