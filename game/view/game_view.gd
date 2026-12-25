@@ -50,6 +50,7 @@ const GearView := preload("res://view/gear_view.gd")
 const Grimoire := preload("res://core/grimoire.gd")
 const GrimoireView := preload("res://view/grimoire_view.gd")
 const Hand := preload("res://core/hand.gd")
+const HarpoonView := preload("res://view/harpoon_view.gd")
 const LeapView := preload("res://view/leap_view.gd")
 const HandView := preload("res://view/hand_view.gd")
 const KeyedShots := preload("res://view/keyed_shots.gd")
@@ -543,13 +544,23 @@ func _on_event(event: Dictionary) -> void:
 			_hud.add_log("Сцена началась" if data["phase"] == "running" else "Комната ожидания")
 		"pause":
 			_hud.add_log("Пауза" if data["paused"] else "Игра продолжается")
-		"windup", "aim", "wave_warning", "leap":
+		"windup", "aim", "wave_warning", "leap", "harpoon_warning":
 			if figures.has(actor):
 				figures[actor].windup(maxf(0.2, (float(data["until"]) - float(event["tick"])) / C.TPS))
 				_float_text(actor, "!", Color(1.0, 0.4, 0.2))
 			_sfx.play("wave" if event["kind"] == "wave_warning" else "swing")
 			if event["kind"] == "wave_warning":
 				_hud.add_log("Смотритель поднимает волну — уйдите с полосы или встаньте за колонну")
+			elif event["kind"] == "harpoon_warning":
+				_hud.add_log("Смотритель бросает гарпун — шаг в сторону с узкой полосы")
+		"harpoon":
+			var chain := HarpoonView.chain(data["from"], data["to"])
+			add_child(chain)
+			get_tree().create_timer(HarpoonView.LASTS).timeout.connect(chain.queue_free)
+			_swing(actor)
+			_sfx.play("chain")
+		"hauled":
+			_hud.add_log("Гарпун подтянул: %s, на %.1f м" % [_who(actor), data["far"]])
 		"attack":
 			var move: String = data.get("move", "")
 			var smite: Dictionary = data.get("smite", {})
@@ -2207,6 +2218,8 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 			alarm = "ЛУЧ!  Прочь с полосы"
 		elif hazard["kind"] == "leap" and alarm == "":
 			alarm = LeapView.alarm(hazard, state)
+		elif hazard["kind"] == "harpoon" and alarm == "":
+			alarm = HarpoonView.alarm(hazard, state)
 	_hud.set_alarm(alarm)
 	# Also in the middle of a game: after loading a save or a lost friend somebody has to be let in.
 	_hud.set_invite_visible(phase == "lobby" or snap["paused"] or snap.get("roster", []).any(func(person: Dictionary) -> bool: return not person["connected"]))
@@ -2222,6 +2235,8 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 			if _aiming.new_way():
 				if C.MONSTERS[state["kind"]]["moves"].has("leap"):
 					abilities += " · %s прыжок" % Settings.key_name("skill1")
+				if C.MONSTERS[state["kind"]]["moves"].has("harpoon"):
+					abilities += " · %s гарпун" % Settings.key_name("skill2")
 				abilities += " · %s%s отход" % ["держать " if Settings.key("fall_back") == Settings.key("release") else "", Settings.key_name("fall_back")]
 	elif not state.is_empty():
 		mine = "%s · КД %d\n%d / %d HP%s%s" % [state["title"], state["ac"], state["hp"], state["max_hp"],

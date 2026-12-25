@@ -15,7 +15,7 @@ const Ailments := preload("res://sim/ailments.gd")
 const Hand := preload("res://sim/hand.gd")
 const Lag := preload("res://sim/lag.gd")
 
-const MEETS := ["swing", "aim", "leap"] # nobody turns a wave or a light aside
+const MEETS := ["swing", "aim", "leap", "harpoon"] # nobody turns a wave or a light aside
 
 
 ## The key goes down. data: "moment", the tick the player saw then, with its fraction.

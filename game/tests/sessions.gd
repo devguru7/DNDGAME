@@ -135,7 +135,7 @@ func _run() -> void:
 			names.append(event["kind"])
 			if event["kind"] == "deed":
 				deeds.get_or_add(event["data"]["id"], [0, 0])[0 if event["data"]["success"] else 1] += 1
-			thrown = thrown or event["kind"] in ["wave", "fall", "recover", "misty", "deed", "grim_touch", "wild_shape", "saddle", "pet_gift"] or event["kind"] == "grimoire" and event["data"]["spell"] == "thunderwave" # grim_touch: thrown by a gust; wild_shape: a larger body steps off the wall; recover: back up the stairs after a fall; misty: a leap through the air; saddle: onto the horse where it stands
+			thrown = thrown or event["kind"] in ["wave", "hauled", "fall", "recover", "misty", "deed", "grim_touch", "wild_shape", "saddle", "pet_gift"] or event["kind"] == "grimoire" and event["data"]["spell"] == "thunderwave" # hauled: by the harpoon; grim_touch: thrown by a gust; wild_shape: a larger body steps off the wall; recover: back up the stairs after a fall; misty: a leap through the air; saddle: onto the horse where it stands
 		for hero: Actor in _heroes():
 			if was.has(hero.id) and hero.can_act() and not thrown:
 				var step := hero.flat_distance(was[hero.id])

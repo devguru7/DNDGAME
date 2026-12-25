@@ -40,6 +40,7 @@ var sore_until := 0 # and until when it is angry with this one
 var withdraw_at := 0 # not sooner may it back away again
 var backs_from := 0 # whom it keeps its face to meanwhile
 var leap_at := 0 # not sooner may it leap again, see sim/leap.gd
+var harpoon_at := 0 # nor throw its harpoon, see sim/harpoon.gd
 
 var _path := PackedVector3Array()
 var _path_goal := Vector3.INF
@@ -438,6 +439,9 @@ func _keeper(match_node: Node, body: Actor, target: Actor, tick: int) -> void:
 		intent = "замахивается якорем: %s" % target.stats["name"]
 		if Tempo.main_ready(match_node, body):
 			match_node.Threats.start_swing(match_node, body, target)
+		return
+	if match_node.Harpoon.begins(match_node, body, target):
+		intent = "бросает гарпун: %s" % target.stats["name"]
 		return
 	intent = "идёт к цели: %s" % target.stats["name"]
 	_walk(match_node, body, target.position, tick, false)

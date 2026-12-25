@@ -141,8 +141,10 @@ static func _measure(m: Node, body: Actor, hazard: Dictionary) -> void:
 	hazard["length"] = body.eye().distance_to(_past_all(m, body, hazard)["to"])
 
 
-## The way of the arrow when nobody is in it.
+## The way of the arrow, or of the harpoon, when nobody is in it.
 static func _past_all(m: Node, body: Actor, threat: Dictionary) -> Dictionary:
+	if threat["kind"] == "harpoon":
+		return m.Harpoon.flies(m, body, threat, [])
 	return Flight.arrow(m, body, threat["flies"], body.move("attack")["length"], [])
 
 
@@ -184,7 +186,7 @@ static func hazard_of(m: Node, owner: int, kind: String) -> bool:
 
 ## Whether the arm is up for something with a shape of its own on the floor, and not for the ordinary blow.
 static func _other_blow(m: Node, id: int) -> bool:
-	return hazard_of(m, id, "wave") or hazard_of(m, id, "leap")
+	return hazard_of(m, id, "wave") or hazard_of(m, id, "leap") or hazard_of(m, id, "harpoon")
 
 
 static func drop_hazards(m: Node, owner: int, kind: String) -> void:
@@ -215,8 +217,10 @@ static func advance(m: Node) -> void:
 			elif target != null and target.in_fight():
 				body.face_towards(target.position)
 				hazard["dir"] = body.forward()
-				if hazard["kind"] == "aim":
+				if hazard["kind"] in ["aim", "harpoon"]:
 					_points(m, body, hazard, target)
+		if hazard["kind"] == "harpoon": # it goes from the hands, wherever they have been shoved to
+			hazard["from"] = body.position
 		if hazard.has("flies"): # a wall of wind may rise after it is fixed
 			_measure(m, body, hazard)
 		if m.tick >= hazard["until"] and hazard["kind"] != "sector":
@@ -245,7 +249,7 @@ static func come_true(m: Node, body: Actor, threat: Dictionary, came := -1) -> v
 	m.Answers.come(m, body, threat, victims.filter(func(actor: Actor) -> bool: return actor not in met), met, late, came)
 
 
-## The blows of arms, the arrows and the leaps that are on their way: [who strikes, what come_true will be given, the tick].
+## The blows of arms, the arrows, the harpoons and the leaps that are on their way: [who strikes, what come_true will be given, the tick].
 static func on_their_way(m: Node) -> Array[Array]:
 	var out: Array[Array] = []
 	for body: Actor in m.actors.values():
@@ -253,7 +257,7 @@ static func on_their_way(m: Node) -> Array[Array]:
 			out.append([body, SWING, body.windup_until])
 	for hazard: Dictionary in m.hazards:
 		var body: Actor = m.actors.get(hazard["owner"])
-		if hazard["kind"] in ["aim", "leap"] and body != null and body.can_act() and body.windup_until > 0:
+		if hazard["kind"] in ["aim", "leap", "harpoon"] and body != null and body.can_act() and body.windup_until > 0:
 			out.append([body, hazard, hazard["until"]])
 	return out
 
@@ -281,6 +285,8 @@ static func found(m: Node, body: Actor, threat: Dictionary, rolling := []) -> Ar
 			out = _in_strip(m, body, threat)
 		"leap":
 			out = m.Leap.found(m, body, threat)
+		"harpoon":
+			return m.Harpoon.found(m, body, threat, rolling)
 		_:
 			out = in_light(m, threat)
 	return out if rolling.is_empty() else out.filter(func(actor: Actor) -> bool: return actor not in rolling)
@@ -299,6 +305,8 @@ static func land(m: Node, body: Actor, threat: Dictionary, victims: Array[Actor]
 			_wave(m, body, threat, victims)
 		"leap":
 			m.Leap.land(m, body, victims, met)
+		"harpoon":
+			m.Harpoon.land(m, body, threat, victims, met)
 		"beam":
 			_beam(m, victims)
 

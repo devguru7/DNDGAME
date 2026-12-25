@@ -14,7 +14,8 @@ const Ailments := preload("res://sim/ailments.gd")
 const Hand := preload("res://sim/hand.gd")
 const Lag := preload("res://sim/lag.gd")
 
-const BLOWS := ["swing", "aim", "leap", "chase"] # and the rest are waves and lights, thrown against
+const BLOWS := ["swing", "aim", "leap", "harpoon", "chase"] # and the rest are waves and lights, thrown against
+const FLIES := ["aim", "harpoon"] # past whoever is not there on to whoever is next
 
 
 # --- the setting ---------------------------------------------------------------
@@ -58,7 +59,7 @@ static func come(m: Node, body: Actor, threat: Dictionary, victims: Array, met: 
 	var record := {"id": _next(m), "body": body.id if body != null else 0, "threat": threat, "came": came, "until": until, "asked": asked, "late": late,
 		"victims": victims.map(func(victim: Actor) -> int: return victim.id), "met": met.map(func(hero: Actor) -> int: return hero.id), "at": {}}
 	if threat["kind"] in BLOWS: # it is dealt where it came, wherever they run meanwhile
-		for actor: Actor in (victims if threat["kind"] != "aim" else m._party()) + [body]: # an arrow may fly on to somebody else
+		for actor: Actor in (victims if threat["kind"] not in FLIES else m._party()) + [body]: # an arrow may fly on to somebody else
 			record["at"][actor.id] = actor.position
 	if threat["kind"] != "chase" and body != null: # the arm stays raised, and whoever has raised it is busy
 		body.windup_until = until
@@ -109,7 +110,7 @@ static func _flies_on(m: Node, body: Actor, record: Dictionary) -> bool:
 			offer["for"] = record["victims"][0]
 		elif offer["for"] not in record["victims"]:
 			record["asked"].erase(id)
-	var on: bool = past and threat["kind"] == "aim"
+	var on: bool = past and threat["kind"] in FLIES
 	if on:
 		m.held.erase(record)
 		m.Threats.come_true(m, body, threat, record["came"])
@@ -222,8 +223,8 @@ static func _offer(m: Node, hero: Actor, what: String, body: Actor, kind: String
 
 
 static func _part(m: Node, body: Actor, victim: Actor, kind: String, more: int, spoiled: bool) -> Dictionary:
-	var now := roundi(m.Unaimed.foreseen(m, body, victim, kind == "aim") * 100.0)
-	var then := roundi(m.Unaimed.foreseen(m, body, victim, kind == "aim", more, spoiled) * 100.0)
+	var now := roundi(m.Unaimed.foreseen(m, body, victim, kind in FLIES) * 100.0)
+	var then := roundi(m.Unaimed.foreseen(m, body, victim, kind in FLIES, more, spoiled) * 100.0)
 	return {"for": victim.id, "now": now, "then": then} if then < now else {}
 
 

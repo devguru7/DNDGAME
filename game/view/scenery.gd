@@ -8,6 +8,7 @@ const Arena := preload("res://sim/arena.gd")
 const Figure := preload("res://view/figure.gd")
 const Wild := preload("res://view/wild.gd")
 const Trail := preload("res://view/trail.gd")
+const HarpoonView := preload("res://view/harpoon_view.gd")
 
 const SHIP_FAR := Vector3(52, -0.8, 52)
 const SHIP_ROCKS := Vector3(52, -0.8, 27)
@@ -197,7 +198,7 @@ func _draw_hazards(list: Array) -> void:
 		var mark: MeshInstance3D = _hazards[id]
 		var locked: bool = hazard["locked"]
 		var color: Color = {"wave": Color(0.2, 0.75, 1.0), "beam": Color(1.0, 0.92, 0.45),
-			"sector": Color(1.0, 0.35, 0.15), "aim": Color(1.0, 0.2, 0.15), "leap": Color(1.0, 0.25, 0.1), "ice": Color(0.7, 0.92, 1.0)}[kind]
+			"sector": Color(1.0, 0.35, 0.15), "aim": Color(1.0, 0.2, 0.15), "leap": Color(1.0, 0.25, 0.1), "harpoon": HarpoonView.STRIP, "ice": Color(0.7, 0.92, 1.0)}[kind]
 		color.a = 0.55 if locked else 0.3
 		var mat := Arena.material(color, 1.4 if locked else 0.7)
 		mat.cull_mode = BaseMaterial3D.CULL_DISABLED

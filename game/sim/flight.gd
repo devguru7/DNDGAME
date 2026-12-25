@@ -132,14 +132,15 @@ static func sights(target: Actor) -> Vector3:
 
 ## The whole way of such an arrow, see Flight.course: straight from the eyes, and the first body in it takes the
 ## arrow, whoever it was meant for. It does not fall, a wall and a wall of wind stop it. Only looks. those: who may be
-## met; a foe is as wide as it is, for the others aside says how many metres from the body are still a hit.
-static func arrow(m: Node, source: Actor, way: Vector3, far: float, those: Array, aside := 0.0) -> Dictionary:
+## met; a foe is as wide as it is, for the others aside says how many metres from the body are still a hit. winds: the walls of
+## wind in its way.
+static func arrow(m: Node, source: Actor, way: Vector3, far: float, those: Array, aside := 0.0, winds: Array = Grimoire.winds(m)) -> Dictionary:
 	var marks: Array = []
 	for one: Actor in those:
 		if one.in_fight() and not Ailments.charmed_by(source, one): # past them, as a hero's shot goes
 			var mark := Flight.body(one.id, one.kind, one.position, one.prone) if one.is_foe() else Flight.figure(one.id, one.position, one.tall, one.prone, aside)
 			marks.append(mark.merged({"odds": []}))
-	return Flight.course(m.get_world_3d().direct_space_state, source.eye(), way, INF, far, marks, "", false, Grimoire.winds(m))
+	return Flight.course(m.get_world_3d().direct_space_state, source.eye(), way, INF, far, marks, "", false, winds)
 
 
 ## Told of an arrow that has met nobody: the wind has it.

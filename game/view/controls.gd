@@ -333,6 +333,8 @@ func ability(number: int, alt: bool) -> void:
 			view.client.send_command("wave")
 		elif number == 1 and view._aiming.new_way() and C.MONSTERS.get(state.get("kind", ""), {}).get("moves", {}).has("leap"):
 			view.client.send_command("leap")
+		elif number == 2 and view._aiming.new_way() and C.MONSTERS.get(state.get("kind", ""), {}).get("moves", {}).has("harpoon"):
+			view.client.send_command("harpoon")
 		return
 	if state.is_empty() or view._spoken.pick(number):
 		return

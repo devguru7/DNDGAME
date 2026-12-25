@@ -428,7 +428,8 @@ const NUISANCE := {"hound": 4.0, "familiar": 9.0, "steed": 2.0, "zombie": 1.0, "
 ##     and that of a "heavy" blow longer still, see WINDUPS in core/hand.gd;
 ##   warns: the shape everybody sees on the floor while it winds up, the kind of a hazard. "sector"
 ##     strikes all in it, "aim" the first on the line, "wave" all in the strip, who save against
-##     dc, "leap" all in the circle where the monster comes down, only in the new way of fighting.
+##     dc, "leap" all in the circle where the monster comes down, "harpoon" the first in the strip, who is
+##     hauled to it; these two only in the new way of fighting.
 ##     Without it the blow is for one body, and for nobody else;
 ##   length: metres it goes, for a blow and a sector plus the radius of the body struck;
 ##   angle: degrees of the whole arc for a blow and a sector; width: metres of a line or a strip, and from the middle of a circle;
@@ -439,7 +440,8 @@ const NUISANCE := {"hound": 4.0, "familiar": 9.0, "steed": 2.0, "zombie": 1.0, "
 ##     the blow reaches. stand: [the distance a shooter likes best, the one beyond which it comes
 ##     closer between two shots];
 ##   by_hand: how far and in what arc the master's attack key looks for a target;
-##   every, first: ticks between two of them and before the first one; push: metres.
+##   every, first: ticks between two of them and before the first one; push: metres, pull: the same towards itself;
+##   apart: no wave sooner than so many ticks after it.
 const MONSTERS := {
 	"guard": {
 		"name": "Страж цепи", "type": "humanoid", "max_hp": 44, "ac": 15, "str_save": 3, "dex_save": 2, "con_save": 1, "int_save": 0, "wis_save": 1, "cha_save": 0, "athletics": 3,
@@ -471,6 +473,8 @@ const MONSTERS := {
 				"decide": [0.0, 2.3], "by_hand": {"length": REACH + 1.0, "angle": 150.0}},
 			"wave": {"harm": "bludgeoning", "dice": [3, 6, 0], "dc": WAVE_DC, "windup": WAVE_WARNING, "heavy": true, "warns": "wave", "length": WAVE_LENGTH, "width": WAVE_WIDTH,
 				"lock": WAVE_LOCK, "every": WAVE_EVERY, "first": 240, "push": WAVE_PUSH},
+			"harpoon": {"name": "Гарпун", "harm": "piercing", "dice": [1, 8, 3], "windup": 33, "heavy": true, "warns": "harpoon", "length": 9.0, "width": 1.0, "lock": 13,
+				"decide": [3.0, 9.0], "every": 360, "apart": 60, "pull": 3.0, "by_hand": {"length": 9.0, "angle": 60.0}},
 		},
 	},
 }

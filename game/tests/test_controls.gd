@@ -609,7 +609,8 @@ func _his_own() -> void:
 	_held(HIS_HOLDS)
 	_show()
 	_frame()
-	t.check("держать X отход" in _view._hud._abilities.text and "прыжок" not in _view._hud._abilities.text, "the line of the keys: %s" % _view._hud._abilities.text)
+	t.check("держать X отход" in _view._hud._abilities.text and "прыжок" not in _view._hud._abilities.text and "2 гарпун" in _view._hud._abilities.text, "the line of the keys: %s" % _view._hud._abilities.text)
+	t.check(_tap(KEY_1) == [["wave", {}]] and _tap(KEY_2) == [["harpoon", {}]], "the keeper throws: %s" % [_client.said])
 	# A guard leaps with the key that is the wave of the keeper, and in the old way with nothing.
 	_sim.gm_body = GUARD
 	_show()
@@ -619,6 +620,10 @@ func _his_own() -> void:
 	_show()
 	_frame()
 	t.check(_tap(KEY_1).is_empty() and "прыжок" not in _view._hud._abilities.text, "not in the old way")
+	_sim.gm_body = KEEPER
+	_show()
+	_frame()
+	t.check(_tap(KEY_2).is_empty() and "гарпун" not in _view._hud._abilities.text and "волна" in _view._hud._abilities.text, "nor the keeper its harpoon")
 	_sim.combat = Combat.NEW
 	_sim.gm_body = KEEPER
 	_show()
