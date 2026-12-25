@@ -7,6 +7,7 @@ extends RefCounted
 const C := preload("res://core/config.gd")
 const Kin := preload("res://core/kin.gd")
 const Combat := preload("res://core/combat.gd")
+const Stocks := preload("res://core/stocks.gd")
 
 const SCHEMA := 2 # raise it when an old file can no longer be read as it is
 const READABLE := [1, 2] # 1: before the looks, heroes get the first one of their class
@@ -37,6 +38,14 @@ const ACTOR_FIELDS := ["seat", "hp", "max_hp", "yaw", "attack_ready_at", "dodge_
 # Identity, data rebuilt from the config, and whatever keys were held before the pause.
 const ACTOR_SKIPPED := ["id", "focus", "kind", "look", "guise", "bio", "stats", "moving", "radius", "base_speed", "tall", "eyes", "kin", "line", "lent", "_capsule", "buffered", "past", "moment", "slowed", "mired", "flying", "springy", "fears", "gloom",
 	"wish", "running", "input_until", "rolls"]
+
+# The checkpoint before the countdown is a smaller snapshot, kept in the mission. What a body has left to spend goes into
+# it by itself, core/stocks.gd names all of that; here is the rest of it: what was chosen, learned or lasts for hours.
+# sim/mission.gd writes the state of the body, and all else begins anew, clocks and spells above all. tests/test_stocks.gd
+# goes through ACTOR_FIELDS and asks about every one that is in none of these places.
+const CHECKPOINT_FIELDS := ["inspiration", "weapon", "react", "asks", "use_inspiration", "grip", "trick", "exhaustion", "reckless", "bardic_until",
+	"shape", "style", "smite", "portion", "prey", "element", "known", "crafted", "gifts", "pledged", "repel", "wound", "hexing",
+	"kin_used", "kin_ready", "brews", "studied", "pocket", "pocket_hp"]
 
 const BRAIN_FIELDS := ["target_id", "held_since", "intent", "last_seen", "search_until", "home", "post", "wave_at",
 	"guard_point", "retreat_to", "_searched", "lulled_until", "errand_until", "errand_to", "listens_until", "_shunned"]
@@ -73,6 +82,11 @@ static func _give(target: Object, fields: Array, saved: Dictionary) -> void:
 			(current as Array).assign((saved[field] as Array).duplicate(true))
 		else:
 			target.set(field, _copy(saved[field]))
+
+
+## What the checkpoint remembers of a body besides its state.
+static func kept(actor: Object) -> Dictionary:
+	return _take(actor, Stocks.fields() + CHECKPOINT_FIELDS)
 
 
 static func capture(m: Node) -> Dictionary:

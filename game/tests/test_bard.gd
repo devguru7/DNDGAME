@@ -6,6 +6,7 @@ const Bard := preload("res://sim/bard.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Conditions := preload("res://core/conditions.gd")
 const Skills := preload("res://core/skills.gd")
+const Stocks := preload("res://core/stocks.gd")
 const Save := preload("res://sim/save.gd")
 
 const BARD := 1
@@ -80,13 +81,13 @@ func _songs() -> void:
 	sim.hurt(ally, ally.hp, false)
 	t.check(ally.dying, "the ally is down")
 	_dice(sim, [3, 2])
-	t.check(_skill(sim, BARD, 4, ALLY) == "" and ally.hp == 9 and not ally.dying and bard.slots[0] == C.SLOTS[0] - 1, "2d4+4 puts the ally on his feet: %d" % ally.hp)
-	t.check(_skill(sim, BARD, 2, GUARD) != "" and bard.slots[0] == C.SLOTS[0] - 1, "no second slot in the same turn")
+	t.check(_skill(sim, BARD, 4, ALLY) == "" and ally.hp == 9 and not ally.dying and bard.slots[0] == Stocks.SLOTS[0] - 1, "2d4+4 puts the ally on his feet: %d" % ally.hp)
+	t.check(_skill(sim, BARD, 2, GUARD) != "" and bard.slots[0] == Stocks.SLOTS[0] - 1, "no second slot in the same turn")
 	bard.slot_lock_until = 0
 	bard.bonus_ready_at = 0
 	bard.hp = 10
 	_dice(sim, [1, 1, 1, 1])
-	t.check(_skill(sim, BARD, 4, 0, Vector3.ZERO, true) == "" and bard.hp > 10 and bard.slots[2] == C.SLOTS[2] - 1, "nobody aimed at: the bard himself, and the highest slot")
+	t.check(_skill(sim, BARD, 4, 0, Vector3.ZERO, true) == "" and bard.hp > 10 and bard.slots[2] == Stocks.SLOTS[2] - 1, "nobody aimed at: the bard himself, and the highest slot")
 	# A guard without a mind of its own (the practice yard, a master who froze it) still runs.
 	sim.brains.clear()
 	bard.slot_lock_until = 0
@@ -106,7 +107,7 @@ func _songs() -> void:
 		hero.verses = 0
 		hero.winds = 0
 		hero.refill()
-	t.check(bard.verses == C.VERSES and bard.slots == Array(C.SLOTS) and bard.potions == C.POTIONS and ally.winds == C.SECOND_WINDS and ally.slots == [0, 0, 0], "and only what the class has")
+	t.check(bard.verses == Stocks.full("bard", "verses") and bard.slots == Array(Stocks.SLOTS) and bard.potions == Stocks.EVERYBODY["potions"]["full"] and ally.winds == Stocks.full("fighter", "winds") and ally.slots == [0, 0, 0], "and only what the class has")
 	_done(sim)
 	t.groups_done += 1
 
@@ -117,7 +118,7 @@ func _giving() -> void:
 	var ally := _put(sim, ALLY, FREE + Vector3(2, 0, 0))
 	var other := _put(sim, 3, FREE + Vector3(0, 0, 2))
 	_put(sim, GUARD, Vector3(8, 0, -8))
-	t.check(bard.verses == 4 and bard.slots == C.SLOTS and bard.react == "save", "four dice, slots, words at the ready")
+	t.check(bard.verses == 4 and bard.slots == Stocks.SLOTS and bard.react == "save", "four dice, slots, words at the ready")
 	t.check(_skill(sim, BARD, 1) != "" and _skill(sim, BARD, 1, BARD) != "" and _skill(sim, BARD, 1, GUARD) != "" and bard.verses == 4, "nobody, oneself and a foe are refused for free")
 	sim.take_events()
 	t.check(_skill(sim, BARD, 1, ALLY) == "" and bard.verses == 3 and Bard.holds_die(sim, ally), "an ally takes a die")
@@ -386,7 +387,7 @@ func _whispers() -> void:
 	t.check(guard.hp == guard.max_hp - 4 and guard.flee_until <= sim.tick, "14+1 stands: half of 9, no flight")
 	for case: String in ["reaction", "restrained", "prone"]:
 		_ready_again(bard)
-		bard.slots = C.SLOTS.duplicate()
+		bard.slots = Stocks.SLOTS.duplicate()
 		guard.hp = guard.max_hp
 		guard.reaction_ready_at = sim.tick + 50 if case == "reaction" else 0
 		if case == "restrained":
@@ -439,11 +440,11 @@ func _pattern() -> void:
 	bard.face_towards(guard.position)
 	var cast := func(who: int, at: Vector3, faces: Array) -> String:
 		_ready_again(sim.actors[who])
-		sim.actors[who].slots = C.SLOTS.duplicate()
+		sim.actors[who].slots = Stocks.SLOTS.duplicate()
 		sim.take_events()
 		_dice(sim, faces)
 		return _skill(sim, who, 3, 0, at)
-	t.check(cast.call(BARD, bard.position + Vector3(3, 0, 0), [2]).contains("Вы сами") and bard.slots == C.SLOTS and bard.conc.is_empty(), "not over one's own head, and nothing is lost")
+	t.check(cast.call(BARD, bard.position + Vector3(3, 0, 0), [2]).contains("Вы сами") and bard.slots == Stocks.SLOTS and bard.conc.is_empty(), "not over one's own head, and nothing is lost")
 	t.check(cast.call(BARD, guard.position, [13]) == "" and bard.slots == [4, 3, 1], "a slot of the third circle")
 	t.check(Ailments.spellbound(guard, "hypnotic") and guard.has("charmed") and not guard.can_act() and guard.under("still") and guard.in_fight(), "13+1 fails: spellbound, still, helpless")
 	t.check(bard.conc["targets"] == [GUARD] and Conditions.helpless(guard.state()) == "заворожён", "and named so")

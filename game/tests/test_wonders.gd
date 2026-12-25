@@ -324,7 +324,7 @@ func _scrolls() -> void:
 	sim.actors[2].position = ranger.position + Vector3(0, 0, -1)
 	sim.actors[2].hp = 10
 	_dice(sim, [3, 4])
-	t.check(_read(sim, 3, Gear.add(sim, "scroll_cure", 3), 2) == "" and sim.actors[2].hp == 17 + Skills.modifier(int(ranger.stats["abilities"]["wis"])) and ranger.slots == C.slots_of("ranger"), "2d8 and the ranger's wisdom: %d" % sim.actors[2].hp)
+	t.check(_read(sim, 3, Gear.add(sim, "scroll_cure", 3), 2) == "" and sim.actors[2].hp == 17 + Skills.modifier(int(ranger.stats["abilities"]["wis"])) and ranger.slots == Stocks.slots_of("ranger"), "2d8 and the ranger's wisdom: %d" % sim.actors[2].hp)
 	var priest: Actor = sim.actors[4]
 	t.check(_read(sim, 4, Gear.add(sim, "scroll_bless", 4)) == "" and priest.conc.get("kind", "") == "bless" and (priest.conc["targets"] as Array).size() == 3 and priest.slots == [4, 3, 2], "a blessing for three")
 	# In the dark nobody reads.

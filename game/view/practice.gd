@@ -196,7 +196,7 @@ func _physics_process(delta: float) -> void:
 		var lesson: Array = lessons()[step]
 		if lesson[2] == "pet_come" and not sim.Pets.owned(sim, hero.id, lesson[1]).is_empty() or lesson[2] == "saddle" and hero.mount != 0:
 			step += 1
-	hero.refill()
+	hero.refill(sim.combat)
 	hero.blade_until = 0 if hero.blade_until > 0 and hero.blade_until < sim.tick + C.BLADE_TICKS - int(REHANG * C.TPS) else hero.blade_until # so that it can be hallowed again
 	_grown = _grown + delta if hero.conc.get("kind", "") == "spikes" else 0.0
 	if _grown > AWAY: # the next lessons walk over the same floor

@@ -5,6 +5,7 @@ extends RefCounted
 const C := preload("res://core/config.gd")
 const Arms := preload("res://core/arms.gd")
 const Rules := preload("res://core/rules.gd")
+const Stocks := preload("res://core/stocks.gd")
 const Actor := preload("res://sim/actor.gd")
 const Tempo := preload("res://sim/tempo.gd")
 const Ailments := preload("res://sim/ailments.gd")
@@ -222,10 +223,11 @@ static func evades(m: Node, actor: Actor) -> bool:
 static func _renew(m: Node, actor: Actor) -> String:
 	if actor.renewed:
 		return "Второй раз собраться можно только после долгого отдыха"
-	if actor.poise >= C.POISE:
+	var most: int = Stocks.full(actor.kind, "poise", m.combat)
+	if actor.poise >= most:
 		return "Сосредоточение и так полное"
 	actor.renewed = true
-	actor.poise = C.POISE
+	actor.poise = most
 	m.emit("renewed", {"actor": actor.id})
 	m.emit("heal", {"actor": actor.id, "target": actor.id, "amount": m.Powers.heal(m, actor, m.dice.roll(C.FIST_DIE) + 5), "what": "Собраться с духом"})
 	return ""

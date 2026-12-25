@@ -10,6 +10,7 @@ const Skills := preload("res://core/skills.gd")
 const Arena := preload("res://sim/arena.gd")
 const Gear := preload("res://sim/gear.gd")
 const Conditions := preload("res://core/conditions.gd")
+const Stocks := preload("res://core/stocks.gd")
 const Predictor := preload("res://view/predictor.gd")
 const Ports := preload("res://tests/ports.gd")
 
@@ -394,15 +395,15 @@ func _one_die() -> void:
 		bard.repeat_last_command()
 	t.check(await _until(func() -> bool: return _seen(fighter, "bardic").size() == 1 and _body(fighter, fighter.seat).get("bardic", 0) > 0), "the holder sees his die")
 	await _wait(0.3)
-	t.check(bodies[bard.seat].verses == C.VERSES - 1 and _seen(bard, "bardic").size() == 1 and _answers[bard].is_empty(), "six copies of one command spend one die and say nothing odd")
+	t.check(bodies[bard.seat].verses == Stocks.full("bard", "verses") - 1 and _seen(bard, "bardic").size() == 1 and _answers[bard].is_empty(), "six copies of one command spend one die and say nothing odd")
 	# Another bard cannot put a second die into the same hands, and loses nothing.
 	await _send(other, "skill", order)
-	t.check(bodies[other.seat].verses == C.VERSES and _answers[other] == ["У героя уже есть кость вдохновения"], "a second die waits for the first: %s" % [_answers[other]])
+	t.check(bodies[other.seat].verses == Stocks.full("bard", "verses") and _answers[other] == ["У героя уже есть кость вдохновения"], "a second die waits for the first: %s" % [_answers[other]])
 	# The die is used; the old packet comes once more, then the last die goes.
 	bodies[fighter.seat].bardic_until = 0
 	bard.repeat_last_command()
 	await _wait(0.3)
-	t.check(bodies[fighter.seat].bardic_until == 0 and bodies[bard.seat].verses == C.VERSES - 1, "a stray copy does not bring the die back")
+	t.check(bodies[fighter.seat].bardic_until == 0 and bodies[bard.seat].verses == Stocks.full("bard", "verses") - 1, "a stray copy does not bring the die back")
 	bodies[bard.seat].verses = 1
 	bodies[bard.seat].bonus_ready_at = 0
 	bard.send_command("skill", order)
@@ -437,13 +438,13 @@ func _one_shape() -> void:
 		druid.repeat_last_command()
 	t.check(await _until(func() -> bool: return _body(friend, druid.seat).get("form", "") == "wolf" and _body(gm, druid.seat).get("form", "") == "wolf"), "the wolf is seen by the friend and by the master")
 	await _wait(0.3)
-	t.check(body.shapes == C.SHAPES - 1 and _seen(druid, "wild_shape").size() == 1 and _answers[druid].is_empty(), "six copies of one command spend one shape")
+	t.check(body.shapes == Stocks.full("druid", "shapes") - 1 and _seen(druid, "wild_shape").size() == 1 and _answers[druid].is_empty(), "six copies of one command spend one shape")
 	body.bonus_ready_at = 0
 	druid.repeat_last_command()
 	await _wait(0.3)
 	t.check(body.form == "wolf", "a stray copy does not turn the wolf back")
 	await _send(druid, "skill", {"n": 3, "alt": false, "target": 100, "aim": server.sim.actors[100].position})
-	t.check(str(_answers[druid]).contains("не колдуют") and body.slots == Array(C.SLOTS), "a wolf casts nothing, whatever the packet says: %s" % [_answers[druid]])
+	t.check(str(_answers[druid]).contains("не колдуют") and body.slots == Array(Stocks.SLOTS), "a wolf casts nothing, whatever the packet says: %s" % [_answers[druid]])
 	await _send(druid, "use")
 	var key: String = druid.resume_key
 	druid.leave()
@@ -453,7 +454,7 @@ func _one_shape() -> void:
 	t.check(back.seat == druid.seat and _body(back, back.seat).get("form", "") == "wolf", "and is there when the player comes back")
 	body.bonus_ready_at = 0
 	await _send(back, "skill", {"n": 1, "alt": false, "target": 0, "aim": Vector3.ZERO})
-	t.check(body.form == "" and body.shapes == C.SHAPES - 1, "who can stand up again")
+	t.check(body.form == "" and body.shapes == Stocks.full("druid", "shapes") - 1, "who can stand up again")
 	await _close([gm, druid, friend, back])
 
 
@@ -482,19 +483,19 @@ func _one_flurry() -> void:
 		monk.repeat_last_command()
 	t.check(await _until(func() -> bool: return blows.call(friend).size() == 2), "the friend sees both blows")
 	await _wait(0.4)
-	t.check(body.poise == C.POISE - 1 and _seen(monk, "flurry").size() == 1 and blows.call(monk).size() == 2 and _answers[monk].is_empty(), "six copies of one command are one flurry for one point")
+	t.check(body.poise == Stocks.full("monk", "poise") - 1 and _seen(monk, "flurry").size() == 1 and blows.call(monk).size() == 2 and _answers[monk].is_empty(), "six copies of one command are one flurry for one point")
 	body.bonus_ready_at = 0
 	monk.repeat_last_command()
 	await _wait(0.4)
-	t.check(body.poise == C.POISE - 1 and blows.call(monk).size() == 2, "a stray copy does not start another")
-	t.check(_body(friend, monk.seat).get("poise", -1) == C.POISE - 1 and _body(gm, monk.seat).get("combo", -1) == body.combo, "everyone sees the same count")
+	t.check(body.poise == Stocks.full("monk", "poise") - 1 and blows.call(monk).size() == 2, "a stray copy does not start another")
+	t.check(_body(friend, monk.seat).get("poise", -1) == Stocks.full("monk", "poise") - 1 and _body(gm, monk.seat).get("combo", -1) == body.combo, "everyone sees the same count")
 	await _send(monk, "skill", {"n": 3, "alt": false, "target": 100, "aim": Vector3.ZERO})
 	var key: String = monk.resume_key
 	monk.leave()
 	await _wait(0.3)
 	var back: Node = await _join("", "monk", "Тисс", key)
 	var mine := _body(back, back.seat)
-	t.check(back.seat == monk.seat and mine.get("poise", -1) == C.POISE - 1 and mine.get("stunning", false), "a returning monk has the same focus and the blow still ready")
+	t.check(back.seat == monk.seat and mine.get("poise", -1) == Stocks.full("monk", "poise") - 1 and mine.get("stunning", false), "a returning monk has the same focus and the blow still ready")
 	await _close([gm, monk, friend, back])
 
 
@@ -524,12 +525,12 @@ func _one_smite() -> void:
 	await _send(paladin, "smite", {"kind": "holy"})
 	t.check(not body.smiting and _answers[paladin].has("Такой кары нет"), "nor is there one nobody has heard of")
 	await _send(paladin, "smite", {"kind": "searing"})
-	t.check(body.smiting and _body(paladin, paladin.seat).get("smite", "") == "searing" and body.slots == C.HALF_SLOTS, "a spoken smite is held for nothing")
+	t.check(body.smiting and _body(paladin, paladin.seat).get("smite", "") == "searing" and body.slots == Stocks.HALF_SLOTS, "a spoken smite is held for nothing")
 	var strike := {"target": 100, "rope": false, "brace": "", "aim": Vector3.ZERO}
 	server.sim.dice.script_faces([2])
 	await _send(paladin, "attack", strike)
 	await _until(func() -> bool: return blows.call(friend).size() == 1)
-	t.check(body.smiting and body.slots == C.HALF_SLOTS and not blows.call(friend)[0]["data"].has("smite"), "a miss spends nothing")
+	t.check(body.smiting and body.slots == Stocks.HALF_SLOTS and not blows.call(friend)[0]["data"].has("smite"), "a miss spends nothing")
 	body.attack_ready_at = 0
 	server.sim.dice.script_faces([15, 4, 3])
 	paladin.send_command("attack", strike)
@@ -586,7 +587,7 @@ func _one_hunt() -> void:
 		ranger.repeat_last_command()
 	await _until(func() -> bool: return _seen(friend, "mark").size() == 1)
 	await _wait(0.4)
-	t.check(body.marks == C.MARKS - 1 and _seen(friend, "mark").size() == 1 and _body(friend, 100).get("marked", []) == [ranger.seat], "six copies of the command are one mark, and the friend sees whose")
+	t.check(body.marks == Stocks.full("ranger", "marks") - 1 and _seen(friend, "mark").size() == 1 and _body(friend, 100).get("marked", []) == [ranger.seat], "six copies of the command are one mark, and the friend sees whose")
 	body.attack_ready_at = 0
 	var arrows: int = body.arrows
 	server.sim.dice._queue.clear()
@@ -611,7 +612,7 @@ func _one_hunt() -> void:
 	t.check(_body(friend, dog.id).get("hp", 0) == 2, "the hound stays with the body of its owner")
 	var back: Node = await _join("", "ranger", "Мирон", key)
 	var mine := _body(back, back.seat)
-	t.check(back.seat == ranger.seat and mine.get("marks", -1) == C.MARKS - 1 and mine.get("snaring", false) and mine.get("arrows", 0) == arrows - 1 and _body(back, 100).get("marked", []) == [back.seat]
+	t.check(back.seat == ranger.seat and mine.get("marks", -1) == Stocks.full("ranger", "marks") - 1 and mine.get("snaring", false) and mine.get("arrows", 0) == arrows - 1 and _body(back, 100).get("marked", []) == [back.seat]
 		and _body(back, dog.id).get("order", "") == "attack" and _body(back, dog.id).get("hp", 0) == 2, "a returning ranger finds the mark, the vines, the arrows and the hound as they were")
 	await _close([gm, ranger, friend, back])
 
@@ -642,19 +643,19 @@ func _one_surge() -> void:
 	t.check(mate.points == 0 and mate.known.is_empty() and _answers[friend].size() == 2, "another class has no such magic: %s" % [_answers[friend]])
 	await _send(caster, "font", {"circle": 9, "undo": true})
 	await _send(caster, "learn", {"craft": "wish"})
-	t.check(body.points == C.SORCERY_POINTS and body.known == ["careful", "quickened"], "unknown circles and options are refused: %s" % [_answers[caster]])
+	t.check(body.points == Stocks.full("sorcerer", "points") and body.known == ["careful", "quickened"], "unknown circles and options are refused: %s" % [_answers[caster]])
 	await _send(caster, "skill", {"n": 1, "alt": true, "target": 0, "aim": Vector3.ZERO})
 	await _until(func() -> bool: return _body(friend, body.id).get("sorcery", {}).get("element", "") == body.element)
 	t.check(body.element == "cold" and _body(friend, body.id)["sorcery"]["element"] == "cold", "the friend sees the element in the hands change")
 	await _send(caster, "skill", {"n": 4, "alt": false, "target": 0, "aim": Vector3.ZERO})
-	t.check(body.craft == ["careful"] and body.points == C.SORCERY_POINTS, "a readied option costs nothing yet")
+	t.check(body.craft == ["careful"] and body.points == Stocks.full("sorcerer", "points"), "a readied option costs nothing yet")
 	var health: int = mate.hp
 	caster.send_command("skill", {"n": 3, "alt": false, "target": 0, "aim": Vector3(3, 0.5, 6)})
 	for i in 5:
 		caster.repeat_last_command()
 	await _until(func() -> bool: return _seen(friend, "blast").size() == 1)
 	await _wait(0.4)
-	t.check(body.points == C.SORCERY_POINTS - 1 and body.slots[2] == 1 and _seen(friend, "fireball").size() == 1 and _seen(friend, "craft").size() == 1, "six copies are one ball, one slot and one point")
+	t.check(body.points == Stocks.full("sorcerer", "points") - 1 and body.slots[2] == 1 and _seen(friend, "fireball").size() == 1 and _seen(friend, "craft").size() == 1, "six copies are one ball, one slot and one point")
 	t.check(mate.hp == health and guard.hp < 9999 and (_seen(friend, "blast")[0]["data"]["victims"] as Array).any(func(victim: Dictionary) -> bool: return victim["actor"] == mate.id and victim.get("spared", false)), "the friend stands in the fire unhurt and is told so")
 	body.attack_ready_at = 0
 	body.bonus_ready_at = 0

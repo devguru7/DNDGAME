@@ -6,6 +6,7 @@ const C := preload("res://core/config.gd")
 const Arms := preload("res://core/arms.gd")
 const Rules := preload("res://core/rules.gd")
 const Reach := preload("res://core/reach.gd")
+const Stocks := preload("res://core/stocks.gd")
 const Actor := preload("res://sim/actor.gd")
 const Tempo := preload("res://sim/tempo.gd")
 const Ailments := preload("res://sim/ailments.gd")
@@ -47,7 +48,7 @@ static func inspire(m: Node, actor: Actor, target: Actor, alt: bool) -> String:
 
 ## Font of Inspiration: no action, no spell, so nothing else has to wait for it.
 static func _refill(m: Node, actor: Actor) -> String:
-	if actor.verses >= C.VERSES:
+	if actor.verses >= Stocks.full(actor.kind, "verses", m.combat):
 		return "Все кости вдохновения при вас"
 	var circle: int = m.Powers.free_slot(actor, 1, false)
 	if circle == 0:

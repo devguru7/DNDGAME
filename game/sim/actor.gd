@@ -12,6 +12,8 @@ const Kin := preload("res://core/kin.gd")
 const Kindred := preload("res://sim/kindred.gd")
 const Grimoire := preload("res://core/grimoire.gd")
 const Pets := preload("res://core/pets.gd")
+const Stocks := preload("res://core/stocks.gd")
+const Combat := preload("res://core/combat.gd")
 
 var id := 0
 var kind := "fighter"
@@ -229,7 +231,7 @@ var running := false
 var input_until := 0
 
 
-func setup(actor_id: int, actor_kind: String, data: Dictionary, at: Vector3) -> void:
+func setup(actor_id: int, actor_kind: String, data: Dictionary, at: Vector3, combat := Combat.OLD) -> void:
 	id = actor_id
 	kind = actor_kind
 	stats = data
@@ -267,7 +269,7 @@ func setup(actor_id: int, actor_kind: String, data: Dictionary, at: Vector3) -> 
 			gifts.assign(Pact.FIRST)
 			wound = Pact.HARMS.keys()[0]
 			hexing = Pact.ABILITIES.keys()[0]
-		refill()
+		refill(combat)
 	_capsule.shape = CapsuleShape3D.new()
 	add_child(_capsule)
 	measure()
@@ -323,49 +325,24 @@ func solid() -> void:
 	collision_mask = C.LAYER_WORLD | (C.LAYER_SMALL if kin == "halfling" and form == "" else C.LAYER_ACTOR)
 
 
-## Everything a class spends, as after a long rest.
-func refill() -> void:
-	potions = C.POTIONS
-	sealed = false
-	prayed = false
-	hit_dice = C.HIT_DICE
-	slots = C.slots_of(kind)
+## Everything a hero spends, as after a long rest: core/stocks.gd and what the species has. combat: the way of fighting.
+func refill(combat := Combat.OLD) -> void:
+	for field: String in Stocks.of(kind):
+		set(field, Stocks.full(kind, field, combat))
 	Kindred.refresh(self)
-	match kind:
-		"priest":
-			sparks = C.SPARKS
-		"fighter":
-			winds = C.SECOND_WINDS
-			surges = 1
-		"rogue":
-			arrows = C.ARROWS
-		"bard":
-			verses = C.VERSES
-		"druid":
-			shapes = C.SHAPES
-		"monk":
-			poise = C.POISE
-			daggers = C.DAGGERS
-			renewed = false
-		"paladin":
-			sparks = C.SPARKS
-			lay = C.LAY_POOL
-			smite_free = true
-			steed_free = true
-			steed_gift = false
-		"ranger":
-			arrows = C.ARROWS
-			marks = C.MARKS
-			prey_used = false
-		"sorcerer":
-			points = C.SORCERY_POINTS
-			innates = C.INNATE_USES
-			restored = false
-		"warlock":
-			cunning = false
-		"barbarian":
-			rages = C.RAGES
-			hatchets = C.HATCHETS
+
+
+## What a short rest gives back of it.
+func catch_breath(combat: String) -> void:
+	var lines := Stocks.of(kind)
+	for field: String in lines:
+		var once: String = lines[field].get("once", "")
+		var after: Variant = Stocks.rested(kind, field, get(field), combat)
+		if after == get(field) or once != "" and get(once):
+			continue
+		set(field, after)
+		if once != "":
+			set(once, true)
 
 
 func is_hero() -> bool:

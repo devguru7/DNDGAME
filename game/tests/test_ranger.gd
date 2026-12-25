@@ -7,6 +7,7 @@ const Save := preload("res://sim/save.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Ranger := preload("res://sim/ranger.gd")
 const Skills := preload("res://core/skills.gd")
+const Stocks := preload("res://core/stocks.gd")
 const HERO := 1
 const GUARD := 100
 const LOOKOUT := 101
@@ -71,7 +72,7 @@ func _sheet() -> void:
 	var sim: Match = await _pair()
 	var hero: Actor = sim.actors[HERO]
 	t.check(hero.hp == 44 and Powers.armor(sim, hero) == 16 and hero.slots == [4, 2, 0], "studded leather and quick feet; slots of the first two circles")
-	t.check(hero.marks == 2 and hero.arrows == C.ARROWS and hero.weapon == "bow" and hero.prey == "colossus" and not hero.snaring, "two free marks, a full quiver, the bow in hand")
+	t.check(hero.marks == 2 and hero.arrows == Stocks.full("ranger", "arrows") and hero.weapon == "bow" and hero.prey == "colossus" and not hero.snaring, "two free marks, a full quiver, the bow in hand")
 	t.check(Skills.bonus(C.HEROES["ranger"], "survival") == 9 and Skills.bonus(C.HEROES["ranger"], "stealth") == 7 and Skills.bonus(C.HEROES["ranger"], "perception") == 6, "an expert of the wild")
 	var hound: Actor = sim.actors[HOUND]
 	t.check(hound.kind == "hound" and hound.owner_id == HERO and hound.hp == 5 and hound.stats["ac"] == 12 and not hound.is_hero() and not hound.is_foe(), "a mastiff from the book comes along")
@@ -87,7 +88,7 @@ func _bow() -> void:
 	var guard: Actor = sim.actors[GUARD]
 	var shot := _hit(sim, [6, 5])
 	t.check(shot["hit"] and shot["weapon"] == "Длинный лук" and shot["bonus"] == 9 and shot["damage"] == 9, "6 + 9 is exactly the armour class, 1d8+4: %s" % [shot])
-	t.check(hero.arrows == C.ARROWS - 1 and hero.weapon == "bow" and hero.attack_ready_at == sim.tick + C.RANGER_INTERVAL, "one arrow, twice in a round and more")
+	t.check(hero.arrows == Stocks.full("ranger", "arrows") - 1 and hero.weapon == "bow" and hero.attack_ready_at == sim.tick + C.RANGER_INTERVAL, "one arrow, twice in a round and more")
 	# The mastery: slower for a round, and only by one step.
 	t.check(guard.lamed_until == sim.tick + C.ROUND, "an arrow in the leg")
 	guard.lamed_until = 0
@@ -127,7 +128,7 @@ func _blades() -> void:
 	hero.prey_at = 99999
 	var first := _hit(sim, [8, 3])
 	t.check(first["weapon"] == "Короткий меч" and first["bonus"] == 7 and first["damage"] == 7 and hero.weapon == "sword", "at arm's length the blades come out: 1d6+4")
-	t.check(hero.vex_target == GUARD and hero.vex_until > sim.tick and hero.arrows == C.ARROWS, "the short sword vexes, no arrow is spent")
+	t.check(hero.vex_target == GUARD and hero.vex_until > sim.tick and hero.arrows == Stocks.full("ranger", "arrows"), "the short sword vexes, no arrow is spent")
 	# The second blade follows, once a round, without strength.
 	_dice(sim, [10, 10, 4])
 	var seen := _of(_steps(sim, C.NICK_GAP + 1), "attack")
@@ -872,7 +873,7 @@ func _ranger_kept() -> void:
 	other.game_master("start", {"scene": "mission"})
 	other.brains.clear()
 	var again: Actor = other.actors[HERO]
-	t.check(again.marks == 2 and again.arrows == C.ARROWS and not again.snaring and not again.prey_used and other.actors[HOUND].hp == 5 and other.actors[HOUND].order == "heel", "a new game begins with everything")
+	t.check(again.marks == 2 and again.arrows == Stocks.full("ranger", "arrows") and not again.snaring and not again.prey_used and other.actors[HOUND].hp == 5 and other.actors[HOUND].order == "heel", "a new game begins with everything")
 	t.check(other.trails.is_empty() and other.actors[HOUND].position.distance_to(again.position) < 2.0, "no old prints, the hound beside its owner")
 	again.marks = 1
 	again.prey = "horde"

@@ -82,7 +82,7 @@ func _ask(port: int) -> void:
 	t.check(await _until(func() -> bool: return not sim.proposals.pending().is_empty()), "the card is on the server")
 	var card: Dictionary = sim.proposals.pending()[0]
 	t.check(card["spell"] == "charm_person" and card["text"] == "Мы не враги" and card["target"] == 100, "with the words, the spell and the foe in the crosshair: %s" % [card])
-	t.check(mage.slots == C.slots_of("wizard"), "nothing is paid yet")
+	t.check(mage.slots == Stocks.slots_of("wizard"), "nothing is paid yet")
 	sim.dice.script_faces([2])
 	master.send_command("check", {"pid": card["id"], "skill": "save", "dc": 12, "mode": 0, "hidden": false, "win": "charm_foe", "lose": "none", "note": ""})
 	await _until(func() -> bool: return card["state"] == "rolled")
@@ -141,7 +141,7 @@ func _card(port: int) -> void:
 	await _until(func() -> bool: return judge.visible and judge._title.text.contains(Book.ALL["speak_with_dead"]["name"]))
 	t.check(judge._skill.is_item_disabled(judge._skill.item_count - 1) and judge._skill.selected != judge._skill.item_count - 1, "no save for this one")
 	judge._press("reject")
-	t.check(await _until(func() -> bool: return sim.proposals.pending().is_empty()) and sim.actors[9].slots == C.slots_of("priest"), "a refusal is free")
+	t.check(await _until(func() -> bool: return sim.proposals.pending().is_empty()) and sim.actors[9].slots == Stocks.slots_of("priest"), "a refusal is free")
 	sim.command(9, "propose", {"about": "", "text": "Помолюсь"})
 	t.check(await _until(func() -> bool: return judge.visible and judge._title.text.contains("Помолюсь")) and not judge._story.visible, "words alone have no such lines")
 	var box: Rect2 = judge.get_global_rect()
@@ -191,7 +191,7 @@ func _papers(port: int) -> void:
 	_press(KEY_6)
 	t.check(await _until(func() -> bool: return priest.conc.get("kind", "") == "bless"), "and the next one is a blessing")
 	# Haste: the state, the wake behind the heels, the end of it.
-	sim.actors[9].slots = C.slots_of("wizard")
+	sim.actors[9].slots = Stocks.slots_of("wizard")
 	preload("res://sim/scrolls.gd").quicken(sim, priest, 0)
 	t.check(await _until(func() -> bool: return is_instance_valid(_view._gear._trails.get(seat))), "light flies off the heels")
 	t.check(await _until(func() -> bool: return _view._predictor.body.haste_until == priest.haste_until), "the player's own step knows of it")

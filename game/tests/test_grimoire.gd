@@ -191,10 +191,10 @@ func _rules() -> void:
 	hero.slot_lock_until = 0
 	t.check(_cast(sim, "sleep", at) != "" and hero.slots == [0, 0, 0], "and then there is none")
 	_again(sim, 3.4)
-	t.check(_cast(sim, "sleep", {"target": 0, "aim": hero.position + Vector3(0, 0, -5)}).contains("никого") and hero.slots[0] == C.slots_of(hero.kind)[0], "an empty burst costs nothing")
+	t.check(_cast(sim, "sleep", {"target": 0, "aim": hero.position + Vector3(0, 0, -5)}).contains("никого") and hero.slots[0] == Stocks.slots_of(hero.kind)[0], "an empty burst costs nothing")
 	t.check(_cast(sim, "lightning_bolt", {"aim": hero.eye() + Vector3(0, 0, -6), "yaw": 0.0}).contains("никого"), "nor an empty bolt of lightning")
 	hero.yaw = -PI / 2
-	t.check(_cast(sim, "web", {"aim": guard.position, "alt": true}) == "" and hero.slots[2] == C.slots_of(hero.kind)[2] - 1 and sim.charms[0]["circle"] == 3, "Shift takes the highest slot")
+	t.check(_cast(sim, "web", {"aim": guard.position, "alt": true}) == "" and hero.slots[2] == Stocks.slots_of(hero.kind)[2] - 1 and sim.charms[0]["circle"] == 3, "Shift takes the highest slot")
 	t.check(_cast(sim, "ray_of_frost", at) != "", "the hands are busy till the next action")
 	# Concentration: one at a time, and it breaks with a wound.
 	_ready(sim)

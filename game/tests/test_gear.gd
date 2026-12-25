@@ -6,6 +6,7 @@ const C := preload("res://core/config.gd")
 const Items := preload("res://core/items.gd")
 const Arms := preload("res://core/arms.gd")
 const Skills := preload("res://core/skills.gd")
+const Stocks := preload("res://core/stocks.gd")
 const Match := preload("res://sim/match.gd")
 const Actor := preload("res://sim/actor.gd")
 const Gear := preload("res://sim/gear.gd")
@@ -101,7 +102,7 @@ func _ready(sim: Match) -> void:
 func _table() -> void:
 	t.check(Items.faults().is_empty(), "the table is sound: %s" % ", ".join(Items.faults()))
 	for cls: String in C.HEROES:
-		var useful := Items.ALL.keys().filter(func(kind: String) -> bool: return Items.wearable(kind) and Items.fits(kind, cls, C.slots_of(cls) != [0, 0, 0]))
+		var useful := Items.ALL.keys().filter(func(kind: String) -> bool: return Items.wearable(kind) and Items.fits(kind, cls, Stocks.slots_of(cls) != [0, 0, 0]))
 		t.check(useful.size() >= 10, "%s has something to look for: %d" % [cls, useful.size()])
 	for pool: String in Gear.FINDS:
 		t.check(Gear.FINDS[pool].all(func(kind: String) -> bool: return Items.ALL.has(kind)), "finds are real things: " + pool)

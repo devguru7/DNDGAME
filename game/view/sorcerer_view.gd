@@ -96,7 +96,7 @@ func refresh() -> void:
 	var magic: Dictionary = state["sorcery"]
 	var lines := PackedStringArray()
 	if _page == "font":
-		lines.append("Источник магии · очков %d из %d" % [magic["points"], C.SORCERY_POINTS])
+		lines.append("Источник магии · очков %d из %d" % [magic["points"], view.most(state, "points")])
 		for i in Sorcery.SLOT_PRICE.size():
 			lines.append("%d  ячейка %s круга за %d очка%s" % [i + 1, CIRCLES[i], Sorcery.SLOT_PRICE[i], "" if magic["points"] >= Sorcery.SLOT_PRICE[i] else " — не хватает"] if Sorcery.SLOT_PRICE[i] < 5
 				else "%d  ячейка %s круга за %d очков%s" % [i + 1, CIRCLES[i], Sorcery.SLOT_PRICE[i], "" if magic["points"] >= Sorcery.SLOT_PRICE[i] else " — не хватает"])
@@ -124,7 +124,7 @@ static func names(crafts: Array) -> String:
 
 func resources(state: Dictionary, tick: float) -> PackedStringArray:
 	var magic: Dictionary = state["sorcery"]
-	var lines := PackedStringArray(["Очки чародейства  %d из %d" % [magic["points"], C.SORCERY_POINTS],
+	var lines := PackedStringArray(["Очки чародейства  %d из %d" % [magic["points"], view.most(state, "points")],
 		"Стихия: %s (Shift+%s — другая)" % [Sorcery.ELEMENTS[magic["element"]]["name"], Settings.key_name("skill1")]])
 	if magic["innate"] > tick:
 		lines.append("Врождённая магия: %d с" % ceili((magic["innate"] - tick) / C.TPS))

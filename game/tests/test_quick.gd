@@ -4,6 +4,7 @@ extends "res://tests/test_controls.gd"
 ## where it lies.
 
 const Abilities := preload("res://core/abilities.gd")
+const Stocks := preload("res://core/stocks.gd")
 const Tempo := preload("res://sim/tempo.gd")
 
 const ASYA := 2
@@ -11,10 +12,10 @@ const ASYA := 2
 ## of the hero].
 var deeds := {
 	"fighter": [2, false, 0, func(a: Node) -> bool: return a.winds < 3], "barbarian": [2, false, 0, func(a: Node) -> bool: return a.rage_until > 0],
-	"rogue": [2, false, 0, func(a: Node) -> bool: return a.disengage_until > 0], "monk": [1, false, GUARD, func(a: Node) -> bool: return a.poise < C.POISE],
-	"paladin": [2, false, 1, func(a: Node) -> bool: return a.lay < C.LAY_POOL], "ranger": [1, false, GUARD, func(a: Node) -> bool: return a.marks < C.MARKS],
-	"bard": [1, false, ASYA, func(a: Node) -> bool: return a.verses < C.VERSES], "druid": [1, false, 0, func(a: Node) -> bool: return a.form != ""],
-	"priest": [1, false, ASYA, func(a: Node) -> bool: return a.slots[0] < C.SLOTS[0]], "wizard": [2, false, 0, func(a: Node) -> bool: return a.slots[1] < C.SLOTS[1]],
+	"rogue": [2, false, 0, func(a: Node) -> bool: return a.disengage_until > 0], "monk": [1, false, GUARD, func(a: Node) -> bool: return a.poise < Stocks.full("monk", "poise")],
+	"paladin": [2, false, 1, func(a: Node) -> bool: return a.lay < Stocks.full("paladin", "lay")], "ranger": [1, false, GUARD, func(a: Node) -> bool: return a.marks < Stocks.full("ranger", "marks")],
+	"bard": [1, false, ASYA, func(a: Node) -> bool: return a.verses < Stocks.full("bard", "verses")], "druid": [1, false, 0, func(a: Node) -> bool: return a.form != ""],
+	"priest": [1, false, ASYA, func(a: Node) -> bool: return a.slots[0] < Stocks.SLOTS[0]], "wizard": [2, false, 0, func(a: Node) -> bool: return a.slots[1] < Stocks.SLOTS[1]],
 	"sorcerer": [2, true, 0, func(a: Node) -> bool: return a.innate_until > 0], "warlock": [1, false, GUARD, func(a: Node) -> bool: return a.conc.get("kind", "") == "hex"],
 }
 

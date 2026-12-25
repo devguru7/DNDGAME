@@ -151,6 +151,8 @@ func _obeyed() -> void:
 		sim.actors[HERO].face_towards(sim.actors[GUARD].position)
 		await t.physics_frame
 		await t.physics_frame
+		while NavigationServer3D.map_get_iteration_id(sim.get_world_3d().navigation_map) == 0: # the engine makes the map in its own time
+			await t.physics_frame
 		sim.take_events()
 		var bodies := {}
 		for id: int in sim.actors:

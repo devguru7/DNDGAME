@@ -55,6 +55,7 @@ const PetsView := preload("res://view/pets_view.gd")
 const Situations := preload("res://core/situations.gd")
 const Warlock := preload("res://core/pact.gd")
 const Sorcery := preload("res://core/sorcery.gd")
+const Stocks := preload("res://core/stocks.gd")
 const Sorcerer := preload("res://sim/sorcerer.gd") # only for the names of two spells
 const WEAVE := preload("res://view/weave.gdshader")
 
@@ -1846,7 +1847,7 @@ func _wonders() -> Array:
 	for id: String in Wonders.ALL:
 		var spell: Dictionary = Wonders.ALL[id]
 		var circle: int = spell["circle"]
-		if state["kind"] not in spell["who"] or circle > 0 and not range(circle, slots.size() + 1).any(func(n: int) -> bool: return C.slots_of(state["kind"])[n - 1] > 0):
+		if state["kind"] not in spell["who"] or circle > 0 and not range(circle, slots.size() + 1).any(func(n: int) -> bool: return Stocks.slots_of(state["kind"])[n - 1] > 0):
 			continue
 		var price := "без ячейки" if circle == 0 else "ячейка" if range(circle, slots.size() + 1).any(func(n: int) -> bool: return slots[n - 1] > 0) else "ячеек нет"
 		if spell["ritual"]:
@@ -2402,6 +2403,11 @@ func _reaction_name(state: Dictionary) -> String:
 	return ""
 
 
+## How much of it this hero has after a long rest: core/stocks.gd.
+func most(state: Dictionary, stock: String) -> int:
+	return Stocks.full(state["kind"], stock, client.snap["combat"])
+
+
 ## Slots, charges and the states that matter right now.
 func _resources(state: Dictionary, tick: float) -> String:
 	var lines := PackedStringArray()
@@ -2409,11 +2415,11 @@ func _resources(state: Dictionary, tick: float) -> String:
 		lines.append("Ячейки  I %d · II %d" % [state["slots"][0], state["slots"][1]])
 		if state["smite_free"]:
 			lines.append("Первая божественная кара даром")
-		lines.append("Сила в руках  %d из %d HP" % [state["lay"], C.LAY_POOL])
-		lines.append("Божественный канал  %d из %d" % [state["sparks"], C.SPARKS])
+		lines.append("Сила в руках  %d из %d HP" % [state["lay"], most(state, "lay")])
+		lines.append("Божественный канал  %d из %d" % [state["sparks"], most(state, "sparks")])
 	elif state["kind"] == "ranger":
 		lines.append("Ячейки  I %d · II %d" % [state["slots"][0], state["slots"][1]])
-		lines.append("Метки без ячейки  %d из %d" % [state["marks"], C.MARKS])
+		lines.append("Метки без ячейки  %d из %d" % [state["marks"], most(state, "marks")])
 		for trick: Array in C.PREY:
 			if trick[0] == state["prey"]:
 				lines.append("Приём: %s%s" % [trick[1], "" if state["prey_used"] else " (Shift+%s — другой)" % Settings.key_name("skill1")])
@@ -2427,14 +2433,14 @@ func _resources(state: Dictionary, tick: float) -> String:
 	if state["kind"] == "warlock":
 		lines.append_array(_abyss.resources(state, tick))
 	if state["kind"] == "bard":
-		lines.append("Кости вдохновения  %d из %d" % [state["verses"], C.VERSES])
+		lines.append("Кости вдохновения  %d из %d" % [state["verses"], most(state, "verses")])
 	if state["kind"] == "monk":
-		lines.append("Сосредоточение  %d из %d" % [state["poise"], C.POISE])
+		lines.append("Сосредоточение  %d из %d" % [state["poise"], most(state, "poise")])
 		for style: Array in C.STYLES:
 			if style[0] == state["style"]:
 				lines.append("Приём шквала: " + style[1])
 	if state["kind"] == "druid":
-		lines.append("Облики  %d из %d · %s%s" % [state["shapes"], C.SHAPES, "" if state["form"] == "" else "сейчас ", str(Forms.ALL[state["shape"] if state["form"] == "" else state["form"]]["name"]).to_lower()])
+		lines.append("Облики  %d из %d · %s%s" % [state["shapes"], most(state, "shapes"), "" if state["form"] == "" else "сейчас ", str(Forms.ALL[state["shape"] if state["form"] == "" else state["form"]]["name"]).to_lower()])
 	lines.append_array(_blood.resources(state, tick))
 	lines.append_array(_tome.resources(state, tick))
 	lines.append_array(_pets.resources(state, tick))

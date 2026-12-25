@@ -9,6 +9,7 @@ const Map := preload("res://core/map.gd")
 const Reach := preload("res://core/reach.gd")
 const Rules := preload("res://core/rules.gd")
 const Skills := preload("res://core/skills.gd")
+const Stocks := preload("res://core/stocks.gd")
 const Actor := preload("res://sim/actor.gd")
 const Tempo := preload("res://sim/tempo.gd")
 const Ailments := preload("res://sim/ailments.gd")
@@ -212,7 +213,7 @@ static func _give(m: Node, actor: Actor, other: Actor, thing: Dictionary, n: int
 static func unfit(actor: Actor, kind: String) -> String:
 	if not Items.wearable(kind):
 		return "Это не носят"
-	if Items.fits(kind, actor.kind, C.slots_of(actor.kind) != [0, 0, 0]):
+	if Items.fits(kind, actor.kind, Stocks.slots_of(actor.kind) != [0, 0, 0]):
 		return ""
 	if kind == "bracers_defense":
 		return "Действуют только без доспеха и щита"
@@ -435,7 +436,7 @@ static func _pearl(m: Node, actor: Actor, thing: Dictionary) -> String:
 		return "Жемчужина отдала силу и погасла до завтра"
 	if not Tempo.main_ready(m, actor):
 		return Tempo.main_refusal(m, actor)
-	var full := C.slots_of(actor.kind)
+	var full := Stocks.slots_of(actor.kind)
 	for circle: int in [3, 2, 1]:
 		if actor.slots[circle - 1] < full[circle - 1]:
 			actor.slots[circle - 1] += 1
@@ -593,7 +594,7 @@ const FINDS := {
 static func _choose(m: Node, pool: String) -> String:
 	var kinds: Array = m.actors.values().filter(func(actor: Actor) -> bool: return actor.is_hero()).map(func(actor: Actor) -> String: return actor.kind)
 	var fit: Array = FINDS[pool].filter(func(kind: String) -> bool:
-		return kinds.is_empty() or kinds.any(func(cls: String) -> bool: return Items.fits(kind, cls, C.slots_of(cls) != [0, 0, 0])))
+		return kinds.is_empty() or kinds.any(func(cls: String) -> bool: return Items.fits(kind, cls, Stocks.slots_of(cls) != [0, 0, 0])))
 	return fit[m.dice.pick(fit.size())] if not fit.is_empty() else "potion_speed" if pool == "scrolls" else "potion_greater"
 
 
@@ -603,7 +604,7 @@ static func rack(m: Node) -> void:
 	for actor: Actor in m.actors.values():
 		if actor.is_hero():
 			for kind: String in FINDS["arms"]:
-				if kind not in row and Items.fits(kind, actor.kind, C.slots_of(actor.kind) != [0, 0, 0]):
+				if kind not in row and Items.fits(kind, actor.kind, Stocks.slots_of(actor.kind) != [0, 0, 0]):
 					row.append(kind)
 					break
 	row = row.slice(0, 3) + ["ring_protection", "alchemist_fire", "acid", "caltrops", "potion_heroism"]

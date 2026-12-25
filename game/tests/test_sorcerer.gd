@@ -8,6 +8,7 @@ const Ailments := preload("res://sim/ailments.gd")
 const Sorcery := preload("res://core/sorcery.gd")
 const Sorcerer := preload("res://sim/sorcerer.gd")
 const Skills := preload("res://core/skills.gd")
+const Stocks := preload("res://core/stocks.gd")
 const HERO := 1
 const FRIEND := 2
 const GUARD := 100
@@ -87,7 +88,7 @@ func _know(sim: Match, crafts: Array, ready: Array = []) -> void:
 	var hero: Actor = sim.actors[HERO]
 	hero.known.assign(crafts)
 	hero.craft.assign(ready)
-	hero.points = C.SORCERY_POINTS
+	hero.points = Stocks.full("sorcerer", "points")
 
 
 func _sheet() -> void:

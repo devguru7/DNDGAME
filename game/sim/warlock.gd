@@ -10,6 +10,7 @@ const Combat := preload("res://core/combat.gd")
 const Rules := preload("res://core/rules.gd")
 const Pact := preload("res://core/pact.gd")
 const Kin := preload("res://core/kin.gd")
+const Stocks := preload("res://core/stocks.gd")
 const Actor := preload("res://sim/actor.gd")
 const Tempo := preload("res://sim/tempo.gd")
 const Shots := preload("res://sim/shots.gd")
@@ -109,7 +110,7 @@ static func _begin_rite(m: Node, actor: Actor) -> String:
 		return "Обряд уже идёт"
 	if actor.cunning:
 		return "Обряд уже был: нужен долгий отдых"
-	if actor.slots[2] >= C.PACT_SLOTS:
+	if actor.slots[2] >= Stocks.slots_of(actor.kind)[2]:
 		return "Обе ячейки договора целы"
 	var reason: String = Tempo.main_refusal(m, actor)
 	if reason != "":
@@ -126,7 +127,7 @@ static func _rite(m: Node, actor: Actor) -> void:
 	elif m.tick >= int(actor.rite["until"]):
 		actor.rite = {}
 		actor.cunning = true
-		actor.slots[2] = mini(C.PACT_SLOTS, actor.slots[2] + 1)
+		actor.slots[2] = mini(Stocks.slots_of(actor.kind)[2], actor.slots[2] + 1)
 		m.emit("rite", {"actor": actor.id, "state": "done"})
 
 

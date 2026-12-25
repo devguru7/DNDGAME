@@ -12,6 +12,7 @@ const Situations := preload("res://sim/situations.gd")
 const Mission := preload("res://sim/mission.gd")
 const Save := preload("res://sim/save.gd")
 const Landing := preload("res://core/landing.gd")
+const Stocks := preload("res://core/stocks.gd")
 
 const HERO := 1
 const FRIEND := 2
@@ -477,7 +478,7 @@ func _cards() -> void:
 	t.check(sim.proposals.pending().size() == 2, "two cards")
 	sim.game_master("allow", {"pid": sim.proposals.pending()[0]["id"], "win": "plan", "note": ""})
 	log = _steps(sim, 1)
-	t.check(sim.proposals.pending().is_empty() and _of(log, "proposal_done")[-1]["data"]["verdict"] == "closed" and sim.actors[FRIEND].potions + sim.actors[OTHER].potions == 2 * C.POTIONS + 1, "one sailor, one flask")
+	t.check(sim.proposals.pending().is_empty() and _of(log, "proposal_done")[-1]["data"]["verdict"] == "closed" and sim.actors[FRIEND].potions + sim.actors[OTHER].potions == 2 * Stocks.EVERYBODY["potions"]["full"] + 1, "one sailor, one flask")
 	_done(sim)
 
 	# Nobody waits for ever: the plan is followed when time is out, or when the master leaves.

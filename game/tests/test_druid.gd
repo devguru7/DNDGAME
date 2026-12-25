@@ -7,6 +7,7 @@ const Forms := preload("res://core/forms.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Landing := preload("res://core/landing.gd")
 const Skills := preload("res://core/skills.gd")
+const Stocks := preload("res://core/stocks.gd")
 const Save := preload("res://sim/save.gd")
 const Predictor := preload("res://view/predictor.gd")
 
@@ -68,7 +69,7 @@ func _shift() -> void:
 	var sim: Match = await _party(["druid", "fighter"])
 	var druid := _put(sim, DRUID, FREE)
 	_put(sim, ALLY, FREE + Vector3(3, 0, 0))
-	t.check(druid.shapes == 2 and druid.shape == "wolf" and druid.form == "" and druid.slots == Array(C.SLOTS), "two shapes and the wolf first")
+	t.check(druid.shapes == 2 and druid.shape == "wolf" and druid.form == "" and druid.slots == Array(Stocks.SLOTS), "two shapes and the wolf first")
 	for expected: String in ["bear", "cat", "wolf"]:
 		t.check(_skill(sim, DRUID, 1, 0, Vector3.ZERO, true) == "" and druid.shape == expected and druid.shapes == 2, "the next shape is %s, for free" % expected)
 	druid.hp = 20
@@ -105,7 +106,7 @@ func _shift() -> void:
 	Powers.rest(sim)
 	t.check(druid.shapes == 2, "never more than two")
 	druid.refill()
-	t.check(druid.shapes == 2 and druid.slots == Array(C.SLOTS), "a long one gives everything")
+	t.check(druid.shapes == 2 and druid.slots == Array(Stocks.SLOTS), "a long one gives everything")
 	# Two hours, to the tick.
 	_become(sim, "bear")
 	druid.form_until = sim.tick + 2
@@ -298,7 +299,7 @@ func _paws() -> void:
 	for case: Array in [[2, true], [3, false], [3, true], [4, false], [4, true]]:
 		t.check(_skill(sim, DRUID, case[0], ALLY, guard.position, case[1]) == Druid.NO_WORDS, "key %d is silent in a beast's throat" % case[0])
 	druid.hp = 10
-	t.check(_skill(sim, DRUID, 5) == Druid.PAWS and druid.potions == C.POTIONS, "paws do not open a potion")
+	t.check(_skill(sim, DRUID, 5) == Druid.PAWS and druid.potions == Stocks.EVERYBODY["potions"]["full"], "paws do not open a potion")
 	t.check(sim.command(ALLY, "skill", {"n": 5, "target": DRUID}) == "" and druid.hp > 10, "but a companion can pour one in")
 	t.check(druid.slots == slots and druid.shapes == 2, "nothing was spent")
 	sim.hurt(ally, ally.hp, false)
@@ -547,7 +548,7 @@ func _gifts() -> void:
 	ally.hp = 30
 	second.hp = 25
 	_dice(sim, [6, 5, 13, 4, 4]) # 11, the guard's 13+1 fails, 8 back
-	t.check(_skill(sim, DRUID, 2, 0, MIDDLE + Vector3(0, 0.5, 0), true) == "" and guard.hp == 33 and druid.shapes == 1 and druid.slots == Array(C.SLOTS), "thorns for the guard, a use of Wild Shape")
+	t.check(_skill(sim, DRUID, 2, 0, MIDDLE + Vector3(0, 0.5, 0), true) == "" and guard.hp == 33 and druid.shapes == 1 and druid.slots == Array(Stocks.SLOTS), "thorns for the guard, a use of Wild Shape")
 	t.check(ally.hp == 38 and second.hp == 25, "and flowers for the one who misses the most health")
 	t.check(_skill(sim, DRUID, 2, 0, MIDDLE, true) != "" and druid.shapes == 1, "one action at a time")
 	_ready_again(druid)
@@ -560,7 +561,7 @@ func _gifts() -> void:
 	t.check(_skill(sim, DRUID, 2, 0, MIDDLE + Vector3(0, 0.5, 0), true) == "" and ally.hp == 6 and not ally.dying and druid.shapes == 0, "the dying are raised")
 	_ready_again(druid)
 	ally.hp = 10
-	t.check(_skill(sim, DRUID, 2, 0, MIDDLE, true) != "" and druid.slots == Array(C.SLOTS), "a slot does not replace the use here")
+	t.check(_skill(sim, DRUID, 2, 0, MIDDLE, true) != "" and druid.slots == Array(Stocks.SLOTS), "a slot does not replace the use here")
 	for entry: Array in [[17.99, true], [18.01, false]]:
 		druid.shapes = 1
 		_ready_again(druid)

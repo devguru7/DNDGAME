@@ -10,6 +10,7 @@ const Client := preload("res://net/client.gd")
 const View := preload("res://view/game_view.gd")
 const Main := preload("res://main.gd")
 const Forms := preload("res://core/forms.gd")
+const Stocks := preload("res://core/stocks.gd")
 const Ranger := preload("res://sim/ranger.gd")
 const SpellPage := preload("res://view/spell_page.gd")
 const Crowd := preload("res://tests/crowd.gd")
@@ -301,10 +302,10 @@ func _classes(half: Array) -> void:
 				var said: String = _view._abilities(actor.state().merged({"grip": hands[0], "grappling": hands[1], "attack_ready": 0}, true), _server.sim.tick)
 				t.check(said.begins_with("ЛКМ %s    " % hands[2]), "the sword in these hands: %s" % said.left(30))
 		var spent: int = 9 - int(actor.slots[0]) - int(actor.slots[1]) - int(actor.slots[2])
-		var used: bool = {"fighter": actor.winds < C.SECOND_WINDS, "rogue": actor.weapon == "sword", "barbarian": actor.rages < C.RAGES and actor.hatchets < C.HATCHETS, "druid": actor.shapes < C.SHAPES and actor.form == "wolf",
-			"monk": actor.poise < C.POISE and actor.daggers < C.DAGGERS, "paladin": actor.smiting and actor.lay < C.LAY_POOL and actor.sparks < C.SPARKS and actor.slots[0] < 4,
+		var used: bool = {"fighter": actor.winds < Stocks.full("fighter", "winds"), "rogue": actor.weapon == "sword", "barbarian": actor.rages < Stocks.full("barbarian", "rages") and actor.hatchets < Stocks.full("barbarian", "hatchets"), "druid": actor.shapes < Stocks.full("druid", "shapes") and actor.form == "wolf",
+			"monk": actor.poise < Stocks.full("monk", "poise") and actor.daggers < Stocks.full("monk", "daggers"), "paladin": actor.smiting and actor.lay < Stocks.full("paladin", "lay") and actor.sparks < Stocks.full("paladin", "sparks") and actor.slots[0] < 4,
 			"sorcerer": actor.element != "fire" or actor.slots[2] < 2 or actor.craft != [],
-			"ranger": actor.marks < C.MARKS and actor.snaring and _server.sim.actors[C.HOUND_ID + seat].order != "heel" and actor.slots[1] < 2}.get(cls, spent > 0)
+			"ranger": actor.marks < Stocks.full("ranger", "marks") and actor.snaring and _server.sim.actors[C.HOUND_ID + seat].order != "heel" and actor.slots[1] < 2}.get(cls, spent > 0)
 		t.check(used and actor.react != C.REACTIONS[cls][0][0], "%s: the class keys change the hero on the server" % cls)
 		actor.attack_ready_at = 0
 		var arrows: int = actor.arrows

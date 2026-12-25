@@ -223,9 +223,6 @@ const REACTIONS_CAREFUL := ["save", "low"]
 const REACTIONS_ANY := {"evade": false, "feather": false, "soft_landing": false, "endure": true, "kin_answer": true}
 
 const SPELL_DC := 15
-const SLOTS := [4, 3, 2] # circles I, II, III
-const HALF_SLOTS := [4, 2, 0] # those who took up magic later
-const PACT_SLOTS := 2 # the warlock's, both of circle III and back after a short rest
 const BLADES := ["fighter", "rogue", "barbarian", "bard", "druid", "monk", "paladin", "ranger", "sorcerer", "warlock"] # who can cut a rope: a sickle, a dagger or teeth count too
 const CASTERS := ["wizard", "priest", "bard", "druid", "paladin", "ranger", "sorcerer", "warlock"]
 const BONUS_TICKS := ROUND
@@ -242,7 +239,6 @@ const FAITH_TICKS := 10 * MINUTE
 const BLESS_TICKS := MINUTE
 const BLESS_RANGE := 9.0
 const HEAL_RANGE := 18.0
-const ARROWS := 100
 const SNEAK_TICKS := ROUND
 const VEX_TICKS := 2 * ROUND
 const HIDE_DC := 15
@@ -255,7 +251,6 @@ const ICE_LENGTH := 9.0
 const ICE_WIDTH := 3.0
 const ICE_TICKS := 2 * ROUND
 const BURN_TICKS := ROUND
-const SECOND_WINDS := 3
 const FALL_TICKS := 90
 const GRIP_AC := 2 # what the shield on the back no longer gives
 const FIST_DC := 15 # 8 + Strength + proficiency: shoving and grappling
@@ -265,25 +260,19 @@ const POISON_TICKS := MINUTE
 const WITHDRAW_TICKS := ROUND / 4 # half the pace, half the time
 const STEP_BACK_TICKS := ROUND / 6 # Tactical Shift of the second wind
 const SURGE_TICKS := ROUND / 2 # Action Surge: the extra action is for this turn only
-const SPARKS := 2 # Channel Divinity
 const SPARK_RANGE := 9.0
 const MISSILE_RANGE := 36.0
-const POTIONS := 2
-const HIT_DICE := 5
 const KEY_TICKS := 30
 const TRICKS := [["", "обычный"], ["trip", "подсечка"], ["withdraw", "отскок"], ["poison", "яд"]]
 const FALL_DICE := [1, 6]
 const AXE_INTERVAL := 45 # heavier than a sword
-const RAGES := 3
 const RAGE_TICKS := 2 * ROUND # to the end of the next round, prolonged by every attack on a foe
 const RAGE_LONGEST := 10 * MINUTE
 const RAGE_BONUS := 2 # to damage with Strength; Frenzy throws as many d6
 const RECKLESS_TICKS := ROUND
-const HATCHETS := 4
 const LIGHT_FEET := 4.0 / 3.0 # Fast Movement: 40 feet instead of 30
 const BARD_INTERVAL := 45
 const BARD_RANGE := 18.0
-const VERSES := 4 # Bardic Inspiration: as many as the Charisma modifier
 const BARDIC_DIE := 8
 const BARDIC_LASTS := HOUR
 const MOCK_TICKS := 2 * ROUND # to the end of its next turn
@@ -293,7 +282,6 @@ const PATTERN_SIZE := 9.0
 const PATTERN_TICKS := MINUTE
 const DRUID_INTERVAL := 45
 const WISP_TICKS := 2 * ROUND # to the end of the druid's next turn
-const SHAPES := 2 # Wild Shape
 const SHAPE_LASTS := 2 * HOUR # two hours, half the level
 const SHAPE_TEMP_HP := 5
 const CLAW_GAP := 12 # between the two blows of a pair
@@ -310,13 +298,11 @@ const LAND_RADIUS := 3.0
 const MONK_INTERVAL := 36
 const MONK_DC := 14 # 8 + Wisdom + proficiency
 const FIST_DIE := 8
-const POISE := 5 # focus points
 const FLURRY_GAP := 10 # between the two blows
 const HAND_PUSH := 4.5
 const DEFLECT := 9 # Dexterity and the level, added to 1d10
 const RETURN_RANGE := 18.0
 const SLOW_FALL := 25
-const DAGGERS := 5
 const STYLES := [["topple", "сбить с ног"], ["push", "оттолкнуть"], ["addle", "сбить с толку"]]
 const PALADIN_DC := 14 # 8 + Charisma + proficiency
 const SMITES := { # circle: the lowest slot that pays for it
@@ -325,7 +311,6 @@ const SMITES := { # circle: the lowest slot that pays for it
 	"shining": {"name": "Сияющая кара", "short": "сияющая", "circle": 2, "die": 6, "harm": "radiant"},
 }
 const SMITE_TICKS := MINUTE
-const LAY_POOL := 25
 const LAY_CURE := 5
 const PORTIONS := [10, 25, 5] # what one touch gives at most
 const BLADE_BONUS := 3
@@ -339,7 +324,6 @@ const RANGER_DC := 14 # 8 + Wisdom + proficiency
 const RANGER_INTERVAL := 40
 const ARCHERY := 2 # the fighting style: every shot is truer
 const NICK_GAP := 10 # the light blade in the other hand follows, once a round
-const MARKS := 2 # Hunter's Mark without a slot, until a long rest
 const MARK_RANGE := 27.0
 const MARK_TICKS := HOUR
 const PREY := [["colossus", "Убийца колоссов", "раз в раунд +1d8 по раненому врагу"], ["horde", "Сокрушитель орды", "раз в раунд ещё удар по врагу рядом с целью"]]
@@ -368,9 +352,6 @@ const TRACK_KEEP := 90
 
 const CHARISMA := 4 # the sorcerer's modifier: how many dice, companions and bursts it allows
 const SORCERER_INTERVAL := 45
-const SORCERY_POINTS := 5
-const RESTORATION := 2 # Sorcerous Restoration: half the level, after a short rest
-const INNATE_USES := 2
 const INNATE_TICKS := MINUTE
 const ORB_RANGE := 27.0
 const ORB_LEAP := 9.0
@@ -497,13 +478,6 @@ const LOOKS := {
 	"sorcerer": [["tideborn", "Дитя прилива"], ["ember", "Искра маяка"], ["mist", "Туманная кровь"]],
 	"warlock": [["bell", "Звонарь глубины"], ["eye", "Око бездны"], ["anchor", "Должник якоря"]],
 }
-
-
-## The slots of a hero of this level: the paladin's come later than a full caster's.
-static func slots_of(kind: String) -> Array:
-	if kind == "warlock":
-		return [0, 0, PACT_SLOTS]
-	return (HALF_SLOTS if kind in ["paladin", "ranger"] else SLOTS).duplicate() if kind in CASTERS else [0, 0, 0]
 
 
 static func has_look(kind: String, look: String) -> bool:

@@ -171,7 +171,7 @@ func _edges() -> void:
 ## Others may only set it, keep it or show it; the mace of the priest is a thing in the hand.
 func _one_place() -> void:
 	var reads := RegEx.create_from_string("\\.react\\b(?! = )")
-	var known := {"reactions.gd": 1, "mission.gd": 1, "strikes.gd": 1}
+	var known := {"reactions.gd": 1, "strikes.gd": 1}
 	var words: Array = C.REACTIONS_ANY.keys()
 	for cls: String in C.REACTIONS:
 		for way: Array in C.REACTIONS[cls]:

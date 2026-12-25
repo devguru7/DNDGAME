@@ -19,6 +19,7 @@ const Following := preload("res://core/pets.gd")
 const Charms := preload("res://sim/grimoire.gd")
 const Items := preload("res://core/items.gd")
 const Finale := preload("res://core/finale.gd")
+const Stocks := preload("res://core/stocks.gd")
 
 const REACH := {"fighter": 1.5, "barbarian": 1.5, "monk": 1.5, "rogue": 14.0, "wizard": 14.0, "priest": 13.0, "bard": 13.0, "druid": 13.0, "paladin": 1.5, "ranger": 16.0, "sorcerer": 14.0, "warlock": 16.0}
 const HEALS := {"priest": 1, "bard": 4, "druid": 4, "paladin": 2, "ranger": 4} # the key of the healing word or touch; the ranger holds Shift
@@ -214,7 +215,7 @@ func _gather(hero: Actor, now: bool) -> bool:
 				if not strange and sim.command(hero.id, "item", {"do": "wear", "id": thing["id"]}) == "":
 					return true
 				for other: Actor in _standing(): # of no use here: to somebody else
-					if other != hero and Items.fits(thing["kind"], other.kind, C.slots_of(other.kind) != [0, 0, 0]) and sim.command(hero.id, "item", {"do": "give", "id": thing["id"], "to": other.id, "n": 1}) == "":
+					if other != hero and Items.fits(thing["kind"], other.kind, Stocks.slots_of(other.kind) != [0, 0, 0]) and sim.command(hero.id, "item", {"do": "give", "id": thing["id"], "to": other.id, "n": 1}) == "":
 						return true
 		return false
 	for thing: Dictionary in Gear.of(sim, hero.id): # a flask in hand waits for the arm to be ready
@@ -422,7 +423,7 @@ func _play(hero: Actor) -> void:
 		else:
 			_go(hero, foe.position)
 		return
-	if hero.kind == "warlock" and now and hero.slots[2] < C.PACT_SLOTS and hero.rite.is_empty() and not hero.cunning:
+	if hero.kind == "warlock" and now and hero.slots[2] < Stocks.slots_of("warlock")[2] and hero.rite.is_empty() and not hero.cunning:
 		sim.command(hero.id, "gift", {"id": "rite"}) # nobody near: a minute for one slot
 	if now and str(hero.conc.get("kind", "")).begins_with(Grimoire.MARK) and Grimoire.ALL[hero.conc["kind"].trim_prefix(Grimoire.MARK)]["shape"] == "zone":
 		sim.command(hero.id, "drop", {}) # nobody to hold: do not leave it in the way

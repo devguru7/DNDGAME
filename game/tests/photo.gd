@@ -6,6 +6,7 @@ extends SceneTree
 const C := preload("res://core/config.gd")
 const KinView := preload("res://view/kin_view.gd")
 const Map := preload("res://core/map.gd")
+const Stocks := preload("res://core/stocks.gd")
 const Server := preload("res://net/server.gd")
 const Crowd := preload("res://tests/crowd.gd")
 const Ports := preload("res://tests/ports.gd")
@@ -808,7 +809,7 @@ func _run() -> void:
 			gear.add(sim, "caltrops", 0, Vector3(-2.4, 0, 2.0))["spread"] = 1
 		else:
 			for kind: String in ["ring_protection", "cloak_protection", "longsword_1", "shield_1", "luckstone", "alchemist_fire", "acid", "potion_heroism", "healer_kit"]:
-				if items.fits(kind, options["cls"], C.slots_of(options["cls"]) != [0, 0, 0]):
+				if items.fits(kind, options["cls"], Stocks.slots_of(options["cls"]) != [0, 0, 0]):
 					gear.add(sim, kind, 1, Vector3.ZERO, 2 if items.ALL[kind].has("stack") else 1)
 			for thing: Dictionary in gear.of(sim, 1).slice(0, 2):
 				thing["worn"] = true

@@ -11,6 +11,7 @@ const Items := preload("res://core/items.gd")
 const Settings := preload("res://view/settings.gd")
 const Kin := preload("res://core/kin.gd")
 const Skills := preload("res://core/skills.gd")
+const Stocks := preload("res://core/stocks.gd")
 
 const WIDE := 780.0
 const SAVES := {"str": "СИЛ", "dex": "ЛОВ", "con": "ТЕЛ", "int": "ИНТ", "wis": "МУД", "cha": "ХАР"}
@@ -243,7 +244,7 @@ func _card() -> void:
 	var facts: Dictionary = Items.ALL[thing["kind"]]
 	_text.text = str(facts["text"]).left(1).to_upper() + str(facts["text"]).substr(1) + "."
 	if facts.has("slot"):
-		var casts := C.slots_of(_state["kind"]) != [0, 0, 0]
+		var casts := Stocks.slots_of(_state["kind"]) != [0, 0, 0]
 		if not Items.fits(thing["kind"], _state["kind"], casts):
 			_change.text = "Вам не подходит: отдайте тому, кому нужнее"
 			_change.add_theme_color_override("font_color", Color(1.0, 0.8, 0.5))

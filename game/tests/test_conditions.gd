@@ -6,6 +6,7 @@ const Conditions := preload("res://core/conditions.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Rules := preload("res://core/rules.gd")
 const Dice := preload("res://core/dice.gd")
+const Stocks := preload("res://core/stocks.gd")
 const Save := preload("res://sim/save.gd")
 const Proposals := preload("res://sim/proposals.gd")
 
@@ -205,7 +206,7 @@ func _minds() -> void:
 	for actor: Actor in [wizard, fighter, priest]:
 		_ready_again(actor)
 	t.check(sim.command(1, "attack", {"target": GUARD, "aim": guard.eye()}) == Powers.CHARMED, "a charmed wizard throws no fire at the charmer")
-	t.check(_skill(sim, 1, 4, GUARD, guard.eye()) == Powers.CHARMED and wizard.slots == C.SLOTS, "nor missiles, and no slot is lost")
+	t.check(_skill(sim, 1, 4, GUARD, guard.eye()) == Powers.CHARMED and wizard.slots == Stocks.SLOTS, "nor missiles, and no slot is lost")
 	t.check(sim.command(2, "attack", {"target": GUARD, "aim": guard.eye()}) == "", "the others may")
 	var brain: RefCounted = preload("res://sim/brain.gd").new()
 	brain.choose_target(sim, guard, sim.tick)
@@ -234,7 +235,7 @@ func _minds() -> void:
 	_fresh(sim)
 	Ailments.afflict(sim, wizard, "blinded", 0, 600)
 	_ready_again(wizard)
-	t.check(_skill(sim, 1, 2, 0, FREE + Vector3(-2, 0, -2)) != "" and wizard.slots == C.SLOTS, "no misty step into the unseen")
+	t.check(_skill(sim, 1, 2, 0, FREE + Vector3(-2, 0, -2)) != "" and wizard.slots == Stocks.SLOTS, "no misty step into the unseen")
 	# Losing one's wits breaks concentration, a rage and a hold, and stops a blow.
 	_fresh(sim)
 	_ready_again(priest)

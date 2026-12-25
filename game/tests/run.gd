@@ -8,11 +8,11 @@ extends SceneTree
 ## Loaded at run time: a script that does not compile must fail the run, not hang it.
 ## From the quickest to the slowest by the last full run, which starts them from the end: a long
 ## suite begun late would keep the whole run waiting. The run prints the seconds of each.
-const SUITES := ["test_foes", "test_lag", "test_tempo", "test_moves", "test_blows", "test_threats", "test_roll", "test_stance", "test_combat", "test_quick", "test_conditions", "test_shots", "test_block", "test_round", "test_wonders", "test_abilities", "test_monk", "test_finale", "test_controls", "test_their_arrows", "test_reactions", "test_paladin", "test_ranger", "test_arms", "test_sorcerer", "test_pets", "test_gear", "test_warlock", "test_save", "test_heroes", "test_unaimed", "test_sim", "test_flight", "test_past", "test_looks", "test_kin", "test_barbarian", "test_chase", "test_hand", "test_grimoire", "test_view_wonders", "test_bard", "test_turns", "test_answers", "test_guise", "test_situations", "test_reach", "test_keyed", "test_view_deeds", "test_druid", "test_view_grimoire", "test_view_pets", "test_view_block", "test_inputs", "test_view_roll", "test_view_stance", "test_view_answers", "test_view_past", "test_view_keyed", "test_window", "test_regressions", "test_view_chase", "test_view_gear", "test_gifts", "test_mission", "test_view_flight", "test_view", "test_view_hand", "test_view_lag", "test_view_more", "test_processes", "test_view_charms_more", "test_view_charms", "test_net", "test_view_lists", "test_practice_more", "test_practice", "test_view_beast", "test_voice"]
+const SUITES := ["test_foes", "test_lag", "test_tempo", "test_moves", "test_blows", "test_threats", "test_roll", "test_stance", "test_combat", "test_quick", "test_conditions", "test_shots", "test_block", "test_round", "test_wonders", "test_abilities", "test_monk", "test_finale", "test_controls", "test_their_arrows", "test_reactions", "test_paladin", "test_ranger", "test_arms", "test_sorcerer", "test_pets", "test_gear", "test_warlock", "test_save", "test_heroes", "test_unaimed", "test_sim", "test_flight", "test_past", "test_stocks", "test_looks", "test_kin", "test_barbarian", "test_chase", "test_hand", "test_grimoire", "test_view_wonders", "test_bard", "test_turns", "test_answers", "test_guise", "test_situations", "test_reach", "test_keyed", "test_view_deeds", "test_druid", "test_view_grimoire", "test_view_pets", "test_view_block", "test_inputs", "test_view_roll", "test_view_stance", "test_view_answers", "test_view_past", "test_view_keyed", "test_window", "test_regressions", "test_view_chase", "test_view_gear", "test_gifts", "test_mission", "test_view_flight", "test_view", "test_view_hand", "test_view_lag", "test_view_more", "test_processes", "test_view_charms_more", "test_view_charms", "test_net", "test_view_lists", "test_practice_more", "test_practice", "test_view_beast", "test_voice"]
 
 ## So many of the first ones, the quick, go several to a process: starting the engine and reading the
 ## game takes two seconds of a core, as long as many of them last.
-const QUICK := 34
+const QUICK := 35
 const TOGETHER := 5
 
 ## A script error anywhere fails the run, even inside a signal handler.
@@ -28,7 +28,7 @@ var checks := 0
 var failures := 0
 # A script error silently aborts a test group, so every group has to report its end.
 var groups_done := 0
-const GROUPS := 569
+const GROUPS := 573
 
 
 func check(condition: bool, label: String) -> void:

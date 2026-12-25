@@ -7,6 +7,7 @@ const C := preload("res://core/config.gd")
 const Clock := preload("res://core/clock.gd")
 const Forms := preload("res://core/forms.gd")
 const Pact := preload("res://core/pact.gd")
+const Stocks := preload("res://core/stocks.gd")
 const Marker := preload("res://view/marker.gd")
 const Settings := preload("res://view/settings.gd")
 const Abyss := preload("res://view/abyss.gd")
@@ -120,7 +121,7 @@ func refresh() -> void:
 	var pact: Dictionary = state["pact"]
 	var lines := PackedStringArray()
 	if _page == "pact":
-		lines.append("Договор · ячейки III круга: %d из %d" % [state["slots"][2], C.PACT_SLOTS])
+		lines.append("Договор · ячейки III круга: %d из %d" % [state["slots"][2], Stocks.slots_of("warlock")[2]])
 		var number := 0
 		for line: Array in actions(state):
 			number += 1
@@ -143,7 +144,7 @@ func refresh() -> void:
 
 func resources(state: Dictionary, tick: float) -> PackedStringArray:
 	var pact: Dictionary = state["pact"]
-	var lines := PackedStringArray(["Ячейки договора (III)  %d из %d" % [state["slots"][2], C.PACT_SLOTS]])
+	var lines := PackedStringArray(["Ячейки договора (III)  %d из %d" % [state["slots"][2], Stocks.slots_of("warlock")[2]]])
 	if state["slots"][2] == 0:
 		lines.append("Их вернёт короткий отдых")
 	if pact["cursed"] == 0:

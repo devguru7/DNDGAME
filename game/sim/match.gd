@@ -227,7 +227,7 @@ func add_hero(seat: int, hero_class: String, hero_name: String = "", look: Strin
 	data["title"] = data["name"]
 	if hero_name != "":
 		data["name"] = hero_name
-	hero.setup(seat, hero_class, data, _spawn_point(hero_class, seat))
+	hero.setup(seat, hero_class, data, _spawn_point(hero_class, seat), combat)
 	hero.seat = seat
 	hero.look = look
 	hero.guise = guise
@@ -700,6 +700,8 @@ func game_master(kind: String, data: Dictionary) -> String:
 				return "Неизвестный вид боя"
 			if mode != combat:
 				combat = mode
+				for hero: Actor in _heroes(): # they are here already, with what the other way gives
+					hero.refill(combat)
 				emit("combat", {"value": mode})
 		"replay":
 			reset("running")

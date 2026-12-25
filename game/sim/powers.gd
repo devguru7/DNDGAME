@@ -647,7 +647,7 @@ static func _potion(m: Node, actor: Actor, target: Actor) -> String:
 	return ""
 
 
-## A short rest: hit dice until whole, then what each class gets back. only: whom a prayer
+## A short rest: hit dice until whole, then what core/stocks.gd gives back. only: whom a prayer
 ## reaches; nobody means everybody.
 static func rest(m: Node, only: Array = []) -> void:
 	var lines: Array = []
@@ -658,39 +658,8 @@ static func rest(m: Node, only: Array = []) -> void:
 		while hero.hp < hero.max_hp and hero.hit_dice > 0:
 			hero.hit_dice -= 1
 			heal(m, hero, maxi(1, m.dice.roll(int(hero.stats["hit_die"])) + Skills.modifier(int(hero.stats["abilities"]["con"]))) * (2 if Gear.has(hero, "periapt_closure") else 1))
-		match hero.kind:
-			"fighter":
-				hero.winds = mini(C.SECOND_WINDS, hero.winds + 1)
-				hero.surges = 1
-			"barbarian":
-				hero.rages = mini(C.RAGES, hero.rages + 1)
-				hero.hatchets = C.HATCHETS
-			"bard":
-				hero.verses = C.VERSES
-			"monk":
-				hero.poise = C.POISE
-				hero.daggers = C.DAGGERS
-			"druid":
-				hero.shapes = mini(C.SHAPES, hero.shapes + 1)
-			"ranger":
-				hero.prey_used = false
-				hero.prey_at = 0
-			"sorcerer":
-				if not hero.restored and hero.points < C.SORCERY_POINTS:
-					hero.restored = true
-					hero.points = mini(C.SORCERY_POINTS, hero.points + C.RESTORATION)
-			"warlock":
-				hero.slots = C.slots_of("warlock")
-			"priest", "paladin":
-				hero.sparks = mini(C.SPARKS, hero.sparks + 1)
-			"wizard":
-				if not hero.recovered:
-					var left := 3 # circles in all, half the level rounded up
-					for circle: int in [3, 2, 1]:
-						while left >= circle and hero.slots[circle - 1] < C.SLOTS[circle - 1]:
-							hero.slots[circle - 1] += 1
-							left -= circle
-							hero.recovered = true
+		hero.catch_breath(m.combat)
+		hero.prey_at = 0
 		hero.kin_used.erase("rush")
 		hero.brews.clear() # an hour is an hour for a potion too
 		Ailments.lift(m, hero, "potion")

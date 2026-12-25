@@ -10,6 +10,7 @@ const Flight := preload("res://sim/flight.gd")
 const Rules := preload("res://core/rules.gd")
 const Cover := preload("res://core/cover.gd")
 const Sorcery := preload("res://core/sorcery.gd")
+const Stocks := preload("res://core/stocks.gd")
 const Actor := preload("res://sim/actor.gd")
 const Tempo := preload("res://sim/tempo.gd")
 const Shots := preload("res://sim/shots.gd")
@@ -84,11 +85,12 @@ static func font(m: Node, actor: Actor, circle: int, undo: bool) -> String:
 	if undo:
 		if actor.slots[circle - 1] <= 0:
 			return "Нет такой ячейки"
-		if actor.points >= C.SORCERY_POINTS:
+		var most: int = Stocks.full(actor.kind, "points", m.combat)
+		if actor.points >= most:
 			return "Очков и так полный запас"
 		var before := actor.points
 		actor.slots[circle - 1] -= 1
-		actor.points = mini(C.SORCERY_POINTS, actor.points + circle)
+		actor.points = mini(most, actor.points + circle)
 		m.emit("font", {"actor": actor.id, "circle": circle, "points": actor.points - before})
 		return ""
 	var reason: String = Tempo.bonus_refusal(m, actor)

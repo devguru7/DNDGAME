@@ -311,7 +311,7 @@ func _rest(actor: Node) -> void:
 	actor.attack_ready_at = 0
 	actor.bonus_ready_at = 0
 	actor.slot_lock_until = 0
-	actor.slots = C.SLOTS.duplicate()
+	actor.slots = Stocks.SLOTS.duplicate()
 
 
 ## The reference scene: the rope, the cargo and the guard, with the same dice every time.
@@ -449,7 +449,7 @@ func _yard(kinds: Array) -> void:
 		sim.actors[100].hp = 5
 		sim.actors[4].hp = 1
 		await _frames(5)
-		t.check(hero.slots == C.slots_of(kind) and sim.actors[100].hp > 30 and sim.actors[4].hp > 5, "the yard mends slots, the dummy and the friend")
+		t.check(hero.slots == Stocks.slots_of(kind) and sim.actors[100].hp > 30 and sim.actors[4].hp > 5, "the yard mends slots, the dummy and the friend")
 		if sim.cargo == "intact":
 			sim.game_master("release_cargo", {})
 		t.check(await _until(func() -> bool: return sim.cargo == "landed", 200), "the load falls")

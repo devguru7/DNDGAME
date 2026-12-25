@@ -7,6 +7,7 @@ const C := preload("res://core/config.gd")
 const Clock := preload("res://core/clock.gd")
 const Book := preload("res://core/wonders.gd")
 const Kin := preload("res://core/kin.gd")
+const Stocks := preload("res://core/stocks.gd")
 const Actor := preload("res://sim/actor.gd")
 const Tempo := preload("res://sim/tempo.gd")
 const Sorcerer := preload("res://sim/sorcerer.gd")
@@ -22,7 +23,7 @@ static func _lasts(spell: Dictionary) -> int:
 
 ## Every such spell the hero could name at this level.
 static func known(kind: String) -> Array:
-	var slots := C.slots_of(kind)
+	var slots := Stocks.slots_of(kind)
 	return Book.ALL.keys().filter(func(id: String) -> bool:
 		var circle: int = Book.ALL[id]["circle"]
 		return kind in Book.ALL[id]["who"] and (circle == 0 or range(circle, slots.size() + 1).any(func(n: int) -> bool: return slots[n - 1] > 0)))
@@ -95,6 +96,6 @@ static func undo(m: Node, item: Dictionary) -> void:
 		return
 	var circle := int(item["paid"])
 	if circle > 0:
-		actor.slots[circle - 1] = mini(C.slots_of(actor.kind)[circle - 1], actor.slots[circle - 1] + 1)
+		actor.slots[circle - 1] = mini(Stocks.slots_of(actor.kind)[circle - 1], actor.slots[circle - 1] + 1)
 	if actor.conc.get("kind", "") == MARK + str(item["spell"]):
 		m.Powers.end_concentration(m, actor, "choice")

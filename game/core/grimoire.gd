@@ -19,6 +19,7 @@ const C := preload("res://core/config.gd")
 const Clock := preload("res://core/clock.gd")
 const Skills := preload("res://core/skills.gd")
 const Pets := preload("res://core/pets.gd")
+const Stocks := preload("res://core/stocks.gd")
 
 const MARK := "spell:" # how concentration on such a spell is called
 const MINUTE := C.MINUTE
@@ -209,7 +210,7 @@ const SLEEPLESS := ["construct", "undead"]
 ## What this hero may choose from: [cantrips, spells of the circles there are slots for].
 static func list_of(kind: String) -> Array:
 	var highest := 0
-	var slots := C.slots_of(kind)
+	var slots := Stocks.slots_of(kind)
 	for i in slots.size():
 		if slots[i] > 0:
 			highest = i + 1

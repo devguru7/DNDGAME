@@ -13,6 +13,7 @@ const Reach := preload("res://core/reach.gd")
 const Actor := preload("res://sim/actor.gd")
 const Tempo := preload("res://sim/tempo.gd")
 const Turns := preload("res://core/turns.gd")
+const Stocks := preload("res://core/stocks.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Druid := preload("res://sim/druid.gd")
 
@@ -23,7 +24,7 @@ static func skill_of(actor: Actor) -> int:
 
 ## The highest circle this hero casts without help.
 static func highest(kind: String) -> int:
-	var slots := C.slots_of(kind)
+	var slots := Stocks.slots_of(kind)
 	for circle: int in [3, 2, 1]:
 		if slots[circle - 1] > 0:
 			return circle

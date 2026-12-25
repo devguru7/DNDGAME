@@ -14,6 +14,7 @@ extends RefCounted
 const C := preload("res://core/config.gd")
 const Clock := preload("res://core/clock.gd")
 const Arms := preload("res://core/arms.gd")
+const Stocks := preload("res://core/stocks.gd")
 
 ## What has to be under the crosshair, and whether the place or the bodies are shown while the key
 ## is down and the thing happens when it is let go. The screen draws and the keys send by this.
@@ -367,7 +368,7 @@ static func about(id: String) -> String:
 		"shining_smite":
 			return "следующее попадание: +2d6 светом, и по цели бьют с преимуществом"
 		"lay_on_hands":
-			return "касанием: союзник или вы, из запаса в %d HP; яд снимается за %d" % [C.LAY_POOL, C.LAY_CURE]
+			return "касанием: союзник или вы, из запаса в %d HP; яд снимается за %d" % [Stocks.full("paladin", "lay"), C.LAY_CURE]
 		"sacred_weapon":
 			return "меч светится %s: +%d к попаданию" % [Clock.TEN_MINUTES, C.BLADE_BONUS]
 		"command":

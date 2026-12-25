@@ -9,6 +9,7 @@ const Actor := preload("res://sim/actor.gd")
 const Skills := preload("res://core/skills.gd")
 const Finale := preload("res://core/finale.gd")
 const Situations := preload("res://sim/situations.gd")
+const Save := preload("res://sim/save.gd")
 
 const HINT := "Механик: «Разверните оба зеркала — смотритель узнает старый сигнал и остановится»."
 const MARK: String = Situations.S.ALL["crest"]["note"]
@@ -352,19 +353,7 @@ func _save_checkpoint(match_node: Node) -> void:
 	for actor: Actor in match_node.actors.values():
 		bodies.append({"id": actor.id, "kind": actor.kind, "hp": actor.hp, "dead": actor.dead, "captured": actor.captured,
 			"dying": actor.dying, "stable": actor.stable, "tally": actor.tally.duplicate(), "pos": actor.position,
-			"name": actor.stats["name"], "kept": {"slots": actor.slots.duplicate(), "winds": actor.winds, "surges": actor.surges,
-				"arrows": actor.arrows, "inspiration": actor.inspiration, "weapon": actor.weapon, "react": actor.react, "asks": actor.asks,
-				"use_inspiration": actor.use_inspiration, "grip": actor.grip, "trick": actor.trick, "sparks": actor.sparks,
-				"potions": actor.potions, "hit_dice": actor.hit_dice, "recovered": actor.recovered, "rages": actor.rages, "exhaustion": actor.exhaustion,
-				"hatchets": actor.hatchets, "reckless": actor.reckless, "verses": actor.verses, "bardic_until": actor.bardic_until,
-				"shapes": actor.shapes, "shape": actor.shape, "poise": actor.poise, "renewed": actor.renewed, "style": actor.style, "daggers": actor.daggers,
-				"smite": actor.smite, "smite_free": actor.smite_free, "lay": actor.lay, "portion": actor.portion,
-				"marks": actor.marks, "prey": actor.prey, "prey_used": actor.prey_used,
-				"points": actor.points, "restored": actor.restored, "innates": actor.innates, "element": actor.element, "known": actor.known.duplicate(), "crafted": actor.crafted,
-				"gifts": actor.gifts.duplicate(), "pledged": actor.pledged, "cunning": actor.cunning, "repel": actor.repel, "wound": actor.wound, "hexing": actor.hexing,
-				"kin_used": actor.kin_used.duplicate(), "kin_ready": actor.kin_ready,
-				"brews": actor.brews.duplicate(), "studied": actor.studied.duplicate(), "sealed": actor.sealed, "prayed": actor.prayed,
-				"steed_free": actor.steed_free, "steed_gift": actor.steed_gift, "pocket": actor.pocket, "pocket_hp": actor.pocket_hp}})
+			"name": actor.stats["name"], "kept": Save.kept(actor)})
 		if match_node.minds.has(actor.id):
 			bodies[-1].merge({"look": actor.look, "circle": actor.circle, "owner": actor.owner_id})
 		if actor.risen:
