@@ -12,6 +12,7 @@ const HandRules := preload("res://core/hand.gd")
 const Actor := preload("res://sim/actor.gd")
 const Monk := preload("res://sim/monk.gd")
 const Tempo := preload("res://sim/tempo.gd")
+const Shelter := preload("res://sim/shelter.gd")
 
 
 static func withdraw(m: Node, hero: Actor) -> String:
@@ -42,9 +43,9 @@ static func elude(m: Node, hero: Actor) -> String:
 	return ""
 
 
-## Whether this body does nothing but keep out of the way, by either means.
+## Whether this body does nothing but keep out of the way: by either means, or because nobody plays it just now.
 static func eludes(m: Node, actor: Actor) -> bool:
-	return Monk.evades(m, actor) or actor.eluding_until > m.tick and actor.can_act() and not actor.under("still")
+	return Monk.evades(m, actor) or (actor.eluding_until > m.tick or Shelter.covers(m, actor)) and actor.can_act() and not actor.under("still")
 
 
 ## After a command of this hero. stamp: Tempo.stamp before it. Whoever has struck or done anything else that takes an action or a

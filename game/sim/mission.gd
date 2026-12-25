@@ -10,6 +10,7 @@ const Skills := preload("res://core/skills.gd")
 const Finale := preload("res://core/finale.gd")
 const Situations := preload("res://sim/situations.gd")
 const Save := preload("res://sim/save.gd")
+const Shelter := preload("res://sim/shelter.gd")
 
 const HINT := "Механик: «Разверните оба зеркала — смотритель узнает старый сигнал и остановится»."
 const MARK: String = Situations.S.ALL["crest"]["note"]
@@ -382,7 +383,7 @@ func _begin_finale(match_node: Node) -> void:
 	finale_start = match_node.tick
 	var party := 0
 	for actor: Actor in match_node.actors.values():
-		if actor.is_hero() and not actor.dead:
+		if actor.is_hero() and not actor.dead and not Shelter.gone(match_node, actor):
 			party += 1
 	odds = Finale.odds(party)
 	match_node.spawn_keeper()
@@ -404,6 +405,9 @@ func step(match_node: Node) -> void:
 				break
 	match_node.Rest.step(match_node)
 	if stage != "finale":
+		return
+	if Shelter.empty(match_node): # the clock waits for somebody to play against it
+		finale_start += 1
 		return
 	var elapsed: int = match_node.tick - finale_start
 	if elapsed % C.BELL_TICKS <= 1:
@@ -436,7 +440,7 @@ func check_outcome(match_node: Node) -> void:
 		match_node.finish("slain")
 	elif keeper != null and keeper.captured:
 		match_node.finish("captured")
-	else:
+	elif not Shelter.empty(match_node):
 		var elapsed: int = match_node.tick - finale_start
 		if elapsed > 0 and elapsed % C.BELL_TICKS == 0:
 			match_node.emit("bell", {"number": elapsed / C.BELL_TICKS})

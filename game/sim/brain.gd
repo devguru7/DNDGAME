@@ -9,6 +9,7 @@ const Rules := preload("res://core/rules.gd")
 const Actor := preload("res://sim/actor.gd")
 const Tempo := preload("res://sim/tempo.gd")
 const Ailments := preload("res://sim/ailments.gd")
+const Shelter := preload("res://sim/shelter.gd")
 
 ## A dog is a nuisance, its master is the danger; a bird is hardly worth a blow. In metres.
 const NUISANCE := {"hound": 4.0, "familiar": 9.0, "steed": 2.0, "zombie": 1.0, "skeleton": 1.0}
@@ -119,7 +120,7 @@ func choose_target(match_node: Node, body: Actor, tick: int) -> void:
 	var best_score := -INF
 	var current_score := -INF
 	for actor: Actor in match_node.actors.values():
-		if actor.is_foe() or not actor.in_fight() or actor.hidden > 0 or actor.stray or actor.rider != 0 or Ailments.charmed_by(body, actor) or _shunned.get(actor.id, 0) > tick:
+		if actor.is_foe() or not actor.in_fight() or actor.hidden > 0 or actor.stray or actor.rider != 0 or Shelter.passed_over(match_node, actor) or Ailments.charmed_by(body, actor) or _shunned.get(actor.id, 0) > tick:
 			continue
 		if body.flat_distance(actor.position) > _senses(body, actor, tick) or not match_node.line_clear(body.eye(), actor.eye()):
 			continue
@@ -177,7 +178,7 @@ func think(match_node: Node, body: Actor, tick: int) -> void:
 		notice(match_node, body, tick)
 		choose_target(match_node, body, tick)
 	var target: Actor = match_node.actors.get(target_id)
-	if target != null and (not target.in_fight() or target.hidden > 0 or target.stray or Ailments.charmed_by(body, target) or not match_node.line_clear(body.eye(), target.eye())):
+	if target != null and (not target.in_fight() or target.hidden > 0 or target.stray or Shelter.passed_over(match_node, target) or Ailments.charmed_by(body, target) or not match_node.line_clear(body.eye(), target.eye())):
 		target = null
 		target_id = 0
 	if body.prone:

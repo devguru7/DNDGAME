@@ -27,6 +27,7 @@ const Lag := preload("res://sim/lag.gd")
 const Gear := preload("res://sim/gear.gd")
 const Kindred := preload("res://sim/kindred.gd")
 const Warlock := preload("res://sim/warlock.gd")
+const Shelter := preload("res://sim/shelter.gd")
 
 ## The blow of an arm. A sector on the floor only shows it: it comes true with the raised arm itself.
 const SWING := {"kind": "swing"}
@@ -155,9 +156,9 @@ static func start_wave(m: Node, body: Actor, direction: Vector3, target: int) ->
 	m.emit("wave_warning", {"actor": body.id, "until": body.windup_until})
 
 
-## The lantern turns towards one of the heroes and will flash along the floor.
+## The lantern turns towards one of the heroes whose player is there and will flash along the floor.
 static func start_beam(m: Node, number: int) -> void:
-	var able: Array = m._heroes().filter(func(actor: Actor) -> bool: return actor.in_fight())
+	var able: Array = m._heroes().filter(func(actor: Actor) -> bool: return actor.in_fight() and not Shelter.gone(m, actor))
 	var dir := Vector3(-1, 0, 0)
 	if not able.is_empty():
 		var chosen: Actor = able[number % able.size()]

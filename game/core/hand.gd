@@ -142,6 +142,18 @@ const STEP_MOST := 0.7
 const STANCE_PAUSE := C.ROUND
 const ELUDE_TICKS := C.ROUND
 
+# --- nobody plays this hero just now ----------------------------------------------
+
+## The spans here are of people and lines, not of the rules: a longer turn does not change them.
+## A hero whose player has lost the line eludes by itself, and foes pass it over: see sim/shelter.gd. A spell that has to be held
+## goes after so long.
+const LETS_GO := 6 * C.TPS
+## Whoever comes back eludes so long, or until the first step or command.
+const BACK_TICKS := 3 * C.TPS
+## Gone again sooner than this after coming back: foes go on seeing the hero for so long. Else one could go and come by turns.
+const BACK_AGAIN := 30 * C.TPS
+const FORGET_TICKS := 6 * C.TPS
+
 # --- a reaction is asked for ----------------------------------------------------
 
 ## A blow that has found somebody waits so long for whoever may answer it: 0.6 s. After it a reaction to the wound may be

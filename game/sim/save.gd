@@ -17,7 +17,7 @@ const MATCH_FIELDS := ["tick", "result", "cargo", "rope_hp", "cargo_hit_at", "se
 	"friendly_fire", "combat", "hands_off", "hazards", "held", "replies", "next_ask", "charms", "next_charm", "_effects", "_next_hazard", "placed", "trails", "toys", "things", "next_thing", "bones"]
 # Rebuilt, saved in their own part, or tied to this launch of the server.
 const MATCH_SKIPPED := ["dice", "_legs", "actors", "brains", "minds", "mission", "proposals", "arena", "events", "epoch",
-	"ctrl_ver", "guard_ver", "phase", "paused", "gm_body", "attended", "_offered", "_chased", "landing", "away", "lags", "kept", "looking", "sharing", "guard_spawn", "guard_attacks", "_next_event", "_seats", "glooms"]
+	"ctrl_ver", "guard_ver", "phase", "paused", "gm_body", "attended", "_offered", "_chased", "landing", "away", "sheltered", "lags", "kept", "looking", "sharing", "guard_spawn", "guard_attacks", "_next_event", "_seats", "glooms"]
 
 const ACTOR_FIELDS := ["seat", "hp", "max_hp", "yaw", "attack_ready_at", "dodge_ready_at", "dodge_until", "dodge_dir",
 	"windup_until", "windup_target", "channel_until", "channel_kind", "captured", "mercy", "order", "prone", "stands_at", "steady_until", "block_at", "block_ready_at", "rolled_at", "fresh_at", "winded", "open_until", "hand_at", "stroke",

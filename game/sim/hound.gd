@@ -34,6 +34,9 @@ func think(m: Node, body: Actor, tick: int) -> void:
 		return
 	if _aside(m, body, tick):
 		return
+	if Shelter.gone(m, master): # nobody has sent it anywhere: the word it had is good again when the player is back
+		_heel(m, body, master, tick)
+		return
 	if body.order == "attack":
 		if _hunt(m, body, master, tick):
 			return

@@ -53,6 +53,7 @@ const Save := preload("res://sim/save.gd")
 const Gear := preload("res://sim/gear.gd")
 const Quiver := preload("res://sim/quiver.gd")
 const Rest := preload("res://sim/rest.gd")
+const Shelter := preload("res://sim/shelter.gd")
 const Scrolls := preload("res://sim/scrolls.gd")
 
 ## The moment before the finale, the point worth keeping whatever happens next.
@@ -106,6 +107,7 @@ var replies: Array = [] # and what a wound may be answered with
 var next_ask := 1
 var landing := {} # what has been answered to the blow that lands just now
 var away: Array = [] # seats whose player is not at the table; the server says so
+var sheltered := {} # seat -> since when nobody plays this hero, see sim/shelter.gd
 var lags := {} # seat -> how slow the line of its player is, in ticks, 0 when it is not; the server says so too, see sim/lag.gd
 var kept := 0 # and for how many ticks it has kept the command that is carried out now
 var looking := {} # the picture in which the command that is carried out now was pressed, see sim/past.gd
@@ -345,6 +347,7 @@ func _clear_world(next_phase: String) -> void:
 	hazards.clear()
 	held.clear()
 	replies.clear()
+	sheltered.clear()
 	proposals.clear()
 	_effects.clear()
 	_offered.clear()
@@ -782,6 +785,7 @@ func command(actor_id: int, kind: String, data: Dictionary) -> String:
 	var eludes: bool = actor != null and actor.eluding_until > tick
 	var before: Dictionary = Tempo.stamp(actor) if eludes else {}
 	var peace: Variant = Rest.stamp(self, actor)
+	Shelter.stirs(self, actor)
 	looking = Past.looks(self, actor)
 	var why := _obey(actor_id, kind, data)
 	looking = {}
@@ -1420,6 +1424,7 @@ func step() -> void:
 	Warlock.shade(self)
 	Grimoire.step(self)
 	Breath.look(self)
+	Shelter.step(self)
 	for actor_id: int in ids:
 		var actor: Actor = actors[actor_id]
 		Powers.upkeep(self, actor)
@@ -1597,6 +1602,8 @@ func bodies() -> Array[Dictionary]:
 		entry["blessed"] = Powers.blessed(self, actor)
 		entry["aura"] = Paladin.aura(self, actor)
 		entry["shone"] = Paladin.shone(self, actor)
+		if Shelter.covers(self, actor):
+			entry["shelter"] = Shelter.why(self, actor)
 		if actor.stats.has("gear"):
 			entry["worn"] = actor.stats["gear"]["worn"]
 		entry["marked"] = Ranger.hunters(self, actor)

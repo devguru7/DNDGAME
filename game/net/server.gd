@@ -22,6 +22,7 @@ const HELLO_MSEC := 6000
 const BAD_CODES := 5
 const BAD_CODE_MSEC := 60000
 const SILENT_MSEC := 2000
+const SILENT_TICKS := 2 * C.TPS # the same on the clock of the server: a hitch of its own is nobody's silence
 const SAVE_SLOTS := ["manual", "auto"] # the master's own, and the one the server keeps by itself
 const AUTOSAVE_TICKS := 60 * C.TPS
 const MASTER_KINDS := ["start", "pause", "take", "release", "order", "release_cargo", "replay", "lobby",
@@ -201,7 +202,7 @@ func _move_to(from: Dictionary, seat: int) -> void:
 	if from["name"] != "":
 		record["name"] = from["name"]
 		sim.rename_hero(seat, from["name"])
-	for field: String in ["peer", "key", "heard", "seq"]:
+	for field: String in ["peer", "key", "heard", "told", "seq"]:
 		record[field] = from[field]
 	record["applied"] = from["seq"]
 	record["expired"] = false
@@ -243,7 +244,7 @@ func _physics_process(_delta: float) -> void:
 	_obey()
 	_feed_inputs()
 	sim.attended = _seats.has(GM_SEAT) and _seats[GM_SEAT]["peer"] != null
-	sim.away = _seats.keys().filter(func(seat: int) -> bool: return _seats[seat]["peer"] == null)
+	sim.away = _away()
 	sim.step()
 	if sim.phase == "running" and not sim.paused:
 		_unsaved += 1
@@ -252,6 +253,12 @@ func _physics_process(_delta: float) -> void:
 			save_game("auto")
 	_broadcast()
 	_net.flush()
+
+
+## The seats nobody plays from. Every connection says something twice a second, and a broken one is given up on only in 3 to 8 s:
+## in a fight that is long, so silence will do.
+func _away() -> Array:
+	return _seats.keys().filter(func(seat: int) -> bool: return _seats[seat]["peer"] == null or _clock - int(_seats[seat].get("told", _clock)) > SILENT_TICKS)
 
 
 ## Seat -> the way to that player and back in ticks, 0 when the line is not slow, of the heroes at the table. Whatever they say
@@ -451,6 +458,7 @@ func _seat(peer: ENetPacketPeer, seat: int) -> void:
 	var returning: bool = record["key"] != ""
 	record["peer"] = peer
 	record["heard"] = Time.get_ticks_msec()
+	record["told"] = _clock
 	record["expired"] = false
 	record["key"] = Crypto.new().generate_random_bytes(16).hex_encode()
 	_peers[peer]["seat"] = seat
@@ -468,6 +476,7 @@ func _handle(peer: ENetPacketPeer, message: Dictionary) -> void:
 	var session: Dictionary = _peers[peer]
 	if session["seat"] != -1:
 		_seats[session["seat"]]["heard"] = Time.get_ticks_msec()
+		_seats[session["seat"]]["told"] = _clock
 	var type := str(message.get("t", ""))
 	if type == "hello":
 		_hello(peer, message)

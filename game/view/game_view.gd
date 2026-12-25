@@ -60,6 +60,11 @@ const Sorcerer := preload("res://sim/sorcerer.gd") # only for the names of two s
 const WEAVE := preload("res://view/weave.gdshader")
 
 const PAWS := "Лапами не справиться: %s — вернуть свой облик"
+## Why a hero eludes without having been told to, see sim/shelter.gd.
+const SHELTERS := {
+	"gone": "Связь потеряна: герой закрывается",
+	"back": "Вы вернулись: герой закрывается, пока не шагнёте и не начнёте действовать",
+}
 ## Work that takes time: what the others read in the log and what the hero reads meanwhile.
 const WORKS := {
 	"cut": ["режет верёвку…", "Режете верёвку…"], "pick": ["возится с замком…", "Возитесь с замком… не двигайтесь"],
@@ -309,7 +314,7 @@ func _on_snapshot(snap: Dictionary) -> void:
 			elif figure.own:
 				_yaw = state["yaw"]
 		figures[id].glowing = state.get("lit", 0) > snap["tick"]
-		figures[id].calm = maxi(state.get("patient", 0), state.get("eluding", 0)) > snap["tick"]
+		figures[id].calm = maxi(state.get("patient", 0), state.get("eluding", 0)) > snap["tick"] or state.has("shelter")
 		figures[id].hunted = not master and client.seat in state.get("marked", [])
 		var cursers: Array = state.get("cursed", [])
 		figures[id].cursed_own = not master and client.seat in cursers
@@ -777,7 +782,7 @@ func _on_event(event: Dictionary) -> void:
 		"combat":
 			_hud.add_log("Мастер выбрал. " + Settings.spelled(Combat.title(data["value"])))
 		"link":
-			_hud.add_log("%s: связь потеряна, герой остаётся в мире" % _who(actor) if data["lost"] else "%s снова в игре" % _who(actor))
+			_hud.add_log(("%s: связь потеряна, герой закрывается, враги его не выбирают" if _aiming.new_way() else "%s: связь потеряна, герой остаётся в мире") % _who(actor) if data["lost"] else "%s снова в игре" % _who(actor))
 		"reaction":
 			if figures.has(actor):
 				figures[actor].defend()
@@ -2506,6 +2511,8 @@ func _resources(state: Dictionary, tick: float) -> String:
 		states.append("Терпеливая защита: %d с" % ceili((state["patient"] - tick) / C.TPS))
 	if state.get("eluding", 0) > tick:
 		states.append("Уклонение, пока не бьёте сами: %d с" % ceili((state["eluding"] - tick) / C.TPS))
+	if state.has("shelter"):
+		states.append(SHELTERS[state["shelter"]])
 	if state["stunning"]:
 		states.append("Следующее попадание оглушит")
 	if state["rage"] > tick:
