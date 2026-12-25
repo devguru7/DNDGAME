@@ -14,7 +14,7 @@ const Ailments := preload("res://sim/ailments.gd")
 const Hand := preload("res://sim/hand.gd")
 const Lag := preload("res://sim/lag.gd")
 
-const BLOWS := ["swing", "aim", "chase"] # and the rest are waves and lights, thrown against
+const BLOWS := ["swing", "aim", "leap", "chase"] # and the rest are waves and lights, thrown against
 
 
 # --- the setting ---------------------------------------------------------------

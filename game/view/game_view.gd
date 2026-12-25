@@ -50,6 +50,7 @@ const GearView := preload("res://view/gear_view.gd")
 const Grimoire := preload("res://core/grimoire.gd")
 const GrimoireView := preload("res://view/grimoire_view.gd")
 const Hand := preload("res://core/hand.gd")
+const LeapView := preload("res://view/leap_view.gd")
 const HandView := preload("res://view/hand_view.gd")
 const KeyedShots := preload("res://view/keyed_shots.gd")
 const PetsView := preload("res://view/pets_view.gd")
@@ -542,7 +543,7 @@ func _on_event(event: Dictionary) -> void:
 			_hud.add_log("Сцена началась" if data["phase"] == "running" else "Комната ожидания")
 		"pause":
 			_hud.add_log("Пауза" if data["paused"] else "Игра продолжается")
-		"windup", "aim", "wave_warning":
+		"windup", "aim", "wave_warning", "leap":
 			if figures.has(actor):
 				figures[actor].windup(maxf(0.2, (float(data["until"]) - float(event["tick"])) / C.TPS))
 				_float_text(actor, "!", Color(1.0, 0.4, 0.2))
@@ -2018,6 +2019,7 @@ func _process(delta: float) -> void:
 			if not figures[id].predicted:
 				figures[id].trail(delta)
 			figures[id].keep_up((float(figures[id].data["windup"]) - tick) / C.TPS)
+	LeapView.show(figures, snap.get("mission", {}).get("hazards", []), tick)
 	_measure(delta)
 	_update_camera(delta)
 	if _controls_body():
@@ -2203,6 +2205,8 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 			alarm = "ВОЛНА!  Прочь с полосы"
 		elif hazard["kind"] == "beam":
 			alarm = "ЛУЧ!  Прочь с полосы"
+		elif hazard["kind"] == "leap" and alarm == "":
+			alarm = LeapView.alarm(hazard, state)
 	_hud.set_alarm(alarm)
 	# Also in the middle of a game: after loading a save or a lost friend somebody has to be let in.
 	_hud.set_invite_visible(phase == "lobby" or snap["paused"] or snap.get("roster", []).any(func(person: Dictionary) -> bool: return not person["connected"]))
@@ -2216,6 +2220,8 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 				var will := Boss.will_words(snap["combat"], "keeper", state.get("will_used", 0))
 				abilities += "" if will == "" else " · " + will
 			if _aiming.new_way():
+				if C.MONSTERS[state["kind"]]["moves"].has("leap"):
+					abilities += " · %s прыжок" % Settings.key_name("skill1")
 				abilities += " · %s%s отход" % ["держать " if Settings.key("fall_back") == Settings.key("release") else "", Settings.key_name("fall_back")]
 	elif not state.is_empty():
 		mine = "%s · КД %d\n%d / %d HP%s%s" % [state["title"], state["ac"], state["hp"], state["max_hp"],

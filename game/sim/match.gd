@@ -20,6 +20,7 @@ const Block := preload("res://sim/block.gd")
 const Roll := preload("res://sim/roll.gd")
 const Breath := preload("res://sim/breath.gd")
 const Stance := preload("res://sim/stance.gd")
+const Leap := preload("res://sim/leap.gd")
 const Answers := preload("res://sim/answers.gd")
 const Unaimed := preload("res://sim/unaimed.gd")
 const Reactions := preload("res://sim/reactions.gd")
@@ -854,7 +855,7 @@ func _obey(actor_id: int, kind: String, data: Dictionary) -> String:
 		return Answers.press(self, actor, data)
 	if actor.flee_until > tick:
 		return "Страх гонит прочь" if actor.is_hero() else "Бежит прочь от страха"
-	if kind in ["attack", "wave"] and not actor.is_hero() and Ailments.spellbound(actor, "suggestion"):
+	if kind in ["attack", "wave", "leap"] and not actor.is_hero() and Ailments.spellbound(actor, "suggestion"):
 		return "Ему внушили уйти: он ни на кого не нападает"
 	if kind in ["attack", "skill"] and actor.is_hero() and Grimoire.hushed(self, actor) and _speaks(actor, kind, data):
 		return Grimoire.HUSHED
@@ -963,6 +964,8 @@ func _obey(actor_id: int, kind: String, data: Dictionary) -> String:
 			return ""
 		"wave":
 			return Threats.wave_by_hand(self, actor)
+		"leap":
+			return Leap.by_hand(self, actor)
 	return "Неизвестная команда"
 
 
@@ -1451,6 +1454,7 @@ func step() -> void:
 			actor.hidden = 0 # running is louder than a whisper
 			emit("found", {"actor": actor.id, "by": 0})
 	Pets.carry(self)
+	Leap.step(self)
 	Charge.step(self, before)
 	if phase != "running":
 		return
@@ -1654,6 +1658,10 @@ func snapshot(for_master: bool, seat: int = -1, list: Array[Dictionary] = bodies
 			"locked": tick >= int(hazard.get("lock_at", 0))})
 		if hazard.has("climb"):
 			warnings[-1]["climb"] = hazard["climb"]
+		if hazard.has("off"): # who leaps, after whom, and when
+			warnings[-1].merge({"owner": hazard["owner"], "target": hazard["target"], "off": hazard["off"]})
+			if hazard.has("to"):
+				warnings[-1].merge({"start": hazard["start"], "to": hazard["to"]})
 	for actor_id: int in ids:
 		var caster: Actor = actors[actor_id]
 		if caster.conc.get("kind", "") == "ice":

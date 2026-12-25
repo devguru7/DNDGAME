@@ -48,7 +48,7 @@ const CHECKPOINT_FIELDS := ["inspiration", "splinters", "weapon", "react", "asks
 	"kin_used", "kin_ready", "brews", "studied", "pocket", "pocket_hp"]
 
 const BRAIN_FIELDS := ["target_id", "held_since", "intent", "last_seen", "search_until", "home", "post", "wave_at",
-	"guard_point", "retreat_to", "_searched", "lulled_until", "errand_until", "errand_to", "listens_until", "_shunned", "known", "pricked_until", "noticed_at", "gaze", "sore_at", "sore_until", "withdraw_at", "backs_from"]
+	"guard_point", "retreat_to", "_searched", "lulled_until", "errand_until", "errand_to", "listens_until", "_shunned", "known", "pricked_until", "noticed_at", "gaze", "sore_at", "sore_until", "withdraw_at", "backs_from", "leap_at"]
 const BRAIN_SKIPPED := ["_path", "_path_goal", "_path_index", "_repath_at"] # the route is asked for again
 
 const MISSION_FIELDS := ["scene", "stage", "braces", "turned", "gate_open", "stance", "talk", "clues",

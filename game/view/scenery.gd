@@ -155,9 +155,8 @@ func _ribbon(middle: PackedVector3Array, side: Vector3) -> ArrayMesh:
 	return mesh
 
 
-func _fan(radius: float, degrees: float) -> ArrayMesh:
+func _fan(radius: float, degrees: float, steps := 12) -> ArrayMesh:
 	var points := PackedVector3Array()
-	var steps := 12
 	for i in steps:
 		var a := deg_to_rad(-degrees / 2 + degrees * i / steps)
 		var b := deg_to_rad(-degrees / 2 + degrees * (i + 1) / steps)
@@ -189,6 +188,8 @@ func _draw_hazards(list: Array) -> void:
 			var node := MeshInstance3D.new()
 			if kind == "sector":
 				node.mesh = _fan(hazard["length"], hazard["width"])
+			elif kind == "leap":
+				node.mesh = _fan(hazard["width"], 360.0, 32)
 			else:
 				node.mesh = BoxMesh.new()
 			add_child(node)
@@ -196,7 +197,7 @@ func _draw_hazards(list: Array) -> void:
 		var mark: MeshInstance3D = _hazards[id]
 		var locked: bool = hazard["locked"]
 		var color: Color = {"wave": Color(0.2, 0.75, 1.0), "beam": Color(1.0, 0.92, 0.45),
-			"sector": Color(1.0, 0.35, 0.15), "aim": Color(1.0, 0.2, 0.15), "ice": Color(0.7, 0.92, 1.0)}[kind]
+			"sector": Color(1.0, 0.35, 0.15), "aim": Color(1.0, 0.2, 0.15), "leap": Color(1.0, 0.25, 0.1), "ice": Color(0.7, 0.92, 1.0)}[kind]
 		color.a = 0.55 if locked else 0.3
 		var mat := Arena.material(color, 1.4 if locked else 0.7)
 		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -205,7 +206,7 @@ func _draw_hazards(list: Array) -> void:
 		var length: float = hazard["length"]
 		var width: float = hazard["width"]
 		mark.rotation = Vector3(0, atan2(-dir.z, dir.x), 0)
-		if kind == "sector":
+		if kind in ["sector", "leap"]:
 			mark.position = from + Vector3(0, 0.08, 0)
 			continue
 		if hazard.has("climb"): # the new way: as wide as it is dangerous, as long as the arrow flies

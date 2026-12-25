@@ -39,6 +39,7 @@ var sore_until := 0 # and until when it is angry with this one
 # And for sim/stance.gd.
 var withdraw_at := 0 # not sooner may it back away again
 var backs_from := 0 # whom it keeps its face to meanwhile
+var leap_at := 0 # not sooner may it leap again, see sim/leap.gd
 
 var _path := PackedVector3Array()
 var _path_goal := Vector3.INF
@@ -322,6 +323,9 @@ func _guard(match_node: Node, body: Actor, target: Actor, tick: int) -> void:
 			if Tempo.main_ready(match_node, body):
 				match_node.Threats.start_swing(match_node, body, target)
 			return
+		if match_node.Leap.begins(match_node, body, target):
+			intent = "прыгает: %s" % target.stats["name"]
+			return
 		goal = target.position
 		intent = "идёт к цели: %s" % target.stats["name"]
 	elif tick < search_until:
@@ -348,7 +352,7 @@ func _walk(match_node: Node, body: Actor, goal: Vector3, tick: int, idle_there: 
 		if body.position.distance_to(goal) > 0.6 and Vector2(goal.x - point.x, goal.z - point.z).length() < body.flat_distance(point) - 0.3:
 			intent = "боится подойти"
 			return
-	if body.order == "guard" and goal.distance_to(guard_point) > 6.0:
+	if body.order == "guard" and goal.distance_to(guard_point) > C.GUARD_LEASH:
 		goal = guard_point
 		intent = "держит точку по приказу"
 	if body.flat_distance(goal) < 0.4:

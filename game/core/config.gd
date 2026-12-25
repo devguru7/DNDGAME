@@ -41,6 +41,7 @@ const DEATH_SAVE_TICKS := ROUND
 const GUARD_WINDUP := 23
 const GUARD_INTERVAL := 72
 const GUARD_SIGHT := 14.0
+const GUARD_LEASH := 6.0 # metres from the place it was told to guard
 const EARSHOT := 4.0 # metres at which a blinded monster, or anybody facing the unseen, still finds a foe
 const GUARD_KEEP_TARGET := 24
 
@@ -427,10 +428,13 @@ const NUISANCE := {"hound": 4.0, "familiar": 9.0, "steed": 2.0, "zombie": 1.0, "
 ##     and that of a "heavy" blow longer still, see WINDUPS in core/hand.gd;
 ##   warns: the shape everybody sees on the floor while it winds up, the kind of a hazard. "sector"
 ##     strikes all in it, "aim" the first on the line, "wave" all in the strip, who save against
-##     dc. Without it the blow is for one body, and for nobody else;
+##     dc, "leap" all in the circle where the monster comes down, only in the new way of fighting.
+##     Without it the blow is for one body, and for nobody else;
 ##   length: metres it goes, for a blow and a sector plus the radius of the body struck;
-##   angle: degrees of the whole arc for a blow and a sector; width: metres of a line or a strip;
-##   lock: ticks before the end when the shape stops following its target;
+##   angle: degrees of the whole arc for a blow and a sector; width: metres of a line or a strip, and from the middle of a circle;
+##   lock: ticks before the end when the shape stops following its target; of a leap before it takes off;
+##   flight: ticks in the air after the windup; short: how far before the middle of the circle it comes down itself; rise: how
+##     much higher it gets, in metres;
 ##   decide: [from, to] metres to the target at which the monster begins; without it, as soon as
 ##     the blow reaches. stand: [the distance a shooter likes best, the one beyond which it comes
 ##     closer between two shots];
@@ -444,6 +448,8 @@ const MONSTERS := {
 		"moves": {
 			"attack": {"name": "Удар стража", "harm": "bludgeoning", "dice": [1, 8, 3], "windup": GUARD_WINDUP, "length": REACH, "angle": 120.0,
 				"by_hand": {"length": REACH + 1.0, "angle": 150.0}},
+			"leap": {"name": "Прыжок стража", "harm": "bludgeoning", "dice": [1, 8, 3], "windup": 24, "warns": "leap", "length": 11.0, "width": 1.2, "short": 0.9, "rise": 1.2,
+				"lock": 9, "flight": 9, "decide": [4.0, 7.0], "every": 360, "by_hand": {"length": 10.0, "angle": 60.0}},
 		},
 	},
 	"lookout": {

@@ -15,6 +15,8 @@ const Ailments := preload("res://sim/ailments.gd")
 const Hand := preload("res://sim/hand.gd")
 const Lag := preload("res://sim/lag.gd")
 
+const MEETS := ["swing", "aim", "leap"] # nobody turns a wave or a light aside
+
 
 ## The key goes down. data: "moment", the tick the player saw then, with its fraction.
 static func raise(m: Node, hero: Actor, data: Dictionary) -> String:
@@ -36,7 +38,7 @@ static func raise(m: Node, hero: Actor, data: Dictionary) -> String:
 ## it has come at, when it has waited for them.
 static func met(m: Node, body: Actor, threat: Dictionary, victims: Array[Actor], came := -1) -> Array[Actor]:
 	var out: Array[Actor] = []
-	if m.combat != Combat.NEW or not m.guard_attacks or body == null or threat["kind"] not in ["swing", "aim"]:
+	if m.combat != Combat.NEW or not m.guard_attacks or body == null or threat["kind"] not in MEETS:
 		return out
 	came = m.tick if came < 0 else came
 	for hero in victims:
@@ -54,13 +56,13 @@ static func met(m: Node, body: Actor, threat: Dictionary, victims: Array[Actor],
 
 ## Whether the block of this hero meets what comes at this tick.
 static func stands(m: Node, hero: Actor, body: Actor, threat: Dictionary, came: int) -> bool:
-	return body != null and threat["kind"] in ["swing", "aim"] and hero.is_hero() and hero.can_act() and hero.block_at > 0.0 \
+	return body != null and threat["kind"] in MEETS and hero.is_hero() and hero.can_act() and hero.block_at > 0.0 \
 		and _hinders(m, hero, body, threat) == "" and HandRules.meets(hero.block_at, came, window(m, hero))
 
 
 ## Whether this hero may still press against a blow that has come: only the turn of the head may be on its way as well.
 static func may(m: Node, hero: Actor, body: Actor, threat: Dictionary) -> bool:
-	return body != null and threat["kind"] in ["swing", "aim"] and hero.is_hero() and m.tick >= hero.block_ready_at and _hinders(m, hero, body, threat) in ["", "turn"]
+	return body != null and threat["kind"] in MEETS and hero.is_hero() and m.tick >= hero.block_ready_at and _hinders(m, hero, body, threat) in ["", "turn"]
 
 
 ## For how many seconds this hero's block stands: by the bonus to hit of what is in the hands. Whoever would strike with

@@ -136,12 +136,26 @@ static func step(m: Node, before: Dictionary) -> void:
 			mover.position = after
 
 
+## Whether this one would strike at that one for going away.
+static func _minds(m: Node, attacker: Actor, mover: Actor) -> bool:
+	return mover.rider == 0 and mover.is_foe() != attacker.is_foe() and mover.in_fight() and Ailments.sees(attacker, mover) \
+		and not Ailments.charmed_by(attacker, mover) and mover.hidden == 0 and not mover.stray and mover.disengage_until <= m.tick
+
+
+## The new way: a foe that crouches for a leap leaves as well, by its own will. It is gone at once, so it is struck while it still
+## crouches, and a player is asked just so long before it takes off.
+static func at_leaper(m: Node, body: Actor) -> void:
+	for attacker: Actor in Powers._all(m):
+		if ready(m, attacker) and _minds(m, attacker, body) and Reach.near(attacker.position, body.position, body.radius) and m.line_clear(attacker.eye(), body.eye()) \
+				and body.windup_until > m.tick and guards_reach(m, attacker, {"source": body.id}):
+			strike_leaving(m, attacker, body)
+
+
 ## The first one to have left the reach of this creature on its own feet and in its sight.
 static func _leaver(m: Node, attacker: Actor, before: Dictionary) -> Actor:
 	for id: int in before:
 		var mover: Actor = m.actors.get(id)
-		if mover == null or mover.rider != 0 or mover.is_foe() == attacker.is_foe() or not mover.moving or not mover.in_fight() \
-				or not Ailments.sees(attacker, mover) or Ailments.charmed_by(attacker, mover) or mover.hidden > 0 or mover.stray or mover.disengage_until > m.tick:
+		if mover == null or not mover.moving or not _minds(m, attacker, mover):
 			continue
 		var from: Vector3 = before[id]
 		if not Reach.near(attacker.position, from, mover.radius) or Reach.within(attacker.position, mover.position, mover.radius):

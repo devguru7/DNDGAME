@@ -27,6 +27,7 @@ func run(tree: SceneTree) -> void:
 	await _let_go(hero)
 	await _with_a_rule(hero)
 	await _backs_away(hero)
+	await _leaps(hero)
 	await _leave()
 	_server.queue_free()
 	_main.free()
@@ -150,5 +151,35 @@ func _backs_away(hero: Node) -> void:
 	t.check(not asked and sim.replies.is_empty() and sim.actors[GUARD].position.x > 2.5, "it is away and nobody was asked: %s" % sim.actors[GUARD].position)
 	t.check("отходит: 3 с вслед не ударят" in "\n".join(_view._hud._lines), "and the journal")
 	t.check(await _until(func() -> bool: return not figure.backs and not figure._senses.visible, 240), "until it is over")
+	sim.brains.clear()
+	t.groups_done += 1
+
+
+## The guard leaps at the hero: a circle on the floor, words in big letters, the strip for the block; it goes through the air and is
+## drawn where the server has it in the end.
+func _leaps(hero: Node) -> void:
+	var sim: Node = _server.sim
+	var guard: Node = sim.actors[GUARD]
+	var figure: Node3D = _view.figures[GUARD]
+	sim.brains[GUARD] = preload("res://sim/brain.gd").new()
+	sim.guard_attacks = true
+	guard.disengage_until = 0
+	guard.attack_ready_at = 0
+	guard.wish = Vector3.ZERO
+	hero.react = "off"
+	hero.asks = false
+	_put(hero.id, Vector3(-1, 0, 6), Vector3(5, 0, 6))
+	_put(GUARD, Vector3(4, 0, 6), Vector3(-1, 0, 6))
+	await _frames(6)
+	t.check(sim.command(GUARD, "leap", {}) == "", "it may")
+	t.check(await _until(func() -> bool: return _view._hud._alarm.text == "ПРЫЖОК!  Прочь из круга", 60), "in big letters: " + _view._hud._alarm.text)
+	var circles: Array = _view._scenery._hazards.keys().filter(func(id: String) -> bool: return id.begins_with("leap"))
+	t.check(circles.size() == 1 and (_view._scenery._hazards[circles[0]] as Node3D).position.distance_to(hero.position) < 0.2, "the circle lies under the hero")
+	t.check(await _until(func() -> bool: return figure.hop < -0.15, 60), "it crouches")
+	t.check(await _until(func() -> bool: return _view._hud.block_bar.visible, 60), "the strip of the block")
+	t.check(await _until(func() -> bool: return figure.hop > 0.3 and figure.position.x < 3.9, 60), "it is in the air")
+	t.check(await _until(func() -> bool: return figure.hop == 0.0 and not _told("attack").is_empty(), 60) and "Прыжок стража" in "\n".join(_view._hud._lines), "it has landed, and the journal says what it was")
+	await _frames(20)
+	t.check(figure.position.distance_to(guard.position) < 0.1 and _view._hud._alarm.text == "" and guard.position.distance_to(hero.position) < 1.3, "beside the hero: %s" % figure.position)
 	sim.brains.clear()
 	t.groups_done += 1

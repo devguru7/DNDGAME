@@ -12,7 +12,7 @@ const Hound := preload("res://sim/hound.gd")
 
 const HERO := 1
 const HIGH := Vector3(0, 40, 6) # above every wall
-const WARNINGS := ["sector", "aim", "wave"]
+const WARNINGS := ["sector", "aim", "wave", "leap"]
 ## The numbers the owner has played with: metres and half the arc, or half the width.
 const KNOWN := {
 	"guard": {"name": "Удар стража", "dice": [1, 8, 3], "windup": 23, "far": 1.9, "half": 60.0},
@@ -72,7 +72,8 @@ func _table() -> void:
 			t.check(int(move["windup"]) >= C.TPS / 2 and int(move["windup"]) < int(move.get("every", stats["interval"])), "%s: seen for half a second and over before the next" % label)
 			var warns: String = move.get("warns", "")
 			t.check(warns == "" or warns in WARNINGS, "%s: a shape the screen can draw" % label)
-			t.check(float(move["length"]) > 0.0 and move.has("width") == (warns in ["aim", "wave"]) and move.has("angle") == (warns in ["", "sector"]) and move.has("lock") == move.has("width"), "%s: the shape has its measures" % label)
+			t.check(float(move["length"]) > 0.0 and move.has("width") == (warns in ["aim", "wave", "leap"]) and move.has("angle") == (warns in ["", "sector"]) and move.has("lock") == move.has("width"), "%s: the shape has its measures" % label)
+			t.check(warns != "leap" or int(move["flight"]) > 0 and float(move["short"]) < float(move["width"]) and int(move["lock"]) + int(move["flight"]) >= roundi((0.25 + float(move["width"]) / C.WALK_SPEED) * C.TPS), "%s: whoever sees the circle stop has a quarter of a second to think, and walks out of it" % label)
 			t.check(int(move.get("lock", 0)) < int(move["windup"]), "%s: it aims before it is fixed" % label)
 			if id != "attack":
 				continue

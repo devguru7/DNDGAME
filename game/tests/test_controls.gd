@@ -609,7 +609,20 @@ func _his_own() -> void:
 	_held(HIS_HOLDS)
 	_show()
 	_frame()
-	t.check("держать X отход" in _view._hud._abilities.text, "the line of the keys: %s" % _view._hud._abilities.text)
+	t.check("держать X отход" in _view._hud._abilities.text and "прыжок" not in _view._hud._abilities.text, "the line of the keys: %s" % _view._hud._abilities.text)
+	# A guard leaps with the key that is the wave of the keeper, and in the old way with nothing.
+	_sim.gm_body = GUARD
+	_show()
+	_frame()
+	t.check(_tap(KEY_1) == [["leap", {}]] and "1 прыжок" in _view._hud._abilities.text, "the guard leaps: %s, %s" % [_client.said, _view._hud._abilities.text])
+	_sim.combat = Combat.OLD
+	_show()
+	_frame()
+	t.check(_tap(KEY_1).is_empty() and "прыжок" not in _view._hud._abilities.text, "not in the old way")
+	_sim.combat = Combat.NEW
+	_sim.gm_body = KEEPER
+	_show()
+	_frame()
 	# The two of one key change places with a third thing held together.
 	t.check(Settings.bind("elude", KEY_V) and [Settings.key("elude"), Settings.key("fall_back"), Settings.key("swap")] == [KEY_V, KEY_V, KEY_X] and _clash() == "", "to the key of the shoulder: %s" % _clash())
 	Settings.reset_keys()

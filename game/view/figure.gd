@@ -84,6 +84,7 @@ var coat := Color(0, 0, 0, 0) # what a spell has covered the body with, see grim
 var open := false # has just struck, and a perfect blow at it is critical: see core/hand.gd
 var ghostly := 0.0 # how much of a phantom it is: a reflection, not a body
 var lift := 0.0 # metres above the floor
+var hop := 0.0 # in a leap: above the floor, or down in a crouch, see leap_view.gd
 var saddle := 0.0 # and above that, on the back of a steed
 var steed: Node3D # whoever is under the saddle: it goes where this one goes
 var perch := Vector3.INF # a bird: where in the world it is drawn, not where the server has it
@@ -923,7 +924,7 @@ func _process(delta: float) -> void:
 		_getting_up = maxf(0.0, _getting_up - delta)
 		_body.rotation.x = lerp_angle(_body.rotation.x, PI / 2 if lies or _getting_up > 0.9 else 0.0, 1.0 - exp(-delta * (12.0 if _getting_up <= 0.0 else 2.6)))
 		_body.rotation.z = _body.rotation.z + delta * 6.0 if falling and not _first_person else 0.0
-		_body.position.y = lerpf(_body.position.y, 0.27 * _body.scale.x if down or _getting_up > 0.9 else lift + saddle, 1.0 - exp(-delta * (12.0 if down else 5.0)))
+		_body.position.y = lift + hop if hop != 0.0 and not down else lerpf(_body.position.y, 0.27 * _body.scale.x if down or _getting_up > 0.9 else lift + saddle, 1.0 - exp(-delta * (12.0 if down else 5.0)))
 	else: # a beast lies on its side
 		_body.rotation.z = _body.rotation.z + delta * 6.0 if falling and not _first_person else lerp_angle(_body.rotation.z, PI / 2 if lies else 0.0, 1.0 - exp(-delta * 12.0))
 		var height: float = Forms.body(form)["height"]
