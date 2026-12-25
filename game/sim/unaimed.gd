@@ -38,6 +38,7 @@ static func decide(m: Node, blow: RefCounted, bonus: int) -> void:
 	if blow.hit and not target.is_foe() and _may_fell(blow, _chance(m, blow, worth)):
 		worth -= Bard.cut(m, source, 0, "blow")
 	blow.chance = _chance(m, blow, worth)
+	blow.options["chance"] = blow.chance
 	blow.told.merge({"chance": maxi(1, roundi(blow.chance * 100.0)), "ac": Powers.armor(m, target) + blow.cover, "hit": blow.hit, "crit": blow.critical})
 	if glass != -1:
 		blow.told["glass"] = glass

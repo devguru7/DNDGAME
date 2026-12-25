@@ -123,6 +123,19 @@ static func chosen(state: Dictionary, new_way: bool) -> String:
 	return Hand.ASK if new_way and state.get("asks", false) else str(state["react"])
 
 
+## What to do about a wave, the light and the cargo: kind, percent: as in Roll.foretells; riding: in a saddle.
+static func leave(kind: String, percent: int, riding: bool) -> String:
+	return Hand.LEAVE[kind] % percent + (Hand.THROWN if kind == "wave" and riding and percent > Hand.SADDLE * 100.0 else "")
+
+
+## And what they have done, a line for each: who has not got out of it in time and what has come through.
+static func stayed(what: String, data: Dictionary, who: Callable) -> Array[String]:
+	var out: Array[String] = ["%s: урон %d · %s" % [what, data["total"], "не ушли:" if not data["victims"].is_empty() else "никого не задело"]]
+	for victim: Dictionary in data["victims"]:
+		out.append("  %s: дошло %d%% · -%d" % [who.call(victim["actor"]), victim["part"], victim["damage"]])
+	return out
+
+
 ## A question to the player, see Answers.foretells: [what R would do, whom it is about and what it gives].
 ## me: the hero as in the snapshot, who: the name of a number, blow: promise() of the one at whoever leaves; the
 ## moment is too short for more than its first line.

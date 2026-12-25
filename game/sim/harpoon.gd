@@ -101,16 +101,16 @@ static func land(m: Node, body: Actor, threat: Dictionary, victims: Array[Actor]
 	for victim: Actor in victims if m.guard_attacks else []:
 		var options := {"type": move["harm"]}
 		if Blows.strike(m, body, victim, move["name"], move["dice"][0], move["dice"][1], move["dice"][2], true, options) and options.get("dealt", 0) > 0 and not victim.dead:
-			_haul(m, body, victim, move["pull"])
+			_haul(m, body, victim, move["pull"], options["chance"])
 
 
 ## Straight towards the keeper, no nearer than beside it, and as with every push a wall or a column on the way stops it.
-static func _haul(m: Node, body: Actor, victim: Actor, pull: float) -> void:
+static func _haul(m: Node, body: Actor, victim: Actor, pull: float, part: float) -> void:
 	var from := victim.position
 	var way := body.position - from
 	var far := minf(pull, body.flat_distance(from) - body.radius - victim.radius - GAP)
 	var saddle := victim.mount
 	if far > 0.0:
-		m._push(victim, way * (far / body.flat_distance(from)))
+		m._push(victim, way * (far / body.flat_distance(from)), part)
 		if victim.mount == saddle and victim.flat_distance(from) > 0.1: # a rider may be thrown out of it instead
 			m.emit("hauled", {"actor": victim.id, "by": body.id, "far": victim.flat_distance(from)})

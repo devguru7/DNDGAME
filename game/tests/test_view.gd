@@ -109,7 +109,7 @@ func _press(code: Key, shift := false) -> void:
 ## Whatever the server reports reaches the player, and one name never means two things.
 func _names() -> void:
 	const QUIET := ["settled"] # for the bots only
-	const SHARED := ["misty", "exhale", "rebuke", "afflicted", "found", "stage", "wall", "check", "blast", "heal", "shot", "tripped", "pet", "pet_lost", "death", "down", "stabilised", "surrender", "clue", "deed", "whiff"] # one story told from two files
+	const SHARED := ["misty", "exhale", "rebuke", "afflicted", "found", "stage", "wall", "check", "blast", "heal", "shot", "tripped", "pet", "pet_lost", "death", "down", "stabilised", "surrender", "clue", "deed", "whiff", "cargo_hit"] # one story told from two files
 	var sent := {}
 	var call_of := RegEx.create_from_string("(?:\\bemit\\(|\"event\": |\\bShots\\.of\\(\"\\w+\", |\\bShot\\.new\\()\"(\\w+)\"") # directly, through a shared throw or as a shot, sim/shots.gd
 	for folder: String in ["res://sim", "res://net"]:

@@ -113,7 +113,8 @@ func _sweeps(hero: Node) -> void:
 		sim.hazards.append({"id": sim._next_hazard, "kind": "beam", "owner": 0, "from": OPEN + Vector3(0, 0, -4), "dir": Vector3(0, 0, 1), "length": 8.0, "width": C.BEAM_WIDTH, "until": until})
 		sim._next_hazard += 1
 		hero.fresh_at = 0 if safe else sim.tick + 9999
-		t.check(await _until(func() -> bool: return _bar().visible, 60) and _bar().word == "этого не отбить: уйдите с полосы" and _bar().wide == 0.0, "no block helps against it: '%s'" % _bar().word)
+		t.check(await _until(func() -> bool: return _bar().visible, 60) and _bar().word == Hand.LEAVE["beam"] % sim.snapshot(false, hero.id)["roll"][0][3] and _bar().wide == 0.0, "no block helps against it: '%s'" % _bar().word)
+		var part: int = sim.snapshot(false, hero.id)["roll"][0][3]
 		if safe:
 			t.check(await _until(func() -> bool: return _bar().word == "Пробел!", 60) and _bar().left <= Hand.ROLL_SAFE + 0.01, "then the key of the roll: %.2f s left" % _bar().left)
 		else:
@@ -122,6 +123,8 @@ func _sweeps(hero: Node) -> void:
 				called = called or _bar().word == "Пробел!" or _bar().rolls
 				await t.process_frame
 			t.check(not called, "not to whoever has no breath for it")
+			var log := "\n".join(_view._hud._lines)
+			t.check(await _until(func() -> bool: return ("дошло %d%%" % part) in "\n".join(_view._hud._lines), 60) and _over_head(hero.id).any(func(word: String) -> bool: return word.begins_with("-")), "the journal says the same part, %d%%: %s, %s" % [part, log.right(200), _over_head(hero.id)])
 		await _until(func() -> bool: return sim.hazards.is_empty(), 60)
 	t.groups_done += 1
 

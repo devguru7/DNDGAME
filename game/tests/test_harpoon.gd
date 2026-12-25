@@ -264,9 +264,10 @@ func _answered() -> void:
 
 ## Whoever is in the saddle is struck once, for himself and the steed, and comes with it or falls out of the saddle.
 func _rider() -> void:
-	for face: int in [20, 1]:
+	for holds: bool in [true, false]: # more than a half of the blow throws out of it
 		var sim := await _pair(7.0, "paladin")
 		var hero: Actor = sim.actors[1]
+		hero.stats["ac"] = 30 if holds else 5
 		var steed: Actor = Following.make(sim, hero, "steed", "")
 		sim.brains[KEEPER].harpoon_at = sim.tick + 99
 		sim.command(1, "use", {})
@@ -284,12 +285,12 @@ func _rider() -> void:
 		_steps(sim, sim.hazards[0]["until"] - sim.tick - 1)
 		var hp := steed.hp
 		var before := foe.flat_distance(hero.position)
-		sim.dice.script_faces([5, face])
+		sim.dice.script_faces([5, 20 if not holds else 1])
 		var events := _flown(sim)
 		sim.dice._queue.clear()
 		t.check(_hits(events) == 1 and _hits(events, steed.id) == 0 and steed.hp == hp, "the rider, once")
-		t.check((hero.mount == steed.id) == (face == 20) and _count(events, "hauled") == int(face == 20), "%d in the saddle: %s" % [face, events.map(func(event: Dictionary) -> String: return event["kind"])])
-		if face == 20:
+		t.check((hero.mount == steed.id) == holds and _count(events, "hauled") == int(holds), "%s in the saddle: %s" % [holds, events.map(func(event: Dictionary) -> String: return event["kind"])])
+		if holds:
 			_steps(sim, 1)
 			t.check(absf(before - foe.flat_distance(hero.position) - 3.0) < 0.05 and hero.flat_distance(steed.position) < 0.1, "both of them: from %.2f to %.2f m" % [before, foe.flat_distance(hero.position)])
 		_done(sim)

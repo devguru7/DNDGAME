@@ -52,6 +52,7 @@ const CARGO_CENTER := Vector3(1.5, 0.0, 0.5)
 const CARGO_RADIUS := 2.0
 const CARGO_FALL_TICKS := 30
 const CARGO_SAVE_DC := 13
+const CARGO_DICE := [3, 6]
 const CARGO_HEIGHT := 4.2
 const ROPE_POINT := Vector3(1.5, 1.2, -3.0)
 const ROPE_AC := 11

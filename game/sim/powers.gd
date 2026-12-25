@@ -76,17 +76,25 @@ static func rescue(m: Node, actor: Actor, face: int, bonus: int, goal: int, atta
 static func save(m: Node, actor: Actor, ability: String, dc: int, cover := 0, favoured := false, hindered := false, against := "") -> Dictionary:
 	if actor.under("limp") and ability in ["str", "dex"]:
 		return {"face": 0, "bonus": 0, "bless": 0, "saved": false}
-	var charmed: Array = Grimoire.save_tilt(m, actor, ability, against)
-	var bonus := int(actor.stats[ability + "_save"]) + cover + Paladin.aura(m, actor) - Ailments.burden(actor) + int(charmed[0])
-	# Danger Sense helps a barbarian who can act, a rage every barbarian's Strength.
-	var better := actor.kind == "barbarian" and ((ability == "dex" and actor.can_act()) or (ability == "str" and raging(m, actor)))
-	better = better or charmed[1] or favoured or against == "poisoned" and actor.brews.has("antitoxin") or ability == "dex" and (Stance.eludes(m, actor) or Scrolls.hasted(m, actor)) or Kin.favours(Kindred.of(actor), ability, against)
-	var face := Kindred.d20(m, actor, better, hindered or charmed[2] or ability == "dex" and actor.has("restrained") or ability == "str" and Kindred.enfeebled(m, actor))
+	var odds := leans(m, actor, ability, against)
+	var bonus: int = odds["bonus"] + cover
+	var face := Kindred.d20(m, actor, odds["better"] or favoured, odds["worse"] or hindered)
 	var extra := bless_die(m, actor)
 	var last := rescue(m, actor, face, bonus + extra, dc)
 	bonus += last["extra"]
 	var saved: bool = last["face"] + bonus + extra >= dc
 	return {"face": last["face"], "bonus": bonus, "bless": extra, "saved": saved or ability == "dex" and Gear.evades(m, actor)}
+
+
+## What speaks for this saving throw and against it, without the dice: "bonus", "better" for advantage, "worse" for disadvantage.
+## Changes nothing.
+static func leans(m: Node, actor: Actor, ability: String, against := "") -> Dictionary:
+	var charmed: Array = Grimoire.save_tilt(m, actor, ability, against)
+	# Danger Sense helps a barbarian who can act, a rage every barbarian's Strength.
+	var better := actor.kind == "barbarian" and ((ability == "dex" and actor.can_act()) or (ability == "str" and raging(m, actor)))
+	better = better or charmed[1] or against == "poisoned" and actor.brews.has("antitoxin") or ability == "dex" and (Stance.eludes(m, actor) or Scrolls.hasted(m, actor)) or Kin.favours(Kindred.of(actor), ability, against)
+	return {"bonus": int(actor.stats[ability + "_save"]) + Paladin.aura(m, actor) - Ailments.burden(actor) + int(charmed[0]), "better": better,
+		"worse": charmed[2] or ability == "dex" and actor.has("restrained") or ability == "str" and Kindred.enfeebled(m, actor)}
 
 
 ## The one ability check of the game: a lock, a talk, a card of the master. mode is what

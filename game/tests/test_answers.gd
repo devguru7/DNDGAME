@@ -519,12 +519,13 @@ func _secrets() -> void:
 	# Not a die is thrown before the answer, so there is nothing to give away.
 	var sim := await _scene("priest", "ring")
 	for good: bool in [false, true]:
-		_comes(sim, _begin(sim, "wave"), "wave", [6, 6, 6, 20 if good else 1])
-		t.check(sim.dice.queued() == 4, "the wave has thrown nothing")
 		var hero: Actor = sim.actors[1]
+		hero.stats["dex_save"] = 30 if good else 0 # a sure save, or not
+		_comes(sim, _begin(sim, "wave"), "wave", [6, 6, 6, 1])
+		t.check(sim.dice.queued() == 4, "the wave has thrown nothing")
 		sim.command(1, "answer", {"id": Answers.foretells(sim, hero)["id"]})
 		var seen := _tick(sim)
-		t.check(_of(seen, "evaded").size() == int(not good) and (hero.reaction_ready_at > sim.tick) == not good and _of(seen, "wave")[0]["data"]["victims"][0]["saved"], "saved without it %s: the ring is kept: %s" % [good, seen])
+		t.check(_of(seen, "evaded").size() == int(not good) and (hero.reaction_ready_at > sim.tick) == not good and _of(seen, "wave")[0]["data"]["victims"][0]["part"] == 50 and sim.dice.queued() == 1, "saved without it %s: the ring is kept: %s" % [good, seen])
 	_done(sim)
 	t.groups_done += 1
 

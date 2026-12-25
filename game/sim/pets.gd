@@ -4,6 +4,7 @@ extends RefCounted
 
 const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
+const Combat := preload("res://core/combat.gd")
 const Landing := preload("res://core/landing.gd")
 const Reach := preload("res://core/reach.gd")
 const Forms := preload("res://core/forms.gd")
@@ -465,10 +466,16 @@ static func unseat(m: Node, actor: Actor, thrown: bool, roll: Dictionary = {}) -
 	m.emit("saddle", data)
 
 
-## Shoved, tripped, or the steed gone from under: a Dexterity save keeps the rider up.
-## True when he stays on.
-static func jolt(m: Node, actor: Actor) -> bool:
+## Shoved, tripped, or the steed gone from under: a Dexterity save keeps the rider up, in the new way without the die.
+## part: see Zone.unseats. True when he stays on.
+static func jolt(m: Node, actor: Actor, part := -1.0) -> bool:
 	if actor.mount == 0:
+		return true
+	if m.combat == Combat.NEW:
+		if m.Zone.unseats(m, actor, Table.FALL_DC, part):
+			unseat(m, actor, true)
+			return false
+		m.emit("saddle", {"actor": actor.id, "pet": actor.mount, "what": "held"})
 		return true
 	var roll: Dictionary = m.Powers.save(m, actor, "dex", Table.FALL_DC)
 	var seen := {"face": roll["face"], "bonus": roll["bonus"] + roll["bless"], "dc": Table.FALL_DC}

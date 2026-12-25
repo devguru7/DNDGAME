@@ -44,7 +44,7 @@ class Blow:
 	var sides := 0
 	var bonus := 0
 	var ranged := false
-	var options := {} # the caller's own: "rolled" and "dealt" go back to it from here
+	var options := {} # the caller's own: "rolled", "dealt" and "chance" go back to it from here
 	var near := false
 	var reaction := false
 	var type := "" # of the damage

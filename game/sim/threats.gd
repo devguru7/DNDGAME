@@ -28,6 +28,7 @@ const Gear := preload("res://sim/gear.gd")
 const Kindred := preload("res://sim/kindred.gd")
 const Warlock := preload("res://sim/warlock.gd")
 const Shelter := preload("res://sim/shelter.gd")
+const Zone := preload("res://sim/zone.gd")
 
 ## The blow of an arm. A sector on the floor only shows it: it comes true with the raised arm itself.
 const SWING := {"kind": "swing"}
@@ -242,7 +243,7 @@ static func come_true(m: Node, body: Actor, threat: Dictionary, came := -1) -> v
 	if not rolling.is_empty() and came < 0:
 		for hero: Actor in found(m, body, threat):
 			if hero in rolling:
-				Roll.tell(m, body, hero)
+				Roll.tell(m, body, hero, threat)
 	came = m.tick if came < 0 else came
 	var late := Lag.waits(m, body, threat, victims, came)
 	var met := Block.met(m, body, threat, victims.filter(func(actor: Actor) -> bool: return not late.has(actor.id)), came)
@@ -262,13 +263,15 @@ static func on_their_way(m: Node) -> Array[Array]:
 	return out
 
 
-## The waves and the lights, in the same way. Nobody blocks them. body: null for the lantern.
+## What covers a place, in the same way. Nobody blocks it. body: null for the lantern and the cargo.
 static func sweeps(m: Node) -> Array[Array]:
 	var out: Array[Array] = []
 	for hazard: Dictionary in m.hazards:
 		var body: Actor = m.actors.get(hazard["owner"])
 		if hazard["kind"] == "beam" or hazard["kind"] == "wave" and body != null and body.can_act() and body.windup_until > 0:
 			out.append([body, hazard, hazard["until"]])
+	if m.cargo in ["released", "falling"]:
+		out.append([null, Zone.CARGO, m.cargo_hit_at])
 	return out
 
 
@@ -287,6 +290,10 @@ static func found(m: Node, body: Actor, threat: Dictionary, rolling := []) -> Ar
 			out = m.Leap.found(m, body, threat)
 		"harpoon":
 			return m.Harpoon.found(m, body, threat, rolling)
+		"cargo":
+			for actor: Actor in m.actors.values():
+				if Zone.under_cargo(actor) and not Zone.carried(m, actor):
+					out.append(actor)
 		_:
 			out = in_light(m, threat)
 	return out if rolling.is_empty() else out.filter(func(actor: Actor) -> bool: return actor not in rolling)
@@ -309,6 +316,8 @@ static func land(m: Node, body: Actor, threat: Dictionary, victims: Array[Actor]
 			m.Harpoon.land(m, body, threat, victims, met)
 		"beam":
 			_beam(m, victims)
+		"cargo":
+			Zone.fall(m, victims)
 
 
 ## A marked sector catches everybody in it, a plain blow only the one it was meant for.
@@ -348,7 +357,7 @@ static func _in_strip(m: Node, body: Actor, threat: Dictionary) -> Array[Actor]:
 	var out: Array[Actor] = []
 	for actor: Actor in m._party():
 		var at: Vector2 = m.along(from, threat["dir"], actor.position)
-		if not actor.dead and at.x >= 0.0 and at.x <= move["length"] and at.y <= move["width"] / 2 + actor.radius * 0.5 and Reach.level(actor.position.y, from.y) and m.line_clear(body.eye(), actor.eye()):
+		if not actor.dead and not Zone.carried(m, actor) and at.x >= 0.0 and at.x <= move["length"] and at.y <= move["width"] / 2 + actor.radius * 0.5 and Reach.level(actor.position.y, from.y) and m.line_clear(body.eye(), actor.eye()):
 			out.append(actor)
 	return out
 
@@ -358,7 +367,7 @@ static func in_light(m: Node, threat: Dictionary) -> Array[Actor]:
 	var out: Array[Actor] = []
 	for actor: Actor in m._party():
 		var at: Vector2 = m.along(from, threat["dir"], actor.position)
-		if not actor.dead and at.x >= -0.5 and at.x <= float(threat["length"]) + 0.5 and at.y <= C.BEAM_WIDTH / 2 and Reach.level(actor.position.y, from.y):
+		if not actor.dead and not Zone.carried(m, actor) and at.x >= -0.5 and at.x <= float(threat["length"]) + 0.5 and at.y <= C.BEAM_WIDTH / 2 and Reach.level(actor.position.y, from.y):
 			out.append(actor)
 	return out
 
@@ -418,30 +427,45 @@ static func _wave(m: Node, body: Actor, threat: Dictionary, victims: Array[Actor
 	if not m.guard_attacks:
 		victims = []
 	var covers := {}
-	for actor: Actor in victims: # a column between the keeper and a hero protects
-		covers[actor.id] = Cover.behind(m.get_world_3d().direct_space_state, body.eye(), actor.position, actor.tall / 1.8)
+	for actor: Actor in victims:
+		covers[actor.id] = cover_from(m, body, actor)
 	var struck := area(m, victims, total, move["dc"], true, covers, move["harm"])
 	Gear.douse(m, body, "wave")
 	for entry: Dictionary in struck:
 		var actor: Actor = m.actors[entry["actor"]]
 		Gear.douse(m, actor, "wave")
-		if not entry["saved"] and not actor.dead:
+		if entry.has("part"): # it carries off whoever has stayed, as far as it has got to them
+			if entry["part"] > 0 and not actor.dead:
+				m._push(actor, dir * float(move["push"]) * entry["part"] / 100.0, entry["part"] / 100.0)
+		elif not entry["saved"] and not actor.dead:
 			m._push(actor, dir * float(move["push"]))
 		if int(entry["damage"]) > 0:
 			Kindred.answer(m, actor, body)
 			Warlock.rebuke(m, actor, body)
-	m.emit("wave", {"total": total, "dc": move["dc"], "victims": struck, "from": threat["from"], "dir": dir})
+	m.emit("wave", _told(m, move["dc"], {"total": total, "victims": struck, "from": threat["from"], "dir": dir}))
+
+
+## What a column between the keeper and this one adds to the save.
+static func cover_from(m: Node, body: Actor, actor: Actor) -> int:
+	return Cover.behind(m.get_world_3d().direct_space_state, body.eye(), actor.position, actor.tall / 1.8)
 
 
 static func _beam(m: Node, victims: Array[Actor]) -> void:
 	var total := Rules.total(m.dice.rolls(C.BEAM_DICE[0], C.BEAM_DICE[1]))
 	if not m.guard_attacks:
 		victims = []
-	m.emit("beam", {"total": total, "dc": C.BEAM_DC, "victims": area(m, victims, total, C.BEAM_DC, false, {}, "radiant")})
+	m.emit("beam", _told(m, C.BEAM_DC, {"total": total, "victims": area(m, victims, total, C.BEAM_DC, false, {}, "radiant")}))
 
 
-## One damage roll, separate saves. covers: what each one's cover adds to the save, by number.
+## In the new way nobody throws against it.
+static func _told(m: Node, dc: int, data: Dictionary) -> Dictionary:
+	return data if m.combat == Combat.NEW else data.merged({"dc": dc})
+
+
+## One damage roll, separate saves; in the new way nobody throws, see sim/zone.gd. covers: what each one's cover adds to the save, by number.
 static func area(m: Node, victims: Array, total: int, dc: int, half_on_save: bool, covers := {}, type := "") -> Array[Dictionary]:
+	if m.combat == Combat.NEW:
+		return Zone.strike(m, victims, total, dc, half_on_save, covers, type)
 	var out: Array[Dictionary] = []
 	for actor: Actor in victims:
 		var roll := Powers.save(m, actor, "dex", dc, covers.get(actor.id, 0))

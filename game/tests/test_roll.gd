@@ -258,7 +258,7 @@ func _foretold(sim: Match) -> void:
 			hero.position += way.cross(Vector3.UP) * aside
 			var told: Array = sim.snapshot(false, HERO)["roll"]
 			var due := _due(sim, begun)
-			t.check(told.is_empty() or told == [[begun[0].id if begun[0] != null else 0, due]], "%s: whose and when: %s" % [kind, told])
+			t.check(told.is_empty() or told[0].slice(0, 3) == [begun[0].id if begun[0] != null else 0, due, kind], "%s: whose, when and what: %s" % [kind, told])
 			_comes(sim, due)
 			t.check(told.is_empty() == (hero.hp == hero.max_hp) and (aside != 0.0 or not told.is_empty()) and (aside != 3.0 or told.is_empty()), "%s, %.1f aside: told %s, then %d of %d" % [kind, aside, told, hero.hp, hero.max_hp])
 	for kind: String in ["swing", "aim"]:

@@ -76,7 +76,16 @@ const BLOCK_SIDE := 60.0
 ## The press is judged by the moment the player saw, not older than so many ticks, see `believed`.
 const BLOCK_LATE := 6
 ## Why a block would not help; the screen says it beforehand.
-const BLOCK_NOT := {"turn": "повернитесь к врагу", "prone": "лёжа не закрыться", "unseen": "врага не видно", "arrow": "стрелу держит только щит: уйдите с полосы", "wave": "этого не отбить: уйдите с полосы"}
+const BLOCK_NOT := {"turn": "повернитесь к врагу", "prone": "лёжа не закрыться", "unseen": "врага не видно", "arrow": "стрелу держит только щит: уйдите с полосы"}
+
+# --- a place to get out of -------------------------------------------------------
+
+## What comes over a place and is met by nothing: a wave, the light of the lantern, the cargo that falls. %d: percent of the damage
+## for whoever stays, see `stayed`.
+const LEAVE := {"wave": "не отбить: уйдите с полосы, иначе %d%% урона", "beam": "не отбить: уйдите с полосы, иначе %d%% урона", "cargo": "уйдите из-под груза, иначе %d%% урона"}
+## Whoever has taken more than such a part of a blow that shoves falls out of the saddle, see sim/zone.gd.
+const SADDLE := 0.5
+const THROWN := " и вылетите из седла"
 
 # --- a sword that spoils the next attack ----------------------------------------
 
@@ -353,6 +362,28 @@ static func chance(bonus: float, armor: int, advantage: bool, disadvantage: bool
 ## So much of the damage, to the nearest whole number; a blow that has landed is never for nothing.
 static func weighed(total: int, part: float) -> int:
 	return maxi(1, roundi(total * part)) if total > 0 else 0
+
+
+## The part of what covers a place that whoever has stayed there takes: the chance to fail the saving throw of the rules, and a half of
+## the chance to make it where a good save takes a half. In whole percents, so that what the screen says is what comes.
+## lucky: a halfling throws a 1 once more.
+static func stayed(bonus: float, dc: int, advantage: bool, disadvantage: bool, half_too: bool, lucky := false) -> float:
+	var fails := clampf((dc - 1.0 - bonus) / 20.0, 0.0, 1.0)
+	if lucky:
+		fails = maxf(0.0, fails - (1.0 - fails) / 20.0)
+	if advantage != disadvantage:
+		fails = fails * fails if advantage else 1.0 - (1.0 - fails) * (1.0 - fails)
+	return snappedf(fails + (1.0 - fails) / 2.0 if half_too else fails, 0.01)
+
+
+## So much of the damage is that. Nothing at all only when nothing comes through.
+static func taken(total: int, part: float) -> int:
+	return weighed(total, part) if part > 0.0 else 0
+
+
+## A part as the screen and the journal say it.
+static func percent(part: float) -> int:
+	return roundi(part * 100.0)
 
 
 ## For how many ticks the arm is up before this blow. move: of C.MONSTERS.

@@ -504,6 +504,23 @@ func _dice(data: Dictionary) -> String:
 	return text
 
 
+## A wave, the light or the cargo has come down. In the old way they were saved from with a d20: rolled is the first line then, saved
+## the word for a good save.
+func _struck(what: String, data: Dictionary, rolled: String, saved: String) -> void:
+	if not data.has("dc"):
+		for line in HandView.stayed(what, data, _who):
+			_hud.add_log(line)
+	else:
+		_hud.add_log(rolled % [data["total"], data["dc"]])
+	for victim: Dictionary in data["victims"]:
+		if data.has("dc"):
+			_hud.add_log("  %s: %d + %d · %s · -%d" % [_who(victim["actor"]), victim["face"], victim["bonus"], saved if victim["saved"] else "полный урон", victim["damage"]])
+		if victim["damage"] > 0:
+			_float_text(victim["actor"], "-%d" % victim["damage"], Color(1.0, 0.35, 0.3))
+			if figures.has(victim["actor"]):
+				figures[victim["actor"]].flinch()
+
+
 func _float_text(id: int, text: String, color: Color, at := Vector3.ZERO, size := 72) -> void:
 	_floats.say(id, text, color, at, size)
 
@@ -651,7 +668,7 @@ func _on_event(event: Dictionary) -> void:
 			else:
 				_hud.toast(HandView.blocked(data))
 		"slipped":
-			_hud.add_log("%s » %s · перекат: мимо" % ["Луч фонаря" if data["source"] == 0 else _who(data["source"]), _who(actor)])
+			_hud.add_log("%s » %s · перекат: мимо" % [("Груз" if data["kind"] == "cargo" else "Луч фонаря") if data["source"] == 0 else _who(data["source"]), _who(actor)])
 			_float_text(actor, "УВОРОТ", Color(0.45, 0.95, 0.6), Vector3.ZERO, 84)
 			_sfx.play("swing")
 		"sprint":
@@ -695,13 +712,7 @@ func _on_event(event: Dictionary) -> void:
 		"cargo_hit":
 			_sfx.play("crash")
 			_jolt(C.CARGO_CENTER, 1.0)
-			_hud.add_log("Груз ударил: 3d6 = %d, спасбросок ЛОВ СЛ %d" % [data["total"], data["dc"]])
-			for victim: Dictionary in data["victims"]:
-				var verdict := "половина" if victim["saved"] else "полный урон"
-				_hud.add_log("  %s: %d + %d · %s · -%d" % [_who(victim["actor"]), victim["face"], victim["bonus"], verdict, victim["damage"]])
-				_float_text(victim["actor"], "-%d" % victim["damage"], Color(1.0, 0.35, 0.3))
-				if figures.has(victim["actor"]):
-					figures[victim["actor"]].flinch()
+			_struck("Груз", data, "Груз ударил: 3d6 = %d, спасбросок ЛОВ СЛ %d", "половина")
 		"down":
 			if figures.has(actor) and figures[actor].kind == "hound":
 				_hud.add_log("%s лежит без сил: перевязать может любой" % _who(actor))
@@ -765,16 +776,9 @@ func _on_event(event: Dictionary) -> void:
 			_sfx.play("creak")
 		"beam", "wave":
 			var light: bool = event["kind"] == "beam"
-			_hud.add_log("%s: урон %d, спасбросок ЛОВ СЛ %d" % ["Луч" if light else "Волна", data["total"], data["dc"]])
 			_sfx.play("fire" if light else "crash")
 			_jolt(_camera.global_position, 0.6)
-			for victim: Dictionary in data["victims"]:
-				var verdict := "полный урон" if not victim["saved"] else ("уклонение" if light else "половина")
-				_hud.add_log("  %s: %d + %d · %s · -%d" % [_who(victim["actor"]), victim["face"], victim["bonus"], verdict, victim["damage"]])
-				if victim["damage"] > 0:
-					_float_text(victim["actor"], "-%d" % victim["damage"], Color(1.0, 0.35, 0.3))
-					if figures.has(victim["actor"]):
-						figures[victim["actor"]].flinch()
+			_struck("Луч" if light else "Волна", data, ("Луч" if light else "Волна") + ": урон %d, спасбросок ЛОВ СЛ %d", "уклонение" if light else "половина")
 		"arrow", "shot":
 			add_child(Trail.arrow(data["from"], data["to"]))
 			_swing(actor, "shoot" if figures.has(actor) and figures[actor].kind == "skeleton" else "")

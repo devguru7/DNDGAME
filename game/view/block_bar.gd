@@ -1,13 +1,14 @@
 extends Control
 ## The strip over the crosshair in the new way of fighting, while a blow that would find the player is on its way:
 ## it fills until the blow comes, and the bright end of it is the time to press the right button; the last bit, marked with
-## the key of the roll, is the time for that. A wave and the lantern's light are there too: only a roll is against them,
-## and to walk away. What comes, how long
+## the key of the roll, is the time for that. What covers a place is there too, with what it would do to whoever stays: only a roll is against
+## it, and to walk away. What comes, how long
 ## a block stands and why it would not help the server says beforehand (Block.foretells), so the strip never promises
 ## what the server will not do. On a slow line the strip runs ahead of the raised arm: pressed by it, the block gets there in time.
 
 const C := preload("res://core/config.gd")
 const Hand := preload("res://core/hand.gd")
+const HandView := preload("res://view/hand_view.gd")
 const Settings := preload("res://view/settings.gd")
 
 const ABOVE := 36.0 # pixels over the crosshair: the lines of the middle start higher still
@@ -51,14 +52,14 @@ func press(tick: float) -> bool:
 func follow(view: Node, on: bool) -> void:
 	var told: Dictionary = view.client.snap.get("block", {})
 	var tick: float = view._blow_tick()
-	var coming: Array = told.get("blows", []) + view.client.snap.get("roll", []).map(func(sweep: Array) -> Array: return [sweep[0], sweep[1], "wave"])
+	var coming: Array = told.get("blows", []) + view.client.snap.get("roll", []) # these two are alike up to the word
 	coming = coming.filter(func(blow: Array) -> bool: return blow[1] >= tick)
 	coming.sort_custom(func(a: Array, b: Array) -> bool: return a[1] < b[1])
 	visible = on and not coming.is_empty() and (coming[0][1] - tick) / C.TPS <= SPAN
 	if not coming.is_empty():
 		var blow: Array = coming[0]
 		left = (blow[1] - tick) / C.TPS
-		wide = told["wide"] if blow[2] != "wave" else 0.0
+		wide = told["wide"] if not Hand.LEAVE.has(blow[2]) else 0.0
 		if blow[2] == "":
 			_last = blow[1]
 		rolls = not view._my_state()["prone"] and Hand.breathless(view._controls.fresh(), view._controls.breath_tick(), Hand.ROLL_BREATH) == 0.0
@@ -68,6 +69,9 @@ func follow(view: Node, on: bool) -> void:
 		elif blow[2] != "" and rolls and Hand.promised(tick, blow[1], Hand.ROLL_SAFE):
 			word = Settings.key_name("dodge") + "!"
 			color = PRESS
+		elif Hand.LEAVE.has(blow[2]):
+			word = HandView.leave(blow[2], blow[3], view._my_state()["mount"] != 0)
+			color = VAIN
 		elif blow[2] != "":
 			word = Hand.BLOCK_NOT[blow[2]]
 			color = VAIN

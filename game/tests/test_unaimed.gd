@@ -394,7 +394,7 @@ func _bond(sim: Match, hero: Actor) -> int:
 
 
 ## A foe's blow at whoever walks away, the master's blow with a foe's body, a hero's own chase; and the wave and the
-## light, from which a hero is still saved by a throw of their own.
+## light: in the new way nobody throws against them either (sim/zone.gd).
 func _others() -> void:
 	for mode: String in [Combat.NEW, Combat.OLD]:
 		var sim := await _post(mode)
@@ -438,6 +438,9 @@ func _others() -> void:
 				else:
 					Threats._wave(sim, keeper, {"dir": Vector3(0, 0, -1), "from": SKY}, [hero])
 				var row: Dictionary = _of(sim.take_events(), "beam" if light else "wave")[0]["data"]["victims"][0]
-				t.check(row["saved"] == good and row["face"] > 0, "%s: the hero's own throw, light %s: %s" % [mode, light, row])
+				if new:
+					t.check(row["part"] > 0 and row["part"] < 100 and not row.has("face") and sim.dice.queued() == 1, "%s: no throw of the hero, light %s: %s" % [mode, light, row])
+				else:
+					t.check(row["saved"] == good and row["face"] > 0, "%s: the hero's own throw, light %s: %s" % [mode, light, row])
 		_done(sim)
 	t.groups_done += 1

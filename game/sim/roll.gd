@@ -101,15 +101,15 @@ static func may(m: Node, hero: Actor) -> bool:
 	return hero.is_hero() and _hinders(hero) == "" and m.tick >= hero.dodge_ready_at and HandRules.breathless(hero.fresh_at, m.tick, HandRules.ROLL_BREATH) == 0.0
 
 
-## source: null for the lantern.
-static func tell(m: Node, source: Actor, hero: Actor) -> void:
-	m.emit("slipped", {"actor": hero.id, "source": source.id if source != null else 0})
+## source: null for the lantern and the cargo. threat: what has gone past, {} for a blow at whoever leaves.
+static func tell(m: Node, source: Actor, hero: Actor, threat := {}) -> void:
+	m.emit("slipped", {"actor": hero.id, "source": source.id if source != null else 0, "kind": threat.get("kind", "")})
 
 
 # --- the screen ------------------------------------------------------------------
 
-## What is on its way to this hero and is not for a block to meet: waves and the lantern's light, as [whose, 0 for nobody's,
-## the tick it comes at]. The blows of arms and the arrows are told by Block.foretells.
+## What is on its way to this hero and is not for a block to meet: waves, the lantern's light and the cargo, as [whose, 0 for nobody's,
+## the tick it comes at, a word of HandRules.LEAVE, the percent of the damage that would come through to whoever stays]. The blows of arms and the arrows are told by Block.foretells.
 static func foretells(m: Node, hero: Actor) -> Array:
 	var out: Array = []
 	if m.combat != Combat.NEW or not hero.can_act():
@@ -117,5 +117,5 @@ static func foretells(m: Node, hero: Actor) -> Array:
 	for coming: Array in m.Threats.sweeps(m):
 		var body: Actor = coming[0]
 		if (body == null or body.hidden == 0 and Ailments.sees(hero, body)) and hero in m.Threats.found(m, body, coming[1]):
-			out.append([body.id if body != null else 0, coming[2]])
+			out.append([body.id if body != null else 0, coming[2], coming[1]["kind"], HandRules.percent(m.Zone.foretold(m, body, coming[1], hero))])
 	return out

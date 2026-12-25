@@ -92,7 +92,7 @@ static func _flies_on(m: Node, body: Actor, record: Dictionary) -> bool:
 	for id: int in late.keys():
 		var one: Actor = m.actors.get(id)
 		if one != null and m.Roll.slips(m, one, record["came"]):
-			m.Roll.tell(m, body, one)
+			m.Roll.tell(m, body, one, threat)
 			past = true
 			record["victims"].erase(id)
 		elif one != null and Lag.strides(m, one, record["came"]) and not m.Block.stands(m, one, body, threat, record["came"]) and _out(m, body, record, one, now.get(id, one.position)):

@@ -22,7 +22,7 @@ const SUITES := [
 	"test_view_lists,test_view_more,test_window,test_abilities",
 	"test_regressions,test_situations,test_reach,test_flight,test_barbarian,test_save,test_gear,test_footing,test_reactions,test_combat,test_mail",
 	"test_net,test_turns,test_chase,test_sim,test_backing,test_warlock,test_arms,test_monk,test_wonders,test_roll,test_foes",
-	"test_processes,test_druid,test_harpoon,test_answers,test_round,test_targets,test_unaimed,test_sorcerer,test_stance,test_quiver,test_blows,test_tempo",
+	"test_processes,test_druid,test_harpoon,test_zone,test_answers,test_round,test_targets,test_unaimed,test_sorcerer,test_stance,test_quiver,test_blows,test_tempo",
 	"test_breath,test_inputs,test_heroes,test_lag,test_bard,test_hand,test_kin,test_ranger,test_block,test_finale,test_conditions,test_moves,test_shots,test_threats",
 	"test_mission,test_grimoire,test_shelter,test_keyed,test_leap,test_past,test_rest,test_will,test_senses,test_paladin,test_pets,test_their_arrows,test_stocks",
 ]
@@ -44,7 +44,7 @@ var checks := 0
 var failures := 0
 # A script error silently aborts a test group, so every group has to report its end.
 var groups_done := 0
-const GROUPS := 695
+const GROUPS := 704
 
 
 func check(condition: bool, label: String) -> void:

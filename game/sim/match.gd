@@ -15,6 +15,7 @@ const Strikes := preload("res://sim/strikes.gd")
 const Hand := preload("res://sim/hand.gd")
 const Flight := preload("res://sim/flight.gd")
 const Threats := preload("res://sim/threats.gd")
+const Zone := preload("res://sim/zone.gd")
 const Past := preload("res://sim/past.gd")
 const Block := preload("res://sim/block.gd")
 const Roll := preload("res://sim/roll.gd")
@@ -1118,10 +1119,11 @@ func interrupt(actor: Actor) -> void:
 
 
 ## Forced movement stops at the first obstacle; off a broken edge there is none.
-func _push(target: Actor, motion: Vector3) -> void:
+## part: that of the blow it comes with, for whoever is in a saddle, see Zone.unseats.
+func _push(target: Actor, motion: Vector3, part := -1.0) -> void:
 	if target.rider != 0:
 		target = actors.get(target.rider, target)
-	if not Pets.jolt(self, target):
+	if not Pets.jolt(self, target, part):
 		return
 	var was := target.position.y
 	target.move_and_collide(motion)
@@ -1254,14 +1256,17 @@ func break_rope(by: String) -> bool:
 func _cargo_impact() -> void:
 	cargo = "landed"
 	settle_at = tick + 15
-	var rolled := Rules.damage(dice, 3, 6, 0, false)
+	if combat == Combat.NEW:
+		Threats.come_true(self, null, Zone.CARGO)
+		return
+	var rolled := Rules.damage(dice, C.CARGO_DICE[0], C.CARGO_DICE[1], 0, false)
 	var full := int(rolled["total"])
 	var victims: Array[Dictionary] = []
 	var ids := actors.keys()
 	ids.sort()
 	for actor_id: int in ids:
 		var actor: Actor = actors[actor_id]
-		if actor.dead or actor.captured or actor.position.y > 2.0 or actor.flat_distance(C.CARGO_CENTER) > C.CARGO_RADIUS:
+		if not Zone.under_cargo(actor):
 			continue
 		var roll := Powers.save(self, actor, "dex", C.CARGO_SAVE_DC)
 		var amount := Rules.half(full) if roll["saved"] else full
