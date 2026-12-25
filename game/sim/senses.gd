@@ -183,7 +183,7 @@ static func cries(m: Node, foe: Actor, who: Actor) -> void:
 			hark(m, other, who.position, m.tick + int(other.stats["memory"]))
 
 
-## A wound tells where it has come from.
+## A wound tells where it has come from, and is not forgiven at once.
 static func wounded(m: Node, foe: Actor, by: Actor) -> void:
 	var brain := _brain(m, foe)
 	if not leads(m) or brain == null or by == null or by.is_foe() or not foe.can_act():
@@ -191,6 +191,7 @@ static func wounded(m: Node, foe: Actor, by: Actor) -> void:
 	if brain.target_id == 0 and not knows(m, foe, by):
 		cries(m, foe, by)
 	brain.known[by.id] = m.tick + int(foe.stats["memory"])
+	brain.resent(by, m.tick + int(foe.stats["memory"]))
 	if brain.target_id == 0:
 		brain.last_seen = by.position
 		brain.search_until = m.tick + int(foe.stats["memory"])

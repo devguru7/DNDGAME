@@ -12,10 +12,6 @@ const Ailments := preload("res://sim/ailments.gd")
 const Shelter := preload("res://sim/shelter.gd")
 const Senses := preload("res://sim/senses.gd")
 
-## A dog is a nuisance, its master is the danger; a bird is hardly worth a blow. In metres.
-const NUISANCE := {"hound": 4.0, "familiar": 9.0, "steed": 2.0, "zombie": 1.0, "skeleton": 1.0}
-
-
 var target_id := 0
 var held_since := 0
 var intent := "ждёт"
@@ -37,6 +33,8 @@ var known: Dictionary = {} # hero id -> until when it is remembered where this o
 var pricked_until := 0 # stands and listens before it goes to look
 var noticed_at := 0
 var gaze := 0.0 # the side it watches on its post
+var sore_at := 0 # who has wounded it last,
+var sore_until := 0 # and until when it is angry with this one
 
 var _path := PackedVector3Array()
 var _path_goal := Vector3.INF
@@ -44,12 +42,15 @@ var _path_index := 0
 var _repath_at := 0
 
 
+## In metres: how near this one seems. What makes somebody seem nearer or farther stands in core/config.gd.
 func _score(match_node: Node, body: Actor, actor: Actor) -> float:
 	var score := -body.flat_distance(actor.position) - absf(body.position.y - actor.position.y) * 2.0
 	# In its second phase the keeper goes after whoever works at a mirror.
 	if body.stats.has("mirror") and match_node.mission.phase2 and match_node.mission.near_mirror(actor):
 		score += float(body.stats["mirror"])
-	return score - float(NUISANCE.get(actor.kind, 0.0))
+	if actor.id == sore_at and match_node.tick < sore_until:
+		score += float(body.stats["grudge"])
+	return score - float(C.NUISANCE.get(actor.kind, 0.0))
 
 
 func take_order(match_node: Node, body: Actor, order: String) -> void:
@@ -83,6 +84,18 @@ func send_off(match_node: Node, body: Actor, to: Vector3, ticks: int) -> void:
 	target_id = 0
 	search_until = 0
 	body.windup_until = 0
+
+
+## Whoever has wounded it last is worth a longer way, in the new way of fighting: see `wounded` in sim/senses.gd.
+func resent(by: Actor, until: int) -> void:
+	sore_at = by.id
+	sore_until = until
+
+
+## Whom this one holds by the master's word, in the new way of fighting: it neither leaves him nor looks for another.
+static func holds(match_node: Node, body: Actor) -> Actor:
+	var held: Actor = match_node.actors.get(body.grappling)
+	return held if held != null and held.grappled_by == body.id and Senses.leads(match_node) else null
 
 
 ## Pain ends every illusion.
@@ -147,10 +160,13 @@ func choose_target(match_node: Node, body: Actor, tick: int) -> Array[Actor]:
 		if score > best_score:
 			best_score = score
 			best = actor
-	if best == null:
+	var held := holds(match_node, body)
+	if held != null and may_choose(match_node, body, held): # it knows where he is, whichever way it looks
+		best = held
+	elif best == null:
 		target_id = 0
 		return seen
-	if current_score != -INF:
+	elif current_score != -INF:
 		if tick - held_since < C.GUARD_KEEP_TARGET or best_score < current_score + maxf(0.3, absf(current_score) * 0.2):
 			return seen
 	if best.id != target_id:
@@ -207,7 +223,8 @@ func think(match_node: Node, body: Actor, tick: int) -> void:
 		match_node.stand_up(body)
 		return
 	# Out of the fire, the web or the swarm, unless there is somebody to hit right here.
-	if not body.under("still") and (target == null or body.kind == "lookout" or not Reach.within(body.position, target.position, target.radius)):
+	var held := holds(match_node, body)
+	if not body.under("still") and held == null and (target == null or body.kind == "lookout" or not _at_hand(match_node, body, target)):
 		var way: Vector3 = match_node.Grimoire.way_out(match_node, body.position)
 		if way.is_finite() and body.order != "hold":
 			intent = "выбирается из-под заклинания"
@@ -231,7 +248,7 @@ func think(match_node: Node, body: Actor, tick: int) -> void:
 		return
 	# A dreaming colleague is worth an action, unless a hero stands closer.
 	var dreamer: Actor = match_node.Bard.dreamer_beside(match_node, body, 6.0)
-	if dreamer != null and (target == null or body.flat_distance(target.position) > body.flat_distance(dreamer.position)):
+	if dreamer != null and held == null and (target == null or body.flat_distance(target.position) > body.flat_distance(dreamer.position)):
 		intent = "будит: %s" % dreamer.stats["name"]
 		if not Reach.within(body.position, dreamer.position, dreamer.radius):
 			_walk(match_node, body, dreamer.position, tick, false)
@@ -262,6 +279,18 @@ static func in_range(body: Actor, target: Actor) -> bool:
 	return distance <= float(move["length"]) + target.radius
 
 
+## Whether there is somebody to hit without a step. In the old way the arm of a hero is asked, whatever this one swings.
+static func _at_hand(match_node: Node, body: Actor, target: Actor) -> bool:
+	if Senses.leads(match_node):
+		return in_range(body, target) and Reach.level(body.position.y, target.position.y)
+	return Reach.within(body.position, target.position, target.radius)
+
+
+## Whether the wind would have an arrow from this place. Only in the new way does an archer know it beforehand.
+static func _blown(match_node: Node, body: Actor, spot: Vector3, target: Actor) -> bool:
+	return Senses.leads(match_node) and match_node.Grimoire.windswept(match_node, spot + body.eye() - body.position, match_node.Flight.sights(target))
+
+
 func _guard(match_node: Node, body: Actor, target: Actor, tick: int) -> void:
 	var goal := home
 	if target != null:
@@ -289,6 +318,9 @@ func _walk(match_node: Node, body: Actor, goal: Vector3, tick: int, idle_there: 
 		if match_node.Druid.struggle(match_node, body) == "":
 			intent = "рвёт корни"
 		return
+	if holds(match_node, body) != null:
+		intent = "держит: %s" % match_node.actors[body.grappling].stats["name"]
+		return
 	for point in body.fears:
 		if body.position.distance_to(goal) > 0.6 and Vector2(goal.x - point.x, goal.z - point.z).length() < body.flat_distance(point) - 0.3:
 			intent = "боится подойти"
@@ -303,15 +335,19 @@ func _walk(match_node: Node, body: Actor, goal: Vector3, tick: int, idle_there: 
 	steer(match_node, body, goal, tick)
 
 
-## A spot with a view of the focus, about as far as this shooter likes, not already taken by a colleague.
-func choose_post(match_node: Node, body: Actor, focus: Vector3) -> Vector3:
+## A spot with a view of the focus, about as far as this shooter likes, not already taken by a colleague. behind: the target a
+## wall of wind stands before: only a place to shoot from past it will do then, the ends of that wall too.
+func choose_post(match_node: Node, body: Actor, focus: Vector3, behind: Actor = null) -> Vector3:
 	var best := body.position
 	var best_score := -INF
 	var liked: float = body.move("attack")["stand"][0]
-	for spot: Vector3 in Map.posts(body.position.y > 2.0):
+	var bounds: Array = body.move("attack")["decide"]
+	for spot: Vector3 in Map.posts(body.position.y > 2.0) + (match_node.Grimoire.wind_ends(match_node, body.position.y) if behind != null else []):
 		if not match_node.line_clear(spot + Vector3(0, 1.5, 0), focus + Vector3(0, 1.5, 0)) or match_node.Threats.post_taken(match_node, body.id, spot) or match_node.Grimoire.harmful(match_node, spot):
 			continue
 		var distance := Vector2(spot.x - focus.x, spot.z - focus.z).length()
+		if behind != null and (distance < bounds[0] or distance > bounds[1] or _blown(match_node, body, spot, behind)):
+			continue
 		var score := -absf(distance - liked) - body.flat_distance(spot) * 0.3
 		if score > best_score:
 			best_score = score
@@ -323,15 +359,16 @@ func _lookout(match_node: Node, body: Actor, target: Actor, tick: int) -> void:
 	if target != null:
 		var distance := body.flat_distance(target.position)
 		var move := body.move("attack")
-		if in_range(body, target) and Tempo.main_ready(match_node, body):
+		var blown := _blown(match_node, body, body.position, target)
+		if in_range(body, target) and Tempo.main_ready(match_node, body) and not blown:
 			intent = "целится: %s" % target.stats["name"]
 			post = body.position
 			match_node.Threats.start_aim(match_node, body, target)
 			return
-		if distance < move["decide"][0] or distance > move["stand"][1]:
+		if blown or distance < move["decide"][0] or distance > move["stand"][1]:
 			if not post.is_finite() or body.flat_distance(post) < 0.5 or tick % 30 == 0:
-				post = choose_post(match_node, body, target.position)
-			intent = "меняет позицию"
+				post = choose_post(match_node, body, target.position, target if blown else null)
+			intent = "меняет позицию" if not blown else "обходит ветер" if post != body.position else "ждёт, пока стихнет ветер"
 			_walk(match_node, body, post, tick, false)
 			return
 		intent = "выжидает выстрел"

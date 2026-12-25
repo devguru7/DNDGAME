@@ -281,6 +281,12 @@ func _bones() -> void:
 		Grimoire._hold(sim, sim.actors[1], "wind_wall", 3, [], {"at": SKY + Vector3(0, 0, -4), "dir": Vector3(1, 0, 0)})
 		bones.attack_ready_at = 0
 		out = shot.call(guard)
+		if new: # it knows better; an arrow let go all the same is lost
+			t.check(out[0].is_empty() and _of(out[1], "shot").is_empty() and bones.attack_ready_at == 0, "new: the skeleton sees the wind and keeps its arrow")
+			_dice(sim, [15, 3, 15, 3])
+			mind._blow(sim, bones, guard, true)
+			var events := sim.take_events()
+			out = [_of(events, "attack"), events]
 		t.check(out[0] == ([] if new else [GUARD]) and _of(out[1], "grim_guard").size() == int(new) and (not new or absf(_of(out[1], "shot")[0]["data"]["to"].z + 4.0) < 0.01), "%s: through a wall of wind: %s" % [mode, out[1]])
 		t.check(bones.attack_ready_at > sim.tick, "%s: the shot is spent" % mode)
 		# Another foe in the way takes it, one over it does not.

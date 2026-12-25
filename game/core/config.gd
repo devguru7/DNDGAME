@@ -411,10 +411,15 @@ const HOUND := { # SRD 5.2.1, page 357: Mastiff
 const HOUND_NAMES := {"trail": "Искра", "heron": "Рыжик", "ice": "Буран"}
 const MONSTER_LIMIT := 8
 
+## Whom a monster would rather strike: how many metres farther than he is each of these seems to it. A dog is a nuisance, its
+## master is the danger; a bird is hardly worth a blow. Who seems nearer: "mirror" and "grudge" below.
+const NUISANCE := {"hound": 4.0, "familiar": 9.0, "steed": 2.0, "zombie": 1.0, "skeleton": 1.0}
+
 ## radius and speed describe the body, stature how high it looks to a shot of the new way when that is
 ## not the height of a man; memory: ticks it looks for whoever it has lost from sight;
 ## boss: in the new way of fighting it is not thrown down nor held so easily, see core/boss.gd;
-## mirror: how many metres nearer whoever works at a mirror seems to it in the second phase.
+## mirror: how many metres nearer whoever works at a mirror seems to it in the second phase;
+## grudge: the same of whoever has wounded it last, in the new way of fighting, while it remembers that.
 ## moves: what it can do. "attack" is the ordinary blow, the one the master's attack key and the
 ## blow at whoever walks away use too; the others are named by whoever asks for them. In a move:
 ##   name for the attack roll in the log, harm the type of damage, dice [count, sides, bonus],
@@ -435,7 +440,7 @@ const MONSTERS := {
 	"guard": {
 		"name": "Страж цепи", "type": "humanoid", "max_hp": 44, "ac": 15, "str_save": 3, "dex_save": 2, "con_save": 1, "int_save": 0, "wis_save": 1, "cha_save": 0, "athletics": 3,
 		"perception": 3, "attack": 5, "interval": GUARD_INTERVAL,
-		"radius": 0.4, "speed": WALK_SPEED, "sight": GUARD_SIGHT, "memory": 4 * TPS,
+		"radius": 0.4, "speed": WALK_SPEED, "sight": GUARD_SIGHT, "memory": 4 * TPS, "grudge": 3.0,
 		"moves": {
 			"attack": {"name": "Удар стража", "harm": "bludgeoning", "dice": [1, 8, 3], "windup": GUARD_WINDUP, "length": REACH, "angle": 120.0,
 				"by_hand": {"length": REACH + 1.0, "angle": 150.0}},
@@ -444,7 +449,7 @@ const MONSTERS := {
 	"lookout": {
 		"name": "Дозорный", "type": "humanoid", "max_hp": 26, "ac": 13, "str_save": 0, "dex_save": 3, "con_save": 1, "int_save": 0, "wis_save": 2, "cha_save": 0, "athletics": 0,
 		"perception": 4, "attack": 5, "interval": 90,
-		"radius": 0.4, "speed": 4.0, "sight": 20.0, "memory": 4 * TPS,
+		"radius": 0.4, "speed": 4.0, "sight": 20.0, "memory": 4 * TPS, "grudge": 3.0,
 		"moves": {
 			"attack": {"name": "Стрела", "harm": "piercing", "dice": [1, 6, 3], "windup": 27, "warns": "aim", "length": 30.0, "width": 1.4, "lock": 12,
 				"decide": [5.0, 18.0], "stand": [11.0, 16.0], "by_hand": {"length": 25.0, "angle": 30.0}},
@@ -453,7 +458,7 @@ const MONSTERS := {
 	"keeper": { # core/finale.gd puts health, interval and might over this by the size of the party
 		"name": "Смотритель отлива", "type": "construct", "max_hp": 130, "ac": 16, "str_save": 5, "dex_save": 2, "con_save": 4, "int_save": 1, "wis_save": 3, "cha_save": 2,
 		"athletics": 5, "perception": 5, "attack": 6, "interval": 90,
-		"boss": true, "radius": 0.7, "stature": 3.0, "speed": 3.0, "sight": 30.0, "memory": 4 * TPS, "mirror": 12.0,
+		"boss": true, "radius": 0.7, "stature": 3.0, "speed": 3.0, "sight": 30.0, "memory": 4 * TPS, "grudge": 3.0, "mirror": 12.0,
 		"resist": ["cold"], "immune": ["poison"], # it has stood in the winter sea for years and does not breathe
 		"moves": {
 			"attack": {"name": "Якорь", "harm": "bludgeoning", "dice": [2, 6, 3], "windup": 33, "heavy": true, "warns": "sector", "length": 2.6, "angle": 100.0,

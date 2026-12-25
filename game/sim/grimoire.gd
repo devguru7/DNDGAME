@@ -88,6 +88,18 @@ static func winds(m: Node) -> Array:
 	return m.charms.filter(func(charm: Dictionary) -> bool: return charm["id"] == "wind_wall")
 
 
+## The places just past the ends of these walls, on this floor: from there an arrow goes round.
+static func wind_ends(m: Node, height: float) -> Array:
+	var out: Array = []
+	for wind: Dictionary in winds(m):
+		for side: float in [-1.0, 1.0]:
+			var spot: Vector3 = wind["at"] + wind["dir"] * side * (float(G.ALL["wind_wall"]["wall"]) / 2 + 1.0)
+			spot.y = Map.height_at(spot.x, spot.z)
+			if Map.walkable(spot.x, spot.z) and absf(spot.y - height) < 1.5:
+				out.append(spot)
+	return out
+
+
 ## An arrow has met the wind. target: whom it was for, 0 and "at" when only the place is known.
 static func swept(m: Node, source: Actor, target: int, at := Vector3.INF) -> void:
 	m.emit("grim_guard", {"spell": "wind_wall", "actor": target, "source": source.id}.merged({"at": at} if at.is_finite() else {}))
