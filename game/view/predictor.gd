@@ -3,7 +3,9 @@ extends Node3D
 ## reconciles with each snapshot by replaying the inputs the server has not seen yet.
 
 const C := preload("res://core/config.gd")
+const Hand := preload("res://core/hand.gd")
 const Actor := preload("res://sim/actor.gd")
+const Breath := preload("res://sim/breath.gd")
 
 const SNAP_DISTANCE := 1.5
 
@@ -13,8 +15,10 @@ var _previous := Vector3.ZERO
 var _current := Vector3.ZERO
 var _offset := Vector3.ZERO
 var _tick := 0
+var _seq := 0 # the last input applied
 var _rolls: Array[Dictionary] = [] # steps aside the server has not told of yet: "from" which input, "dir", "ticks", "nth" of this body
 var _told := 0 # and how many it has told of
+var _dash_paid := false
 var _dash_from := 0 # the input a dash begins with, until the server tells of it; 0 for none
 
 
@@ -61,6 +65,10 @@ func _copy(state: Dictionary) -> void:
 	body.dodge_until = state["dodge_until"]
 	body.dodge_dir = state["dodge_dir"]
 	body.dash_until = state["dash"]
+	body.fresh_at = state["fresh"]
+	body.gait = state.get("gait", Breath.EVER)
+	body.winded = state.get("winded", false)
+	body.dash_short = state.get("dash_short", false)
 	body.slowed = state["slowed"]
 	body.grappling = state["grappling"]
 	body.grappled_by = state["grappled"]
@@ -88,13 +96,19 @@ func _apply(input: Dictionary, tick: int) -> void:
 	var move: Vector2 = input["move"]
 	body.wish = Vector3(move.x, 0, move.y)
 	body.running = input["run"]
+	_seq = input["seq"]
 	for roll in _rolls: # the later one is over the earlier
+		if _seq == roll["from"] and body.gait != Breath.EVER:
+			body.fresh_at = Hand.spent(body.fresh_at, tick - 1, Hand.ROLL_BREATH)
 		if input["seq"] >= roll["from"] and input["seq"] < roll["from"] + roll["ticks"]:
 			body.dodge_until = tick
 			body.dodge_dir = roll["dir"]
 			body.leaping = roll["ticks"] == C.LEAP_TICKS
 	if _dash_from > 0 and input["seq"] >= _dash_from:
+		if _seq == _dash_from and not _dash_paid:
+			body.fresh_at = Hand.spent(body.fresh_at, tick - 1, Hand.DASH_BREATH)
 		body.dash_until = maxi(body.dash_until, tick + 1)
+		body.dash_short = false
 	body.move_tick(tick)
 
 
@@ -122,8 +136,20 @@ func start_dodge(next_seq: int, direction: Vector3) -> void:
 	_rolls.append({"from": next_seq, "dir": direction, "ticks": C.LEAP_TICKS if body != null and body.springy else C.DODGE_TICKS, "nth": _told + _rolls.size() + 1})
 
 
-func start_dash(next_seq: int) -> void:
+## paid: it grows out of a roll, which has taken the breath.
+func start_dash(next_seq: int, paid := false) -> void:
 	_dash_from = next_seq
+	_dash_paid = paid
+
+
+## The tick the breath will be whole again at, with the rolls the server has not told of yet: reckoned at comes_at().
+func fresh() -> int:
+	return body.fresh_at + _rolls.filter(func(roll: Dictionary) -> bool: return roll["from"] > _seq).size() * Hand.ROLL_BREATH
+
+
+## For how many ticks the run key does nothing yet.
+func run_left() -> float:
+	return Hand.run_left(body.fresh_at, _tick, body.winded, body.dash_until) if body.gait == Breath.HARD else 0.0
 
 
 ## The steps aside begun here that the server has not told of yet.

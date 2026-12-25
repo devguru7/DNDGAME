@@ -453,7 +453,7 @@ func dodge() -> void:
 	var ready: bool = view._my_state().get("dodge_ready", 0) <= then
 	if view._aiming.new_way() and not view.master: # a roll: the server is told the moment the player saw, as with a block
 		view.client.send_command("dodge", {"dir": move, "moment": tick})
-		ready = ready and Hand.breathless(fresh(), then, Hand.ROLL_BREATH) == 0.0 and _may("fight")
+		ready = ready and Hand.breathless(fresh(), breath_tick(), Hand.ROLL_BREATH) == 0.0 and _may("fight")
 		if ready:
 			view._hud.breath_bar.press(tick)
 	else:
@@ -463,9 +463,23 @@ func dodge() -> void:
 		view._predictor.start_dodge(view.client.next_input(), direction)
 
 
-## When the breath will be whole again, with the rolls the server has not told of yet.
+## When the breath will be whole again, with the steps and the rolls the server has not told of yet, and the tick to reckon it at.
 func fresh() -> float:
-	return view._my_state().get("fresh", 0) + view._predictor.pending() * Hand.ROLL_BREATH
+	return view._predictor.fresh() if view._predictor.active() else float(view._my_state().get("fresh", 0))
+
+
+func breath_tick() -> float:
+	return view._predictor.comes_at() if view._predictor.active() else view._blow_tick()
+
+
+## For how many ticks the run key, which is down, does nothing yet.
+func run_left() -> float:
+	return view._predictor.run_left() if view._predictor.active() and running() and move_vector() != Vector2.ZERO else 0.0
+
+
+## Why a dash of a bonus action would be refused now, "" when it would not.
+func no_hurry() -> String:
+	return Hand.no_dash(fresh(), breath_tick(), view._my_state()["dash"]) if view._aiming.new_way() else ""
 
 
 ## The key of the roll is still down when the roll is over. Whether it comes to anything the server says.
@@ -475,9 +489,10 @@ func dash() -> void:
 		return
 	view.client.send_command("dash")
 	var tick: float = view._estimated_tick()
+	var paid: bool = view._predictor.active() and view._predictor.body.dodge_until + Hand.DASH_LATE >= breath_tick() # as sim/roll.gd has it
 	if view._predictor.active() and move_vector().length() > 0.1 and Turns.left(state, Turns.ACTION, tick) == 0.0 and state["dash"] <= tick \
-			and (state["dodge_until"] > tick - Hand.DASH_LATE or Hand.breathless(fresh(), tick, Hand.DASH_BREATH) == 0.0):
-		view._predictor.start_dash(view.client.next_input())
+			and (paid or Hand.breathless(fresh(), breath_tick(), Hand.DASH_BREATH) == 0.0):
+		view._predictor.start_dash(view.client.next_input(), paid)
 
 
 ## One key, and an action each: let go at once it is a way out without a blow after it, held down the hero only keeps out of

@@ -20,10 +20,10 @@ const MATCH_SKIPPED := ["dice", "_legs", "actors", "brains", "minds", "mission",
 	"ctrl_ver", "guard_ver", "phase", "paused", "gm_body", "attended", "_offered", "_chased", "landing", "away", "lags", "kept", "looking", "sharing", "guard_spawn", "guard_attacks", "_next_event", "_seats", "glooms"]
 
 const ACTOR_FIELDS := ["seat", "hp", "max_hp", "yaw", "attack_ready_at", "dodge_ready_at", "dodge_until", "dodge_dir",
-	"windup_until", "windup_target", "channel_until", "channel_kind", "captured", "mercy", "order", "prone", "stands_at", "steady_until", "block_at", "block_ready_at", "rolled_at", "fresh_at", "open_until", "hand_at", "stroke",
+	"windup_until", "windup_target", "channel_until", "channel_kind", "captured", "mercy", "order", "prone", "stands_at", "steady_until", "block_at", "block_ready_at", "rolled_at", "fresh_at", "winded", "open_until", "hand_at", "stroke",
 	"sapped_until", "dying", "stable", "dead", "next_death_save", "tally", "bonus_ready_at", "reaction_ready_at", "hands_at", "blows", "blows_until", "extra_until",
 	"slot_lock_until", "react", "asks", "slots", "winds", "surges", "surge_swings", "surge_until", "arrows", "weapon",
-	"shield_until", "sneak_ready_at", "vex_target", "vex_until", "hidden", "hide_serial", "conc", "dash_until",
+	"shield_until", "sneak_ready_at", "vex_target", "vex_until", "hidden", "hide_serial", "conc", "dash_until", "dash_short",
 	"disengage_until", "eluding_until", "slow_until", "falling_until", "inspiration", "use_inspiration", "grip", "trick", "grappling",
 	"grappled_by", "escape_at", "ailments", "exhaustion", "temp_hp", "sparks", "potions", "hit_dice", "recovered", "clock",
 	"rages", "rage_until", "rage_ends", "reckless", "reckless_until", "frenzy_at", "cleave_at", "hatchets", "verses", "bardic_until", "flee_until", "flee_to",
@@ -37,7 +37,7 @@ const ACTOR_FIELDS := ["seat", "hp", "max_hp", "yaw", "attack_ready_at", "dodge_
 	"studied", "sealed", "prayed", "away_until", "feathered", "leaping"]
 # Identity, data rebuilt from the config, and whatever keys were held before the pause.
 const ACTOR_SKIPPED := ["id", "focus", "kind", "look", "guise", "bio", "stats", "moving", "radius", "base_speed", "tall", "eyes", "kin", "line", "lent", "_capsule", "buffered", "past", "moment", "slowed", "mired", "flying", "springy", "fears", "gloom",
-	"wish", "running", "input_until", "rolls"]
+	"wish", "running", "ran", "gait", "input_until", "rolls"]
 
 # The checkpoint before the countdown is a smaller snapshot, kept in the mission. What a body has left to spend goes into
 # it by itself, core/stocks.gd names all of that; here is the rest of it: what was chosen, learned or lasts for hours.

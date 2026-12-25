@@ -61,7 +61,7 @@ func follow(view: Node, on: bool) -> void:
 		wide = told["wide"] if blow[2] != "wave" else 0.0
 		if blow[2] == "":
 			_last = blow[1]
-		rolls = not view._my_state()["prone"] and Hand.breathless(view._controls.fresh(), tick, Hand.ROLL_BREATH) == 0.0
+		rolls = not view._my_state()["prone"] and Hand.breathless(view._controls.fresh(), view._controls.breath_tick(), Hand.ROLL_BREATH) == 0.0
 		if view._hud.breath_bar.slips(blow[1]):
 			word = "увернулись"
 			color = SHUT

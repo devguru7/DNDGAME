@@ -28,6 +28,7 @@ func run(tree: SceneTree) -> void:
 	await _breath(hero)
 	await _foretold(hero)
 	await _held_down(hero)
+	await _runs_out(hero)
 	await _leave()
 	_server.queue_free()
 	_main.free()
@@ -186,6 +187,44 @@ func _foretold(hero: Node) -> void:
 		t.check(hero.rolls == start + case[1].size() and _view._predictor.pending() == 0, "%s: the server has made as many: %d" % [case[0], hero.rolls - start])
 		t.check(worst < 0.75 and _view._predictor.body.position.distance_to(hero.position) < 0.05, "%s: it never had to be put right by more than a step: %.2f m, now %.3f" % [case[0], worst, _view._predictor.body.position.distance_to(hero.position)])
 		_server.sim.charms.clear()
+	t.groups_done += 1
+
+
+## The run key held until there is no breath: the strip goes down with it and says why the hero walks and for how long, and the own
+## picture walks with the server. The dashes of a bonus action say it beside their names.
+func _runs_out(hero: Node) -> void:
+	var sim: Node = _server.sim
+	_put(GUARD, Vector3(9, 0, -6), OPEN)
+	sim.gm_body = GUARD # somebody is after them, so it takes breath
+	await _rested(hero, Vector3(-9, 0, 5))
+	_view._yaw = PI
+	hero.winded = false
+	hero.fresh_at = sim.tick + 150
+	await _until(func() -> bool: return _view._my_state().get("gait", "") == "hard" and _view._my_state()["fresh"] == hero.fresh_at, 60)
+	var state: Dictionary = _view._my_state()
+	for kind: String in ["rogue", "monk"]:
+		var line: String = _view._abilities(state.merged({"kind": kind}, true), _view._estimated_tick())
+		t.check(("рывок" if kind == "rogue" else "Шаг ветра") + " (вы запыхались: ещё " in line, "%s: the line of the keys says a dash will not come: %s" % [kind, line])
+	t.check("Прилив сил (вы запыхались" in _view._blood.key_line(state.merged({"kin": "orc", "line": "", "form": ""}, true), _view._estimated_tick()), "so does the gift of an orc: " + _view._blood.key_line(state.merged({"kin": "orc", "line": "", "form": ""}, true), _view._estimated_tick()))
+	var part := _breath_bar().part
+	_steer(KEY_SHIFT, true)
+	_steer(KEY_D, true)
+	await _until(func() -> bool: return hero.ran, 60)
+	await _frames(8)
+	t.check(_breath_bar().part < part + 0.04 and _breath_bar().walk == "", "it goes down, not up: %.2f, then %.2f" % [part, _breath_bar().part])
+	var worst := 0.0
+	var said := false
+	for i in 90:
+		await _frames(1)
+		worst = maxf(worst, _view._predictor._offset.length())
+		said = said or hero.winded and _breath_bar().walk.begins_with("шагом: ") and _breath_bar().visible
+		if said and hero.ran:
+			break
+	t.check(said and worst < 0.05, "out of breath, and told so; put right by no more than %.3f m" % worst)
+	t.check(await _until(func() -> bool: return hero.ran and _breath_bar().walk == "", 90), "and on again")
+	_steer(KEY_D, false)
+	_steer(KEY_SHIFT, false)
+	sim.gm_body = 0
 	t.groups_done += 1
 
 

@@ -560,12 +560,12 @@ func _roll() -> void:
 	for case: Array in [[0, "×2"], [90, "×1"], [91, "(0.1 с)"], [180, "(3.0 с)"]]:
 		hero.fresh_at = _sim.tick + case[0]
 		_show()
-		var line: String = _view._roll_line(hero.state(), _sim.tick)
+		var line: String = _view._roll_line()
 		t.check(line == "Пробел Перекат %s, держать — рывок" % case[1], "%d ticks short of the whole: %s" % [case[0], line])
 	hero.fresh_at = 0
 	_show()
 	Settings.bind("dash", KEY_F9)
-	t.check(_view._roll_line(hero.state(), _sim.tick) == "Пробел Перекат ×2    F9 — рывок", "on a key of its own")
+	t.check(_view._roll_line() == "Пробел Перекат ×2    F9 — рывок", "on a key of its own")
 	Settings.reset_keys()
 	_show()
 	# Whoever plays a foe steps aside as in the old way, and there is no dash.

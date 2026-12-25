@@ -1,5 +1,5 @@
 extends RefCounted
-## The new way of fighting: the roll and the dash of a hero, both on one key, and the breath they take. For a moment after
+## The new way of fighting: the roll and the dash of a hero, both on one key, and the breath they and the shorter dashes of a bonus action take. For a moment after
 ## the press whatever a foe does goes past whoever rolls. The numbers and the reckoning of the moment and of the breath
 ## are core/hand.gd, the step itself is the one of the old way (`_dodge` in sim/match.gd), the places where a blow asks
 ## are Threats.come_true and Reactions.step. A body the master plays steps aside as it always did.
@@ -23,7 +23,7 @@ static func begin(m: Node, hero: Actor, data: Dictionary) -> String:
 		return why
 	if m.tick < hero.dodge_ready_at:
 		return "Перекат ещё не закончен"
-	why = _breathless(m, hero, HandRules.ROLL_BREATH)
+	why = HandRules.out_of_breath(hero.fresh_at, m.tick, HandRules.ROLL_BREATH)
 	if why == "":
 		why = m._dodge(hero, data.get("dir", Vector2.ZERO))
 	if why != "":
@@ -47,30 +47,40 @@ static func dash(m: Node, hero: Actor) -> String:
 	if hero.wish.length() < 0.1:
 		return "Рывок — на бегу: держите ещё и направление"
 	if hero.dash_until > m.tick:
-		return "Вы и так в рывке"
+		return HandRules.no_dash(hero.fresh_at, m.tick, hero.dash_until)
 	why = Tempo.main_refusal(m, hero)
 	var paid: bool = hero.rolled_at > 0.0 and m.tick <= hero.dodge_until + HandRules.DASH_LATE # it grows out of a roll
 	if why == "" and not paid:
-		why = _breathless(m, hero, HandRules.DASH_BREATH)
+		why = HandRules.no_dash(hero.fresh_at, m.tick, hero.dash_until)
 	if why != "":
 		return why
 	Tempo.spend_main(m, hero, HandRules.DASH_PAUSE)
 	if not paid:
 		hero.fresh_at = HandRules.spent(hero.fresh_at, m.tick, HandRules.DASH_BREATH)
 	hero.dash_until = m.tick + C.CUNNING_TICKS
+	hero.dash_short = false
 	m.emit("sprint", {"actor": hero.id})
 	return ""
+
+
+## Why a dash for a bonus action would not do now: cunning, the step of the wind, the gift of an orc, Expeditious Retreat. ""
+## when it would; in the old way it always does.
+static func hinders_hurry(m: Node, hero: Actor) -> String:
+	return HandRules.no_dash(hero.fresh_at, m.tick, hero.dash_until) if m.combat == Combat.NEW and hero.is_hero() else ""
+
+
+## And that dash itself. Whoever calls has asked, and takes the bonus action.
+static func hurry(m: Node, hero: Actor) -> void:
+	hero.dash_until = m.tick + C.CUNNING_TICKS
+	hero.dash_short = m.combat == Combat.NEW and hero.is_hero()
+	if hero.dash_short:
+		hero.fresh_at = HandRules.spent(hero.fresh_at, m.tick, HandRules.DASH_BREATH)
 
 
 static func _hinders(hero: Actor) -> String:
 	if hero.prone:
 		return "Сначала встаньте"
 	return "Вас что-то держит: с места не сойти" if hero.under("still") else ""
-
-
-static func _breathless(m: Node, hero: Actor, cost: int) -> String:
-	var wait := HandRules.breathless(hero.fresh_at, m.tick, cost)
-	return "" if wait == 0.0 else "Вы запыхались: ещё " + HandRules.seconds(wait)
 
 
 # --- a blow goes past ------------------------------------------------------------
@@ -88,7 +98,7 @@ static func rolling(m: Node, came := -1) -> Array:
 
 ## Whether this hero may still roll now.
 static func may(m: Node, hero: Actor) -> bool:
-	return hero.is_hero() and _hinders(hero) == "" and m.tick >= hero.dodge_ready_at and _breathless(m, hero, HandRules.ROLL_BREATH) == ""
+	return hero.is_hero() and _hinders(hero) == "" and m.tick >= hero.dodge_ready_at and HandRules.breathless(hero.fresh_at, m.tick, HandRules.ROLL_BREATH) == 0.0
 
 
 ## source: null for the lantern.

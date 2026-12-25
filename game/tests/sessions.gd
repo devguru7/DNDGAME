@@ -6,6 +6,8 @@ extends SceneTree
 
 const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
+const Combat := preload("res://core/combat.gd")
+const Hand := preload("res://core/hand.gd")
 const Match := preload("res://sim/match.gd")
 const Tempo := preload("res://sim/tempo.gd")
 const Actor := preload("res://sim/actor.gd")
@@ -133,12 +135,13 @@ func _run() -> void:
 		for hero: Actor in _heroes():
 			if was.has(hero.id) and hero.can_act() and not thrown:
 				var step := hero.flat_distance(was[hero.id])
-				var pace := 2.0 if hero.dash_until >= sim.tick else C.RUN_SPEED / C.WALK_SPEED # a dash doubles the walk
+				var run := Hand.RUN if sim.combat == Combat.NEW else C.RUN_SPEED / C.WALK_SPEED
+				var pace := (1.5 if hero.dash_short else 2.0) if hero.dash_until >= sim.tick else run # a dash doubles the walk, that of a bonus action in the new way is shorter
 				var longer := C.WALK_SPEED * Conditions.SLOWER * 2.0 if hero.stride_until >= sim.tick else 0.0 # Longstrider
-				if hero.flying or was_flying.has(hero.id): # Fly doubles it too
+				if hero.flying or was_flying.has(hero.id) or hero.haste_until >= sim.tick or hero.heels_until >= sim.tick: # Fly and Haste double it too, once
 					pace *= 2.0
 				if hero.mount != 0: # a gallop is twice a man's run
-					pace = C.RUN_SPEED / C.WALK_SPEED * 2.0
+					pace = maxf(run * 2.0, pace)
 				var above := step * 30.0 - (hero.base_speed + longer) * pace
 				if above > 0.35 and fastest < 0.35:
 					print("  9 jump of ", step, " m by ", hero.id, " ", hero.kind, " at tick ", tick, " ", sim.mission.stage, " from ", was[hero.id], " to ", hero.position, " · ", names)

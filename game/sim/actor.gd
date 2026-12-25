@@ -14,6 +14,7 @@ const Grimoire := preload("res://core/grimoire.gd")
 const Pets := preload("res://core/pets.gd")
 const Stocks := preload("res://core/stocks.gd")
 const Combat := preload("res://core/combat.gd")
+const Breath := preload("res://sim/breath.gd")
 
 var id := 0
 var kind := "fighter"
@@ -53,6 +54,10 @@ var block_at := 0.0 # a block was raised, in ticks as the player saw them, and w
 var block_ready_at := 0
 var rolled_at := 0.0 # the moment the last roll was asked for, see sim/roll.gd
 var fresh_at := 0 # the tick the breath is whole again at
+var winded := false # out of breath: walks until some of it is back, see sim/breath.gd
+var dash_short := false # the dash below is that of a bonus action
+var gait := "" # what a run costs now, a word of sim/breath.gd; recomputed by the server every tick
+var ran := false # the last step was made by the run key
 var rolls := 0 # so many steps aside so far: the player's screen knows by it which of its own have begun
 var open_until := 0 # has just struck: a perfect blow is critical, see core/hand.gd
 var hand_at := Vector3.ZERO # where the player points the blow, over the floor
@@ -509,18 +514,21 @@ func rise() -> void:
 
 func move_tick(tick: int) -> void:
 	moving = false
+	ran = false
 	clock = tick
+	Breath.recover(self, tick)
 	if not can_act():
 		return
 	var feet := (2 if stride_until > tick else 0) - (2 if lamed_until > tick else 0) - exhaustion # in fives
 	var pace := maxf(0.0, base_speed + C.WALK_SPEED * Conditions.SLOWER * feet)
 	if haste_until > tick or heels_until > tick or flying: # they do not add up
 		pace *= 2.0
-	var speed := pace * (C.RUN_SPEED / C.WALK_SPEED if running else 1.0)
-	if (mount != 0 or kind == "steed") and not running:
+	var fast := Breath.runs(self, tick)
+	var speed := pace * (Breath.run_pace(self) if fast else 1.0)
+	if (mount != 0 or kind == "steed") and not fast:
 		speed *= Pets.TROT / float(Pets.STEED["speed"])
 	if dash_until > tick:
-		speed = pace * 2.0 # does not add up with running
+		speed = pace * Breath.dash_pace(self) # does not add up with running
 	var direction := wish
 	if prone:
 		speed = pace * 0.5 if stands_at == 0 else 0.0
@@ -539,6 +547,8 @@ func move_tick(tick: int) -> void:
 			_step_aside()
 		return
 	moving = true
+	ran = fast or running and dash_until > tick
+	Breath.take(self, tick, fast and not prone and dash_until <= tick and dodge_until < tick)
 	slide(velocity / C.TPS)
 
 
@@ -637,6 +647,12 @@ func state() -> Dictionary:
 		out["eluding"] = eluding_until
 	if open_until > 0:
 		out["open"] = open_until
+	if gait != Breath.EVER:
+		out["gait"] = gait
+		if winded:
+			out["winded"] = true
+		if dash_short:
+			out["dash_short"] = true
 	if steady_until > 0:
 		out["steady"] = steady_until
 	if kind == "wizard":

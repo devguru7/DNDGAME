@@ -83,6 +83,16 @@ const DASH_BREATH := BREATH / 2
 ## rules, the whole of a turn, and lasts as long as any other dash (C.CUNNING_TICKS).
 const DASH_AFTER := float(C.DODGE_TICKS) / C.TPS
 const DASH_PAUSE := C.ROUND
+## A run in walks of whoever runs: 5 m/s of an ordinary pace. The old way has its own, C.RUN_SPEED.
+const RUN := 5.0 / C.WALK_SPEED
+## Every tick of it takes so much of the breath, and none comes back meanwhile, nor in a roll or a dash: six seconds from the
+## whole. When it is gone one walks until so much is back. While no foe is on the alert it takes nothing, see sim/breath.gd.
+const RUN_BREATH := 1
+const RUN_AGAIN := BREATH / 4
+## A dash in walks: that of an action, and a shorter one for a bonus action (cunning, step of the wind, of an orc, Expeditious
+## Retreat). After either one only walks until the turn it was taken in is over: else a bow would shoot and get away every turn.
+const DASHES := {"main": 2.0, "bonus": 1.5}
+const DASH_REST := C.ROUND - C.CUNNING_TICKS
 ## The server waits so many ticks after a roll for the dash that grows out of it: the way of the command.
 const DASH_LATE := 10
 
@@ -365,6 +375,30 @@ static func breath(fresh: float, tick: float) -> float:
 ## For how many ticks there is not enough of it for this, 0 when there is.
 static func breathless(fresh: float, tick: float, cost: int) -> float:
 	return maxf(fresh - tick + cost - BREATH, 0.0)
+
+
+## Whether whoever was out of breath, or was not, is now. fresh: see `breath`.
+static func winded(fresh: float, tick: float, was: bool) -> bool:
+	var there := BREATH - maxf(fresh - tick, 0.0)
+	return there <= 0.0 or was and there < RUN_AGAIN
+
+
+## For how many ticks the run key does nothing yet, 0 when one runs. dash: the tick the last dash is over at, 0 for none.
+static func run_left(fresh: float, tick: float, is_winded: bool, dash: float) -> float:
+	var wait := maxf(fresh - tick + RUN_AGAIN - BREATH, 0.0) if winded(fresh, tick, is_winded) else 0.0
+	return maxf(wait, dash + DASH_REST - tick) if dash > 0.0 else wait
+
+
+## Why there is no dash now, for a hero of the new way; "" when there is.
+static func no_dash(fresh: float, tick: float, dash: float) -> String:
+	if dash > tick:
+		return "Вы и так в рывке"
+	return out_of_breath(fresh, tick, DASH_BREATH)
+
+
+static func out_of_breath(fresh: float, tick: float, cost: int) -> String:
+	var wait := breathless(fresh, tick, cost)
+	return "" if wait == 0.0 else "Вы запыхались: ещё " + seconds(wait)
 
 
 ## Ticks as the player waits for them: never less than is left.

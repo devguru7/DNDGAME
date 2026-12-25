@@ -2280,7 +2280,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 	_hud.zone.follow(self, _aim if sights and not _shown.has("shot") else {})
 	_hud.shot_zone.follow(self, sights)
 	var fights: bool = sights and _aiming.new_way() and phase == "running" and not state.is_empty() and state["hp"] > 0
-	_hud.breath_bar.follow(_blow_tick(), _controls.fresh(), fights)
+	_hud.breath_bar.follow(_blow_tick(), _controls.fresh(), _controls.breath_tick(), _controls.run_left(), fights)
 	_hud.turn_bar.follow(state, tick, fights)
 	_hud.block_bar.follow(self, sights)
 	_hud.answer_bar.follow(self)
@@ -2508,7 +2508,7 @@ func _abilities(state: Dictionary, tick: float) -> String:
 	var main := turn_wait(state, Turns.button(state), tick)
 	var bonus := turn_wait(state, Turns.BONUS, tick)
 	var k := skill_key
-	var dodge: String = _roll_line(state, tick) + "    " + _stance_line(state) if _aiming.new_way() else "%s Уход%s" % [Settings.key_name("dodge"), _seconds(state["dodge_ready"] - tick)]
+	var dodge: String = _roll_line() + "    " + _stance_line(state) if _aiming.new_way() else "%s Уход%s" % [Settings.key_name("dodge"), _seconds(state["dodge_ready"] - tick)]
 	match str(state["kind"]):
 		"fighter":
 			var two: bool = state["grip"] == "two"
@@ -2518,8 +2518,8 @@ func _abilities(state: Dictionary, tick: float) -> String:
 			return "ЛКМ %s%s    %s Толкнуть (Shift — сбить)    %s Ярость ×%d%s    %s Безрассудно: %s    %s %s ×%d    %s" % [Arms.ALL["greataxe"]["name"], main, k.call(1), k.call(2), state["rages"], bonus,
 				k.call(3), "ДА" if state["reckless"] else "нет", k.call(4), Arms.ALL["handaxe"]["name"], state["hatchets"], dodge]
 		"monk":
-			return "ЛКМ %s%s    %s Шквал (Shift — приём)%s    %s Шаг ветра (Shift — защита)    %s Оглушить: %s%s    %s Кинжал ×%d    %s" % [Arms.ALL["fist"]["name"], main, k.call(1), bonus,
-				k.call(2), k.call(3), "ДА" if state["stunning"] else "нет", "" if state["renewed"] else " (Shift — дух)", k.call(4), state["daggers"], dodge]
+			return "ЛКМ %s%s    %s Шквал (Shift — приём)%s    %s Шаг ветра%s (Shift — защита)    %s Оглушить: %s%s    %s Кинжал ×%d    %s" % [Arms.ALL["fist"]["name"], main, k.call(1), bonus,
+				k.call(2), hurry_note(), k.call(3), "ДА" if state["stunning"] else "нет", "" if state["renewed"] else " (Shift — дух)", k.call(4), state["daggers"], dodge]
 		"ranger":
 			var dog: Dictionary = figures[C.HOUND_ID + _my_id()].data if figures.has(C.HOUND_ID + _my_id()) else {}
 			return "ЛКМ %s%s    %s Метка%s    %s Лозы: %s (Shift — Скороход)    %s Шипы (Shift — тихо)    %s Пёс%s (Shift — лечить)    %s" % [
@@ -2551,7 +2551,7 @@ func _abilities(state: Dictionary, tick: float) -> String:
 			for entry: Array in C.TRICKS:
 				if entry[0] == state["trick"]:
 					trick = entry[1]
-			return "ЛКМ %s%s    %s Сменить оружие    %s Отход%s (Shift — рывок)%s    %s Спрятаться    %s Скрытый удар: %s    %s" % [weapon, main, k.call(1), k.call(2), " бонусом" if _aiming.new_way() else "", bonus, k.call(3), k.call(4), trick, dodge]
+			return "ЛКМ %s%s    %s Сменить оружие    %s Отход%s (Shift — рывок%s)%s    %s Спрятаться    %s Скрытый удар: %s    %s" % [weapon, main, k.call(1), k.call(2), " бонусом" if _aiming.new_way() else "", hurry_note(), bonus, k.call(3), k.call(4), trick, dodge]
 	return "ЛКМ Священное пламя%s    %s Лечащее слово (Shift — сильнее)%s    %s Благословение    %s Щит веры    %s Искра ×%d    %s" % [main, k.call(1), bonus, k.call(2), k.call(3), k.call(4), state["sparks"], dodge]
 
 
@@ -2572,11 +2572,18 @@ func skill_key(number: int) -> String:
 
 
 ## How many rolls there is breath for, else how long until one, and where the dash is.
-func _roll_line(state: Dictionary, tick: float) -> String:
-	var wait := Hand.breathless(_controls.fresh(), tick, Hand.ROLL_BREATH)
+func _roll_line() -> String:
+	var now: float = _controls.breath_tick()
+	var wait := Hand.breathless(_controls.fresh(), now, Hand.ROLL_BREATH)
 	var same: bool = Settings.key("dash") == Settings.key("dodge")
-	return "%s Перекат%s%s%s — рывок" % [Settings.key_name("dodge"), " ×%d" % int(Hand.breath(_controls.fresh(), tick) * Hand.BREATH / Hand.ROLL_BREATH) if wait == 0.0 else " (%s)" % Hand.seconds(wait),
+	return "%s Перекат%s%s%s — рывок" % [Settings.key_name("dodge"), " ×%d" % int(Hand.breath(_controls.fresh(), now) * Hand.BREATH / Hand.ROLL_BREATH) if wait == 0.0 else " (%s)" % Hand.seconds(wait),
 		", " if same else "    ", "держать" if same else Settings.key_name("dash")]
+
+
+## Beside the name of a dash that takes a bonus action: what is in its way now.
+func hurry_note() -> String:
+	var why: String = _controls.no_hurry()
+	return "" if why == "" else " (%s)" % (why[0].to_lower() + why.substr(1))
 
 
 ## A rogue has another way out, for a bonus action: the line tells the two apart by what they cost.

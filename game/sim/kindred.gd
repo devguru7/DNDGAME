@@ -141,7 +141,10 @@ static func _do(m: Node, actor: Actor, gift: String, target: Actor, aim: Vector3
 		"hide":
 			return m.Powers._hide(m, actor, true)
 		"rush":
-			actor.dash_until = m.tick + C.CUNNING_TICKS
+			var hindered: String = m.Roll.hinders_hurry(m, actor)
+			if hindered != "":
+				return hindered
+			m.Roll.hurry(m, actor)
 			actor.temp_hp = maxi(actor.temp_hp, Kin.PB)
 			m.emit("rush", {"actor": actor.id, "amount": Kin.PB})
 			return ""

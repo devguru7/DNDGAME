@@ -128,7 +128,7 @@ func _walks_out() -> void:
 	guard.reaction_ready_at = 1 << 40 # and no blow after whoever leaves
 	var arm: float = guard.move("attack")["length"]
 	var tries := 0
-	for start: float in [6.0, 6.5, 6.0]:
+	for start: float in [7.5, 8.0, 7.5]: # so long a run out of the reach takes, and a little more
 		_put(GUARD, Vector3(0.6, 0, 6), Vector3(-1, 0, 6))
 		_put(hero.id, Vector3(-0.6, 0, 6), Vector3(5, 0, 6))
 		await _frames(30)

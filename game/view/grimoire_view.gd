@@ -457,6 +457,8 @@ func _place_new(shown: Dictionary, id: String, circle: int, state: Dictionary, a
 				if spell.get("calm", false) and not book().get("calm", true):
 					shown["reason"] = "Нужен покой: враги ещё ищут вас"
 		"self":
+			if id == "expeditious_retreat":
+				shown["reason"] = view._controls.no_hurry()
 			view._marker.ring(me.position, 0.6, tone)
 		"cone", "line":
 			var eye := _eye(me)
@@ -593,6 +595,7 @@ func _place_again(shown: Dictionary, id: String, charm: Dictionary, state: Dicti
 	var foe: int = aim["target"]
 	match id:
 		"expeditious_retreat":
+			shown["reason"] = view._controls.no_hurry()
 			view._marker.ring(me.position, 0.6, _tone(shown, id))
 			return
 		"goodberry":

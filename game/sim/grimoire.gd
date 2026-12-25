@@ -259,6 +259,9 @@ static func _plan(m: Node, actor: Actor, id: String, circle: int, target: Actor,
 			plan["dir"] = (aim - actor.eye()).normalized() if aim.distance_to(actor.eye()) > 0.5 else actor.forward()
 		"cube":
 			plan["at"] = actor.position
+		"self":
+			if id == "expeditious_retreat": # the dash comes with it
+				plan["reason"] = m.Roll.hinders_hurry(m, actor)
 		"aura":
 			plan["at"] = actor.position
 	if plan["reason"] != "" or spell["shape"] not in ["burst", "cone", "line", "cube"]:
@@ -807,7 +810,7 @@ static func _gift(m: Node, actor: Actor, id: String, circle: int, plan: Dictiona
 		"blink":
 			charm["next"] = m.tick + C.ROUND / 2
 		"expeditious_retreat":
-			actor.dash_until = m.tick + C.CUNNING_TICKS
+			m.Roll.hurry(m, actor)
 		"protection_from_poison":
 			Ailments.cure(m, plan["targets"][0], "poisoned")
 

@@ -181,13 +181,15 @@ static func _impose(m: Node, actor: Actor, foe: Actor) -> bool:
 ## A dash for nothing; with a foe at arm's length one focus point also buys a clean exit.
 static func _wind_step(m: Node, actor: Actor) -> String:
 	var reason := _footwork(m, actor)
+	if reason == "":
+		reason = m.Roll.hinders_hurry(m, actor)
 	if reason != "":
 		return reason
 	var clean: bool = actor.poise > 0 and m.Blows.hostile_adjacent(m, actor)
 	if clean:
 		actor.poise -= 1
 		actor.disengage_until = m.tick + C.CUNNING_TICKS
-	actor.dash_until = m.tick + C.CUNNING_TICKS
+	m.Roll.hurry(m, actor)
 	Tempo.spend_bonus(m, actor)
 	m.emit("wind_step", {"actor": actor.id, "clean": clean})
 	return ""

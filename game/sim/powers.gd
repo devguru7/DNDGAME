@@ -802,11 +802,13 @@ static func _swap(m: Node, actor: Actor) -> String:
 
 static func _cunning(m: Node, actor: Actor, dash: bool) -> String:
 	var reason := Tempo.bonus_refusal(m, actor)
+	if reason == "" and dash:
+		reason = m.Roll.hinders_hurry(m, actor)
 	if reason != "":
 		return reason
 	Tempo.spend_bonus(m, actor)
 	if dash:
-		actor.dash_until = m.tick + C.CUNNING_TICKS
+		m.Roll.hurry(m, actor)
 	else:
 		actor.disengage_until = m.tick + C.CUNNING_TICKS
 	m.emit("cunning", {"actor": actor.id, "dash": dash})

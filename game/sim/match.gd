@@ -18,6 +18,7 @@ const Threats := preload("res://sim/threats.gd")
 const Past := preload("res://sim/past.gd")
 const Block := preload("res://sim/block.gd")
 const Roll := preload("res://sim/roll.gd")
+const Breath := preload("res://sim/breath.gd")
 const Stance := preload("res://sim/stance.gd")
 const Answers := preload("res://sim/answers.gd")
 const Unaimed := preload("res://sim/unaimed.gd")
@@ -1412,6 +1413,7 @@ func step() -> void:
 	var before := {}
 	Warlock.shade(self)
 	Grimoire.step(self)
+	Breath.look(self)
 	for actor_id: int in ids:
 		var actor: Actor = actors[actor_id]
 		Powers.upkeep(self, actor)
@@ -1424,7 +1426,7 @@ func step() -> void:
 		if actor.channel_until > tick and actor.wish.length() > 0.1:
 			actor.channel_until = 0
 		actor.move_tick(tick)
-		if actor.hidden > 0 and actor.running and actor.moving:
+		if actor.hidden > 0 and actor.ran:
 			actor.hidden = 0 # running is louder than a whisper
 			emit("found", {"actor": actor.id, "by": 0})
 	Pets.carry(self)
