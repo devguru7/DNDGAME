@@ -9,6 +9,7 @@ const Reach := preload("res://core/reach.gd")
 const Actor := preload("res://sim/actor.gd")
 const Tempo := preload("res://sim/tempo.gd")
 const Ailments := preload("res://sim/ailments.gd")
+const Will := preload("res://sim/will.gd")
 
 const EMPTY_HANDS := "Сила в руках кончилась до долгого отдыха"
 const NO_CHANNEL := "Божественный канал исчерпан до отдыха"
@@ -216,6 +217,7 @@ static func _command(m: Node, actor: Actor, target: Actor) -> String:
 	m.Powers._spend(m, actor, slot["circle"])
 	Tempo.spend_main(m, actor, C.PRIEST_INTERVAL)
 	var roll: Dictionary = m.Powers.save(m, target, "wis", C.PALADIN_DC)
+	Will.turn(m, target, roll, Will.ACT)
 	m.emit("command", {"actor": actor.id, "target": target.id, "face": roll["face"], "bonus": roll["bonus"], "dc": C.PALADIN_DC, "saved": roll["saved"]})
 	if not roll["saved"] and Ailments.afflict(m, target, "incapacitated", actor.id, C.ROUND, {"spell": "command"}) == "":
 		target.fall_out()

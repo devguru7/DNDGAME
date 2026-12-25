@@ -14,6 +14,7 @@ const Reach := preload("res://core/reach.gd")
 const Actor := preload("res://sim/actor.gd")
 const Tempo := preload("res://sim/tempo.gd")
 const Ailments := preload("res://sim/ailments.gd")
+const Will := preload("res://sim/will.gd")
 const Charge := preload("res://sim/charge.gd")
 const Blows := preload("res://sim/blows.gd")
 const Hand := preload("res://sim/hand.gd")
@@ -218,6 +219,8 @@ static func shove(m: Node, actor: Actor, target_id: int, knock: bool) -> String:
 	actor.face_towards(target.position)
 	var use_strength := int(target.stats["str_save"]) >= int(target.stats["dex_save"])
 	var roll := Powers.save(m, target, "str" if use_strength else "dex", C.FIST_DC)
+	if knock:
+		Will.turn(m, target, roll, Will.FALL)
 	var saved: bool = roll["saved"]
 	m.emit("shove", {
 		"actor": actor.id, "target": target.id, "face": roll["face"], "bonus": roll["bonus"], "dc": C.FIST_DC,

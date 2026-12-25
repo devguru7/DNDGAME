@@ -15,6 +15,7 @@ const BirdMotion := preload("res://view/bird_motion.gd")
 const Pets := preload("res://core/pets.gd")
 const Forms := preload("res://core/forms.gd")
 const Wild := preload("res://view/wild.gd")
+const WillMarks := preload("res://view/will_marks.gd")
 const HandView := preload("res://view/hand_view.gd")
 const OPEN := Color(1.0, 0.8, 0.2, 0.55) # laid over a body that is open to a critical blow
 const Wind := preload("res://view/wind.gd")
@@ -65,6 +66,7 @@ var _size := 1.0 # what the whole figure is multiplied by
 var _motion: RefCounted = Motion.new() # or BeastMotion, which answers to the same calls
 var _joints: Dictionary = {}
 var _label := Label3D.new()
+var _will: WillMarks # of a boss, in the new way
 var _flinch := 0.0
 var _windup := 0.0
 var _swings := 0
@@ -404,6 +406,17 @@ func apply(state: Dictionary) -> void:
 	if kind == "familiar" and not own and state["hp"] == state["max_hp"] and status == "": # nobody counts the feathers of a whole bird
 		_label.text = state["name"]
 	_label.modulate = Color(OPEN, 1.0) if open else Color(1.0, 0.72, 0.5) if C.MONSTERS.has(kind) else Color(0.85, 0.95, 1.0)
+
+
+## The marks under the name of a boss that stands. left: how often its will may still turn a save.
+func show_will(boss: bool, left: int) -> void:
+	var seen: bool = boss and not own and not data["dead"] and not data.get("captured", false)
+	if seen and _will == null:
+		_will = WillMarks.new()
+		_will.setup(_label)
+	if _will != null:
+		_will.visible = seen
+		_will.follow(left)
 
 
 func _cover(color: Color) -> void:

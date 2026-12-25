@@ -294,6 +294,7 @@ func _boss() -> void:
 		var sim := await _keeper([kind])
 		var boss: Actor = sim.actors[KEEPER]
 		var hero: Actor = sim.actors[1]
+		boss.will_used = HandRules.BOSS_WILL # else it would turn the saves, see tests/test_will.gd
 		for state: String in ["at rest", "run", "firm", "firm no more"]:
 			var name := "%s, %s" % [kind, state]
 			_ready_again(hero)

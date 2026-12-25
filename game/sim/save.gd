@@ -21,7 +21,7 @@ const MATCH_SKIPPED := ["dice", "_legs", "actors", "brains", "minds", "mission",
 
 const ACTOR_FIELDS := ["seat", "hp", "max_hp", "yaw", "attack_ready_at", "dodge_ready_at", "dodge_until", "dodge_dir",
 	"windup_until", "windup_target", "channel_until", "channel_kind", "captured", "mercy", "order", "prone", "stands_at", "steady_until", "block_at", "block_ready_at", "rolled_at", "fresh_at", "winded", "open_until", "hand_at", "stroke",
-	"sapped_until", "sap_at", "dying", "stable", "dead", "next_death_save", "tally", "bonus_ready_at", "reaction_ready_at", "hands_at", "blows", "blows_until", "shoved", "extra_until",
+	"sapped_until", "sap_at", "will_used", "daze_at", "dying", "stable", "dead", "next_death_save", "tally", "bonus_ready_at", "reaction_ready_at", "hands_at", "blows", "blows_until", "shoved", "extra_until",
 	"slot_lock_until", "react", "asks", "slots", "winds", "surges", "surge_swings", "surge_until", "arrows", "splinters", "weapon",
 	"shield_until", "sneak_ready_at", "vex_target", "vex_until", "hidden", "hide_serial", "conc", "dash_until", "dash_short",
 	"disengage_until", "eluding_until", "slow_until", "falling_until", "inspiration", "use_inspiration", "grip", "trick", "grappling",

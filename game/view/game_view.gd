@@ -30,6 +30,7 @@ const Aiming := preload("res://view/aiming.gd")
 const Controls := preload("res://view/controls.gd")
 const Spoken := preload("res://view/spoken.gd")
 const Footing := preload("res://core/footing.gd")
+const Boss := preload("res://core/boss.gd")
 const Bard := preload("res://sim/bard.gd") # only the shape of the pattern: the page and the server must agree
 const Druid := preload("res://sim/druid.gd") # and of the druid's places, for the same reason
 const Ranger := preload("res://sim/ranger.gd") # and of the thorns
@@ -326,6 +327,7 @@ func _on_snapshot(snap: Dictionary) -> void:
 		figures[id].apply(state)
 		_lead(figures[id], before, snap["tick"] - _told_at)
 		figures[id].led = snap["combat"] == Combat.NEW and C.MONSTERS.has(state["kind"])
+		figures[id].show_will(Boss.is_one(snap["combat"], state["kind"]), Boss.will(snap["combat"], state["kind"], state.get("will_used", 0)))
 		figures[id].busy = state["channel"] > snap["tick"]
 		if id != _my_id():
 			figures[id].focus = state.get("focus", false)
@@ -831,6 +833,10 @@ func _on_event(event: Dictionary) -> void:
 			_hud.add_log("%s » %s · Открытая ладонь%s · %s" % [_who(actor), _who(data["target"]),
 				"" if style == "addle" else ": спасбросок %s %d + %d против СЛ %d" % [data["ability"], data["face"], data["bonus"], data["dc"]], effect])
 			_float_text(data["target"], "сбит с толку" if style == "addle" else effect, Color(1.0, 0.85, 0.5))
+		"will":
+			_hud.add_log("%s: воля босса — провал спасброска стал успехом, %s. Осталось %d из %d" % [_who(actor), {"fall": "он устоял на ногах", "act": "он не поддался"}[data["what"]], data["left"], Hand.BOSS_WILL])
+			_float_text(actor, "воля! осталось %d" % data["left"], Color(1.0, 0.85, 0.35))
+			_sfx.play("block")
 		"stun_try":
 			_hud.add_log("%s » %s · Оглушающий удар · спасбросок %s %d + %d против СЛ %d · %s" % [_who(actor), _who(data["target"]), data["ability"], data["face"], data["bonus"], data["dc"],
 				"замедлен, следующий удар по нему с преимуществом" if data["saved"] else "оглушён"])
@@ -2205,6 +2211,8 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 			abilities = "ЛКМ удар · %s вернуть ИИ · Esc курсор" % Settings.key_name("release")
 			if state.get("kind", "") == "keeper":
 				abilities = "ЛКМ якорь · %s волна · %s вернуть ИИ" % [Settings.key_name("skill1"), Settings.key_name("release")]
+				var will := Boss.will_words(snap["combat"], "keeper", state.get("will_used", 0))
+				abilities += "" if will == "" else " · " + will
 	elif not state.is_empty():
 		mine = "%s · КД %d\n%d / %d HP%s%s" % [state["title"], state["ac"], state["hp"], state["max_hp"],
 			" +%d врем." % state["temp_hp"] if state["temp_hp"] > 0 else "", _resources(state, tick)]
@@ -2364,6 +2372,8 @@ func _firm(mine: Dictionary, foe: Dictionary, tick: float) -> String:
 	var reasons: Array[String] = [spent]
 	if spent == "" and not foe["prone"] and (shoves or _aiming.new_way() and _fells(mine, foe)):
 		reasons.append(Footing.holds(false, foe.get("steady", 0), tick, Footing.rooted(client.snap.get("combat", ""), foe["kind"], foe["pos"], mine.get("run_up", []), tick)))
+	if mine.get("stunning", false) and _aiming.new_way():
+		reasons.append(Boss.undazed(foe.get("daze_at", 0), tick))
 	var arm := Arms.left(mine["kind"], mine.get("weapon", ""))
 	if arm != "" and Arms.masters(arm, "sap") and foe.get("sapped", 0) <= tick:
 		reasons.append(Hand.unsapped(foe.get("sap_at", 0), tick))
@@ -2380,7 +2390,7 @@ static func _fells(mine: Dictionary, foe: Dictionary) -> bool:
 		"monk":
 			return mine["style"] == "topple"
 		"druid":
-			return mine["form"] == "wolf" and not Footing.boss(foe["kind"]) # too large for its teeth
+			return mine["form"] == "wolf" and not C.MONSTERS[foe["kind"]].get("boss", false) # too large for its teeth
 		"warlock":
 			return mine["pact"]["dooming"] and mine["weapon"] == "blade"
 	return false
@@ -2388,6 +2398,9 @@ static func _fells(mine: Dictionary, foe: Dictionary) -> bool:
 
 func _condition(state: Dictionary, tick: float) -> String:
 	var words := Conditions.words(state, tick, C.TPS)
+	var will := Boss.will_words(client.snap.get("combat", ""), state["kind"], state.get("will_used", 0))
+	if will != "":
+		words.insert(0, will)
 	if state.get("flees", 0) > tick:
 		words.append("бежит прочь")
 	if state.get("sapped", 0) > tick:

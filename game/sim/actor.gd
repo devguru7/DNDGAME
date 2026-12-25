@@ -66,6 +66,8 @@ var hand_at := Vector3.ZERO # where the player points the blow, over the floor
 var stroke := "thrust" # where it comes from, a key of STROKES in core/hand.gd
 var moment := 0 # the tick the player saw when they pressed: how the hands trembled then, see core/flight.gd
 var steady_until := 0 # just got up: no shove throws this one down, see core/footing.gd
+var will_used := 0 # so many failed saves a boss has turned in this scene, see sim/will.gd
+var daze_at := 0 # when a boss may be stunned again
 var sapped_until := 0
 var sap_at := 0 # when a sword may spoil its next attack again, in the new way: core/hand.gd
 var dying := false
@@ -666,6 +668,10 @@ func state() -> Dictionary:
 		out["steady"] = steady_until
 	if sap_at > 0:
 		out["sap_at"] = sap_at
+	if will_used > 0:
+		out["will_used"] = will_used
+	if daze_at > 0:
+		out["daze_at"] = daze_at
 	if kind == "wizard":
 		out.merge({"eyes": eyes_until, "pocket": pocket})
 	if kind == "paladin":

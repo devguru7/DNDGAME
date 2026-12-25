@@ -20,6 +20,7 @@ const Tempo := preload("res://sim/tempo.gd")
 const Shots := preload("res://sim/shots.gd")
 const Flight := preload("res://sim/flight.gd")
 const Ailments := preload("res://sim/ailments.gd")
+const Will := preload("res://sim/will.gd")
 const Bard := preload("res://sim/bard.gd")
 const Druid := preload("res://sim/druid.gd")
 const Warlock := preload("res://sim/warlock.gd")
@@ -678,6 +679,8 @@ static func _blast(m: Node, actor: Actor, id: String, circle: int, plan: Diction
 			roll = {"face": 0, "bonus": 0, "bless": 0, "saved": true}
 		else:
 			roll = _save(m, actor, other, spell["save"], plan["at"], id == "shatter" and other.stats.get("type", "") == "construct", spell.get("ail", ""))
+			if id == "sleep":
+				Will.turn(m, other, roll, Will.ACT)
 		var amount := 0
 		if total > 0 and (not roll["saved"] or spell.get("half", false)):
 			amount = m.Powers.soak(m, other, Rules.half(total) if roll["saved"] else total, spell["harm"])
@@ -727,6 +730,8 @@ static func _mind(m: Node, actor: Actor, id: String, circle: int, plan: Dictiona
 	for other: Actor in plan["targets"]:
 		var ail: String = pick if id == "blindness" else str(spell.get("ail", ""))
 		var roll := _save(m, actor, other, spell["save"], Vector3.INF, false, ail)
+		if id in ["hideous_laughter", "phantasmal_force"]: # the one is out at once, the other loses an action every round
+			Will.turn(m, other, roll, Will.ACT)
 		var amount := 0
 		if total > 0 and (id == "heat_metal" or not roll["saved"] or spell.get("half", false)):
 			amount = m.Powers.soak(m, other, Rules.half(total) if roll["saved"] and spell.get("half", false) else total, spell["harm"])
@@ -1079,6 +1084,7 @@ static func _beat(m: Node, charm: Dictionary, caster: Actor, other: Actor) -> vo
 		"bestow_curse":
 			if charm["pick"] == "waste":
 				var roll := _save(m, caster, other, "wis", Vector3.INF)
+				Will.turn(m, other, roll, Will.ACT)
 				if not roll["saved"]:
 					other.windup_until = 0
 					Tempo.delay_main(m, other, C.ROUND)
@@ -1146,6 +1152,10 @@ static func _blown(wind: Dictionary, cloud: Dictionary) -> bool:
 	return absf(to.y) < 4.0 and Vector2(to.x, to.z).distance_to(Vector2(wind["dir"].x, wind["dir"].z) * far) <= float(cloud["radius"])
 
 
+## Grounds that throw down or take an action from whoever fails the save, not only hurt or hold.
+const COSTLY := {"grease": Will.FALL, "sleet_storm": Will.FALL, "stinking_cloud": Will.ACT}
+
+
 static func _touch(m: Node, charm: Dictionary, other: Actor) -> void:
 	var id: String = charm["id"]
 	var spell: Dictionary = G.ALL[id]
@@ -1153,6 +1163,8 @@ static func _touch(m: Node, charm: Dictionary, other: Actor) -> void:
 	if id == "web" and Ailments.spellbound(other, id, caster.id):
 		return
 	var roll := _save(m, caster, other, spell["save"], (charm["at"] as Vector3) + Vector3(0, 0.6, 0) if id == "flaming_sphere" else Vector3.INF, false, spell.get("ail", ""))
+	if COSTLY.has(id):
+		Will.turn(m, other, roll, COSTLY[id])
 	if spell.has("dice"):
 		var pool := G.pool(id, charm["circle"])
 		var total := Rules.total(m.dice.rolls(pool[0], pool[1]))

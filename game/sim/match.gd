@@ -55,6 +55,7 @@ const Quiver := preload("res://sim/quiver.gd")
 const Rest := preload("res://sim/rest.gd")
 const Shelter := preload("res://sim/shelter.gd")
 const Charge := preload("res://sim/charge.gd")
+const Will := preload("res://sim/will.gd")
 const Scrolls := preload("res://sim/scrolls.gd")
 
 ## The moment before the finale, the point worth keeping whatever happens next.

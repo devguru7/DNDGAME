@@ -5,6 +5,7 @@ extends RefCounted
 ## the same, so nobody spends a shove on a foe who keeps standing. Spells and the master ask nobody.
 
 const C := preload("res://core/config.gd")
+const Boss := preload("res://core/boss.gd")
 const Combat := preload("res://core/combat.gd")
 const HandRules := preload("res://core/hand.gd")
 const Reach := preload("res://core/reach.gd")
@@ -26,11 +27,7 @@ static func falls(way: String, prone: bool, steady: int, tick: float, is_rooted 
 
 ## Whether this is a boss that whoever strikes has not run up to. kind: of the foe, at: where it stands, run: `run_up` of the hero.
 static func rooted(way: String, kind: String, at: Vector3, run: Array, tick: float) -> bool:
-	return way == Combat.NEW and boss(kind) and not (long_enough(run, tick) and _aside(run[0], run[1], at) <= HandRules.RUN_UP_SIDE)
-
-
-static func boss(kind: String) -> bool:
-	return C.MONSTERS.get(kind, {}).get("boss", false)
+	return Boss.is_one(way, kind) and not (long_enough(run, tick) and _aside(run[0], run[1], at) <= HandRules.RUN_UP_SIDE)
 
 
 ## One more step of a run: [where it began, where it is, the tick of the last step]. It goes on while it is straight, and a step

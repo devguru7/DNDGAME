@@ -149,6 +149,11 @@ const ELUDE_TICKS := C.ROUND
 const RUN_UP := 3.0
 const RUN_UP_SIDE := 30.0
 const RUN_UP_LATE := C.TPS / 2
+## So many times in a fight a boss turns a failed save into a good one: only when it would lose an action or fall. sim/will.gd.
+const BOSS_WILL := 3
+## And it is stunned for so long, and not again for so long after that.
+const BOSS_DAZE := 2 * C.TPS
+const BOSS_DAZE_AGAIN := C.ROUND
 
 # --- nobody plays this hero just now ----------------------------------------------
 

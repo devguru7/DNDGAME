@@ -15,6 +15,7 @@ const Actor := preload("res://sim/actor.gd")
 const Tempo := preload("res://sim/tempo.gd")
 const Shots := preload("res://sim/shots.gd")
 const Ailments := preload("res://sim/ailments.gd")
+const Will := preload("res://sim/will.gd")
 const Bard := preload("res://sim/bard.gd")
 const Druid := preload("res://sim/druid.gd")
 const Monk := preload("res://sim/monk.gd")
@@ -583,6 +584,8 @@ static func cunning_strike(m: Node, actor: Actor, target: Actor, trick: String) 
 	if not target.in_fight():
 		return
 	var roll := save(m, target, "dex" if trick == "trip" else "con", C.TRICK_DC)
+	if trick == "trip":
+		Will.turn(m, target, roll, Will.FALL)
 	if not roll["saved"]:
 		if trick == "trip":
 			target.fall_out()

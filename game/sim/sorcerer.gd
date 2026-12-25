@@ -15,6 +15,7 @@ const Actor := preload("res://sim/actor.gd")
 const Tempo := preload("res://sim/tempo.gd")
 const Shots := preload("res://sim/shots.gd")
 const Ailments := preload("res://sim/ailments.gd")
+const Will := preload("res://sim/will.gd")
 const Bard := preload("res://sim/bard.gd")
 
 
@@ -446,6 +447,7 @@ static func _dread(m: Node, actor: Actor) -> String:
 			victims.append({"actor": other.id, "saved": true, "spared": true})
 			continue
 		var roll: Dictionary = m.Powers.save(m, other, "wis", dc(m, actor), 0, false, other.id == chief, "frightened")
+		Will.turn(m, other, roll, Will.ACT)
 		if not roll["saved"]:
 			broken.append(other)
 		roll.merge({"actor": other.id})

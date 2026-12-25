@@ -10,6 +10,7 @@ const Stocks := preload("res://core/stocks.gd")
 const Actor := preload("res://sim/actor.gd")
 const Tempo := preload("res://sim/tempo.gd")
 const Ailments := preload("res://sim/ailments.gd")
+const Will := preload("res://sim/will.gd")
 
 const SPENT := "Сосредоточение кончилось: нужен отдых"
 const NOBODY := "Нет врага рядом"
@@ -60,18 +61,19 @@ static func blow(m: Node, actor: Actor, target: Actor, brace: String, prefix := 
 
 ## Stunning Strike: once a round, and only a blow that lands costs anything.
 static func landed(m: Node, actor: Actor, target: Actor) -> void:
-	if not actor.stunning or actor.poise <= 0 or m.tick < actor.stun_at or not target.in_fight() or not target.is_foe():
+	if not actor.stunning or actor.poise <= 0 or m.tick < actor.stun_at or not target.in_fight() or not target.is_foe() or not Will.stunnable(m, target):
 		return
 	actor.poise -= 1
 	actor.stunning = false
 	actor.stun_at = m.tick + C.ROUND
 	var roll: Dictionary = m.Powers.save(m, target, "con", C.MONK_DC)
+	Will.turn(m, target, roll, Will.ACT)
 	m.emit("stun_try", {"actor": actor.id, "target": target.id, "ability": "ТЕЛ", "face": roll["face"], "bonus": roll["bonus"], "dc": C.MONK_DC, "saved": roll["saved"]})
 	if roll["saved"]:
 		target.slow_until = maxi(target.slow_until, m.tick + C.ROUND)
 		target.shaken_until = m.tick + C.ROUND
 	else:
-		Ailments.afflict(m, target, "stunned", actor.id, C.ROUND)
+		Will.stun(m, actor, target)
 
 
 static func _aim_stun(actor: Actor) -> String:
@@ -164,6 +166,8 @@ static func _impose(m: Node, actor: Actor, foe: Actor) -> bool:
 		return true
 	var ability := "str" if actor.style == "push" else "dex"
 	var roll: Dictionary = m.Powers.save(m, foe, ability, C.MONK_DC)
+	if actor.style == "topple":
+		Will.turn(m, foe, roll, Will.FALL)
 	m.emit("open_hand", {"actor": actor.id, "target": foe.id, "style": actor.style, "ability": "СИЛ" if ability == "str" else "ЛОВ",
 		"face": roll["face"], "bonus": roll["bonus"], "dc": C.MONK_DC, "saved": roll["saved"]})
 	if roll["saved"]:

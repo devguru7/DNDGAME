@@ -16,6 +16,7 @@ const Tempo := preload("res://sim/tempo.gd")
 const Shots := preload("res://sim/shots.gd")
 const Flight := preload("res://sim/flight.gd")
 const Ailments := preload("res://sim/ailments.gd")
+const Will := preload("res://sim/will.gd")
 const Bard := preload("res://sim/bard.gd")
 
 
@@ -411,6 +412,7 @@ static func _suggest(m: Node, actor: Actor, target: Actor) -> String:
 		return reason
 	_pay(m, actor)
 	var roll: Dictionary = m.Powers.save(m, target, "wis", C.SPELL_DC)
+	Will.turn(m, target, roll, Will.ACT)
 	var why := ""
 	if not roll["saved"]:
 		m.Powers._concentrate(m, actor, {"kind": "suggestion", "until": m.tick + C.HEX_TICKS, "targets": [target.id]})
@@ -446,6 +448,7 @@ static func _hold(m: Node, actor: Actor, target: Actor) -> String:
 	var victims: Array[Dictionary] = []
 	for other in caught:
 		var roll: Dictionary = m.Powers.save(m, other, "wis", dc)
+		Will.turn(m, other, roll, Will.ACT)
 		roll["actor"] = other.id
 		victims.append(roll)
 		if not roll["saved"] and Ailments.afflict(m, other, "paralyzed", actor.id, C.HOLD_TICKS, {"spell": "hold", "save": "wis", "dc": dc}) == "":

@@ -411,7 +411,7 @@ const MONSTER_LIMIT := 8
 
 ## radius and speed describe the body, stature how high it looks to a shot of the new way when that is
 ## not the height of a man; memory: ticks it looks for whoever it has lost from sight;
-## boss: in the new way of fighting only a run-up throws it down, see core/footing.gd;
+## boss: in the new way of fighting it is not thrown down nor held so easily, see core/boss.gd;
 ## mirror: how many metres nearer whoever works at a mirror seems to it in the second phase.
 ## moves: what it can do. "attack" is the ordinary blow, the one the master's attack key and the
 ## blow at whoever walks away use too; the others are named by whoever asks for them. In a move:

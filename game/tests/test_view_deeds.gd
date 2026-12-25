@@ -207,18 +207,35 @@ func _boss(sim: Node, seat: int, told: Array) -> void:
 	told.clear()
 	_press(KEY_1, true)
 	t.check(await _until(func() -> bool: return not told.is_empty()) and told[0] == [false, needs] and not boss.prone and hero.attack_ready_at <= sim.tick, "the server says the same, and takes nothing: %s" % [told])
-	_put(seat, at - Vector3(5.6, 0, 0), at)
-	await _frames(6)
-	told.clear()
-	sim.dice._queue.clear()
-	sim.dice.script_faces([1])
-	for code: Key in [KEY_SHIFT, KEY_W]:
-		_steer(code, true)
-	var ran := await _until(func() -> bool: return line.call() == "" and _view._aim.get("target", 0) == 104)
-	_press(KEY_1, true)
-	for code: Key in [KEY_SHIFT, KEY_W]:
-		_steer(code, false)
-	t.check(ran and await _until(func() -> bool: return not told.is_empty()) and told[0][0] and boss.prone, "after a run the line is gone, and the key throws it down: %s, %s" % [ran, told])
+	var figure: Node = _view.figures[104]
+	t.check(figure._will.visible and figure._will.left == 3 and "воля 3 из 3" in _view._condition(figure.data, sim.tick) and not _view.figures[100]._will, "three marks under its name")
+	for spent: int in [0, 3]: # its will turns the save, or there is none of it left
+		boss.will_used = spent
+		boss.position = at
+		_put(seat, at - Vector3(5.6, 0, 0), at)
+		t.rest(hero)
+		hero.blows = 0
+		hero.shoved = false
+		hero.fresh_at = 0
+		await _until(func() -> bool: return line.call() == "\n" + needs and figure._will.left == 3 - spent)
+		told.clear()
+		sim.dice._queue.clear()
+		sim.dice.script_faces([1])
+		for code: Key in [KEY_SHIFT, KEY_W]:
+			_steer(code, true)
+		var ran := await _until(func() -> bool: return line.call() == "" and _view._aim.get("target", 0) == 104 and hero.position.distance_to(at) < 2.0)
+		_press(KEY_1, true)
+		for code: Key in [KEY_SHIFT, KEY_W]:
+			_steer(code, false)
+		t.check(ran and await _until(func() -> bool: return not told.is_empty()) and told[0][0], "after a run the line is gone, and the key shoves: %s, %s" % [ran, told])
+		t.check(boss.prone == (spent == 3) and boss.will_used == maxi(spent, 1), "down %s, the will spent %d" % [boss.prone, boss.will_used])
+		if spent == 0:
+			t.check(await _until(func() -> bool: return figure._will.left == 2) and "воля 2 из 3" in _view._condition(figure.data, sim.tick), "one mark goes out: %d" % figure._will.left)
+			t.check(await _until(func() -> bool: return _view._hud._log.text.contains("воля босса — провал спасброска стал успехом, он устоял на ногах. Осталось 2 из 3")), "and the log says why: " + _view._hud._log.text.right(200))
+			t.check((figure._will.get_child(2) as Label3D).modulate == figure._will.SPENT and (figure._will.get_child(1) as Label3D).modulate == figure._will.LIT, "the last one of the three")
+	boss.daze_at = sim.tick + 150
+	t.check(await _until(func() -> bool: return _view._firm({"kind": "monk", "style": "push", "stunning": true}, figure.data, sim.tick).begins_with("\nБосса ошеломить снова можно через ")), "a monk is told that it was stunned: " + _view._firm({"kind": "monk", "style": "push", "stunning": true}, figure.data, sim.tick))
+	t.check(_view._firm({"kind": "monk", "style": "push", "stunning": false}, figure.data, sim.tick) == "", "who does not mean to stun is not")
 	sim.dice._queue.clear()
 	sim.actors.erase(104)
 	boss.queue_free()
@@ -240,8 +257,9 @@ func _strewn(sim: Node, seat: int) -> void:
 	var hero: Node = sim.actors[seat]
 	sim.combat = "new"
 	sim.things.clear()
-	_put(seat, Vector3(-3, 0, 2), Vector3(-3, 0, 5))
-	Quiver.Gear.add(sim, "arrows", 0, Vector3(-3, 0, 2.5), 3)
+	var floor_at := Vector3(-3, 0, 3.5) # out of reach of the crate, or its own offer comes into the prompt a few ticks later
+	_put(seat, floor_at, floor_at + Vector3(0, 0, 3))
+	Quiver.Gear.add(sim, "arrows", 0, floor_at + Vector3(0, 0, 0.5), 3)
 	var rope := Vector3(C.ROPE_POINT.x, 0, C.ROPE_POINT.z + 0.9)
 	Quiver.Gear.add(sim, "arrows", 0, rope, 4)
 	t.check(await _until(func() -> bool: return "поднять: Стрелы ×3" in _text()), "a fighter may take them for a friend: " + _text())

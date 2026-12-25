@@ -229,6 +229,8 @@ func _roll(match_node: Node, item: Dictionary, data: Dictionary, note: String) -
 	if skill == "save": # the foe resists the caster, so the hero succeeds when the save fails
 		dc = Wonders.dc(match_node, actor)
 		roll = match_node.Powers.save(match_node, target, saves, dc, 0, mode < 0, mode > 0)
+		if win in ["prone_foe", "surrender"]:
+			match_node.Will.turn(match_node, target, roll, match_node.Will.FALL if win == "prone_foe" else match_node.Will.ACT)
 		roll["success"] = not roll["saved"]
 		roll["bonus"] = roll["bonus"] + roll["bless"]
 		item["target"] = target.id

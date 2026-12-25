@@ -10,6 +10,7 @@ const Stocks := preload("res://core/stocks.gd")
 const Actor := preload("res://sim/actor.gd")
 const Tempo := preload("res://sim/tempo.gd")
 const Ailments := preload("res://sim/ailments.gd")
+const Will := preload("res://sim/will.gd")
 
 
 # --- Bardic Inspiration ----------------------------------------------------
@@ -146,6 +147,8 @@ static func whispers(m: Node, actor: Actor, target: Actor, highest: bool) -> Str
 	Tempo.spend_main(m, actor, C.BARD_INTERVAL)
 	var total := Rules.total(m.dice.rolls(2 + int(slot["circle"]), 6))
 	var roll: Dictionary = m.Powers.save(m, target, "wis", C.SPELL_DC)
+	if Tempo.reaction_ready(m, target): # else it does not run
+		Will.turn(m, target, roll, Will.ACT)
 	var amount: int = m.Powers.soak(m, target, Rules.half(total) if roll["saved"] else total, "psychic")
 	var ran := false
 	m.emit("whispers", {"actor": actor.id, "target": target.id, "face": roll["face"], "bonus": roll["bonus"], "dc": C.SPELL_DC,
@@ -216,6 +219,7 @@ static func pattern(m: Node, actor: Actor, aim: Vector3) -> String:
 				or not in_square(center, dir, other.position) or other.has("blinded") or not m.line_clear(center + Vector3(0, 0.6, 0), other.eye()):
 			continue
 		var roll: Dictionary = m.Powers.save(m, other, "wis", C.SPELL_DC, 0, false, false, "charmed")
+		Will.turn(m, other, roll, Will.ACT)
 		if not roll["saved"]:
 			caught.append(other)
 		roll.merge({"actor": other.id})
