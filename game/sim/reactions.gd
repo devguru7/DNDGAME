@@ -188,7 +188,7 @@ static func _chase(m: Node, attacker: Actor, mover: Actor, by_hand := false) -> 
 	if not m.Blows.strike(m, attacker, mover, blow["weapon"] + " вдогонку", blow["dice"][0], blow["dice"][1], blow["dice"][2], false, options):
 		return
 	if options.has("arm") and Arms.masters(options["arm"], "sap") and mover.in_fight():
-		mover.sapped_until = m.tick + C.SAP_TICKS
+		m.Blows.sap(m, mover)
 	if attacker.kind == "monk":
 		Monk.landed(m, attacker, mover)
 

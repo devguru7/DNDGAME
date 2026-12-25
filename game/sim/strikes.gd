@@ -140,7 +140,7 @@ static func _melee(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: S
 		var options := {"type": arm["harm"], "arm": key, "hand": true, "sneak": actor.kind == "rogue", "vex": Arms.masters(key, "vex")}
 		var hit := Blows.strike(m, actor, target, weapon, count, sides, bonus, false, options)
 		if hit and Arms.masters(key, "sap") and target.in_fight():
-			target.sapped_until = m.tick + C.SAP_TICKS
+			Blows.sap(m, target)
 		if hit and Arms.masters(key, "cleave") and m.tick >= actor.cleave_at:
 			_cleave(m, actor, target, key, options.get("clean", ""))
 		return ""

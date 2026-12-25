@@ -11,6 +11,7 @@ const Arms := preload("res://core/arms.gd")
 const Cover := preload("res://core/cover.gd")
 const Reach := preload("res://core/reach.gd")
 const HandRules := preload("res://core/hand.gd")
+const Footing := preload("res://core/footing.gd")
 const Finale := preload("res://core/finale.gd")
 const Items := preload("res://core/items.gd")
 const Actor := preload("res://sim/actor.gd")
@@ -242,7 +243,7 @@ static func damage(m: Node, blow: Blow) -> void:
 		# A strike on someone else's move spends the reaction, not the main window.
 		if not blow.reaction:
 			source.sneak_ready_at = m.tick + C.SNEAK_TICKS
-		if source.trick != "" and target.hp > 0:
+		if source.trick != "" and target.hp > 0 and (source.trick != "trip" or Footing.falls(m.combat, target.prone, target.steady_until, m.tick)): # no die is given for nothing
 			blow.trick = source.trick
 		var pool := 3 if blow.trick == "" else 2
 		var extra: Array[int] = m.dice.rolls(pool * 2 if critical else pool, 6)
@@ -355,7 +356,7 @@ static func aftermath(m: Node, blow: Blow) -> void:
 		if told.get("deflected", 0) > 0 and blow.total == 0:
 			Monk.give_back(m, target, source, blow.ranged, blow.type)
 		Paladin.seal(m, source, target, blow.smite)
-		if told.has("doom") and target.in_fight():
+		if told.has("doom") and target.in_fight() and Footing.falls(m.combat, target.prone, target.steady_until, m.tick):
 			target.fall_out()
 			target.stands_at = 0
 		if source.kind == "warlock" and target.is_foe() and not target.in_fight():
@@ -368,6 +369,16 @@ static func aftermath(m: Node, blow: Blow) -> void:
 			Ranger.bind(m, source, target)
 		if blow.trick != "":
 			Powers.cunning_strike(m, source, target, blow.trick)
+
+
+## What a hit of a sword adds: the next attack of the target goes wrong. In the new way, where nearly every blow is a hit, one
+## body suffers it once in a while, whoever strikes.
+static func sap(m: Node, target: Actor) -> void:
+	if m.combat == Combat.NEW:
+		if HandRules.unsapped(target.sap_at, m.tick) != "":
+			return
+		target.sap_at = m.tick + HandRules.SAP_AGAIN
+	target.sapped_until = m.tick + C.SAP_TICKS
 
 
 ## An attack on a thing: the state of the attacker weighs as in a fight. arm: the key of

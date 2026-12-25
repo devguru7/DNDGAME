@@ -4,6 +4,7 @@ extends "res://tests/test_view.gd"
 
 const S := preload("res://core/situations.gd")
 const Deeds := preload("res://view/situations_view.gd")
+const HandRules := preload("res://core/hand.gd")
 
 
 func run(tree: SceneTree) -> void:
@@ -137,9 +138,22 @@ func _firm(sim: Node, seat: int) -> void:
 	var gift := func(more: Dictionary) -> String:
 		return _view._blood.key_line(_view._my_state().merged({"form": "", "attack_ready": 1090, "extra": 1150, "hands": 0, "blows": 0}, true).merged(more, true), 1000)
 	t.check("Снаряд (3.0 с)" in gift.call({"kin": "tiefling", "line": "infernal"}) and " с)" not in gift.call({"kin": "dragonborn", "line": "red"}), "the line of a gift: %s" % gift.call({"kin": "tiefling", "line": "infernal"}))
+	# Blows that throw down ask the same, and the sword says when it may spoil an attack again.
+	var foe := firm.merged({"prone": false, "steady": 1090, "sapped": 0, "sap_at": 0}, true)
+	var blows := [{"kind": "rogue", "trick": "trip"}, {"kind": "monk", "style": "topple"}, {"kind": "druid", "form": "wolf"}, {"kind": "warlock", "weapon": "blade", "pact": {"dooming": true}}]
+	var others := [{"kind": "rogue", "trick": "poison"}, {"kind": "monk", "style": "push"}, {"kind": "druid", "form": "bear"}, {"kind": "warlock", "weapon": "beam", "pact": {"dooming": true}}, {"kind": "wizard"}]
+	for mine: Dictionary in blows:
+		t.check(_view._firm(mine, foe, 1000) == "\nВраг крепко стоит: сбить можно через 3 с" and _view._firm(mine, foe, 1090) == "" and _view._firm(mine, foe.merged({"prone": true}, true), 1000) == "", "%s is told of a firm foe" % mine)
+	t.check(others.all(func(mine: Dictionary) -> bool: return _view._firm(mine, foe, 1000) == ""), "whose blow throws nobody down is not")
+	foe.merge({"steady": 0, "sap_at": 1090}, true)
+	for kind: String in ["fighter", "paladin"]:
+		t.check(_view._firm({"kind": kind}, foe, 1000) == "\n" + HandRules.unsapped(1090, 1000) and _view._firm({"kind": kind}, foe, 1090) == "" and _view._firm({"kind": kind}, foe.merged({"sapped": 1050}, true), 1000) == "", "%s: the sword: %s" % [kind, _view._firm({"kind": kind}, foe, 1000)])
+	t.check(_view._firm({"kind": "barbarian"}, foe, 1000) == "", "an axe spoils nothing")
 	sim.combat = "old"
 	t.rest(sim.actors[seat])
 	await _until(func() -> bool: return not _view._aiming.new_way())
+	foe["steady"] = 1090
+	t.check(blows.all(func(mine: Dictionary) -> bool: return _view._firm(mine, foe, 1000) == ""), "in the old way they throw down whoever stands")
 
 
 func _master(port: int) -> void:

@@ -2334,18 +2334,33 @@ func _about_shot(shot: Dictionary, here: Variant, tick: float) -> String:
 	return name + HandView.promise_shot(shot, foe, foe["ac"] if by is int else C.ROPE_AC if by == "rope" else C.BRACE_AC, tick)
 
 
-## For those who shove: why it may not be done now, or would not throw this foe down with Shift, on a line of its own.
-## That a foe lies is already said beside its name.
+## What the hero could do to this foe and may not now, each on a line of its own: why there is no shove, or neither Shift with
+## it nor the blow chosen would throw this one down, or the sword would not spoil its next attack. That a foe lies, or that
+## its attack is spoiled already, is said beside its name.
 func _firm(mine: Dictionary, foe: Dictionary, tick: float) -> String:
-	if Abilities.by_key(mine["kind"], 1) not in ["shove", "heave"]:
-		return ""
-	var spent := Turns.shoved(mine, tick)
-	if spent != "":
-		return "\n" + spent
-	if foe["prone"]:
-		return ""
-	var reason := Footing.holds(false, foe.get("steady", 0), tick)
-	return "" if reason == "" else "\n" + reason
+	var shoves: bool = Abilities.by_key(mine["kind"], 1) in ["shove", "heave"]
+	var spent := Turns.shoved(mine, tick) if shoves else ""
+	var reasons: Array[String] = [spent]
+	if spent == "" and not foe["prone"] and (shoves or _aiming.new_way() and _fells(mine)):
+		reasons.append(Footing.holds(false, foe.get("steady", 0), tick))
+	var arm := Arms.left(mine["kind"], mine.get("weapon", ""))
+	if arm != "" and Arms.masters(arm, "sap") and foe.get("sapped", 0) <= tick:
+		reasons.append(Hand.unsapped(foe.get("sap_at", 0), tick))
+	return "".join(reasons.map(func(reason: String) -> String: return "" if reason == "" else "\n" + reason))
+
+
+## Whether what this hero has chosen for the next blow would throw a foe down.
+static func _fells(mine: Dictionary) -> bool:
+	match str(mine["kind"]):
+		"rogue":
+			return mine["trick"] == "trip"
+		"monk":
+			return mine["style"] == "topple"
+		"druid":
+			return mine["form"] == "wolf"
+		"warlock":
+			return mine["pact"]["dooming"] and mine["weapon"] == "blade"
+	return false
 
 
 func _condition(state: Dictionary, tick: float) -> String:

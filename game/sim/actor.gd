@@ -65,6 +65,7 @@ var stroke := "thrust" # where it comes from, a key of STROKES in core/hand.gd
 var moment := 0 # the tick the player saw when they pressed: how the hands trembled then, see core/flight.gd
 var steady_until := 0 # just got up: no shove throws this one down, see core/footing.gd
 var sapped_until := 0
+var sap_at := 0 # when a sword may spoil its next attack again, in the new way: core/hand.gd
 var dying := false
 var stable := false
 var dead := false
@@ -658,6 +659,8 @@ func state() -> Dictionary:
 			out["dash_short"] = true
 	if steady_until > 0:
 		out["steady"] = steady_until
+	if sap_at > 0:
+		out["sap_at"] = sap_at
 	if kind == "wizard":
 		out.merge({"eyes": eyes_until, "pocket": pocket})
 	if kind == "paladin":

@@ -185,7 +185,7 @@ static func bite(m: Node, body: Actor, prey: Actor) -> void:
 	Tempo.spend_main(m, body, int(body.stats["interval"]))
 	var teeth: Array = body.stats["dice"]
 	if m.Blows.strike(m, body, prey, "Укус", teeth[0], teeth[1], teeth[2], false, {"type": "piercing"}) and prey.in_fight() and not prey.prone and prey.radius < 0.6 \
-			and (m.combat != Combat.NEW or Footing.holds(false, prey.steady_until, m.tick) == ""):
+			and Footing.falls(m.combat, false, prey.steady_until, m.tick):
 		prey.fall_out()
 		prey.stands_at = 0
 		m.emit("tripped", {"actor": body.id, "target": prey.id})

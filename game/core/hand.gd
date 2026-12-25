@@ -69,6 +69,11 @@ const BLOCK_LATE := 6
 ## Why a block would not help; the screen says it beforehand.
 const BLOCK_NOT := {"turn": "повернитесь к врагу", "prone": "лёжа не закрыться", "unseen": "врага не видно", "arrow": "стрелу держит только щит: уйдите с полосы", "wave": "этого не отбить: уйдите с полосы"}
 
+# --- a sword that spoils the next attack ----------------------------------------
+
+## Nearly every blow is a hit here, so one body has its attack spoiled by swords (the mastery "sap") once in so many ticks.
+const SAP_AGAIN := C.ROUND
+
 # --- a roll and a dash ---------------------------------------------------------
 
 ## A roll is the step aside of the old way, as far and as long. For so many seconds from the press whatever a foe does goes
@@ -399,6 +404,11 @@ static func no_dash(fresh: float, tick: float, dash: float) -> String:
 static func out_of_breath(fresh: float, tick: float, cost: int) -> String:
 	var wait := breathless(fresh, tick, cost)
 	return "" if wait == 0.0 else "Вы запыхались: ещё " + seconds(wait)
+
+
+## Why a sword will not spoil the next attack of this one, or "". again: the tick from which one may.
+static func unsapped(again: int, tick: float) -> String:
+	return "" if again <= tick else "Помеха ему от меча: снова через %d с" % ceili((again - tick) / C.TPS)
 
 
 ## Ticks as the player waits for them: never less than is left.

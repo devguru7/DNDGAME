@@ -4,6 +4,7 @@ extends RefCounted
 
 const C := preload("res://core/config.gd")
 const Arms := preload("res://core/arms.gd")
+const Footing := preload("res://core/footing.gd")
 const Rules := preload("res://core/rules.gd")
 const Stocks := preload("res://core/stocks.gd")
 const Actor := preload("res://sim/actor.gd")
@@ -159,7 +160,7 @@ static func _impose(m: Node, actor: Actor, foe: Actor) -> bool:
 		Tempo.delay_reaction(m, foe, C.ROUND)
 		m.emit("open_hand", {"actor": actor.id, "target": foe.id, "style": "addle", "saved": false})
 		return true
-	if actor.style == "topple" and foe.prone:
+	if actor.style == "topple" and (foe.prone or not Footing.falls(m.combat, false, foe.steady_until, m.tick)):
 		return true
 	var ability := "str" if actor.style == "push" else "dex"
 	var roll: Dictionary = m.Powers.save(m, foe, ability, C.MONK_DC)

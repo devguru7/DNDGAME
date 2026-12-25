@@ -5,6 +5,7 @@ extends RefCounted
 const C := preload("res://core/config.gd")
 const Rules := preload("res://core/rules.gd")
 const Forms := preload("res://core/forms.gd")
+const Footing := preload("res://core/footing.gd")
 const Landing := preload("res://core/landing.gd")
 const Reach := preload("res://core/reach.gd")
 const Map := preload("res://core/map.gd")
@@ -135,7 +136,8 @@ static func maul(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: Str
 			actor.claw_at = m.tick + int(beast["interval"])
 	else:
 		Tempo.spend_main(m, actor, int(beast["interval"]))
-	if hit == 1 and actor.form == "wolf" and target.in_fight() and not target.prone and target.radius < 0.6 and m.tick >= actor.trip_at:
+	if hit == 1 and actor.form == "wolf" and target.in_fight() and not target.prone and target.radius < 0.6 and m.tick >= actor.trip_at \
+			and Footing.falls(m.combat, false, target.steady_until, m.tick):
 		actor.trip_at = m.tick + C.TRIP_TICKS
 		target.fall_out()
 		target.stands_at = 0
