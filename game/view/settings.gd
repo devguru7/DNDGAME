@@ -29,15 +29,16 @@ const ACTIONS := {
 }
 ## What the same keys do in the new way of fighting (core/combat.gd) when they are held down: [the name, the action
 ## whose key it lies on until the player moves it]. A short press of that key is still its action. One key has
-## at most one of each, see bind().
-const HOLDS := {"dash": ["Рывок", "dodge"], "elude": ["Уклонение", "withdraw"], "swap": ["Другое плечо", "eyes"], "rule": ["Реакция: следующая настройка", "react"]}
+## at most one of each for one person, see bind().
+const HOLDS := {"dash": ["Рывок", "dodge"], "elude": ["Уклонение", "withdraw"], "swap": ["Другое плечо", "eyes"], "rule": ["Реакция: следующая настройка", "react"],
+	"fall_back": ["Мастер: враг отходит", "release"]}
 ## These need the going down and the letting go of their key for themselves: nothing else can be held on it.
 const WHOLE := ["forward", "back", "left", "right", "run", "skill1", "skill2", "skill3", "skill4", "book1", "book2", "book3", "book4", "gift", "item", "magic", "quick"]
 const OLD_ONLY := ["shoulder"] # in the new way it is held on another key
 const NEW_ONLY := ["withdraw", "quick"] # and all of HOLDS
 ## The master has no hero and a hero has no master's panel, so one of each may lie on one key: nobody has both. The other
 ## keys of a hero do not share theirs.
-const MASTERS := ["release", "director", "tools"]
+const MASTERS := ["release", "director", "tools", "fall_back"]
 const HEROS := ["withdraw", "elude"]
 const SPARE := [KEY_U, KEY_Y, KEY_J, KEY_L, KEY_P, KEY_K, KEY_7, KEY_8, KEY_9, KEY_0, KEY_F6, KEY_F7, KEY_F8, KEY_F9, KEY_F10]
 const FIXED := [KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_F3]
@@ -86,7 +87,7 @@ static func action_of(code: int, new_way := false, master := false) -> String:
 ## What it does held down, in the new way.
 static func hold_of(code: int, master := false) -> String:
 	for action: String in HOLDS:
-		if key(action) == code and not (master and action in HEROS):
+		if key(action) == code and action not in (HEROS if master else MASTERS):
 			return action
 	return ""
 
@@ -106,10 +107,14 @@ static func bind(action: String, code: int) -> bool:
 	if HOLDS.has(action):
 		if action_of(code, true) in WHOLE:
 			return false
-		var held := hold_of(code)
-		if held != "":
-			_apart[held] = old
-		_apart[action] = code
+		var held := _on(code).filter(func(other: String) -> bool: return HOLDS.has(other))
+		var moves: Array = [action]
+		if not held.all(func(other: String) -> bool: return apart(action, other)): # with whatever else is held on it, or the two that change places would meet a third
+			moves = _on(old).filter(func(other: String) -> bool: return HOLDS.has(other))
+			for other: String in held:
+				_apart[other] = old
+		for other: String in moves:
+			_apart[other] = code
 		return true
 	if code == old:
 		return true
@@ -206,7 +211,7 @@ static func _restore_keys(file: ConfigFile) -> void:
 
 ## Whether two things are held on one key, or one on a key that is needed whole: only a damaged file says so.
 static func _crowded() -> bool:
-	return HOLDS.keys().any(func(held: String) -> bool: return action_of(key(held), true) in WHOLE or hold_of(key(held)) != held)
+	return HOLDS.keys().any(func(held: String) -> bool: return action_of(key(held), true) in WHOLE or hold_of(key(held), held in MASTERS) != held)
 
 
 static func store() -> void:

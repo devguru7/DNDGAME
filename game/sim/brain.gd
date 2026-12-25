@@ -10,6 +10,7 @@ const Actor := preload("res://sim/actor.gd")
 const Tempo := preload("res://sim/tempo.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Shelter := preload("res://sim/shelter.gd")
+const Stance := preload("res://sim/stance.gd")
 const Senses := preload("res://sim/senses.gd")
 
 var target_id := 0
@@ -35,6 +36,9 @@ var noticed_at := 0
 var gaze := 0.0 # the side it watches on its post
 var sore_at := 0 # who has wounded it last,
 var sore_until := 0 # and until when it is angry with this one
+# And for sim/stance.gd.
+var withdraw_at := 0 # not sooner may it back away again
+var backs_from := 0 # whom it keeps its face to meanwhile
 
 var _path := PackedVector3Array()
 var _path_goal := Vector3.INF
@@ -245,6 +249,8 @@ func think(match_node: Node, body: Actor, tick: int) -> void:
 		target_id = 0
 		if body.flat_distance(retreat_to) > 0.5:
 			steer(match_node, body, retreat_to, tick)
+			if not persuaded:
+				_back_off(match_node, body)
 		return
 	# A dreaming colleague is worth an action, unless a hero stands closer.
 	var dreamer: Actor = match_node.Bard.dreamer_beside(match_node, body, 6.0)
@@ -268,6 +274,23 @@ func think(match_node: Node, body: Actor, tick: int) -> void:
 			_guard(match_node, body, target, tick)
 	if target == null and body.wish == Vector3.ZERO and Senses.leads(match_node):
 		Senses.stands(match_node, body)
+
+
+## On its way out of somebody's reach: pays for going without a blow after it, when it may, and keeps its face to him. Whether
+## it has begun just now.
+func _back_off(match_node: Node, body: Actor) -> bool:
+	if not Senses.leads(match_node):
+		return false
+	var from := Stance.presses(match_node, body) if body.wish != Vector3.ZERO and withdraw_at <= match_node.tick else null
+	var begun := from != null and Stance.withdraw(match_node, body) == ""
+	if begun:
+		backs_from = from.id
+	var foe: Actor = match_node.actors.get(backs_from)
+	if Stance.backs(match_node, body):
+		intent = "отходит спиной вперёд"
+		if foe != null and foe.in_fight() and foe.hidden == 0:
+			body.face_towards(foe.position)
+	return begun
 
 
 ## Whether it begins its ordinary blow from here.
@@ -336,8 +359,9 @@ func _walk(match_node: Node, body: Actor, goal: Vector3, tick: int, idle_there: 
 
 
 ## A spot with a view of the focus, about as far as this shooter likes, not already taken by a colleague. behind: the target a
-## wall of wind stands before: only a place to shoot from past it will do then, the ends of that wall too.
-func choose_post(match_node: Node, body: Actor, focus: Vector3, behind: Actor = null) -> Vector3:
+## wall of wind stands before: only a place to shoot from past it will do then, the ends of that wall too. away: nor one that is
+## nearer to the focus than to this shooter: it would have to go past him.
+func choose_post(match_node: Node, body: Actor, focus: Vector3, behind: Actor = null, away := false) -> Vector3:
 	var best := body.position
 	var best_score := -INF
 	var liked: float = body.move("attack")["stand"][0]
@@ -346,6 +370,8 @@ func choose_post(match_node: Node, body: Actor, focus: Vector3, behind: Actor = 
 		if not match_node.line_clear(spot + Vector3(0, 1.5, 0), focus + Vector3(0, 1.5, 0)) or match_node.Threats.post_taken(match_node, body.id, spot) or match_node.Grimoire.harmful(match_node, spot):
 			continue
 		var distance := Vector2(spot.x - focus.x, spot.z - focus.z).length()
+		if away and distance < body.flat_distance(spot):
+			continue
 		if behind != null and (distance < bounds[0] or distance > bounds[1] or _blown(match_node, body, spot, behind)):
 			continue
 		var score := -absf(distance - liked) - body.flat_distance(spot) * 0.3
@@ -367,9 +393,11 @@ func _lookout(match_node: Node, body: Actor, target: Actor, tick: int) -> void:
 			return
 		if blown or distance < move["decide"][0] or distance > move["stand"][1]:
 			if not post.is_finite() or body.flat_distance(post) < 0.5 or tick % 30 == 0:
-				post = choose_post(match_node, body, target.position, target if blown else null)
+				post = _next_post(match_node, body, target, blown)
 			intent = "меняет позицию" if not blown else "обходит ветер" if post != body.position else "ждёт, пока стихнет ветер"
 			_walk(match_node, body, post, tick, false)
+			if _back_off(match_node, body):
+				post = _next_post(match_node, body, target, blown)
 			return
 		intent = "выжидает выстрел"
 	elif tick < search_until:
@@ -381,6 +409,12 @@ func _lookout(match_node: Node, body: Actor, target: Actor, tick: int) -> void:
 		post = Vector3.INF
 		intent = "возвращается на пост"
 		_walk(match_node, body, home, tick, true)
+
+
+func _next_post(match_node: Node, body: Actor, target: Actor, blown: bool) -> Vector3:
+	var behind: Actor = target if blown else null
+	var spot := choose_post(match_node, body, target.position, behind, Stance.backs(match_node, body))
+	return spot if spot != body.position or not Stance.backs(match_node, body) else choose_post(match_node, body, target.position, behind)
 
 
 func _keeper(match_node: Node, body: Actor, target: Actor, tick: int) -> void:

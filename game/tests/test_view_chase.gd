@@ -26,6 +26,7 @@ func run(tree: SceneTree) -> void:
 	await _in_its_moment(hero)
 	await _let_go(hero)
 	await _with_a_rule(hero)
+	await _backs_away(hero)
 	await _leave()
 	_server.queue_free()
 	_main.free()
@@ -123,4 +124,31 @@ func _with_a_rule(hero: Node) -> void:
 	t.check(told.size() == 1 and told[0]["data"].has("chance"), "struck by itself: %s" % [told])
 	t.check("сила удара %d%%" % told[0]["data"]["chance"] in "\n".join(_view._hud._lines), "and the journal says how strongly")
 	hero.asks = true
+	t.groups_done += 1
+
+
+## The guard has paid for its way out: the screen says so over its head, and there is no question.
+func _backs_away(hero: Node) -> void:
+	var sim: Node = _server.sim
+	var figure: Node = _view.figures[GUARD]
+	hero.asks = true
+	hero.reaction_ready_at = 0
+	sim.brains[GUARD] = preload("res://sim/brain.gd").new()
+	sim.actors[GUARD].attack_ready_at = 0
+	sim.actors[GUARD].wish = Vector3.ZERO
+	_put(hero.id, Vector3(-1, 0, 6), Vector3(5, 0, 6))
+	_put(GUARD, Vector3(0.5, 0, 6), Vector3(-1, 0, 6))
+	await _frames(6)
+	t.check(not figure.backs and (figure._senses == null or not figure._senses.visible), "nothing over it before")
+	t.check(sim.command(GUARD, "withdraw", {}) == "", "it may")
+	t.check(await _until(func() -> bool: return figure.backs and figure._senses.visible and figure._senses.text == "отходит: вслед не ударить", 60), "said over its head")
+	var asked := false
+	for i in 30:
+		sim.set_input(GUARD, Vector2(1, 0), PI / 2, false)
+		await _frames(2)
+		asked = asked or _question().visible
+	t.check(not asked and sim.replies.is_empty() and sim.actors[GUARD].position.x > 2.5, "it is away and nobody was asked: %s" % sim.actors[GUARD].position)
+	t.check("отходит: 3 с вслед не ударят" in "\n".join(_view._hud._lines), "and the journal")
+	t.check(await _until(func() -> bool: return not figure.backs and not figure._senses.visible, 240), "until it is over")
+	sim.brains.clear()
 	t.groups_done += 1

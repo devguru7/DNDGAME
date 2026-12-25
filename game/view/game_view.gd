@@ -318,6 +318,7 @@ func _on_snapshot(snap: Dictionary) -> void:
 				_yaw = state["yaw"]
 		figures[id].glowing = state.get("lit", 0) > snap["tick"]
 		figures[id].calm = maxi(state.get("patient", 0), state.get("eluding", 0)) > snap["tick"] or state.get("shelter", "soon") != "soon"
+		figures[id].backs = C.MONSTERS.has(state["kind"]) and state["disengage"] > snap["tick"]
 		figures[id].hunted = not master and client.seat in state.get("marked", [])
 		var cursers: Array = state.get("cursed", [])
 		figures[id].cursed_own = not master and client.seat in cursers
@@ -645,7 +646,8 @@ func _on_event(event: Dictionary) -> void:
 			_hud.add_log("%s: рывок на %s" % [_who(actor), Clock.HALF_ROUND])
 		"withdraw":
 			_hud.add_log("%s отходит: %s вслед не ударят" % [_who(actor), Clock.HALF_ROUND])
-			_float_text(actor, "отход", Wind.AIR)
+			if not (figures.has(actor) and C.MONSTERS.has(figures[actor].kind)): # a foe has it over its name, see sense_mark.gd
+				_float_text(actor, "отход", Wind.AIR)
 		"elude":
 			_hud.add_log("%s уклоняется: %s по нему бьют с помехой" % [_who(actor), Clock.ROUND])
 			_float_text(actor, "уклонение", Wind.AIR)
@@ -2213,6 +2215,8 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 				abilities = "ЛКМ якорь · %s волна · %s вернуть ИИ" % [Settings.key_name("skill1"), Settings.key_name("release")]
 				var will := Boss.will_words(snap["combat"], "keeper", state.get("will_used", 0))
 				abilities += "" if will == "" else " · " + will
+			if _aiming.new_way():
+				abilities += " · %s%s отход" % ["держать " if Settings.key("fall_back") == Settings.key("release") else "", Settings.key_name("fall_back")]
 	elif not state.is_empty():
 		mine = "%s · КД %d\n%d / %d HP%s%s" % [state["title"], state["ac"], state["hp"], state["max_hp"],
 			" +%d врем." % state["temp_hp"] if state["temp_hp"] > 0 else "", _resources(state, tick)]

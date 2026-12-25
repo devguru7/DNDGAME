@@ -54,6 +54,7 @@ var focus := false # aiming or preparing a spell
 var busy := false # hands at a lock, a mirror or a rope
 var _leg_out := false
 var calm := false # Patient Defense: waiting for the blow
+var backs := false # a foe on its way out of reach: there will be no blow after it
 var glowing := false # marked by a starry wisp
 var hunted := false # carries the player's own mark, not just somebody's
 
@@ -407,11 +408,11 @@ func apply(state: Dictionary) -> void:
 	_label.text = "" if own else "%s\n%d/%d HP%s" % [state["name"], state["hp"], state["max_hp"], status]
 	if kind == "familiar" and not own and state["hp"] == state["max_hp"] and status == "": # nobody counts the feathers of a whole bird
 		_label.text = state["name"]
-	_show_senses(state.get("senses", ""))
+	_show_senses("backs" if backs else state.get("senses", ""))
 	_label.modulate = Color(OPEN, 1.0) if open else Color(1.0, 0.72, 0.5) if C.MONSTERS.has(kind) else Color(0.85, 0.95, 1.0)
 
 
-## What a foe knows of the heroes, over its name: a word of view/sense_mark.gd or "".
+## What a foe knows of the heroes, or that it backs away, over its name: a word of view/sense_mark.gd or "".
 func _show_senses(senses: String) -> void:
 	if senses != "" and _senses == null:
 		_senses = SenseMark.new()
@@ -978,7 +979,7 @@ func _process(delta: float) -> void:
 		hold = "two"
 	elif kind == "barbarian" and not _first_person:
 		hold = "haft"
-	elif calm:
+	elif calm or backs:
 		hold = "calm"
 	elif data.get("hidden", false) and (kind in ["rogue", "ranger"] or form != ""):
 		hold = "sneak"

@@ -30,9 +30,9 @@ static func recover(body: Node3D, tick: int) -> void:
 		body.winded = HandRules.winded(body.fresh_at, tick - 1, body.winded)
 
 
-## Whether the run key does anything in this tick.
+## Whether the run key does anything in this tick. A foe that withdraws, which is only in the new way, goes backwards and at a walk.
 static func runs(body: Node3D, tick: int) -> bool:
-	return body.running and (body.gait != HARD or HandRules.run_left(body.fresh_at, tick - 1, body.winded, body.dash_until) == 0.0)
+	return body.running and not (body.gait == EVER and body.is_foe() and body.disengage_until > tick) and (body.gait != HARD or HandRules.run_left(body.fresh_at, tick - 1, body.winded, body.dash_until) == 0.0)
 
 
 ## The pace of a run and of a dash, in walks of this body.

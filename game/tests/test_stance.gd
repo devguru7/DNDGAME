@@ -257,7 +257,8 @@ func _refused(sim: Match) -> void:
 		var guard: Actor = sim.actors[GUARD]
 		_alone(sim, 1)
 		sim.gm_body = GUARD
-		t.check(sim.command(GUARD, kind, {}) == "Это могут герои" and guard.disengage_until == 0 and guard.eluding_until == 0 and guard.attack_ready_at == 0, "%s: not for a foe" % kind)
+		if kind == "elude": # the way out it has: test_backing.gd
+			t.check(sim.command(GUARD, kind, {}) == "Это могут герои" and guard.disengage_until == 0 and guard.eluding_until == 0 and guard.attack_ready_at == 0, "%s: not for a foe" % kind)
 		sim.gm_body = 0
 
 

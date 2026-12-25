@@ -144,6 +144,8 @@ const STEP_MOST := 0.7
 ## (C.CUNNING_TICKS). See sim/stance.gd.
 const STANCE_PAUSE := C.ROUND
 const ELUDE_TICKS := C.ROUND
+## A foe withdraws too, at a walk, but not again for so long: two of them would back away for ever.
+const WITHDRAW_AGAIN := 2 * C.ROUND
 
 # --- a boss is thrown down -------------------------------------------------------
 

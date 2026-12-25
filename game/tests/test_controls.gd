@@ -36,6 +36,8 @@ const PRESSES := [
 ## What is held down in the new way of fighting: [the action, as above, the key it is on, how long it takes,
 ## what the short press of that key has sent by then, without waiting, what it sends when it is let go sooner].
 const HOLDS := [["rule", ["react", {}], KEY_R, Hand.RULE_AFTER, [], []], ["swap", "shoulder", KEY_V, Hand.HOLD_AFTER, [], []], ["dash", ["dash", {}], KEY_SPACE, Hand.DASH_AFTER, ["dodge"], []], ["elude", ["elude", {}], KEY_X, Hand.HOLD_AFTER, [], ["withdraw"]]]
+## The same of the master with a foe in his hands.
+const HIS_HOLDS := [["fall_back", ["withdraw", {}], KEY_X, Hand.HOLD_AFTER, [], ["release"]]]
 ## What waits until the menu is closed, and what waits for the start.
 const UNDER_MENU_NOT := ["quick", "skill1", "skill2", "skill3", "skill4", "book1", "book2", "book3", "book4", "gift", "item", "potion", "grip", "dodge", "use", "force", "mercy", "react", "reserve", "drop", "withdraw",
 	"propose", "chat", "magic", "bag", "book", "outfit"]
@@ -138,7 +140,7 @@ func _table() -> void:
 		t.check(n == 0 or not numbers.has(deed["n"]), "%s: a number of its own" % action)
 		numbers[deed.get("n", action)] = true
 		t.check(not deed.has("first") or takes.get(deed["first"], -1) == 0, "%s: what is asked first is there" % action)
-		t.check(PRESSES.any(func(row: Array) -> bool: return row[1] == action) or HOLDS.any(func(row: Array) -> bool: return row[0] == action), "%s: is pressed below" % action)
+		t.check(PRESSES.any(func(row: Array) -> bool: return row[1] == action) or (HOLDS + HIS_HOLDS).any(func(row: Array) -> bool: return row[0] == action), "%s: is pressed below" % action)
 	for action: String in Settings.ACTIONS:
 		t.check((action in Settings.WHOLE) == (action in Controls.STEERING or Controls.DEEDS[action].has("up")), "%s: whether its key is needed whole" % action)
 	for action: String in Settings.HOLDS:
@@ -252,7 +254,7 @@ func _layouts() -> void:
 		Settings.bind(case[0], case[1])
 		t.check([Settings.key("withdraw"), Settings.key("elude"), Settings.key("release")] == case.slice(2) and Settings.key("director") == KEY_M and _clash() == "", "%s to %s: %s, %s, %s; %s" % [case[0], OS.get_keycode_string(case[1]), Settings.key_name("withdraw"), Settings.key_name("elude"), Settings.key_name("release"), _clash()])
 		Settings.reset_keys()
-	t.check(Settings.action_of(KEY_X) == "release" and Settings.action_of(KEY_X, true) == "withdraw" and Settings.action_of(KEY_X, true, true) == "release" and Settings.hold_of(KEY_X) == "elude" and Settings.hold_of(KEY_X, true) == "", "X: the way out for a hero, the reins for the master, who has nothing to hold on it")
+	t.check(Settings.action_of(KEY_X) == "release" and Settings.action_of(KEY_X, true) == "withdraw" and Settings.action_of(KEY_X, true, true) == "release" and Settings.hold_of(KEY_X) == "elude" and Settings.hold_of(KEY_X, true) == "fall_back", "X: the way out for a hero, the reins for the master, who holds it for the way out of a foe")
 	Settings.bind("potion", KEY_X)
 	t.check(Settings.key("potion") == KEY_X and Settings.key("withdraw") == KEY_5 and Settings.key("release") == KEY_5 and _clash() == "", "a third thing takes the key of both: %s" % _clash())
 	Settings.reset_keys()
@@ -451,13 +453,9 @@ func _presses(who: String) -> void:
 	t.groups_done += 1
 
 
-## In the new way a key does one thing let go at once and another held down, on the usual key and on the player's own.
-func _holds() -> void:
-	_sim.phase = "running"
-	_show()
-	var side := _view._shoulder
-	t.check(_names(_tap(KEY_Q)) == ["skill"] and _names(_hold(KEY_Q, 1.0)) == ["skill"] and _view._shoulder == side, "the other shoulder is not on Q, nothing is held there")
-	for row: Array in HOLDS:
+## Rows of HOLDS: on the usual key and on the player's own, let go too early and not.
+func _held(rows: Array) -> void:
+	for row: Array in rows:
 		for own: bool in [false, true]:
 			if own:
 				Settings.bind(row[0], KEY_F9)
@@ -480,6 +478,15 @@ func _holds() -> void:
 					t.check(_names(said) == at_once + [row[1][0]] and changed.is_empty(), what)
 				_tidy()
 		Settings.reset_keys()
+
+
+## In the new way a key does one thing let go at once and another held down, on the usual key and on the player's own.
+func _holds() -> void:
+	_sim.phase = "running"
+	_show()
+	var side := _view._shoulder
+	t.check(_names(_tap(KEY_Q)) == ["skill"] and _names(_hold(KEY_Q, 1.0)) == ["skill"] and _view._shoulder == side, "the other shoulder is not on Q, nothing is held there")
+	_held(HOLDS)
 	# How it goes on, and what stops it.
 	var eyes := _view._first
 	side = _view._shoulder
@@ -578,8 +585,8 @@ func _roll() -> void:
 	t.groups_done += 1
 
 
-## The key of the master is a hero's too, and does not wait for a second gesture nobody has here; nor does a key where a player has
-## put something of their own.
+## The key of the master is a hero's too. Let go at once it gives the foe back, held down the foe backs away; what a hero holds on it is not
+## asked here, wherever it lies. The key of a panel does not wait for a second gesture nobody has here.
 func _his_own() -> void:
 	_sim.combat = Combat.NEW
 	_show()
@@ -588,15 +595,28 @@ func _his_own() -> void:
 			Settings.bind("elude", KEY_M)
 		_client.said = []
 		_key(KEY_X, true)
-		t.check(_names(_client.said) == ["release"], "the reins, as the key goes down: %s" % [_client.said])
-		_view._process(1.0)
+		t.check(_client.said.is_empty(), "not yet known which: %s" % [_client.said])
 		_key(KEY_X, false)
+		t.check(_names(_client.said) == ["release"], "the reins, as the key is let go: %s" % [_client.said])
+		_view._process(1.0)
 		t.check(_client.said.size() == 1, "and nothing more: %s" % [_client.said])
 		_key(KEY_M, true)
 		t.check(_view._hud._director.visible, "the panel too")
 		_key(KEY_M, false)
 		_tidy()
 		t.check(_tap(KEY_Q).is_empty(), "a foe has no bonus action of a class")
+	Settings.reset_keys()
+	_held(HIS_HOLDS)
+	_show()
+	_frame()
+	t.check("держать X отход" in _view._hud._abilities.text, "the line of the keys: %s" % _view._hud._abilities.text)
+	# The two of one key change places with a third thing held together.
+	t.check(Settings.bind("elude", KEY_V) and [Settings.key("elude"), Settings.key("fall_back"), Settings.key("swap")] == [KEY_V, KEY_V, KEY_X] and _clash() == "", "to the key of the shoulder: %s" % _clash())
+	Settings.reset_keys()
+	t.check(Settings.bind("fall_back", KEY_F9) and Settings.key("elude") == KEY_X and Settings.hold_of(KEY_X, true) == "" and _clash() == "", "alone: %s" % _clash())
+	Settings.store()
+	Settings.restore()
+	t.check(Settings.key("fall_back") == KEY_F9 and Settings.key("elude") == KEY_X and _clash() == "", "and after a restart: %s" % _clash())
 	Settings.reset_keys()
 	_sim.combat = Combat.OLD
 	_show()

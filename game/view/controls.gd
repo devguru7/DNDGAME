@@ -50,6 +50,7 @@ const DEEDS := {
 	"eyes": {"when": "any", "down": "eyes"}, "shoulder": {"when": "any", "down": "shoulder"}, "swap": {"when": "any", "down": "shoulder"},
 	"sheet": {"when": "any", "down": "sheet"}, "outfit": {"when": "any", "down": "outfit"}, "chat": {"when": "free", "down": "chat"},
 	"release": {"when": "master", "down": "release"}, "director": {"when": "master", "down": "director"}, "tools": {"when": "master", "down": "tools"},
+	"fall_back": {"when": "master", "down": "fall_back"},
 }
 const STEERING := ["forward", "back", "left", "right", "run"]
 ## Keys nobody can change, the same as Settings.FIXED.
@@ -644,6 +645,12 @@ func chat() -> void:
 func release() -> void:
 	if view._body_id != 0:
 		view.client.send_command("release")
+
+
+## The foe in the master's hands backs away, as a hero does on the same key.
+func fall_back() -> void:
+	if view._body_id != 0:
+		view.client.send_command("withdraw")
 
 
 func director() -> void:
