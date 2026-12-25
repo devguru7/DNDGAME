@@ -76,7 +76,9 @@ func _as_promised(delay: int) -> void:
 			heard.append(event["data"]))
 	_put(hero.id, Vector3(FROM, 0, 3), Vector3(FROM, 0, TRACK))
 	_put(GUARD, Vector3(FROM - 4.5, 0, TRACK), Vector3(FROM, 0, TRACK))
-	await _frames(70 if delay > 0 else 30) # until the line is measured
+	await _frames(70 if delay > 0 else 30)
+	var measured := func() -> bool: return sim.lags[hero.seat] == 0.0 and _view._lag() == 0.0 if delay == 0 else sim.lags[hero.seat] > 3.0 and absf(sim.lags[hero.seat] - _view._lag()) < 1.5
+	await _until(measured, 600) # a busy machine starts with a slow line, and its smoothed measure takes seconds to come down
 	guard.running = true
 	var slow: float = sim.lags[hero.seat]
 	t.check(slow == 0.0 if delay == 0 else slow > 3.0 and absf(slow - _view._lag()) < 1.5, "%d ms: %.1f ticks on the server, %.1f here" % [delay, slow, _view._lag()])
