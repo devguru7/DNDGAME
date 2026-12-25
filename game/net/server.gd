@@ -23,6 +23,7 @@ const BAD_CODES := 5
 const BAD_CODE_MSEC := 60000
 const SILENT_MSEC := 2000
 const SILENT_TICKS := 2 * C.TPS # the same on the clock of the server: a hitch of its own is nobody's silence
+const WRITES_TICKS := C.TPS / 2 # a player writes for so long after the last packet that says so
 const SAVE_SLOTS := ["manual", "auto"] # the master's own, and the one the server keeps by itself
 const AUTOSAVE_TICKS := 60 * C.TPS
 const MASTER_KINDS := ["start", "pause", "take", "release", "order", "release_cargo", "replay", "lobby",
@@ -245,6 +246,7 @@ func _physics_process(_delta: float) -> void:
 	_feed_inputs()
 	sim.attended = _seats.has(GM_SEAT) and _seats[GM_SEAT]["peer"] != null
 	sim.away = _away()
+	sim.writing = _seats.keys().filter(func(seat: int) -> bool: return seat != GM_SEAT and _clock <= int(_seats[seat].get("writes", 0)))
 	sim.step()
 	if sim.phase == "running" and not sim.paused:
 		_unsaved += 1
@@ -311,6 +313,7 @@ func _lose(peer: ENetPacketPeer) -> void:
 	record["lost"] = Time.get_ticks_msec()
 	record["ready"] = false
 	record["inputs"].clear()
+	record["writes"] = 0
 	if seat == GM_SEAT:
 		if sim.gm_body != 0:
 			sim.game_master("release", {})
@@ -510,6 +513,7 @@ func _input_message(seat: int, message: Dictionary) -> void:
 			continue
 		record["seq"] = item[0]
 		record["inputs"].add(item)
+		record["writes"] = _clock + WRITES_TICKS if message.get("writes") is bool and message["writes"] else 0 # an older packet that comes late has no new step
 
 
 ## One input per tick, so the sender's prediction and the server agree step for step.

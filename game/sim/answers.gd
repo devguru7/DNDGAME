@@ -28,9 +28,9 @@ static func choose(hero: Actor, mode: String) -> String:
 	return ""
 
 
-## Whether there is a player to answer for this one. Whoever is away is answered for by the setting.
+## Whether there is a player to answer for this one. Whoever is away, or has both hands on the letters, is answered for by the setting.
 static func asks(m: Node, hero: Actor) -> bool:
-	return m.combat == Combat.NEW and hero.is_hero() and hero.asks and hero.seat not in m.away
+	return m.combat == Combat.NEW and hero.is_hero() and hero.asks and hero.seat not in m.away and hero.seat not in m.writing
 
 
 ## Whether it is the player who decides about this answer now: while a blow of a foe lands, and not about what goes by itself;

@@ -21,6 +21,7 @@ var look := "" # the outfit asked for when joining
 var origin := "" # the species asked for, "elf:wood"
 var guise := "" # face, hair and colours asked for, see core/guise.gd
 var bio := ""
+var writing := false # words to the table or the master: every packet of steps says it again, so none that is lost matters
 var faces: Dictionary = {} # seat -> {"guise", "bio"}: sent once, not with every snapshot
 var _net := Transport.new()
 var _peer: ENetPacketPeer
@@ -211,5 +212,8 @@ func send_input(move: Vector2, yaw: float, running: bool) -> int:
 	_recent.append([_seq, move, yaw, running])
 	if _recent.size() > 3:
 		_recent.pop_front()
-	_net.send(_peer, {"t": "input", "epoch": _epoch, "ctl": snap["ctl"], "list": _recent}, false)
+	var message := {"t": "input", "epoch": _epoch, "ctl": snap["ctl"], "list": _recent}
+	if writing:
+		message["writes"] = true
+	_net.send(_peer, message, false)
 	return _seq

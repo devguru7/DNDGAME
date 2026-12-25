@@ -153,6 +153,9 @@ const BACK_TICKS := 3 * C.TPS
 ## Gone again sooner than this after coming back: foes go on seeing the hero for so long. Else one could go and come by turns.
 const BACK_AGAIN := 30 * C.TPS
 const FORGET_TICKS := 6 * C.TPS
+## Whoever writes in the chat or to the master and stands still eludes from so long after on: longer than a foe raises its arm for
+## a plain blow, so it is no answer to one. It costs what Dodge costs: only while the action is there and is not used.
+const WORDS_AFTER := C.TPS
 
 # --- a reaction is asked for ----------------------------------------------------
 

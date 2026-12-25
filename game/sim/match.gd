@@ -107,6 +107,7 @@ var replies: Array = [] # and what a wound may be answered with
 var next_ask := 1
 var landing := {} # what has been answered to the blow that lands just now
 var away: Array = [] # seats whose player is not at the table; the server says so
+var writing: Array = [] # seats whose player is writing words just now, the server says so too
 var sheltered := {} # seat -> since when nobody plays this hero, see sim/shelter.gd
 var lags := {} # seat -> how slow the line of its player is, in ticks, 0 when it is not; the server says so too, see sim/lag.gd
 var kept := 0 # and for how many ticks it has kept the command that is carried out now
@@ -1602,8 +1603,9 @@ func bodies() -> Array[Dictionary]:
 		entry["blessed"] = Powers.blessed(self, actor)
 		entry["aura"] = Paladin.aura(self, actor)
 		entry["shone"] = Paladin.shone(self, actor)
-		if Shelter.covers(self, actor):
-			entry["shelter"] = Shelter.why(self, actor)
+		var shelter := Shelter.told(self, actor)
+		if shelter != "":
+			entry["shelter"] = shelter
 		if actor.stats.has("gear"):
 			entry["worn"] = actor.stats["gear"]["worn"]
 		entry["marked"] = Ranger.hunters(self, actor)

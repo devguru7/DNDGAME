@@ -1,7 +1,7 @@
 extends "res://tests/test_heroes.gd"
-## The new way of fighting, a hero nobody plays: whoever has lost the line eludes, foes pass by and look for somebody else, a table
+## The new way of fighting, a hero nobody plays. Whoever has lost the line eludes, foes pass by and look for somebody else, a table
 ## without players neither wins nor loses. It is no way to hide: nothing is struck from there, whoever comes back is seen at once, and
-## whoever goes and comes by turns is seen all the time. In the old way there is none of it.
+## whoever goes and comes by turns is seen all the time. Whoever writes in the chat eludes as well, at the price of Dodge. In the old way there is none of it.
 
 const Combat := preload("res://core/combat.gd")
 const Hand := preload("res://core/hand.gd")
@@ -33,6 +33,9 @@ func run(tree: SceneTree) -> void:
 	await _through_a_file()
 	await _old()
 	await _over_a_line()
+	await _writes()
+	await _worth_no_lie()
+	await _said_by_packets()
 
 
 ## A fight in the yard, the guard beside the first hero and with its wits about it, everybody able to stand a lot.
@@ -114,7 +117,7 @@ func _weighed() -> void:
 	t.check(not Stance.eludes(sim, hero), "held fast, nobody eludes")
 	hero.ailments.clear()
 	t.check(sim.bodies()[0]["shelter"] == "gone" and not sim.bodies()[1].has("shelter"), "and the screens are told")
-	for word: String in ["gone", "back"]:
+	for word: String in ["gone", "back", "words", "soon"]:
 		t.check(View.SHELTERS.has(word), "in words: " + word)
 	_done(sim)
 	t.groups_done += 1
@@ -225,6 +228,7 @@ func _lets_go() -> void:
 	hero.next_death_save = sim.tick + 10
 	hero.fall_out()
 	sim.away = [1]
+	_dice(sim, [7, 7]) # and not a 20
 	t.check(_of(_steps(sim, 20), "death_save").size() == 1 and hero.prone and not Stance.eludes(sim, hero), "whoever is dying is not saved by it")
 	_done(sim)
 	t.groups_done += 1
@@ -395,6 +399,147 @@ func _over_a_line() -> void:
 	for client: Node in clients + [back]:
 		client.leave()
 		client.queue_free()
+	server.queue_free()
+	await t.process_frame
+	t.groups_done += 1
+
+
+## The first hero writes and stands; foes choose it, the blow is that of one who eludes, and nobody is asked for R.
+func _writes() -> void:
+	var sim := await _fight(["wizard", "fighter"])
+	var hero: Actor = sim.actors[1]
+	var guard: Actor = sim.actors[GUARD]
+	hero.asks = true
+	hero.react = "first"
+	var plain := Unaimed.foreseen(sim, guard, hero, false)
+	guard.attack_ready_at = sim.tick + Hand.WORDS_AFTER + 10
+	sim.writing = [1]
+	_steps(sim, 1)
+	t.check(Shelter.told(sim, hero) == "soon" and not Stance.eludes(sim, hero), "not at once")
+	_steps(sim, Hand.WORDS_AFTER - 1)
+	t.check(Shelter.why(sim, hero) == "" and Hand.WORDS_AFTER > Hand.windup(guard.move("attack")), "nor within the time an arm is raised")
+	_steps(sim, 1)
+	t.check(Shelter.why(sim, hero) == "words" and is_equal_approx(Unaimed.foreseen(sim, guard, hero, false), plain * plain), "then as with Dodge")
+	t.check(sim.brains[GUARD].target_id == 1, "and is chosen as anybody")
+	hero.slots = [4, 3, 2]
+	hero.reaction_ready_at = 0
+	var seen := _steps(sim, 90)
+	var blows := _of(seen, "attack")
+	t.check(not blows.is_empty() and blows.all(func(event: Dictionary) -> bool: return event["data"]["target"] == 1 and event["data"]["dis"]), "struck at with disadvantage: %d" % blows.size())
+	t.check(sim.held.is_empty() and sim.snapshot(false, 1)["ask"].is_empty() and hero.slots[0] == 3 and _of(seen, "reaction").size() == 1, "nobody is asked, the rule of the class answers: %s, %d slots" % [_of(seen, "reaction"), hero.slots[0]])
+	sim.writing = []
+	_steps(sim, 1)
+	t.check(Shelter.told(sim, hero) == "" and not Stance.eludes(sim, hero) and sim.sheltered.is_empty(), "closed: over at once")
+	hero.reaction_ready_at = 0
+	hero.shield_until = 0
+	seen = []
+	for i in 90:
+		seen.append_array(_steps(sim, 1))
+		if not sim.held.is_empty():
+			break
+	t.check(sim.held.size() == 1 and not sim.snapshot(false, 1)["ask"].is_empty(), "and asked again")
+	sim.writing = [1]
+	seen = _steps(sim, 2)
+	t.check(sim.held.is_empty() and _of(seen, "attack").size() == 1, "begun to write in the middle of it: the blow waits no longer")
+	_done(sim)
+	t.groups_done += 1
+
+
+## A client may say it all the time. What it does ends it, what it has spent keeps it away: never both a deed and the shelter.
+func _worth_no_lie() -> void:
+	var sim := await _fight(["fighter", "rogue"])
+	sim.brains.clear()
+	var hero: Actor = sim.actors[1]
+	sim.writing = [1, 2]
+	var fresh := func() -> void:
+		_put(sim, 1, FREE)
+		_ready_again(hero)
+		hero.potions = 3
+		hero.hp = 100
+		hero.channel_until = 0
+		_steps(sim, Hand.WORDS_AFTER + 10) # a step held before it lasts for eight ticks
+		t.check(Shelter.why(sim, hero) == "words", "out of harm")
+	fresh.call()
+	t.check(sim.command(1, "attack", {"target": GUARD, "aim": sim.actors[GUARD].eye()}) == "" and not Stance.eludes(sim, hero), "a blow ends it")
+	var out := 0
+	for i in C.ROUND - 1:
+		_steps(sim, 1)
+		out += int(not Stance.eludes(sim, hero))
+	t.check(out == C.ROUND - 1, "and there is none until the action is back: %d ticks" % out)
+	_steps(sim, 1)
+	t.check(Stance.eludes(sim, hero), "then there is")
+	fresh.call()
+	for i in 90:
+		_drive(sim, 1, Vector2(0.3, 0), 1)
+		out -= int(Stance.eludes(sim, hero))
+	t.check(out == C.ROUND - 1, "never on the way")
+	fresh.call()
+	t.check(sim.command(1, "item", {"do": "nothing"}) != "" and not Stance.eludes(sim, hero), "any command ends it, refused or not")
+	_steps(sim, Hand.WORDS_AFTER - 1)
+	t.check(not Stance.eludes(sim, hero), "and it begins anew")
+	fresh.call()
+	sim.mission._channel(sim, hero, "pick:wicket", 300)
+	_steps(sim, 60)
+	t.check(not Stance.eludes(sim, hero) and Shelter.told(sim, hero) == "soon", "not with the hands in a lock")
+	fresh.call()
+	hero.prone = true
+	hero.ailments.append({"kind": "stunned", "until": sim.tick + 600, "source": GUARD, "spell": ""})
+	t.check(not Stance.eludes(sim, hero), "nor stunned")
+	# As much as a hero who eludes by hand every turn, and no more: a blow a turn and the shelter do not go together.
+	t.check(sim.command(2, "elude", {}) == "" and sim.actors[2].attack_ready_at == sim.tick + C.ROUND, "by hand it takes the action")
+	sim.combat = Combat.OLD
+	hero.ailments.clear()
+	hero.prone = false
+	_steps(sim, 90)
+	t.check(not Stance.eludes(sim, hero) and hero.asks and not sim.bodies()[0].get("shelter", "") == "words", "the old way knows nothing of it")
+	_done(sim)
+	t.groups_done += 1
+
+
+## Every packet says it, so a lost one is no matter, and one that says nothing or something else ends it.
+func _said_by_packets() -> void:
+	var server := Server.new()
+	t.root.add_child(server)
+	var port := Ports.spare()
+	t.check(server.start(port, {"gm": "master-code", "hero": "hero-code"}) == OK, "the server starts")
+	var client := Client.new()
+	t.root.add_child(client)
+	client.start("127.0.0.1", port, "hero-code", "fighter", "Лев", null)
+	await _until(func() -> bool: return client.seat != -1 and not client.snap.is_empty())
+	var sim: Match = server.sim
+	sim.game_master("combat", {"value": Combat.NEW})
+	sim.game_master("start", {"scene": "yard"})
+	sim.brains.clear()
+	await _until(func() -> bool: return client.snap["phase"] == "running" and client.snap["ctl"] == sim.ctl_for(false))
+	var number := [client._seq]
+	server.set_physics_process(false) # step by step from here
+	var steps := func(ticks: int, writes: Variant, every := 1) -> void:
+		for i in ticks:
+			number[0] += 1
+			if i % every == 0:
+				var message := {"epoch": sim.epoch, "ctl": sim.ctl_for(false), "list": [[number[0], Vector2.ZERO, 0.0, false]]}
+				if writes != null:
+					message["writes"] = writes
+				server._input_message(1, message)
+			server._physics_process(1.0 / C.TPS)
+	steps.call(5, null)
+	t.check(sim.writing.is_empty() and sim.sheltered.is_empty(), "nothing said")
+	steps.call(Hand.WORDS_AFTER + 5, true, 7)
+	t.check(sim.writing == [1] and Shelter.why(sim, sim.actors[1]) == "words", "six packets of seven lost: %s" % [sim.writing])
+	for i in Server.WRITES_TICKS + 1:
+		server._physics_process(1.0 / C.TPS)
+	t.check(sim.writing.is_empty() and Shelter.told(sim, sim.actors[1]) == "", "silence: over")
+	steps.call(40, true)
+	server._input_message(1, {"epoch": sim.epoch, "ctl": sim.ctl_for(false), "list": [[number[0] + 1, Vector2.ZERO, 0.0, false]]})
+	server._input_message(1, {"epoch": sim.epoch, "ctl": sim.ctl_for(false), "list": [[number[0], Vector2.ZERO, 0.0, false]], "writes": true})
+	server._physics_process(1.0 / C.TPS)
+	t.check(sim.writing.is_empty(), "closed, and an older packet that comes late does not open it")
+	number[0] += 1
+	for wrong: Variant in ["yes", 1, [true], false]:
+		steps.call(2, wrong)
+		t.check(sim.writing.is_empty(), "%s says nothing" % [wrong])
+	client.leave()
+	client.queue_free()
 	server.queue_free()
 	await t.process_frame
 	t.groups_done += 1

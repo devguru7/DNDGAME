@@ -64,6 +64,8 @@ const PAWS := "Лапами не справиться: %s — вернуть с�
 const SHELTERS := {
 	"gone": "Связь потеряна: герой закрывается",
 	"back": "Вы вернулись: герой закрывается, пока не шагнёте и не начнёте действовать",
+	"words": "Вы пишете: герой закрывается, по вам бьют с помехой",
+	"soon": "Вы пишете: герой закроется, если стоит, ничем не занят и действие готово",
 }
 ## Work that takes time: what the others read in the log and what the hero reads meanwhile.
 const WORKS := {
@@ -314,7 +316,7 @@ func _on_snapshot(snap: Dictionary) -> void:
 			elif figure.own:
 				_yaw = state["yaw"]
 		figures[id].glowing = state.get("lit", 0) > snap["tick"]
-		figures[id].calm = maxi(state.get("patient", 0), state.get("eluding", 0)) > snap["tick"] or state.has("shelter")
+		figures[id].calm = maxi(state.get("patient", 0), state.get("eluding", 0)) > snap["tick"] or state.get("shelter", "soon") != "soon"
 		figures[id].hunted = not master and client.seat in state.get("marked", [])
 		var cursers: Array = state.get("cursed", [])
 		figures[id].cursed_own = not master and client.seat in cursers
@@ -1970,6 +1972,7 @@ func _physics_process(_delta: float) -> void:
 	var active := not _hud.menu_open() and not _typing() and not _hud.dressing() and DisplayServer.window_is_focused()
 	var move := _controls.move_vector() if active else Vector2.ZERO
 	var running := active and _controls.running()
+	client.writing = _hud.asking() # the chat or a word to the master: sim/shelter.gd
 	var seq: int = client.send_input(move, _yaw, running)
 	_predictor.push(seq, move, _yaw, running)
 
