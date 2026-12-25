@@ -62,7 +62,7 @@ static func refit(m: Node, actor: Actor) -> void:
 
 
 ## Moves up to n pieces into the bag or onto the belt. Returns how many fitted.
-static func _stow(m: Node, actor: Actor, thing: Dictionary, n: int) -> int:
+static func stow(m: Node, actor: Actor, thing: Dictionary, n: int) -> int:
 	var facts: Dictionary = Items.ALL[thing["kind"]]
 	n = mini(n, thing["n"])
 	var left := n
@@ -90,7 +90,7 @@ static func _stow(m: Node, actor: Actor, thing: Dictionary, n: int) -> int:
 
 
 ## Puts pieces on the ground, on top of a pile of the same if there is one.
-static func _lay(m: Node, thing: Dictionary, n: int, at: Vector3) -> void:
+static func lay(m: Node, thing: Dictionary, n: int, at: Vector3) -> void:
 	var facts: Dictionary = Items.ALL[thing["kind"]]
 	if facts.has("stack") or facts.has("belt"):
 		for other: Dictionary in of(m, 0):
@@ -119,7 +119,7 @@ static func spill(m: Node, actor: Actor) -> void:
 	var mine := of(m, actor.id)
 	for i in mine.size():
 		var spot := actor.position + Vector3(0.7, 0, 0).rotated(Vector3.UP, TAU * i / mine.size())
-		_lay(m, mine[i], mine[i]["n"], spot if m.line_clear(actor.position + Vector3(0, 0.4, 0), spot + Vector3(0, 0.4, 0)) and Map.walkable(spot.x, spot.z) else actor.position)
+		lay(m, mine[i], mine[i]["n"], spot if m.line_clear(actor.position + Vector3(0, 0.4, 0), spot + Vector3(0, 0.4, 0)) and Map.walkable(spot.x, spot.z) else actor.position)
 	if not mine.is_empty():
 		refit(m, actor)
 		m.emit("spilled", {"actor": actor.id, "count": mine.size()})
@@ -154,7 +154,8 @@ static func command(m: Node, actor: Actor, data: Dictionary) -> String:
 			if thing["id"] == 0:
 				actor.set(Items.ALL[thing["kind"]]["belt"], int(actor.get(Items.ALL[thing["kind"]]["belt"])) - n)
 				thing = add(m, thing["kind"], actor.id, Vector3.ZERO, n)
-			_lay(m, thing, n, actor.position)
+			lay(m, thing, n, actor.position)
+			m.Quiver.leaves(m, actor)
 			refit(m, actor)
 			m.emit("dropped", {"actor": actor.id, "kind": thing["kind"], "n": n})
 			return ""
@@ -181,10 +182,12 @@ static func _take(m: Node, actor: Actor, thing: Dictionary) -> String:
 	if not _reaches(m, actor, thing["at"]):
 		return "Подойдите ближе"
 	var kind: String = thing["kind"]
-	var moved := _stow(m, actor, thing, thing["n"])
+	var free: bool = m.Quiver.heap(m, thing)
+	var moved := stow(m, actor, thing, thing["n"])
 	if moved == 0:
 		return "Больше не унести: %s" % Items.ALL[kind]["name"] if Items.ALL[kind].has("belt") else "Сумка полна: %d из %d" % [Items.BAG, Items.BAG]
-	Tempo.delay_main(m, actor, C.PICK_TICKS)
+	if not free:
+		Tempo.delay_main(m, actor, C.PICK_TICKS)
 	actor.channel_until = 0
 	m.emit("took", {"actor": actor.id, "kind": kind, "n": moved, "at": actor.position})
 	return ""
@@ -199,7 +202,7 @@ static func _give(m: Node, actor: Actor, other: Actor, thing: Dictionary, n: int
 		return "Товарищ в облике зверя: взять нечем"
 	var kind: String = thing["kind"]
 	var belt: bool = thing["id"] == 0
-	var moved := _stow(m, other, thing, n)
+	var moved := stow(m, other, thing, n)
 	if belt:
 		actor.set(Items.ALL[kind]["belt"], int(actor.get(Items.ALL[kind]["belt"])) - moved)
 	if moved == 0:
@@ -649,7 +652,7 @@ static func grant(m: Node, kind: String, seat: int, at: Vector3) -> String:
 		return "Сцена не запущена"
 	if not Items.ALL.has(kind):
 		return "Выберите вещь"
-	if m.things.size() >= LIMIT:
+	if m.things.size() - m.Quiver.heaps(m).size() >= LIMIT:
 		return "Вещей на сцене уже слишком много"
 	var hero: Actor = m.actors.get(seat)
 	if seat != 0 and (hero == null or not hero.is_hero() or hero.dead):
@@ -660,15 +663,16 @@ static func grant(m: Node, kind: String, seat: int, at: Vector3) -> String:
 		at.y = Map.height_at(at.x, at.z)
 	var thing := add(m, kind, 0, hero.position if hero != null else at, 10 if kind == "arrows" else 1)
 	if hero != null and hero.form == "":
-		_stow(m, hero, thing, thing["n"])
+		stow(m, hero, thing, thing["n"])
 	m.emit("granted", {"actor": seat, "kind": kind})
 	return ""
 
 
 # --- views -------------------------------------------------------------------
 
+## All but the heaps of arrows of the new way: those are many and go apart, see Quiver.packed.
 static func ground(m: Node) -> Array:
-	return of(m, 0).map(func(thing: Dictionary) -> Dictionary:
+	return of(m, 0).filter(func(thing: Dictionary) -> bool: return not m.Quiver.heap(m, thing)).map(func(thing: Dictionary) -> Dictionary:
 		return {"id": thing["id"], "kind": thing["kind"], "n": thing["n"], "at": thing["at"], "spread": thing.has("spread")})
 
 

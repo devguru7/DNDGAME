@@ -47,6 +47,15 @@ const CHANCES := [0.05, 0.95]
 ## is called then, by the word it answers with.
 const ANSWERS := {"shield": "Щит, если удар может свалить", "cut_save": "острое слово, если удар может свалить"}
 
+# --- arrows ----------------------------------------------------------------------
+
+## An archer gathers what lies this near, in metres, without a key and for nothing. Of the arrows that have struck a body
+## every second one is whole (sim/quiver.gd).
+const ARROW_NEAR := 1.2
+const ARROW_HIGH := 0.3 # metres over the floor an arrow is looked for from
+const ARROW_HEAPS := 40 # no more heaps than this: the next arrow goes to the nearest of them
+const ARROW_FEW := 5 # with no more than this in the quiver the nearest heap is shown from anywhere
+
 # --- a foe raises its arm --------------------------------------------------------
 
 ## The arm is up for no less than so many seconds: over a slow line there has to be time to see it and to press. What a line

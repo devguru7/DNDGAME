@@ -131,7 +131,7 @@ static func attack(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: S
 		actor.weapon = "sword"
 		return _slash(m, actor, target, to_rope, brace)
 	if actor.arrows <= 0:
-		return "Стрелы кончились: подойдите и бейте клинками"
+		return m.Quiver.EMPTY
 	actor.weapon = "bow"
 	return _shoot(m, actor, target, to_rope, brace, aim)
 

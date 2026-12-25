@@ -18,6 +18,7 @@ const Gear := preload("res://sim/gear.gd")
 const Grimoire := preload("res://core/grimoire.gd")
 const Pets := preload("res://sim/pets.gd")
 const Following := preload("res://core/pets.gd")
+const Quiver := preload("res://sim/quiver.gd")
 const Charms := preload("res://sim/grimoire.gd")
 const Items := preload("res://core/items.gd")
 const Finale := preload("res://core/finale.gd")
@@ -46,6 +47,7 @@ var visits: Dictionary = {} # hero id -> places still to see at this stage
 var toured := ""
 var deeds: Dictionary = {} # situation -> [successes, failures]
 var dice := RandomNumberGenerator.new()
+var fewest: Dictionary = {} # archer -> how few arrows there were, in the new way
 
 
 func _initialize() -> void:
@@ -121,6 +123,8 @@ func _run() -> void:
 			if hero.flying:
 				was_flying[hero.id] = true
 			_play(hero)
+			if sim.combat == Combat.NEW and Quiver.archer(hero.kind):
+				fewest[hero.id] = mini(fewest.get(hero.id, hero.arrows), hero.arrows)
 		sim.step()
 		if not marks.has(sim.mission.stage):
 			marks[sim.mission.stage] = tick
@@ -169,6 +173,8 @@ func _run() -> void:
 			print("  ", body.id, " ", body.kind, " hp ", body.hp, " at ", body.position, " path ", paths.get(body.id, {}))
 	print("SESSION party=%s goal=%s seed=%s odds=%s result=%s time=%d:%02d standing=%d/%d finale=%ds over=%.2fm/s attacks=%d deaths=%d saves=%d checks=%d failures=%d" % [options["party"], options["goal"], options["seed"], options["odds"], result,
 		tick / 1800, tick / 30 % 60, up, party.size(), (tick - marks.get("finale", tick)) / 30, fastest, seen.get("attack", 0), seen.get("death", 0), seen.get("death_save", 0), checks, failures])
+	for id: int in fewest:
+		print("ARROWS %s fewest=%d" % [party[id - 1], fewest[id]])
 	if not given.is_empty():
 		print("GIFTS ", JSON.stringify(given), " ", " ".join(kins))
 	if options["loot"] != "":
@@ -296,6 +302,17 @@ func _wonder(hero: Actor, now: bool) -> bool:
 	return true
 
 
+## The way of an archer to the nearest arrows on this floor.
+func _pick_up(hero: Actor) -> bool:
+	var best := Vector3.INF
+	for heap: Dictionary in Quiver.heaps(sim) if hero.arrows < 20 else []:
+		if absf(heap["at"].y - hero.position.y) < 1.0 and hero.position.distance_to(heap["at"]) < minf(15.0, hero.position.distance_to(best)):
+			best = heap["at"]
+	if best.is_finite():
+		_go(hero, best)
+	return best.is_finite()
+
+
 func _origin(place: int) -> String:
 	if options["kin"] != "any":
 		var named: PackedStringArray = (options["kin"] as String).split(",")
@@ -386,6 +403,9 @@ func _play(hero: Actor) -> void:
 		if other.is_foe() and other.can_act() and absf(other.position.y - hero.position.y) < 3.0 and sim.mission.stage != "pier" \
 				and (foe == null or hero.flat_distance(other.position) < hero.flat_distance(foe.position)):
 			foe = other
+	var dry := sim.combat == Combat.NEW and Quiver.archer(hero.kind) and hero.arrows <= 0
+	if sim.combat == Combat.NEW and Quiver.archer(hero.kind) and (foe == null or dry and hero.flat_distance(foe.position) > 3.0) and _pick_up(hero):
+		return
 	if foe != null:
 		if options["book"] != "" and hero.kind == "paladin" and sim.tick % 97 == 0 and hero.channel_until <= sim.tick and Pets.saddle(sim, hero) != "" and dice.randf() < (0.2 if hero.mount != 0 else 0.7): # into the saddle, and out of it some time later
 			if sim.command(hero.id, "use", {}) == "":
@@ -406,7 +426,7 @@ func _play(hero: Actor) -> void:
 			_oath(hero, foe)
 		if hero.kind == "ranger" and now:
 			_hunt(hero, foe)
-		if hero.flat_distance(foe.position) <= (REACH[hero.kind] if hero.form == "" else 1.5) + foe.radius * 0.5 and sim.line_clear(hero.eye(), foe.eye()):
+		if hero.flat_distance(foe.position) <= (REACH[hero.kind] if hero.form == "" and not dry else 1.5) + foe.radius * 0.5 and sim.line_clear(hero.eye(), foe.eye()):
 			_face(hero, foe.position)
 			var ready := Tempo.button_left(sim, hero) == 0
 			if ready and hero.kind == "wizard" and hero.flat_distance(foe.position) > 7.0:

@@ -31,7 +31,8 @@ func setup(game_view: Node) -> void:
 ## it goes to, "off": degrees aside from the middle of the body; and not of a foe the hero does not see "zone":
 ## its borders (Hand.zone), "tilt": 1 with advantage, -1 with disadvantage, "clean": how it lands, "" past the zone.
 ## In the new way, when the left button sends something flying, "shot": see _flight(), and always "from", "along"
-## and "wall": the line of the crosshair and metres to what is solid on it, for the shots of the keys}.
+## and "wall": the line of the crosshair and metres to what is solid on it, for the shots of the keys. "dry": nobody is at
+## hand and there is no arrow left, the server refuses such a press.}
 func look() -> Dictionary:
 	var aim := {"target": 0, "ally": 0, "rope": false, "brace": "", "aim": Vector3.ZERO, "blocked": false}
 	var me: Node = view.figures.get(view._my_id())
@@ -136,6 +137,8 @@ func look() -> Dictionary:
 		_at_thing(aim, me, blade, pointed)
 	if new_way() and not aim.has("struck") and aim.get("thing", "") == "" and not view.client.snap.get("shot", {}).is_empty():
 		_shoots(aim, me)
+	if not aim.has("struck") and aim.get("thing", "") == "" and view._gear.dry(me.data) != "":
+		aim["dry"] = true # the server refuses it, see Quiver.EMPTY
 	return aim
 
 

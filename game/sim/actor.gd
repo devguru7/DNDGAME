@@ -92,6 +92,7 @@ var surges := 0 # fighter: action surge
 var surge_swings := 0
 var surge_until := 0
 var arrows := 0
+var splinters := false # the last arrow that has struck somebody was whole: the next one breaks
 var weapon := "" # rogue: "bow" or "sword"
 var shield_until := 0
 var sneak_ready_at := 0

@@ -28,6 +28,8 @@ const KNOWN := {
 	"sorcerer": {"slots": [[4, 3, 2], [0, 0, 0], [0, 0, 0]], "points": [5, 2, 2], "restored": [false, true, true], "innates": [2, 0, 0]},
 	"warlock": {"slots": [[0, 0, 2], [0, 0, 2], [0, 0, 2]], "cunning": [false, true, true]},
 }
+## What of it is another number in the new way of fighting.
+const NEW_WAY := {"rogue": {"arrows": [20, 0, 0]}, "ranger": {"arrows": [20, 0, 0]}}
 ## What the mission writes itself, and what begins anew at the checkpoint: a new field of a body has to find its place.
 const BODY := ["hp", "dead", "captured", "dying", "stable", "tally"]
 const ANEW := ["seat", "max_hp", "yaw", "attack_ready_at", "dodge_ready_at", "dodge_until", "dodge_dir", "windup_until", "windup_target",
@@ -187,7 +189,7 @@ func _twice() -> void:
 
 func _compare(sim: Match, column: int, label: String) -> void:
 	for hero: Actor in sim._heroes():
-		var known: Dictionary = COMMON.merged(KNOWN[hero.kind])
+		var known: Dictionary = COMMON.merged(KNOWN[hero.kind]).merged(NEW_WAY.get(hero.kind, {}) if sim.combat == Combat.NEW else {}, true)
 		t.check(known.size() == Stocks.of(hero.kind).size(), "%s: every line is checked here" % hero.kind)
 		for field: String in known:
 			t.check(hero.get(field) == known[field][column], "%s, %s: %s is %s, not %s" % [label, hero.kind, field, hero.get(field), known[field][column]])

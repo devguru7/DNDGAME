@@ -74,6 +74,8 @@ static func loose(m: Node, actor: Actor, at: Dictionary, shot: RefCounted) -> bo
 		m.emit(shot.event, {"actor": actor.id, "from": actor.eye(), "to": course["to"]}.merged(shot.told))
 	if course["wind"] and not met:
 		Grimoire.swept(m, actor, 0, course["to"])
+	if Arms.looses(shot.arm):
+		m.Quiver.lands(m, actor, actor.eye(), course["to"], m.actors[by] if met and by is int else null)
 	if by == null:
 		if course["wall"]:
 			m.emit("wall", {"at": course["to"]})
@@ -106,6 +108,9 @@ static func onward(m: Node, actor: Actor, target: Actor, shot: RefCounted, clean
 	m.emit(shot.event, {"actor": actor.id, "from": from, "to": swept if swept.is_finite() else target.eye()}.merged(shot.told))
 	if swept.is_finite():
 		Grimoire.swept(m, actor, 0, swept)
+	if Arms.looses(shot.arm):
+		m.Quiver.lands(m, actor, from, swept, null if swept.is_finite() else target)
+	if swept.is_finite():
 		return false
 	return _strike(m, actor, target, shot, {"clean": clean, "gap": 0}, from.distance_to(target.eye()) > shot.near)
 

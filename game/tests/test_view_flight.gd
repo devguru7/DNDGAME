@@ -5,6 +5,7 @@ extends "res://tests/test_view_hand.gd"
 const ShotZone := preload("res://view/shot_zone.gd")
 const Flight := preload("res://core/flight.gd")
 const Aiming := preload("res://view/aiming.gd")
+const Quiver := preload("res://sim/quiver.gd")
 
 const LANE := -1.8 # z of a clear line over the yard, half a metre and more to each side
 const WEST := -24.0
@@ -40,6 +41,8 @@ func run(tree: SceneTree) -> void:
 			await _hung(hero)
 		if kind == "ranger":
 			await _by_distance(hero)
+		if kind in ["rogue", "ranger"]:
+			await _dry(hero)
 		if kind == "wizard":
 			await _nobody(hero)
 			await _former(hero)
@@ -321,3 +324,34 @@ func _former(hero: Node) -> void:
 	sim.combat = Combat.NEW
 	await _until(func() -> bool: return _client.snap["combat"] == Combat.NEW, 60)
 	t.groups_done += 1
+
+
+## An empty quiver: said before the press in the words of the server, and where the nearest arrows are; walked over, they are
+## counted and nothing more is said.
+func _dry(hero: Node) -> void:
+	var sim: Node = _server.sim
+	var guard: Node = sim.actors[GUARD]
+	sim.things.clear()
+	await _stand(hero.id, Vector3(WEST, 0, LANE))
+	await _stand(GUARD, Vector3(WEST + 9.0, 0, LANE))
+	hero.arrows = 7
+	for at: Vector3 in [Vector3(WEST + 0.5, 0, 3.0), Vector3(WEST + 5.0, 0, 3.0)]:
+		Quiver.Gear.add(sim, "arrows", 0, at, 3)
+	var labels := func() -> Array: return _view._gear._lying.values().map(func(node: Node3D) -> Label3D: return node.get_meta("label")).filter(func(label: Label3D) -> bool: return label.visible).map(func(label: Label3D) -> String: return label.text)
+	await _until(func() -> bool: return _view._gear._lying.size() == 2 and _view._my_state()["arrows"] == 7)
+	t.check(_view._gear._lying.size() == 2 and labels.call().is_empty() and _view._gear.dry(_view._my_state()) == "", "%s: with arrows left nothing is said: %s" % [hero.kind, labels.call()])
+	hero.arrows = 0
+	await _until(func() -> bool: return _client.snap["shot"].is_empty() and _view._my_state()["arrows"] == 0)
+	await _cover(hero, guard.position + Vector3(0, 1.0, 0))
+	t.check(labels.call() == ["Стрелы ×3 · 5 м"], "%s: the nearest are shown: %s" % [hero.kind, labels.call()])
+	var aim: Dictionary = _view._aim
+	t.check(aim.has("dry") and not aim.has("shot") and _view._hud._crosshair.modulate == Color.WHITE, "%s: the crosshair promises nothing: %s" % [hero.kind, aim])
+	var words: String = _view._about_foe(_view._my_state(), _client.snap["tick"])
+	t.rest(hero)
+	var refused: String = sim.command(hero.id, "attack", Aiming.wish(aim))
+	t.check(refused == Quiver.EMPTY and refused in words and "Ближайшие стрелы — 5 м" in words, "%s: '%s' before, '%s' after" % [hero.kind, words, refused])
+	await _stand(hero.id, Vector3(WEST + 0.5, 0, 2.2))
+	t.check(await _until(func() -> bool: return _view._my_state()["arrows"] == 3) and await _until(func() -> bool: return _view._gear._lying.size() == 1), "%s: walked over, gathered" % hero.kind)
+	var keys: String = _view._abilities(_view._my_state(), _view._estimated_tick())
+	t.check(("стрел 3" if hero.kind == "rogue" else "Лук ×3") in keys and _view._gear.dry(_view._my_state()) == "", "%s: and counted: %s" % [hero.kind, keys])
+	sim.things.clear()

@@ -5,12 +5,14 @@ extends Node3D
 const C := preload("res://core/config.gd")
 const Clock := preload("res://core/clock.gd")
 const Items := preload("res://core/items.gd")
+const Hand := preload("res://core/hand.gd")
 const Reach := preload("res://core/reach.gd")
 const Grimoire := preload("res://core/grimoire.gd")
 const Wares := preload("res://view/wares.gd")
 const BagPanel := preload("res://view/bag_panel.gd")
 const Settings := preload("res://view/settings.gd")
 const Arena := preload("res://sim/arena.gd")
+const Quiver := preload("res://sim/quiver.gd")
 
 const HAND := 8 # the number of the thing at hand among the abilities of controls.gd
 const NAMED := 4.0 # from how far the name of a thing is read
@@ -28,6 +30,7 @@ var _warned := -INF # when the reader was told whom the fire would catch
 var _near: Dictionary = {}
 var _asked := false # the hint of the key was about a thing: only then does the key pick it up
 var _full := "" # why the nearest thing stays where it is
+var _arrows := INF # metres to the nearest heap of arrows, for whoever shoots them
 
 
 func setup(game_view: Node) -> void:
@@ -65,7 +68,9 @@ func refresh(snap: Dictionary) -> void:
 	_full = ""
 	var closest := INF
 	var readable: Array = [] # [distance, label]: three names at most, or they cover one another
-	for thing: Dictionary in snap.get("ground", []):
+	var strewn := Quiver.unpacked(snap)
+	var archer: bool = snap.has("strewn") and Quiver.archer(state.get("kind", ""))
+	for thing: Dictionary in snap.get("ground", []) + strewn:
 		here[thing["id"]] = true
 		if _lying.has(thing["id"]) and _lying[thing["id"]].get_meta("what") != [thing["kind"], thing["at"]]: # a new scene counts from one again
 			_lying[thing["id"]].queue_free()
@@ -75,6 +80,13 @@ func refresh(snap: Dictionary) -> void:
 		var node: Node3D = _lying[thing["id"]]
 		var away: float = INF if state.is_empty() else (thing["at"] as Vector3).distance_to(state["pos"])
 		var label: Label3D = node.get_meta("label")
+		var heap: bool = thing["kind"] == Quiver.KIND and snap.has("strewn")
+		if heap: # many, and all alike: no names, and only the archers see them glint
+			label.visible = false
+			(node.get_meta("glint") as Node3D).visible = archer
+			if not archer and not view.master and _near.is_empty() and not state.is_empty() and _reach(state, thing["at"]) and _room(state, thing["kind"]):
+				_near = thing # everything else lying here comes before it, see below
+			continue
 		label.visible = view.master
 		if away < NAMED and not thing["spread"]:
 			readable.append([away, label])
@@ -86,6 +98,7 @@ func refresh(snap: Dictionary) -> void:
 				_near = thing
 			elif _near.is_empty():
 				_full = _named(thing)
+	_arrows = _call_back(strewn, state) if archer else INF
 	readable.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	for entry: Array in readable.slice(0, 3):
 		(entry[1] as Label3D).visible = true
@@ -101,6 +114,34 @@ func refresh(snap: Dictionary) -> void:
 		else:
 			panel.refresh(state, bag(), _mates(state))
 			_centre()
+
+
+## The nearest arrows, shown from anywhere and through walls while the quiver is nearly empty. Returns how far they are.
+func _call_back(strewn: Array, state: Dictionary) -> float:
+	var least := INF
+	var best: Dictionary = {}
+	for heap: Dictionary in strewn:
+		var away: float = (heap["at"] as Vector3).distance_to(state["pos"])
+		if away < least:
+			least = away
+			best = heap
+	if not best.is_empty() and state["arrows"] <= Hand.ARROW_FEW and least > Hand.ARROW_NEAR:
+		var label: Label3D = _lying[best["id"]].get_meta("label")
+		label.text = "%s · %d м" % [_named(best), ceili(least)]
+		label.no_depth_test = true
+		label.fixed_size = true
+		label.pixel_size = 0.0007
+		label.position.y = 0.0
+		label.offset.y = -45.0 # under the arrows: at the feet of whoever has been struck the crosshair is above
+		label.visible = true
+	return least
+
+
+## What an archer with an empty quiver is told, "" for the others.
+func dry(state: Dictionary) -> String:
+	if not view._aiming.new_way() or not Quiver.archer(state["kind"]) or state["arrows"] > 0:
+		return ""
+	return Quiver.EMPTY if _arrows == INF else "%s. Ближайшие стрелы — %d м" % [Quiver.EMPTY, ceili(_arrows)]
 
 
 func _named(thing: Dictionary) -> String:
@@ -396,7 +437,7 @@ func prompt(state: Dictionary, usual: String) -> String:
 	var dead := fallen(state)
 	if not dead.is_empty():
 		return "%s — Свиток возрождения: поднять %s, ещё %d с" % [Settings.key_name("item"), dead["name"], dead["left"]]
-	if not _near.is_empty():
+	if not _near.is_empty() and (usual == "" or _near["kind"] != Quiver.KIND or not view._aiming.new_way()): # arrows keep nobody from a lock
 		_asked = true
 		var facts: Dictionary = Items.ALL[_near["kind"]]
 		if state["form"] != "":
@@ -479,6 +520,9 @@ func on_event(event: Dictionary) -> bool:
 	var facts: Dictionary = Items.ALL.get(data.get("kind", ""), {})
 	var piece: String = str(facts.get("name", "")) + (" ×%d" % data["n"] if int(data.get("n", 1)) > 1 else "")
 	match event["kind"]:
+		"gathered": # the line of the keys counts them, and nothing more is said
+			if mine:
+				view._sfx.play("gear_take")
 		"took":
 			hud.add_log("%s · поднимает: %s" % [who, piece])
 			if mine:

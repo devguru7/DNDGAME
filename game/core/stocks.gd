@@ -31,7 +31,7 @@ const ALL := {
 		"hatchets": {"full": 4, "rest": FULL},
 	},
 	"rogue": {
-		"arrows": {"full": 100},
+		"arrows": {"full": 100, "new": {"full": 20}}, # and those shot can be gathered, sim/quiver.gd
 	},
 	"monk": {
 		"poise": {"full": 5, "rest": FULL}, # focus points
@@ -64,7 +64,7 @@ const ALL := {
 	},
 	"ranger": {
 		"slots": {"full": HALF_SLOTS},
-		"arrows": {"full": 100},
+		"arrows": {"full": 100, "new": {"full": 20}}, # and those shot can be gathered, sim/quiver.gd
 		"marks": {"full": 2}, # Hunter's Mark without a slot
 		"prey_used": {"full": false, "rest": FULL}, # Hunter's Prey may be chosen anew
 	},

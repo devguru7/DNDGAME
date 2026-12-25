@@ -794,10 +794,17 @@ static func _ice(m: Node, actor: Actor) -> String:
 
 
 static func _swap(m: Node, actor: Actor) -> String:
-	actor.weapon = "sword" if actor.weapon == "bow" else "bow"
+	if m.combat == m.Combat.NEW and actor.weapon == "sword" and actor.arrows <= 0:
+		return "Стрелы кончились"
+	draw(m, actor, "sword" if actor.weapon == "bow" else "bow")
 	Tempo.delay_main(m, actor, C.SWAP_TICKS) # no free extra attack
-	m.emit("swap", {"actor": actor.id, "weapon": actor.weapon})
 	return ""
+
+
+## A rogue takes this in hand.
+static func draw(m: Node, actor: Actor, weapon: String) -> void:
+	actor.weapon = weapon
+	m.emit("swap", {"actor": actor.id, "weapon": weapon})
 
 
 static func _cunning(m: Node, actor: Actor, dash: bool) -> String:

@@ -2251,6 +2251,8 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 		elif figures.has(_aim["ally"]) and state["kind"] in MENDERS and state["form"] == "":
 			var ally: Dictionary = figures[_aim["ally"]].data
 			prompt = "Союзник: %s %d/%d%s" % [ally["name"], ally["hp"], ally["max_hp"], " · кость барда уже есть" if ally["bardic"] > 0 and state["kind"] == "bard" else ""]
+		if prompt == "" and phase == "running" and state["hp"] > 0:
+			prompt = _gear.dry(state)
 		if state["kind"] == "sorcerer" and phase == "running" and _controls.held == 0 and _shown.is_empty() and _magic.ready_line(state) != "":
 			prompt += ("" if prompt == "" else "\n") + _magic.ready_line(state)
 		if state["kind"] == "warlock" and phase == "running" and _controls.held == 0 and _abyss.beams_line(state) != "":
@@ -2273,7 +2275,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 	_hud.show_page(state if not master and phase == "running" else {}, _spoken)
 	_hud.set_texts(top, "\n".join(group), mine, abilities, prompt)
 	var shot := shot_now()
-	var marked: bool = shot["clean"] != "" and not shot["far"] and _shown.get("reason", "") == "" if not shot.is_empty() else _aim["ally"] != 0 and state.get("kind", "") in MENDERS and state.get("form", "") == "" or _aim["target"] != 0 and _aim.get("clean", "" if _aim.has("struck") else "clean") != "" or (_aim["rope"] or _aim["brace"] != "") and _aim.get("clean", "" if _aim.has("thing") or _aim.has("struck") else "clean") != ""
+	var marked: bool = shot["clean"] != "" and not shot["far"] and _shown.get("reason", "") == "" if not shot.is_empty() else false if _aim.has("dry") else _aim["ally"] != 0 and state.get("kind", "") in MENDERS and state.get("form", "") == "" or _aim["target"] != 0 and _aim.get("clean", "" if _aim.has("struck") else "clean") != "" or (_aim["rope"] or _aim["brace"] != "") and _aim.get("clean", "" if _aim.has("thing") or _aim.has("struck") else "clean") != ""
 	var color := Color(1.0, 0.3, 0.2) if _aim["blocked"] and not _shown.has("shot") else (Color(1.0, 0.75, 0.35) if marked else Color.WHITE)
 	var sights: bool = not master and not _gear.panel.visible and not _tome.open()
 	_hud.set_crosshair(sights, color)
@@ -2307,6 +2309,8 @@ func _about_foe(mine: Dictionary, tick: float) -> String:
 		text += "\nза укрытием: КД +%d" % _aim["cover"]
 	if _aim.has("struck") or _aim.has("shot"):
 		text += "\n" + _about_blow(tick)
+	elif _aim.has("dry"):
+		text += "\n" + _gear.dry(mine)
 	return text + _firm(mine, foe, tick)
 
 
@@ -2567,7 +2571,7 @@ func _abilities(state: Dictionary, tick: float) -> String:
 		"wizard":
 			return "ЛКМ Снаряд%s    %s Огненный шар    %s Туманный шаг%s    %s Лёд    %s Волшебная стрела    %s" % [main, k.call(1), k.call(2), bonus, k.call(3), k.call(4), dodge]
 		"rogue":
-			var weapon := "%s, стрел %d" % [Arms.ALL["shortbow"]["name"], state["arrows"]] if state["weapon"] == "bow" else str(Arms.ALL["shortsword"]["name"])
+			var weapon := "%s, стрел %d" % [Arms.ALL["shortbow"]["name"], state["arrows"]] if state["weapon"] == "bow" else str(Arms.ALL["shortsword"]["name"]) + (", стрел %d" % state["arrows"] if _aiming.new_way() else "")
 			var trick := ""
 			for entry: Array in C.TRICKS:
 				if entry[0] == state["trick"]:

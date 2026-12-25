@@ -51,6 +51,7 @@ const Ailments := preload("res://sim/ailments.gd")
 const Powers := preload("res://sim/powers.gd")
 const Save := preload("res://sim/save.gd")
 const Gear := preload("res://sim/gear.gd")
+const Quiver := preload("res://sim/quiver.gd")
 const Scrolls := preload("res://sim/scrolls.gd")
 
 ## The moment before the finale, the point worth keeping whatever happens next.
@@ -1486,6 +1487,7 @@ func step() -> void:
 			_death_save(actor)
 
 	Gear.step(self)
+	Quiver.step(self)
 	Pets.step(self)
 	mission.step(self)
 	_check_outcome()
@@ -1654,6 +1656,8 @@ func snapshot(for_master: bool, seat: int = -1, list: Array[Dictionary] = bodies
 			"key": mission.lock_key, "clues": mission.journal(self, 0 if for_master else seat), "deeds": mission.seen_deeds(0 if for_master else seat), "phase2": mission.phase2, "checkpoint": not mission.checkpoint.is_empty(),
 			"hazards": warnings},
 	}
+	if combat == Combat.NEW:
+		snap["strewn"] = Quiver.packed(self)
 	if for_master: # secrets are filtered on the server, not hidden on the client
 		var intents := {}
 		var orders := {}

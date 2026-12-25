@@ -5,6 +5,7 @@ extends "res://tests/test_view.gd"
 const S := preload("res://core/situations.gd")
 const Deeds := preload("res://view/situations_view.gd")
 const HandRules := preload("res://core/hand.gd")
+const Quiver := preload("res://sim/quiver.gd")
 
 
 func run(tree: SceneTree) -> void:
@@ -88,6 +89,7 @@ func _hero(port: int) -> void:
 	await _frames(10)
 	t.check(_view._deeds._props.values().all(func(prop: Node3D) -> bool: return not prop.visible), "the free fight has none of it")
 	await _firm(sim, seat)
+	await _strewn(sim, seat)
 	for result: String in ["wreck", "mirrors"]:
 		var lines := Deeds.aftermath({"deeds": {"sailor": "won", "bird": "won"}}, result)
 		t.check(lines.size() == 2 and lines[0].contains("жив") and lines[1].contains("шлюпки") == (result == "wreck"), "the epilogue remembers them: %s" % [lines])
@@ -154,6 +156,29 @@ func _firm(sim: Node, seat: int) -> void:
 	await _until(func() -> bool: return not _view._aiming.new_way())
 	foe["steady"] = 1090
 	t.check(blows.all(func(mine: Dictionary) -> bool: return _view._firm(mine, foe, 1000) == ""), "in the old way they throw down whoever stands")
+
+
+## Arrows on the floor, in the new way, before one who shoots none: they glint for nobody and have no name, the key takes them
+## when there is nothing else here to do with it.
+func _strewn(sim: Node, seat: int) -> void:
+	var hero: Node = sim.actors[seat]
+	sim.combat = "new"
+	sim.things.clear()
+	_put(seat, Vector3(-3, 0, 2), Vector3(-3, 0, 5))
+	Quiver.Gear.add(sim, "arrows", 0, Vector3(-3, 0, 2.5), 3)
+	var rope := Vector3(C.ROPE_POINT.x, 0, C.ROPE_POINT.z + 0.9)
+	Quiver.Gear.add(sim, "arrows", 0, rope, 4)
+	t.check(await _until(func() -> bool: return "поднять: Стрелы ×3" in _text()), "a fighter may take them for a friend: " + _text())
+	t.check(_view._gear._lying.size() == 2 and _view._gear._lying.values().all(func(node: Node3D) -> bool: return not node.get_meta("label").visible and not node.get_meta("glint").visible), "nothing hangs over them")
+	_press(KEY_E)
+	t.check(await _until(func() -> bool: return hero.arrows == 3) and await _until(func() -> bool: return _text() == ""), "the key takes them: %d, %s" % [hero.arrows, _text()])
+	_put(seat, rope, C.ROPE_POINT)
+	t.check(await _until(func() -> bool: return "перерезать" in _text() and _view._gear._near.get("n", 0) == 4) and "Стрелы" not in _text(), "at the rope the key is for the rope: " + _text())
+	t.check(not _view._gear.take(), "and does not take the arrows instead")
+	hero.arrows = 0
+	sim.things.clear()
+	sim.combat = "old"
+	await _until(func() -> bool: return not _view._aiming.new_way())
 
 
 func _master(port: int) -> void:

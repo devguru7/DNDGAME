@@ -8,6 +8,7 @@ const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
 const Rules := preload("res://core/rules.gd")
 const Arms := preload("res://core/arms.gd")
+const Combat := preload("res://core/combat.gd")
 const Footing := preload("res://core/footing.gd")
 const Forms := preload("res://core/forms.gd")
 const Reach := preload("res://core/reach.gd")
@@ -87,6 +88,8 @@ static func _attack(m: Node, actor: Actor, data: Dictionary) -> String:
 		"warlock":
 			return Warlock.attack(m, actor, target, to_rope, brace, aim_point) if actor.beams.is_empty() else Warlock.direct(m, actor, target, to_rope, brace, aim_point)
 	if actor.weapon == "sword":
+		if m.combat == Combat.NEW and actor.arrows <= 0 and not (target != null and m.can_strike(actor, target)) and not (brace != "" and m.can_handle(actor, Map.BRACES[brace]["point"])):
+			return m.Quiver.EMPTY
 		return _melee(m, actor, target, false, brace, "shortsword")
 	return _bow(m, actor, mark)
 
@@ -246,7 +249,7 @@ static func from_afar(m: Node, actor: Actor) -> Shots.Shot:
 		"rogue":
 			return _arrow() if actor.weapon == "bow" else null
 		"ranger":
-			return Ranger.arrow(actor)
+			return Ranger.arrow(actor) if m.combat != Combat.NEW or actor.arrows > 0 else null
 		"sorcerer":
 			return Sorcerer.burst(m, actor)
 		"warlock":
