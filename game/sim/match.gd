@@ -374,6 +374,7 @@ func reset(next_phase: String) -> void:
 
 ## Back to the moment the finale began, heroes at the top of the stairs.
 func restore(saved: Dictionary) -> void:
+	saved = saved.duplicate(true) # the checkpoint may be asked for again: nobody spends out of it
 	_clear_world("running")
 	mission.apply_checkpoint(saved)
 	arena.set_door(mission.gate_open)

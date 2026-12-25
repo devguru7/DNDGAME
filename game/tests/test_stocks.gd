@@ -7,6 +7,7 @@ const Combat := preload("res://core/combat.gd")
 const Stocks := preload("res://core/stocks.gd")
 const Match := preload("res://sim/match.gd")
 const Actor := preload("res://sim/actor.gd")
+const Gear := preload("res://sim/gear.gd")
 const Powers := preload("res://sim/powers.gd")
 const Save := preload("res://sim/save.gd")
 
@@ -53,6 +54,7 @@ func run(tree: SceneTree) -> void:
 	_lists()
 	for party: Array in PARTIES:
 		await _rests(party)
+	await _twice()
 	t.groups_done += 1
 
 
@@ -153,6 +155,34 @@ func _rests(party: Array) -> void:
 		for hero: Actor in sim._heroes():
 			t.check(Save._take(hero, Stocks.of(hero.kind).keys()) == had[hero.id], "%s, %s: as much as there was at the checkpoint" % [combat, hero.kind])
 		sim.get_parent().queue_free()
+
+
+## The checkpoint may be gone back to again and again: what is spent, drunk and used up in between stays out of it.
+func _twice() -> void:
+	for combat: String in [Combat.OLD, Combat.NEW]:
+		var sim := await _party(["wizard", "ranger"])
+		sim.game_master("combat", {"value": combat})
+		sim.game_master("start", {"scene": "mission"})
+		for hero: Actor in sim._heroes():
+			hero.kin_used = {"breath": 1}
+			hero.brews = {"heroism": sim.tick + 9000}
+			hero.tally["failures"] = 1
+		var id: int = Gear.add(sim, "potion_greater", 1, Vector3.ZERO, 3)["id"]
+		sim.game_master("countdown", {})
+		var point := var_to_bytes(sim.mission.checkpoint)
+		for time in range(1, 4):
+			t.check(sim.game_master("checkpoint", {}) == "" and var_to_bytes(sim.mission.checkpoint) == point, "%s, return %d: the checkpoint is as it was written" % [combat, time])
+			t.check(sim.things[id]["n"] == 3, "%s, return %d: the potions are three again" % [combat, time])
+			for hero: Actor in sim._heroes():
+				t.check(hero.kin_used == {"breath": 1} and hero.brews.has("heroism") and hero.tally["failures"] == 1,
+					"%s, %s, return %d: the gifts and the brews are back: %s %s %s" % [combat, hero.kind, time, hero.kin_used, hero.brews, hero.tally])
+				hero.kin_used["breath"] = 3
+				hero.brews.clear()
+				hero.tally["failures"] = 2
+				hero.slots[0] = 0
+			sim.things[id]["n"] = 1
+		sim.get_parent().queue_free()
+	t.groups_done += 1
 
 
 func _compare(sim: Match, column: int, label: String) -> void:
