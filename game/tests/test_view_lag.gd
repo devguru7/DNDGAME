@@ -36,6 +36,25 @@ func run(tree: SceneTree) -> void:
 	_server.queue_free()
 	_main.free()
 	await _frames(5)
+	await _two_players()
+	t.groups_done += 1
+
+
+## A short part of the trial of slow_line.gd: the network loses packets, and each of the two players is a process. Of three presses
+## one may be lost with both of its packets; without the wait and the strip that runs ahead more than half of them would be.
+func _two_players() -> void:
+	var log_file := OS.get_user_data_dir().path_join("trial-%d.log" % OS.get_process_id())
+	var trial := OS.create_process(OS.get_executable_path(), ["--headless", "--no-header", "--log-file", log_file, "--path", ProjectSettings.globalize_path("res://"),
+		"--script", "res://tests/slow_line.gd", "--", "presses=3", "least=60"])
+	for i in 900:
+		if not OS.is_process_running(trial):
+			break
+		await t.create_timer(0.1).timeout
+	if OS.is_process_running(trial):
+		OS.kill(trial)
+	var said := FileAccess.get_file_as_string(log_file)
+	t.check(said.count(" of 3 in time") == 6 and said.contains("PASS slow line"), "two players 150 ms away, a block, a roll and R: %s" % said)
+	DirAccess.remove_absolute(log_file)
 	t.groups_done += 1
 
 

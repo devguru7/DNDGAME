@@ -47,6 +47,12 @@ const CHANCES := [0.05, 0.95]
 ## is called then, by the word it answers with.
 const ANSWERS := {"shield": "Щит, если удар может свалить", "cut_save": "острое слово, если удар может свалить"}
 
+# --- a foe raises its arm --------------------------------------------------------
+
+## The arm is up for no less than so many seconds: over a slow line there has to be time to see it and to press. What a line
+## of C.MONSTERS says above that stays as it is.
+const WINDUPS := {"plain": 0.8, "heavy": 1.1}
+
 # --- a blow is met -------------------------------------------------------------
 
 ## A block raised in time turns the whole blow aside: that of an arm, and an arrow too for whoever holds a shield.
@@ -271,6 +277,11 @@ static func chance(bonus: float, armor: int, advantage: bool, disadvantage: bool
 ## So much of the damage, to the nearest whole number; a blow that has landed is never for nothing.
 static func weighed(total: int, part: float) -> int:
 	return maxi(1, roundi(total * part)) if total > 0 else 0
+
+
+## For how many ticks the arm is up before this blow. move: of C.MONSTERS.
+static func windup(move: Dictionary) -> int:
+	return maxi(int(move["windup"]), roundi(WINDUPS["heavy" if move.get("heavy", false) else "plain"] * C.TPS))
 
 
 ## For how many seconds a block with this bonus stands.

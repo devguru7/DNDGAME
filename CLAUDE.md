@@ -32,7 +32,7 @@
 | `game/net/` | `server` (места, права, проверка команд), `inputs` (очередь шагов игрока на сервере), `client`, `transport` (ENet и DTLS), `invite`, `identity` |
 | `game/view/` | только показ и ввод: `game_view`, `hud`, `figure`, панели мастера, меню, эффекты, звук, `*_view` по механикам |
 | `game/voice/` | разбор фраз и связь с распознавателем; без папки `voice` рядом с игрой всё работает с клавиш |
-| `game/tests/` | `run.gd` и наборы `test_*.gd`; боты `sessions.gd`, скорость `perf.gd`, голос `voice_bench.gd`, кадры `photo.gd`, `gallery.gd`, `clip.gd` |
+| `game/tests/` | `run.gd` и наборы `test_*.gd`; боты `sessions.gd`, скорость `perf.gd`, медленная связь `slow_line.gd`, голос `voice_bench.gd`, кадры `photo.gd`, `gallery.gd`, `clip.gd` |
 | `game/assets/` | собранные модели, звуки, шрифты |
 | `native/voice/` | мост к Vosk на C++ |
 | `tools/` | `thirdbell/` (проверка и сборка), `voice/`, `figures/`, `sounds/`, `registry/`, `build.ps1` |
@@ -78,6 +78,7 @@ godot --headless --path game --import                   # после новых 
 godot --headless --path game --script res://tests/run.gd                          # все наборы параллельно
 godot --headless --path game --script res://tests/run.gd -- only=test_window      # один набор
 godot --headless --path game --script res://tests/sessions.gd -- party=fighter,wizard goal=keeper seed=3
+godot --headless --path game --script res://tests/slow_line.gd -- presses=100 delay=75 loss=2  # приёмка блока, переката и R: два клиента, пинг 150 мс, 11 минут
 godot --headless --path game --script res://tests/perf.gd                         # такт сервера; minutes=8 — память
 ```
 

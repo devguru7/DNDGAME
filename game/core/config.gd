@@ -434,7 +434,8 @@ const MONSTER_LIMIT := 8
 ## moves: what it can do. "attack" is the ordinary blow, the one the master's attack key and the
 ## blow at whoever walks away use too; the others are named by whoever asks for them. In a move:
 ##   name for the attack roll in the log, harm the type of damage, dice [count, sides, bonus],
-##   windup: ticks between the first sign of it and the blow;
+##   windup: ticks between the first sign of it and the blow; the new way of fighting makes a short one longer,
+##     and that of a "heavy" blow longer still, see WINDUPS in core/hand.gd;
 ##   warns: the shape everybody sees on the floor while it winds up, the kind of a hazard. "sector"
 ##     strikes all in it, "aim" the first on the line, "wave" all in the strip, who save against
 ##     dc. Without it the blow is for one body, and for nobody else;
@@ -471,9 +472,9 @@ const MONSTERS := {
 		"radius": 0.7, "stature": 3.0, "speed": 3.0, "sight": 30.0, "memory": 4 * TPS, "mirror": 12.0,
 		"resist": ["cold"], "immune": ["poison"], # it has stood in the winter sea for years and does not breathe
 		"moves": {
-			"attack": {"name": "Якорь", "harm": "bludgeoning", "dice": [2, 6, 3], "windup": 33, "warns": "sector", "length": 2.6, "angle": 100.0,
+			"attack": {"name": "Якорь", "harm": "bludgeoning", "dice": [2, 6, 3], "windup": 33, "heavy": true, "warns": "sector", "length": 2.6, "angle": 100.0,
 				"decide": [0.0, 2.3], "by_hand": {"length": REACH + 1.0, "angle": 150.0}},
-			"wave": {"harm": "bludgeoning", "dice": [3, 6, 0], "dc": WAVE_DC, "windup": WAVE_WARNING, "warns": "wave", "length": WAVE_LENGTH, "width": WAVE_WIDTH,
+			"wave": {"harm": "bludgeoning", "dice": [3, 6, 0], "dc": WAVE_DC, "windup": WAVE_WARNING, "heavy": true, "warns": "wave", "length": WAVE_LENGTH, "width": WAVE_WIDTH,
 				"lock": WAVE_LOCK, "every": WAVE_EVERY, "first": 240, "push": WAVE_PUSH},
 		},
 	},

@@ -3,7 +3,6 @@ extends "res://tests/test_threats.gd"
 ## roll and wounds a hundredth of a tick to either side of it; breath is enough for two; the dash costs an action; and none of
 ## it is there in the old way, nor for a foe in the master's hands.
 
-const Combat := preload("res://core/combat.gd")
 const Hand := preload("res://core/hand.gd")
 const Roll := preload("res://sim/roll.gd")
 const Save := preload("res://sim/save.gd")

@@ -9,6 +9,7 @@ extends RefCounted
 const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
 const Combat := preload("res://core/combat.gd")
+const HandRules := preload("res://core/hand.gd")
 const Rules := preload("res://core/rules.gd")
 const Reach := preload("res://core/reach.gd")
 const Cover := preload("res://core/cover.gd")
@@ -85,6 +86,11 @@ static func _hero_ahead(m: Node, body: Actor, reach: float, angle: float) -> Act
 	return best
 
 
+## For how many ticks the arm is up before this blow of the table.
+static func windup(m: Node, move: Dictionary) -> int:
+	return HandRules.windup(move) if m.combat == Combat.NEW else int(move["windup"])
+
+
 ## A melee wind-up. The keeper's anchor sweeps a whole marked sector. The numbers of every blow
 ## are in C.MONSTERS.
 static func start_swing(m: Node, body: Actor, target: Actor) -> void:
@@ -94,7 +100,7 @@ static func start_swing(m: Node, body: Actor, target: Actor) -> void:
 		body.face_towards(target.position)
 	var move := body.move("attack")
 	Tempo.spend_main(m, body, int(body.stats["interval"]))
-	body.windup_until = m.tick + int(move["windup"])
+	body.windup_until = m.tick + windup(m, move)
 	body.windup_target = target.id if target != null else 0
 	if move.has("warns"):
 		_warn(m, {"kind": move["warns"], "owner": body.id, "from": body.position, "dir": body.forward(), "length": move["length"], "width": move["angle"], "until": body.windup_until})
@@ -109,7 +115,7 @@ static func start_aim(m: Node, body: Actor, target: Actor) -> void:
 		body.face_towards(target.position)
 	var move := body.move("attack")
 	Tempo.spend_main(m, body, int(body.stats["interval"]))
-	body.windup_until = m.tick + int(move["windup"])
+	body.windup_until = m.tick + windup(m, move)
 	_warn(m, {"kind": move["warns"], "owner": body.id, "from": body.position, "dir": body.forward(), "length": move["length"], "width": move["width"],
 		"until": body.windup_until, "lock_at": body.windup_until - int(move["lock"]), "target": target.id if target != null else 0,
 		"rise": (target.position.y - body.position.y) if target != null else 0.0})

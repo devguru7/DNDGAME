@@ -4,6 +4,8 @@ extends "res://tests/test_foes.gd"
 ## so a blow may be held between the two. The master's keys and the clock go the same way.
 
 const Threats := preload("res://sim/threats.gd")
+const Combat := preload("res://core/combat.gd")
+const HandRules := preload("res://core/hand.gd")
 
 const FACES := [19, 3, 3, 3, 3, 3]
 
@@ -14,6 +16,7 @@ func run(tree: SceneTree) -> void:
 	_two_steps(sim)
 	_by_hand(sim)
 	_on_its_way(sim)
+	_long_enough(sim)
 	sim.get_parent().queue_free()
 
 
@@ -157,4 +160,35 @@ func _on_its_way(sim: Match) -> void:
 	var events := sim.take_events()
 	t.check(_hit(events).is_empty() and events.any(func(event: Dictionary) -> bool: return event["kind"] == "wave"), "only the wave comes")
 	sim.dice._queue.clear()
+	t.groups_done += 1
+
+
+## The new way of fighting makes a short wind-up longer, and only that: the next blow comes no later. The old one goes by the table.
+func _long_enough(sim: Match) -> void:
+	for kind: String in ["swing", "sector", "aim", "wave", "beam"]:
+		var heavy := kind in ["sector", "wave"]
+		for combat: String in [Combat.OLD, Combat.NEW]:
+			sim.combat = combat
+			var least := 0 if combat == Combat.OLD else 33 if heavy else 24 # 1.1 s and 0.8 s
+			for written: int in [0, 10, 33, 60]: # 0: what the game itself has
+				if written > 0 and kind in ["wave", "beam"]:
+					continue
+				var foe := _body(sim, {"swing": "guard", "sector": "keeper", "aim": "lookout"}.get(kind, "keeper"))
+				var moves: Dictionary = foe.stats["moves"]
+				if written > 0:
+					foe.stats["moves"] = moves.duplicate(true)
+					foe.stats["moves"]["attack"]["windup"] = written
+				sim.take_events()
+				var begun := _begin(sim, kind)
+				var up: int = (begun[0].windup_until if begun[0] != null else sim.hazards[0]["until"]) - sim.tick
+				var own: int = written if written > 0 else {"swing": 23, "sector": 33, "aim": 27, "wave": 45, "beam": 60}[kind]
+				t.check(up == maxi(own, least), "%s, %s, %d in the table: up for %d ticks" % [combat, kind, own, up])
+				for hazard: Dictionary in sim.hazards:
+					t.check(hazard["until"] == sim.tick + up, "and the floor says the same")
+				for event: Dictionary in sim.take_events():
+					t.check(not event["data"].has("until") or event["data"]["until"] == sim.tick + up, "and so does the screen: %s" % event)
+				if kind in ["swing", "sector", "aim"]:
+					t.check(foe.attack_ready_at == sim.tick + int(foe.stats["interval"]) and up < int(foe.stats["interval"]), "%s, %s: the next blow no later than before" % [combat, kind])
+				foe.stats["moves"] = moves
+	sim.combat = Combat.OLD
 	t.groups_done += 1
