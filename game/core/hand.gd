@@ -86,6 +86,12 @@ const LEAVE := {"wave": "не отбить: уйдите с полосы, ина
 ## Whoever has taken more than such a part of a blow that shoves falls out of the saddle, see sim/zone.gd.
 const SADDLE := 0.5
 const THROWN := " и вылетите из седла"
+const PLACES := {"wave": "волна", "beam": "луч", "cargo": "груз"}
+## What makes such a part smaller for whoever has it and says so: the ring makes the save good, the die of a bard adds its average, and
+## inspiration lets a failed one be thrown again. In this order they are asked about too, see ASKED: the ring helps most, and the die is
+## gone soon anyway.
+const HELPS := ["evade", "bardic", "inspire"]
+const BARDIC := (C.BARDIC_DIE + 1) / 2.0
 
 # --- a sword that spoils the next attack ----------------------------------------
 
@@ -212,17 +218,19 @@ const ASK_TICKS := 18
 ## The word of a bard is one answer: asked by hand it goes against the damage, "cut_save" is for the settings alone.
 const ASKED := {
 	"protect": "прикрыть щитом", "shield": "Щит", "dodge": "уклониться", "deflect": "отвести удар", "cut_damage": "острое слово",
-	"evade": "кольцо уклонения", "endure": "стойкость камня",
+	"evade": "кольцо уклонения", "bardic": "кость барда", "inspire": "вдохновение", "endure": "стойкость камня",
 }
+## These take no reaction.
+const NO_REACTION := ["bardic", "inspire"]
 ## And after the blow, to whoever it has hurt; "kin_answer" is called as the gift of the kind is.
 ## Whoever walks out of the hero's reach is asked about in the same way: nothing waits, and the blow is pointed by hand.
 const ASKED_AFTER := {"give_back": "вернуть удар", "rebuke": "Адское возмездие", "kin_answer": "", "leaving": "ударить вслед"}
 ## Such a blow gets so many metres further than the arm, as the foe goes on while the player makes up their mind: at a run
 ## it is less than this in the whole moment.
 const FOLLOW := 4.0
-## What it gives, on the second line. The part of a blow that comes through is told in numbers instead.
+## What it gives or costs, on the second line. The part of a blow that comes through is told in numbers before it.
 const ANSWER_GIVES := {
-	"dodge": "половина урона", "deflect": "урон меньше на 1d10 + 9", "cut_damage": "урон меньше на 1d8", "evade": "если спасбросок не выйдет",
+	"dodge": "половина урона", "deflect": "урон меньше на 1d10 + 9", "cut_damage": "урон меньше на 1d8", "evade": "тратит заряд и реакцию", "bardic": "тратит кость", "inspire": "тратит вдохновение",
 	"endure": "урон меньше на 1d12 + Телосложение", "give_back": "тратит сосредоточение", "rebuke": "тратит ячейку",
 }
 ## These have no choice in them and no blow to wait with: they go by themselves whenever the setting is not "off".
@@ -366,13 +374,15 @@ static func weighed(total: int, part: float) -> int:
 
 ## The part of what covers a place that whoever has stayed there takes: the chance to fail the saving throw of the rules, and a half of
 ## the chance to make it where a good save takes a half. In whole percents, so that what the screen says is what comes.
-## lucky: a halfling throws a 1 once more.
-static func stayed(bonus: float, dc: int, advantage: bool, disadvantage: bool, half_too: bool, lucky := false) -> float:
+## lucky: a halfling throws a 1 once more; twice: the whole throw is made again if it fails.
+static func stayed(bonus: float, dc: int, advantage: bool, disadvantage: bool, half_too: bool, lucky := false, twice := false) -> float:
 	var fails := clampf((dc - 1.0 - bonus) / 20.0, 0.0, 1.0)
 	if lucky:
 		fails = maxf(0.0, fails - (1.0 - fails) / 20.0)
 	if advantage != disadvantage:
 		fails = fails * fails if advantage else 1.0 - (1.0 - fails) * (1.0 - fails)
+	if twice:
+		fails *= fails
 	return snappedf(fails + (1.0 - fails) / 2.0 if half_too else fails, 0.01)
 
 

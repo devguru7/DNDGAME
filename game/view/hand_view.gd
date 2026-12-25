@@ -146,7 +146,9 @@ static func asked(ask: Dictionary, me: Dictionary, who: Callable, blow := "") ->
 		title = Kin.GIFTS[KIN_ANSWERS[me["line"]]]["name"]
 	if ask["for"] != me["id"]:
 		title += ": " + str(who.call(ask["for"]))
-	var gives := "сила удара %d%% вместо %d%%" % [ask["then"], ask["now"]] if ask.has("now") else str(Hand.ANSWER_GIVES.get(what, ""))
+	var gives := str(Hand.ANSWER_GIVES.get(what, ""))
+	if ask.has("now"):
+		gives = _instead(ask) + ("" if gives == "" else " · " + gives)
 	var words := PackedStringArray()
 	if ask["source"] != 0:
 		words.append(("уходит: " if what == "leaving" else "вас ранил: " if ask["after"] else "бьёт ") + str(who.call(ask["source"])))
@@ -155,6 +157,13 @@ static func asked(ask: Dictionary, me: Dictionary, who: Callable, blow := "") ->
 	if gives != "":
 		words.append(gives)
 	return [title, " · ".join(words)]
+
+
+## What would come through with the answer and without it.
+static func _instead(ask: Dictionary) -> String:
+	if not Hand.PLACES.has(ask.get("kind", "")):
+		return "сила удара %d%% вместо %d%%" % [ask["then"], ask["now"]]
+	return "%s: %s вместо %d%%" % [Hand.PLACES[ask["kind"]], "урона не будет" if ask["then"] == 0 else "половина урона" if ask["then"] == 50 else "%d%% урона" % ask["then"], ask["now"]]
 
 
 const KIN_ANSWERS := {"storm": "thunder", "infernal": "retort"}

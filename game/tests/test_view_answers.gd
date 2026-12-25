@@ -28,6 +28,7 @@ func run(tree: SceneTree) -> void:
 	await _frames(8)
 	await _answers(hero)
 	await _too_late(hero)
+	await _zone(hero)
 	await _settings(hero)
 	await _without(hero)
 	await _gone(hero)
@@ -45,7 +46,11 @@ func _asked() -> void:
 			[{"what": "shield", "for": 1, "source": 100, "after": false, "now": 70, "then": 45}, "Щит", "бьёт Страж · сила удара 45% вместо 70%"],
 			[{"what": "shield", "for": 1, "source": 0, "after": false}, "Щит", ""],
 			[{"what": "protect", "for": 2, "source": 100, "after": false, "now": 70, "then": 49}, "%s: Ива" % Hand.ASKED["protect"], "бьёт Страж · сила удара 49% вместо 70%"],
-			[{"what": "rebuke", "for": 1, "source": 100, "after": true}, Hand.ASKED_AFTER["rebuke"], "вас ранил: Страж"]]:
+			[{"what": "rebuke", "for": 1, "source": 100, "after": true}, Hand.ASKED_AFTER["rebuke"], "вас ранил: Страж"],
+			[{"what": "evade", "for": 1, "source": 100, "after": false, "now": 80, "then": 50, "kind": "wave"}, Hand.ASKED["evade"], "бьёт Страж · волна: половина урона вместо 80% · тратит заряд"],
+			[{"what": "evade", "for": 1, "source": 0, "after": false, "now": 55, "then": 0, "kind": "beam"}, Hand.ASKED["evade"], "луч: урона не будет вместо 55% · тратит заряд"],
+			[{"what": "inspire", "for": 1, "source": 0, "after": false, "now": 55, "then": 30, "kind": "beam"}, Hand.ASKED["inspire"], "луч: 30% урона вместо 55% · тратит вдохновение"],
+			[{"what": "bardic", "for": 1, "source": 0, "after": false, "now": 80, "then": 69, "kind": "cargo"}, Hand.ASKED["bardic"], "груз: 69% урона вместо 80% · тратит кость"]]:
 		var said := HandView.asked(case[0], me, who)
 		t.check(said[0] == case[1] and (said[1].begins_with(case[2]) if case[2] != "" else not "Страж" in said[1] and not "%" in said[1]), "%s" % [said])
 	for line: String in ["storm", "infernal"]:
@@ -110,6 +115,36 @@ func _too_late(hero: Node) -> void:
 	await _over()
 	await _frames(4)
 	t.check(hero.slots[0] == 4 and _told("attack").size() == 1 and hero.asks, "nothing is spent, and the setting is as it was")
+	t.groups_done += 1
+
+
+## The crate comes down on the hero: what each help would leave is on the screen, and that much comes.
+func _zone(hero: Node) -> void:
+	var sim: Node = _server.sim
+	for what: String in Hand.NO_REACTION:
+		hero.hp = hero.max_hp
+		hero.reaction_ready_at = sim.tick + 9999 # it takes none
+		hero.bardic_until = sim.tick + 9999 if what == "bardic" else 0
+		hero.inspiration = what == "inspire"
+		_put(hero.id, C.CARGO_CENTER, C.CARGO_CENTER + Vector3(5, 0, 0))
+		sim.cargo = "intact"
+		sim.settle_at = 0
+		_heard.clear()
+		sim.break_rope("рука")
+		t.check(await _until(func() -> bool: return _question().visible, 200), "%s: asked under the crate" % what)
+		var ask: Dictionary = _client.snap.get("ask", {})
+		t.check(_question().title == "R — " + Hand.ASKED[what] and "груз: %d%% урона вместо %d%%" % [ask["then"], ask["now"]] in _question().line, "%s, %s" % [_question().title, _question().line])
+		_tap_r()
+		_tap_r(false)
+		t.check(await _until(func() -> bool: return not _told("cargo_hit").is_empty(), 90), "%s: it has come" % what)
+		await _frames(4)
+		t.check(_told("cargo_hit")[0]["data"]["victims"][0]["part"] == ask["then"] and _told("helped").size() == 1 and hero.bardic_until == 0 and not hero.inspiration, "%s: as much as was said: %s" % [what, _told("cargo_hit")])
+		t.check(_view._hud._log.text.contains("урон %d%% вместо %d%%" % [ask["then"], ask["now"]]), "%s: and it is written down" % what)
+	hero.hp = hero.max_hp
+	hero.reaction_ready_at = 0
+	_put(hero.id, Vector3(-1, 0, 6), Vector3(5, 0, 6))
+	_put(GUARD, Vector3(0.6, 0, 6), Vector3(-1, 0, 6))
+	await _frames(8)
 	t.groups_done += 1
 
 

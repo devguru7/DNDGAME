@@ -47,9 +47,10 @@ static func decides(m: Node, what: String) -> bool:
 ## wait go side by side and are counted from one tick, so they do not add up.
 static func come(m: Node, body: Actor, threat: Dictionary, victims: Array, met: Array, late := {}, came := -1) -> void:
 	came = m.tick if came < 0 else came
-	var asked := _asked(m, body, threat, victims)
+	var parts: Dictionary = m.Zone.parts(m, body, threat["kind"], victims) if m.combat == Combat.NEW and HandRules.LEAVE.has(threat["kind"]) else {}
+	var asked := _asked(m, body, threat, victims, parts)
 	if asked.is_empty() and late.is_empty():
-		_deal(m, body, threat, victims, met, {})
+		_deal(m, body, threat, victims, met, {}, {}, parts)
 		return
 	var until: int = came
 	for id: int in asked: # an answer needs its time on the way as well
@@ -57,7 +58,7 @@ static func come(m: Node, body: Actor, threat: Dictionary, victims: Array, met: 
 	for id: int in late:
 		until = maxi(until, late[id])
 	var record := {"id": _next(m), "body": body.id if body != null else 0, "threat": threat, "came": came, "until": until, "asked": asked, "late": late,
-		"victims": victims.map(func(victim: Actor) -> int: return victim.id), "met": met.map(func(hero: Actor) -> int: return hero.id), "at": {}}
+		"victims": victims.map(func(victim: Actor) -> int: return victim.id), "met": met.map(func(hero: Actor) -> int: return hero.id), "at": {}, "parts": parts}
 	if threat["kind"] in BLOWS: # it is dealt where it came, wherever they run meanwhile
 		for actor: Actor in (victims if threat["kind"] not in FLIES else m._party()) + [body]: # an arrow may fly on to somebody else
 			record["at"][actor.id] = actor.position
@@ -77,7 +78,7 @@ static func step(m: Node) -> void:
 			pass
 		elif m.tick >= record["until"] or record["late"].is_empty() and not record["asked"].keys().any(func(id: int) -> bool: return _awaited(m, record, id)):
 			m.held.erase(record)
-			_deal(m, body, record["threat"], _still(m, record["victims"]), _still(m, record["met"]), record["asked"], record["at"])
+			_deal(m, body, record["threat"], _still(m, record["victims"]), _still(m, record["met"]), record["asked"], record["at"], record.get("parts", {}))
 	m.replies = m.replies.filter(func(reply: Dictionary) -> bool: return m.tick < reply["until"])
 
 
@@ -161,13 +162,18 @@ static func _still(m: Node, ids: Array) -> Array[Actor]:
 ## Whether this one may still say yes and has not.
 static func _awaited(m: Node, record: Dictionary, id: int) -> bool:
 	var hero: Actor = m.actors.get(id)
-	return hero != null and not record["asked"][id]["yes"] and asks(m, hero) and m.Reactions.ready(m, hero)
+	return hero != null and not record["asked"][id]["yes"] and asks(m, hero) and _able(m, hero, record["asked"][id]["what"])
 
 
-## asked: what was answered; at: where everybody stood when it came.
-static func _deal(m: Node, body: Actor, threat: Dictionary, victims: Array, met: Array, asked: Dictionary, at := {}) -> void:
+## Whether this hero could answer with this now: not everything takes the reaction.
+static func _able(m: Node, hero: Actor, what: String) -> bool:
+	return hero.in_fight() if what in HandRules.NO_REACTION else m.Reactions.ready(m, hero)
+
+
+## asked: what was answered; at: where everybody stood when it came; parts: how much of a wave each of them was to take then, see sim/zone.gd.
+static func _deal(m: Node, body: Actor, threat: Dictionary, victims: Array, met: Array, asked: Dictionary, at := {}, parts := {}) -> void:
 	var now := _put(m, at)
-	m.landing = {"asked": asked}
+	m.landing = {"asked": asked, "parts": parts}
 	if threat["kind"] != "chase":
 		m.Threats.land(m, body, threat, victims, met)
 	elif not victims.is_empty():
@@ -180,15 +186,15 @@ static func _deal(m: Node, body: Actor, threat: Dictionary, victims: Array, met:
 
 ## Number of a hero -> {"what": a word of HandRules.ASKED, "for": whom it saves, "yes": answered}, and for what changes
 ## the part of the damage that comes through "now" and "then", in percent.
-static func _asked(m: Node, body: Actor, threat: Dictionary, victims: Array) -> Dictionary:
+static func _asked(m: Node, body: Actor, threat: Dictionary, victims: Array, parts: Dictionary) -> Dictionary:
 	var out := {}
 	if m.combat != Combat.NEW or not m.guard_attacks or victims.is_empty():
 		return out
 	for hero: Actor in m._heroes():
-		if not asks(m, hero) or not m.Reactions.ready(m, hero):
+		if not asks(m, hero):
 			continue
 		for what: String in HandRules.ASKED:
-			var offer := _offer(m, hero, what, body, threat["kind"], victims)
+			var offer := _offer(m, hero, what, body, threat["kind"], victims, parts) if _able(m, hero, what) else {}
 			if not offer.is_empty():
 				out[hero.id] = offer.merged({"what": what, "yes": false})
 				break
@@ -196,7 +202,7 @@ static func _asked(m: Node, body: Actor, threat: Dictionary, victims: Array) -> 
 
 
 ## {} when this answer would not help.
-static func _offer(m: Node, hero: Actor, what: String, body: Actor, kind: String, victims: Array) -> Dictionary:
+static func _offer(m: Node, hero: Actor, what: String, body: Actor, kind: String, victims: Array, parts: Dictionary) -> Dictionary:
 	var blow := kind in BLOWS
 	var own := {"for": hero.id} if hero in victims else {}
 	match what:
@@ -215,8 +221,9 @@ static func _offer(m: Node, hero: Actor, what: String, body: Actor, kind: String
 			return own if blow and m.Monk.may_deflect(m, hero, body.move("attack").get("harm", "")) else {}
 		"cut_damage":
 			return {"for": victims[0].id} if blow and m.Bard.may_cut(m, hero, body) else {}
-		"evade":
-			return own if not blow and m.Gear.may_evade(m, hero) else {}
+		"evade", "bardic", "inspire":
+			var offer: Dictionary = m.Zone.offers(m, hero, what, body, kind, parts[hero.id]) if parts.has(hero.id) else {}
+			return own.merged(offer) if not offer.is_empty() else {}
 		"endure":
 			return own if m.Kindred.may_endure(m, hero) else {}
 	return {}
@@ -309,7 +316,7 @@ static func press(m: Node, hero: Actor, data: Dictionary) -> String:
 
 ## For this player's screen: what R would answer now, {} for nothing. Of a foe the hero does not see neither the number nor the
 ## strength of the blow is told, only that it comes. "after": the blow is over, and what is asked is an answer to it.
-## "hand": what is forgiven to a blow at whoever leaves, see Hand.foretells.
+## "kind": what kind of a threat it is, with "now" and "then" only. "hand": what is forgiven to a blow at whoever leaves, see Hand.foretells.
 static func foretells(m: Node, hero: Actor) -> Dictionary:
 	if not asks(m, hero):
 		return {}
@@ -319,10 +326,11 @@ static func foretells(m: Node, hero: Actor) -> Dictionary:
 			var asked: Dictionary = record["asked"][hero.id]
 			var out := {"id": record["id"], "what": asked["what"], "until": record["until"], "came": record["came"], "for": asked["for"], "source": 0, "after": false}
 			var body: Actor = m.actors.get(record["body"])
-			if body != null and body.hidden == 0 and Ailments.sees(hero, body):
+			var seen: bool = body != null and body.hidden == 0 and Ailments.sees(hero, body)
+			if seen:
 				out["source"] = body.id
-				if asked.has("now"):
-					out.merge({"now": asked["now"], "then": asked["then"]})
+			if asked.has("now") and (seen or record["body"] == 0): # the lantern and the cargo are nobody's secret
+				out.merge({"now": asked["now"], "then": asked["then"], "kind": record["threat"]["kind"]})
 			return out
 	for reply: Dictionary in m.replies if not answered else []:
 		if reply["hero"] == hero.id and _stands(m, reply):

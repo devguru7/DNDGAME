@@ -6,6 +6,7 @@ extends "res://tests/test_targets.gd"
 const HandView := preload("res://view/hand_view.gd")
 const Threats := preload("res://sim/threats.gd")
 const Zone := preload("res://sim/zone.gd")
+const Gear := preload("res://sim/gear.gd")
 
 const HERE := Vector3(-8, 0, 6) # with twenty metres of open deck to the east
 const KEEPER := GUARD + 5
@@ -23,6 +24,7 @@ func run(tree: SceneTree) -> void:
 	await _saddle()
 	await _bare_push()
 	await _cargo()
+	await _by_rule()
 	await _as_before()
 
 
@@ -161,7 +163,7 @@ func _more_or_less() -> void:
 					sim.Ailments.afflict(sim, hero, "paralyzed", 0, 999)
 				"halfling":
 					hero.kin = "halfling"
-			var part := HandRules.percent(Zone.foretold(sim, sim.actors[KEEPER], sim.hazards[0] if not sim.hazards.is_empty() else Zone.CARGO, hero))
+			var part := HandRules.percent(Zone.foretold(sim, sim.actors[KEEPER], what, hero))
 			var out := _through(sim, what)
 			var row: Dictionary = _of(out[0], "cargo_hit" if what == "cargo" else what)[0]["data"]["victims"].filter(func(one: Dictionary) -> bool: return one["actor"] == 1)[0]
 			t.check(row["part"] == part and (how == "limp" or out[1][3] == part), "%s, %s: %d%% told, %s" % [what, how, part, row])
@@ -303,13 +305,77 @@ func _cargo() -> void:
 	_put(sim, KEEPER, C.CARGO_CENTER + Vector3(1.4, 0, 0))
 	_put(sim, 2, C.CARGO_CENTER + Vector3(-C.CARGO_RADIUS - 0.1, 0, 0))
 	var hp := foe.hp
-	var part := HandRules.percent(Zone.foretold(sim, null, Zone.CARGO, foe))
+	var part := HandRules.percent(Zone.foretold(sim, null, "cargo", foe))
 	t.check(_told(sim, 2).is_empty(), "a step away nothing is said")
 	var out := _through(sim, "cargo")
 	var struck: Array = _of(out[0], "cargo_hit")[0]["data"]["victims"]
 	t.check(struck.size() == 2 and struck[1]["actor"] == KEEPER and struck[1]["part"] == part and hp - foe.hp == roundi(15 * part / 100.0), "the keeper too: %s, %d" % [struck, hp - foe.hp])
 	t.check(other.hp == other.max_hp and sim.dice.queued() == EXTRA.size() and sim.cargo == "landed", "a step away nobody is hurt")
 	t.check(_told(sim).is_empty(), "and it is over")
+	_done(sim)
+	t.groups_done += 1
+
+
+## Nobody to ask, or a rule is set: the ring goes by the setting of R, the die and inspiration only when the blow would bring the hero
+## down and does not with them. What is promised by HandRules is what the rules would give: half of what fails is thrown again.
+func _by_rule() -> void:
+	t.check(is_equal_approx(HandRules.stayed(2, 14, false, false, false, false, true), 0.3) and is_equal_approx(HandRules.stayed(2, 14, false, false, false), 0.55), "55% becomes 30%")
+	t.check(is_equal_approx(HandRules.stayed(2 + HandRules.BARDIC, 14, false, false, false), 0.33) and HandRules.BARDIC == 4.5, "the average of a d8 for the save")
+	var sim := await _facing("fighter")
+	var hero: Actor = sim.actors[1]
+	for what: String in KINDS:
+		for help: String in ["bardic", "inspire"]:
+			for row: String in ["", "falls", "too much", "kept", "away", "temp"]:
+				var name := "%s, %s, %s" % [what, help, row]
+				_begin(sim, what)
+				hero.stats["dex_save"] = 0
+				hero.bardic_until = sim.tick + 9999 if help == "bardic" else 0
+				hero.inspiration = help == "inspire"
+				hero.use_inspiration = row != "kept"
+				hero.asks = row == "away"
+				sim.away = [1] if row == "away" else []
+				sim.sheltered.clear() # whoever is back is kept out of harm for a moment
+				var foe: Actor = sim.actors[KEEPER]
+				var total: int = KINDS[what].reduce(func(sum: int, face: int) -> int: return sum + face, 0) + (foe.move("wave")["dice"][2] if what == "wave" else 0)
+				var whole := HandRules.taken(total, Zone.foretold(sim, foe, what, hero))
+				var less := HandRules.taken(total, Zone.foretold(sim, foe, what, hero, help))
+				t.check(less < whole, "%s: %d instead of %d" % [name, less, whole])
+				match row:
+					"falls", "kept", "away":
+						hero.hp = whole
+					"too much":
+						hero.hp = less
+					"temp":
+						hero.hp = whole - 1
+						hero.temp_hp = 1
+				var had := hero.hp + hero.temp_hp
+				var out := _through(sim, what)
+				var used: bool = row in ["falls", "away", "temp"]
+				var told := _of(out[0], "helped")
+				t.check(told.size() == int(used) and (hero.bardic_until > 0 or hero.inspiration) != used, "%s: spent %s: %s" % [name, used, told])
+				t.check(hero.hp + hero.temp_hp == maxi(0, had - (less if used else whole)) and (hero.hp > 0) == (used or row == ""), "%s: %d left of %d" % [name, hero.hp, had])
+				hero.ailments.clear()
+				hero.temp_hp = 0
+				sim.phase = "running"
+	sim.away = []
+	# All of it in one pocket: one at a time, the ring first, and it is not worn out where a good save is sure anyway.
+	for row: Array in [["evade", 0, 0], ["", 30, 0], ["bardic", 0, 9999], ["inspire", 0, 9999]]:
+		_begin(sim, "cargo")
+		sim.sheltered.clear()
+		if not Gear.has(hero, "ring_evasion"):
+			Gear.add(sim, "ring_evasion", 1)["worn"] = true
+			Gear.refit(sim, hero)
+		var ring: Dictionary = Gear.of(sim, 1).filter(func(thing: Dictionary) -> bool: return thing["kind"] == "ring_evasion")[0]
+		ring["left"] = 3
+		hero.react = C.REACTIONS["fighter"][0][0]
+		hero.stats["dex_save"] = row[1]
+		hero.reaction_ready_at = sim.tick + row[2]
+		hero.bardic_until = sim.tick + 9999 if row[0] != "inspire" else 0
+		hero.inspiration = true
+		hero.hp = HandRules.taken(15, Zone.foretold(sim, null, "cargo", hero))
+		var out := _through(sim, "cargo")
+		t.check(_of(out[0], "helped").map(func(event: Dictionary) -> String: return event["data"]["what"]) == ([row[0]] if row[2] > 0 else []) and ring["left"] == 3 - int(row[0] == "evade"), "%s of the three: %s, %d left" % [row, _of(out[0], "helped"), ring["left"]])
+		hero.ailments.clear()
 	_done(sim)
 	t.groups_done += 1
 

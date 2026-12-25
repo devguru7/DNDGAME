@@ -625,7 +625,7 @@ func on_event(event: Dictionary) -> bool:
 		"crumbled":
 			hud.add_log("%s: %s рассыпался пеплом" % [who, str(facts["name"]).to_lower()])
 		"evaded":
-			hud.add_log("%s · Кольцо уклонения: спасбросок удался, зарядов %d" % [who, data["left"]])
+			hud.add_log("%s · Кольцо уклонения: %sзарядов %d" % [who, "" if view._aiming.new_way() else "спасбросок удался, ", data["left"]])
 			view._float_text(actor, "Уклонение!", Color(0.6, 1.0, 0.75))
 			view._sfx.play("gear_wear")
 		_:

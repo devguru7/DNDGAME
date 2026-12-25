@@ -961,7 +961,7 @@ func _on_event(event: Dictionary) -> void:
 			_hud.add_log("%s вдохновляет: %s получает кость d%d" % [_who(actor), _who(data["target"]), C.BARDIC_DIE])
 			_float_text(data["target"], "+ кость d%d" % C.BARDIC_DIE, Color(1.0, 0.85, 0.4))
 			if data["target"] == _my_id():
-				_hud.toast("У вас кость барда d%d: сама добавится к провалу. %s — приберечь" % [C.BARDIC_DIE, Settings.key_name("reserve")])
+				_hud.toast("У вас кость барда d%d: сама добавится к провалу%s. %s — приберечь" % [C.BARDIC_DIE, ", под волной — по R" if _aiming.new_way() else "", Settings.key_name("reserve")])
 			_sfx.play("song_inspire")
 		"bardic_slot":
 			_hud.add_log("%s возвращает кость вдохновения за ячейку %s круга" % [_who(actor), ["I", "II", "III"][data["circle"] - 1]])
@@ -1252,6 +1252,11 @@ func _on_event(event: Dictionary) -> void:
 				_abyss.word(data["by"], actor)
 		"inspired":
 			_hud.add_log("%s получает вдохновение: один переброс d20" % _who(actor))
+			_sfx.play("bell")
+		"helped":
+			var what: String = Hand.ASKED[data["what"]]
+			_hud.add_log("%s: %s · урон %d%% вместо %d%%" % [_who(actor), what, data["then"], data["now"]])
+			_float_text(actor, what, Color(1.0, 0.85, 0.3))
 			_sfx.play("bell")
 		"inspiration":
 			_hud.add_log("%s тратит вдохновение: %d » %d" % [_who(actor), data["old"], data["face"]])

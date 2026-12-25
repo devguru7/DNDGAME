@@ -1,9 +1,9 @@
 extends SceneTree
 ## The new way of fighting over a slow line: a server, a bad network (udp_proxy.gd) and two clients in processes of their own.
 ## Two guards strike the two heroes again and again; both players press the right button, the roll and R by the strips on their
-## own screens, at any moment the strip calls the right one. The server counts how many of those were in time.
+## own screens, at any moment the strip calls the right one; "help" is inspiration under the light of the lantern. The server counts how many of those were in time.
 ## godot --headless --path game --script res://tests/slow_line.gd -- presses=100 delay=75 loss=2
-## delay is one way: 75 is a ping of 150 ms. jitter=MS, what=block,roll,answer, least=95 (in a hundred; less fails).
+## delay is one way: 75 is a ping of 150 ms. jitter=MS, what=block,roll,answer,help, least=95 (in a hundred; less fails).
 
 const C := preload("res://core/config.gd")
 const Combat := preload("res://core/combat.gd")
@@ -44,21 +44,24 @@ class Player extends "res://tests/test_view_answers.gd":
 	## The tick of the blow at this player that is on its way.
 	func _comes() -> int:
 		var blows: Array = _client.snap.get("block", {}).get("blows", [])
-		return blows[0][1] if not blows.is_empty() else 0
+		var lights: Array = _client.snap.get("roll", []).filter(func(row: Array) -> bool: return row[2] == "beam")
+		return blows[0][1] if not blows.is_empty() else lights[0][1] if not lights.is_empty() else 0
 
 	func _press_in_time(comes: int) -> void:
 		var what := FileAccess.get_file_as_string(told)
 		if what == "":
 			return
-		var foe: Dictionary = _view.figures[_client.snap["block"]["blows"][0][0]].data
-		var to: Vector3 = foe["pos"] - _view._my_state()["pos"]
-		_view._yaw = atan2(-to.x, -to.z)
+		var foe := {}
+		if what != "help": # the light is nobody's
+			foe = _view.figures[_client.snap["block"]["blows"][0][0]].data
+			var to: Vector3 = foe["pos"] - _view._my_state()["pos"]
+			_view._yaw = atan2(-to.x, -to.z)
 		var part := dice.randf()
-		var bar: Control = _question() if what == "answer" else _bar()
+		var bar: Control = _question() if what in ["answer", "help"] else _bar()
 		if not await _until(func() -> bool: return bar.visible, 120):
 			return
-		var wide: float = {"block": _bar().wide, "roll": Hand.ROLL_SAFE, "answer": 0.0}[what]
-		if what == "answer":
+		var wide: float = {"block": _bar().wide, "roll": Hand.ROLL_SAFE, "answer": 0.0, "help": 0.0}[what]
+		if what in ["answer", "help"]:
 			wide = bar.left
 		await _until(func() -> bool: return bar.left <= wide * part or not bar.visible, 120)
 		var left: float = bar.left
@@ -70,13 +73,13 @@ class Player extends "res://tests/test_view_answers.gd":
 				_click(MOUSE_BUTTON_RIGHT, false)
 			"roll":
 				_press(KEY_SPACE)
-			"answer":
+			"answer", "help":
 				_tap_r()
 				_tap_r(false)
 		# How long the arm is still up on this screen when the strip is over.
-		var figure: Node = _view.figures[foe["id"]]
 		var after := 0.0
 		if what == "block":
+			var figure: Node = _view.figures[foe["id"]]
 			await _until(func() -> bool: return _view._blow_tick() >= comes, 60)
 			var ended := Time.get_ticks_msec()
 			await _until(func() -> bool: return figure._windup <= 0.0, 60)
@@ -85,7 +88,7 @@ class Player extends "res://tests/test_view_answers.gd":
 		log_file.flush()
 
 
-var options := {"presses": "100", "delay": "75", "loss": "2", "jitter": "0", "what": "block,roll,answer", "least": "95", "class": "", "port": "0", "told": "", "log": ""}
+var options := {"presses": "100", "delay": "75", "loss": "2", "jitter": "0", "what": "block,roll,answer,help", "least": "95", "class": "", "port": "0", "told": "", "log": ""}
 var failures := 0
 var groups_done := 0
 var _server: Server
@@ -188,7 +191,8 @@ func _strikes(number: int, what: String, done: Array) -> void:
 		hero.max_hp = HEALTH
 		hero.hp = HEALTH
 		hero.react = "off"
-		hero.asks = what == "answer"
+		hero.asks = what in ["answer", "help"]
+		hero.inspiration = what == "help"
 		hero.block_ready_at = 0
 		hero.dodge_ready_at = 0
 		hero.fresh_at = 0
@@ -197,6 +201,15 @@ func _strikes(number: int, what: String, done: Array) -> void:
 		hero.slots = [4, 3, 2]
 		await _ticks(16 + i % 5) # it gets there, and the blow comes at any moment between two snapshots
 		hero.pinned_until = sim.tick + 9999 if what == "roll" else 0 # only the moment saves, not the step
+		if what == "help":
+			var light: int = sim._next_hazard
+			var lit: int = sim.tick + sim.mission.beam_lead
+			sim.Threats._warn(sim, {"kind": "beam", "owner": 0, "from": PLACES[number] + Vector3(-3, 0, 0), "dir": Vector3.RIGHT, "length": 6.0, "width": C.BEAM_WIDTH, "until": lit})
+			while sim.hazards.any(func(hazard: Dictionary) -> bool: return hazard["id"] == light) or sim.held.any(func(record: Dictionary) -> bool: return record["asked"].has(hero.id)):
+				await physics_frame
+			_outcome[[number, lit]] = not hero.inspiration
+			await _ticks(10)
+			continue
 		guard.attack_ready_at = 0
 		sim.Threats.start_swing(sim, guard, hero)
 		var comes: int = guard.windup_until

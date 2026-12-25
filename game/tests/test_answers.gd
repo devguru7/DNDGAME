@@ -16,9 +16,11 @@ const CASES := [
 	["fighter", "", "protect", "friend"], ["wizard", "", "shield", ""], ["sorcerer", "", "shield", ""], ["rogue", "", "dodge", ""], ["bard", "", "cut_damage", ""], ["bard", "", "cut_damage", "friend"],
 	["monk", "", "deflect", ""], ["paladin", "goliath:stone", "endure", ""], ["paladin", "goliath:stone", "endure", "wave"], ["paladin", "goliath:stone", "endure", "beam"],
 	["warlock", "", "rebuke", ""], ["warlock", "", "rebuke", "wave"], ["paladin", "goliath:storm", "kin_answer", ""], ["wizard", "tiefling:infernal", "kin_answer", "wave"],
-	["priest", "ring", "evade", "wave"], ["fighter", "ring", "evade", "beam"], ["rogue", "", "dodge", "arrow"], ["wizard", "", "shield", "arrow"], ["wizard", "", "shield", "chase"], ["monk", "", "deflect", "chase"],
+	["priest", "ring", "evade", "wave"], ["fighter", "ring", "evade", "beam"], ["rogue", "ring", "evade", "cargo"],
+	["priest", "bardic", "bardic", "wave"], ["fighter", "bardic", "bardic", "beam"], ["rogue", "bardic", "bardic", "cargo"], ["wizard", "inspire", "inspire", "wave"], ["monk", "inspire", "inspire", "beam"], ["druid", "inspire", "inspire", "cargo"],
+	 ["rogue", "", "dodge", "arrow"], ["wizard", "", "shield", "arrow"], ["wizard", "", "shield", "chase"], ["monk", "", "deflect", "chase"],
 ]
-## What a reaction says of itself; the ring has an event of its own.
+## What a reaction says of itself; the ring, the die of a bard and inspiration have events of their own.
 const SAYS := {"protect": "прикрывает щитом", "shield": "накрывается «Щитом»", "dodge": "уклоняется", "deflect": "отводит удар", "cut_damage": "сбивает острым словом", "endure": "терпит, как камень"}
 
 
@@ -63,6 +65,8 @@ func _scene(cls: String, species := "") -> Match:
 		var ring := Gear.add(sim, "ring_evasion", 1)
 		ring["worn"] = true
 		Gear.refit(sim, hero)
+	elif species in Hand.NO_REACTION:
+		_gives(sim, species)
 	elif species != "":
 		hero.kin = species.get_slice(":", 0)
 		hero.line = species.get_slice(":", 1)
@@ -105,6 +109,13 @@ func _begin(sim: Match, blow: String) -> Array:
 	for thing: Dictionary in Gear.of(sim, 1):
 		if thing["kind"] == "ring_evasion":
 			thing["left"] = 3
+	_gives(sim, sim.get_meta("help", ""))
+	if blow == "cargo":
+		hero.position = C.CARGO_CENTER
+		sim.cargo = "intact"
+		sim.settle_at = 0
+		sim.break_rope("рука")
+		return [null, sim.cargo_hit_at]
 	var by: Actor = {"wave": keeper, "arrow": lookout}.get(blow, guard)
 	var at := friend if blow == "friend" else hero
 	if blow == "beam":
@@ -127,6 +138,13 @@ func _begin(sim: Match, blow: String) -> Array:
 	return [by, by.windup_until]
 
 
+## The help that takes no reaction, in the hands of the hero.
+func _gives(sim: Match, what: String) -> void:
+	sim.set_meta("help", what)
+	sim.actors[1].bardic_until = sim.tick + 9999 if what == "bardic" else 0
+	sim.actors[1].inspiration = what == "inspire"
+
+
 ## The blow comes in its tick.
 func _comes(sim: Match, begun: Array, blow: String, faces: Array = [2, 6, 6, 6, 2, 6, 6, 6]) -> Array[Dictionary]:
 	sim.tick = begun[1]
@@ -140,6 +158,8 @@ func _comes(sim: Match, begun: Array, blow: String, faces: Array = [2, 6, 6, 6, 
 		sim.actors[1].moving = true
 		Reactions.step(sim, before)
 		sim.actors[1].moving = false
+	elif blow == "cargo":
+		sim._cargo_impact()
 	else:
 		Threats.step(sim, sim.actors.keys())
 	return sim.take_events()
@@ -156,15 +176,15 @@ func _tick(sim: Match, count := 1) -> Array[Dictionary]:
 
 ## Whether anything has been done to anybody.
 func _landed(events: Array[Dictionary]) -> bool:
-	return events.any(func(event: Dictionary) -> bool: return event["kind"] in ["attack", "wave", "beam"])
+	return events.any(func(event: Dictionary) -> bool: return event["kind"] in ["attack", "wave", "beam", "cargo_hit"])
 
 
 func _reacted(events: Array[Dictionary]) -> int:
-	return _of(events, "reaction").filter(func(event: Dictionary) -> bool: return event["data"]["actor"] == 1).size() + _of(events, "evaded").size()
+	return _of(events, "reaction").filter(func(event: Dictionary) -> bool: return event["data"]["actor"] == 1).size() + _of(events, "evaded").size() + _of(events, "helped").size()
 
 
 func _spent(hero: Actor, sim: Match) -> Array:
-	return [hero.slots.duplicate(), hero.verses, hero.kin_used.duplicate(), hero.reaction_ready_at, Gear.of(sim, 1).map(func(thing: Dictionary) -> int: return thing.get("left", 0))]
+	return [hero.slots.duplicate(), hero.verses, hero.kin_used.duplicate(), hero.reaction_ready_at, hero.bardic_until > 0, hero.inspiration, Gear.of(sim, 1).map(func(thing: Dictionary) -> int: return thing.get("left", 0))]
 
 
 ## Every reaction, pressed at the beginning of its moment, at its last tick, too late and not at all.
@@ -200,7 +220,7 @@ func _every() -> void:
 				continue
 			t.check(not _landed(seen) and victim.hp == 200 and _spent(hero, sim) == purse, "%s: the blow waits: %s" % [name, seen])
 			t.check(ask.get("what", "") == what and not ask["after"] and ask["until"] == sim.tick + MOMENT and ask["for"] == victim.id and ask["source"] == (begun[0].id if begun[0] != null else 0), "%s: and it is said what R would do: %s" % [name, ask])
-			t.check(ask.has("now") == (what in ["protect", "shield"]), "%s: with the numbers it changes" % name)
+			t.check(ask.has("now") == (what in ["protect", "shield"] + Hand.HELPS), "%s: with the numbers it changes" % name)
 			seen = []
 			if press == 0:
 				t.check(sim.command(1, "answer", {"id": ask["id"] + 1}) != "" and sim.command(1, "answer", {"id": 0}) != "", "%s: another question is not this one" % name)
@@ -224,8 +244,14 @@ func _every() -> void:
 				plain = lost
 			t.check(lost < plain if pressed else lost == plain and plain > 0, "%s: %d instead of %d" % [name, lost, plain])
 			if ask.has("now"):
-				var told: Dictionary = _of(seen, "attack")[0]["data"]
-				t.check(told["chance"] == (ask["then"] if pressed else ask["now"]), "%s: as much comes through as was said: %s, %s" % [name, ask, told["chance"]])
+				var zone := Hand.PLACES.has(blow)
+				var told: Dictionary = _of(seen, {"cargo": "cargo_hit"}.get(blow, blow) if zone else "attack")[0]["data"]
+				var came: int = told["victims"][0]["part"] if zone else told["chance"]
+				t.check(ask["then"] < ask["now"] and ask["kind"] == (blow if zone else ask["kind"]) and lost == Hand.taken(told["total"], came / 100.0) if zone else true, "%s: %d of %s" % [name, lost, told])
+				if what in Hand.NO_REACTION:
+					var said := _of(seen, "helped").map(func(event: Dictionary) -> Array: return [event["data"]["what"], event["data"]["now"], event["data"]["then"]])
+					t.check(said == ([[what, ask["now"], ask["then"]]] if pressed else []) and hero.reaction_ready_at == 0, "%s: no reaction is taken by it: %s" % [name, said])
+				t.check(came == (ask["then"] if pressed else ask["now"]), "%s: as much comes through as was said: %s, %s" % [name, ask, came])
 		_done(sim)
 	t.groups_done += 1
 
@@ -237,6 +263,56 @@ func _in_vain() -> void:
 		var seen := _comes(sim, _begin(sim, case[2]), case[2])
 		t.check(_landed(seen) and sim.held.is_empty() and sim.replies.is_empty(), "%s: struck at once: %s" % [case, seen])
 		_done(sim)
+	# Kept back with H, out of time, of no help to whoever cannot move: neither asked nor spent.
+	for help: String in Hand.HELPS:
+		for how: String in ["", "kept", "limp", "sure", "tired"]:
+			var one := await _scene("fighter", "ring" if help == "evade" else help)
+			var hero: Actor = one.actors[1]
+			var begun := _begin(one, "wave")
+			match how:
+				"kept":
+					hero.use_inspiration = false
+				"limp":
+					Ailments.afflict(one, hero, "paralyzed", 0, 999)
+				"sure":
+					hero.stats["dex_save"] = 30
+				"tired": # the reaction is spent: only the ring needs it
+					hero.reaction_ready_at = begun[1] + 100
+			var purse := _spent(hero, one)
+			var seen := _comes(one, begun, "wave")
+			var asked: bool = how == "" or how == "tired" and help != "evade"
+			t.check(Answers.foretells(one, hero).get("what", "") == (help if asked else "") and _landed(seen) != asked and _spent(hero, one) == purse, "%s, %s: asked %s, nothing spent: %s" % [help, how, asked, seen])
+			_done(one)
+	# The player is asked and says nothing: nothing is used, though the hero falls. Gone in the middle of it: not used, not waited for.
+	for how: String in ["silent", "taken", "dead"]:
+		var one := await _scene("fighter", "inspire")
+		var hero: Actor = one.actors[1]
+		_comes(one, _begin(one, "wave"), "wave")
+		var ask := Answers.foretells(one, hero)
+		hero.hp = Hand.taken(2 + 6 + 6 + one.actors[one.KEEPER_ID].move("wave")["dice"][2], ask["now"] / 100.0) if how == "silent" else 200 # with it the hero would stand
+		if how == "taken":
+			t.check(one.command(1, "answer", {"id": ask["id"]}) == "", "yes")
+			hero.inspiration = false
+		elif how == "dead":
+			hero.set_dead()
+		var seen := _tick(one, MOMENT if how == "silent" else 1)
+		t.check(one.held.is_empty() and _landed(seen) and _of(seen, "helped").is_empty() and hero.inspiration == (how != "taken"), "%s: nothing is used: %s" % [how, seen])
+		t.check(how != "silent" or hero.hp == 0, "%s: down" % how)
+		t.check(how != "taken" or _of(seen, "wave")[0]["data"]["victims"][0]["part"] == ask["now"], "%s: as it came" % how)
+		_done(one)
+	# All three at once: one question, the ring first; then the die, then inspiration.
+	var many := await _scene("fighter", "ring")
+	for left: Array in [["evade", 0], ["bardic", 9999], ["inspire", 9999]]:
+		_begin(many, "wave")
+		many.actors[1].bardic_until = many.tick + 9999 if left[0] != "inspire" else 0
+		many.actors[1].inspiration = true
+		many.actors[1].reaction_ready_at = many.tick + left[1]
+		_comes(many, [many.actors[many.KEEPER_ID], many.actors[many.KEEPER_ID].windup_until], "wave")
+		t.check(Answers.foretells(many, many.actors[1]).get("what", "") == left[0], "%s is asked about first: %s" % [left[0], Answers.foretells(many, many.actors[1])])
+		t.check(many.command(1, "answer", {"id": Answers.foretells(many, many.actors[1])["id"]}) == "", "yes")
+		var once := _tick(many)
+		t.check(_reacted(once) == 1 and many.actors[1].inspiration == (left[0] != "inspire") and (many.actors[1].bardic_until > 0) == (left[0] == "evade"), "one help for one blow: %s" % [once])
+	_done(many)
 	# Armor so heavy that the Shield changes nothing: the stone is offered instead, and the Shield stays unspent.
 	var sim := await _scene("wizard", "goliath:stone")
 	var hero: Actor = sim.actors[1]
@@ -491,6 +567,22 @@ func _saved() -> void:
 			t.check(_landed(seen) != after and _reacted(seen) == int(press) and other.held.is_empty() and other.replies.is_empty() == (press or after), "%s, pressed %s: it goes on: %s" % [blow, press, seen])
 			_done(other)
 	_done(sim)
+	# The part that has come and what was promised are saved with it, whatever becomes of the hero meanwhile.
+	sim = await _scene("fighter", "inspire")
+	_comes(sim, _begin(sim, "wave"), "wave")
+	var ask := Answers.foretells(sim, sim.actors[1])
+	var state: Dictionary = bytes_to_var(var_to_bytes(Save.capture(sim)))
+	for press: bool in [false, true]:
+		var other := await _party(["fighter"])
+		other.load_state(state.duplicate(true))
+		other.paused = false
+		other.take_events()
+		other.actors[1].stats["dex_save"] = -5
+		t.check(Answers.foretells(other, other.actors[1]) == ask and (not press or other.command(1, "answer", {"id": ask["id"]}) == ""), "the same question after a load")
+		var row: Dictionary = _of(_tick(other, MOMENT), "wave")[0]["data"]["victims"][0]
+		t.check(row["part"] == ask["then" if press else "now"] and other.actors[1].inspiration != press, "pressed %s: as it was said before the save: %s, %s" % [press, ask, row])
+		_done(other)
+	_done(sim)
 	t.groups_done += 1
 
 
@@ -522,12 +614,21 @@ func _secrets() -> void:
 		var hero: Actor = sim.actors[1]
 		hero.stats["dex_save"] = 30 if good else 0 # a sure save, or not
 		_comes(sim, _begin(sim, "wave"), "wave", [6, 6, 6, 1])
+		var ask := Answers.foretells(sim, hero)
+		t.check(ask.is_empty() == good, "asked only where it helps: %s" % ask)
+		if good: # it has come at once
+			t.check(hero.reaction_ready_at == 0 and _of_ring(sim) == 3 and hero.hp < 200 and sim.held.is_empty(), "the ring is kept")
+			continue
 		t.check(sim.dice.queued() == 4, "the wave has thrown nothing")
-		sim.command(1, "answer", {"id": Answers.foretells(sim, hero)["id"]})
+		sim.command(1, "answer", {"id": ask["id"]})
 		var seen := _tick(sim)
-		t.check(_of(seen, "evaded").size() == int(not good) and (hero.reaction_ready_at > sim.tick) == not good and _of(seen, "wave")[0]["data"]["victims"][0]["part"] == 50 and sim.dice.queued() == 1, "saved without it %s: the ring is kept: %s" % [good, seen])
+		t.check(_of(seen, "evaded").size() == 1 and hero.reaction_ready_at > sim.tick and _of_ring(sim) == 2 and _of(seen, "wave")[0]["data"]["victims"][0]["part"] == 50 and sim.dice.queued() == 1, "a half, as was promised: %s" % [seen])
 	_done(sim)
 	t.groups_done += 1
+
+
+func _of_ring(sim: Match) -> int:
+	return Gear.of(sim, 1).filter(func(thing: Dictionary) -> bool: return thing["kind"] == "ring_evasion")[0]["left"]
 
 
 ## The blow has found its victim: running after it does not help, nor does a wall; and it is no stronger for it either.

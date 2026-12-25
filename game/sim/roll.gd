@@ -117,5 +117,5 @@ static func foretells(m: Node, hero: Actor) -> Array:
 	for coming: Array in m.Threats.sweeps(m):
 		var body: Actor = coming[0]
 		if (body == null or body.hidden == 0 and Ailments.sees(hero, body)) and hero in m.Threats.found(m, body, coming[1]):
-			out.append([body.id if body != null else 0, coming[2], coming[1]["kind"], HandRules.percent(m.Zone.foretold(m, body, coming[1], hero))])
+			out.append([body.id if body != null else 0, coming[2], coming[1]["kind"], HandRules.percent(m.Zone.foretold(m, body, coming[1]["kind"], hero))])
 	return out

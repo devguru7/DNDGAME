@@ -429,7 +429,7 @@ static func _wave(m: Node, body: Actor, threat: Dictionary, victims: Array[Actor
 	var covers := {}
 	for actor: Actor in victims:
 		covers[actor.id] = cover_from(m, body, actor)
-	var struck := area(m, victims, total, move["dc"], true, covers, move["harm"])
+	var struck := Zone.strike(m, body, "wave", victims, total, move["harm"]) if m.combat == Combat.NEW else area(m, victims, total, move["dc"], true, covers, move["harm"])
 	Gear.douse(m, body, "wave")
 	for entry: Dictionary in struck:
 		var actor: Actor = m.actors[entry["actor"]]
@@ -454,7 +454,7 @@ static func _beam(m: Node, victims: Array[Actor]) -> void:
 	var total := Rules.total(m.dice.rolls(C.BEAM_DICE[0], C.BEAM_DICE[1]))
 	if not m.guard_attacks:
 		victims = []
-	m.emit("beam", _told(m, C.BEAM_DC, {"total": total, "victims": area(m, victims, total, C.BEAM_DC, false, {}, "radiant")}))
+	m.emit("beam", _told(m, C.BEAM_DC, {"total": total, "victims": Zone.strike(m, null, "beam", victims, total, "radiant") if m.combat == Combat.NEW else area(m, victims, total, C.BEAM_DC, false, {}, "radiant")}))
 
 
 ## In the new way nobody throws against it.
@@ -462,10 +462,8 @@ static func _told(m: Node, dc: int, data: Dictionary) -> Dictionary:
 	return data if m.combat == Combat.NEW else data.merged({"dc": dc})
 
 
-## One damage roll, separate saves; in the new way nobody throws, see sim/zone.gd. covers: what each one's cover adds to the save, by number.
+## One damage roll, separate saves: the old way, the new one is sim/zone.gd. covers: what each one's cover adds to the save, by number.
 static func area(m: Node, victims: Array, total: int, dc: int, half_on_save: bool, covers := {}, type := "") -> Array[Dictionary]:
-	if m.combat == Combat.NEW:
-		return Zone.strike(m, victims, total, dc, half_on_save, covers, type)
 	var out: Array[Dictionary] = []
 	for actor: Actor in victims:
 		var roll := Powers.save(m, actor, "dex", dc, covers.get(actor.id, 0))
