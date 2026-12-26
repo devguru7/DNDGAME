@@ -328,7 +328,7 @@ func _footwork() -> void:
 	t.check(_skill(sim, HERO, 2) != "", "the bonus action is spent")
 	hero.position = FREE + Vector3(-5, 0, 0)
 	_ready_again(hero)
-	t.check(_skill(sim, HERO, 2) == "" and hero.poise == 4 and hero.disengage_until <= sim.tick + 60, "nobody near: a dash for nothing")
+	t.check(_skill(sim, HERO, 2) == "" and hero.poise == 4 and hero.disengage_until <= sim.tick + C.CUNNING_TICKS - 30, "nobody near: a dash for nothing")
 	# Patient Defense.
 	_put(sim, HERO, FREE)
 	_ready_again(hero)

@@ -1,12 +1,16 @@
 extends "res://tests/test_heroes.gd"
-## The length of a round is one number, C.ROUND_SECONDS. At six seconds every span is what it was
+## The length of a round is one number, C.ROUND_SECONDS. With a six in its place every span is what it was
 ## before it became that number. The same scripts with a four in its place shrink every span of the
 ## rules by a third and leave everything else alone: in the tables, in a running match, on the screen.
+## The game itself, whatever its number is now, is held against the six in the same way.
 
 const Clock := preload("res://core/clock.gd")
 const Grimoire := preload("res://core/grimoire.gd")
 const NUMBER := "const ROUND_SECONDS := %d\n"
+const FIRST := 6
 const OTHER := 4
+## The words at every length the owner may choose, and at the other one: see _words.
+const COLUMNS := [FIRST, OTHER, 8, 10]
 const GUARD := 100
 ## The spans of core/config.gd that are rounds, minutes and hours of the rules, in ticks at six seconds.
 ## A new constant there is found by `_tables`: it either hangs on the round and stands here, or does not.
@@ -29,14 +33,19 @@ const OWN_SECONDS := {
 	"res://view/save_panel.gd": 2, # the autosave; the time of a save
 	"res://view/game_view.gd": 3, # the third bell, the lock, the mirror
 	"res://net/server.gd": 1, # too many wrong codes
+	"res://sim/proposals.gd": 2, # slowed by the master
+	"res://view/bag_panel.gd": 1, # the quiet that a thing asks for
 }
 
+var _six := "user://round-%d-six" % OS.get_process_id()
 var _root := "user://round-%d" % OS.get_process_id()
 
 
 func run(tree: SceneTree) -> void:
 	t = tree
-	_copy()
+	_copy(_six, FIRST)
+	_copy(_root, OTHER)
+	t.groups_done += 1
 	_tables()
 	await _in_a_match()
 	_words()
@@ -45,58 +54,40 @@ func run(tree: SceneTree) -> void:
 
 
 ## The game of core/, sim/ and the master's tools with the other number in it, read from user://.
-func _copy() -> void:
+func _copy(to: String, seconds: int) -> void:
 	var changed := 0
 	for folder: String in ["core", "sim", "view"]:
-		DirAccess.make_dir_recursive_absolute(_root.path_join(folder))
+		DirAccess.make_dir_recursive_absolute(to.path_join(folder))
 		for file in ["gm_tools.gd"] if folder == "view" else Array(DirAccess.get_files_at("res://" + folder)):
 			if file.get_extension() != "gd":
 				continue
 			var source := FileAccess.get_file_as_string("res://%s/%s" % [folder, file])
 			changed += source.count(NUMBER % C.ROUND_SECONDS)
-			source = source.replace(NUMBER % C.ROUND_SECONDS, NUMBER % OTHER)
+			source = source.replace(NUMBER % C.ROUND_SECONDS, NUMBER % seconds)
 			for part: String in ["core", "sim"]:
-				source = source.replace("res://%s/" % part, _root.path_join(part) + "/")
-			var out := FileAccess.open(_root.path_join(folder).path_join(file), FileAccess.WRITE)
+				source = source.replace("res://%s/" % part, to.path_join(part) + "/")
+			var out := FileAccess.open(to.path_join(folder).path_join(file), FileAccess.WRITE)
 			out.store_string(source)
 			out.close()
-	t.check(changed == 1 and C.ROUND_SECONDS == 6, "the length of a round is written in one place and is six seconds")
-	t.groups_done += 1
+	t.check(changed == 1 and C.ROUND_SECONDS in COLUMNS and C.ROUND_SECONDS != OTHER, "the length of a round is written in one place and is one of those the words are known for: %d" % C.ROUND_SECONDS)
 
 
 func _clear() -> void:
-	for folder: String in ["core", "sim", "view"]:
-		for file in DirAccess.get_files_at(_root.path_join(folder)):
-			DirAccess.remove_absolute(_root.path_join(folder).path_join(file))
-		DirAccess.remove_absolute(_root.path_join(folder))
-	t.check(DirAccess.remove_absolute(_root) == OK, "nothing is left behind")
+	for root: String in [_six, _root]:
+		for folder: String in ["core", "sim", "view"]:
+			for file in DirAccess.get_files_at(root.path_join(folder)):
+				DirAccess.remove_absolute(root.path_join(folder).path_join(file))
+			DirAccess.remove_absolute(root.path_join(folder))
+		t.check(DirAccess.remove_absolute(root) == OK, "nothing is left behind")
 
 
 ## Every number of every table of core/, the same or in the ratio of the two rounds.
 func _tables() -> void:
-	var now := (C as GDScript).get_script_constant_map()
+	var now := (load(_six + "/core/config.gd") as GDScript).get_script_constant_map()
 	for id: String in SPANS:
 		t.check(now.get(id) == SPANS[id], "%s is still %d ticks: %s" % [id, SPANS[id], now.get(id)])
-	var seen := {}
-	for file in DirAccess.get_files_at("res://core"):
-		if file.get_extension() != "gd":
-			continue
-		var name := file.get_basename()
-		var here := (load("res://core/" + file) as GDScript).get_script_constant_map()
-		var there := (load(_root.path_join("core").path_join(file)) as GDScript).get_script_constant_map()
-		t.check(here.keys() == there.keys(), name + ": the same constants")
-		if name == "clock": # it is all words: see _words
-			continue
-		var moved := []
-		for id: String in here:
-			_compare(here[id], there.get(id), id, moved)
-		for entry: Array in moved:
-			var last: String = entry[0].get_slice("/", entry[0].get_slice_count("/") - 1)
-			if name == "config" and last == "ROUND_SECONDS":
-				continue
-			var known: bool = SPANS.has(entry[0]) if name == "config" else last in ELSEWHERE.get(name, [])
-			t.check(known and entry[1] * OTHER == entry[2] * C.ROUND_SECONDS, "%s, %s: %s and %s" % [name, entry[0], entry[1], entry[2]])
-			seen[name + "/" + entry[0]] = true
+	var seen := _beside(_root, OTHER)
+	_beside("res://", C.ROUND_SECONDS)
 	for id: String in SPANS:
 		t.check(seen.has("config/" + id), id + " hangs on the round")
 	var lasting := 0
@@ -108,7 +99,9 @@ func _tables() -> void:
 	t.check(lasting > 45, "the grimoire is looked through: %d" % lasting)
 	t.check(seen.has("pets/TINY/interval"), "a familiar strikes once a round")
 	# Whoever writes a round, a minute or an hour as a number of ticks is found here.
-	var literal := RegEx.create_from_string("(^|[^0-9.])(180|1800|18000|108000|216000|864000|2592000)([^0-9.]|$)")
+	# So are a minute and an hour of now; a round of now is not, being too like the ticks of a scene.
+	var spans := [180, 1800, 18000, 108000, 216000, 864000, 2592000] + [1, 10, 60, 120, 480, 1440].map(func(minutes: int) -> int: return minutes * C.MINUTE)
+	var literal := RegEx.create_from_string("(^|[^0-9.])(%s)([^0-9.]|$)" % "|".join(spans))
 	for folder: String in ["res://core", "res://sim"]:
 		for file in DirAccess.get_files_at(folder):
 			if file.get_extension() != "gd":
@@ -116,6 +109,31 @@ func _tables() -> void:
 			var found := Array(FileAccess.get_file_as_string(folder.path_join(file)).split("\n")).filter(func(line: String) -> bool: return literal.search(line.get_slice("#", 0)) != null)
 			t.check(found.is_empty(), "%s counts from C.ROUND: %s" % [file, found])
 	t.groups_done += 1
+
+
+## Every table with six seconds in it and with so many. Returns what differs, all of it known and in that ratio.
+func _beside(root: String, seconds: int) -> Dictionary:
+	var seen := {}
+	for file in DirAccess.get_files_at("res://core"):
+		if file.get_extension() != "gd":
+			continue
+		var name := file.get_basename()
+		var here := (load(_six.path_join("core").path_join(file)) as GDScript).get_script_constant_map()
+		var there := (load(root.path_join("core").path_join(file)) as GDScript).get_script_constant_map()
+		t.check(here.keys() == there.keys(), name + ": the same constants")
+		if name == "clock": # it is all words: see _words
+			continue
+		var moved := []
+		for id: String in here:
+			_compare(here[id], there.get(id), id, moved)
+		for entry: Array in moved:
+			var last: String = entry[0].get_slice("/", entry[0].get_slice_count("/") - 1)
+			if name == "config" and last == "ROUND_SECONDS":
+				continue
+			var known: bool = SPANS.has(entry[0]) if name == "config" else last in ELSEWHERE.get(name, [])
+			t.check(known and entry[1] * seconds == entry[2] * FIRST, "%s, %s: %s and %s" % [name, entry[0], entry[1], entry[2]])
+			seen[name + "/" + entry[0]] = true
+	return seen
 
 
 ## Numbers that differ, as [path, here, there]. Scripts and words are not compared.
@@ -132,18 +150,19 @@ func _compare(here: Variant, there: Variant, path: String, out: Array) -> void:
 
 ## The same deeds in a match of each length: what is of the rules shrinks, what is of the body does not.
 func _in_a_match() -> void:
-	var six := await _deeds("res://")
+	var six := await _deeds(_six + "/")
 	var four := await _deeds(_root + "/")
+	var now := await _deeds("res://")
 	var rules := {
 		"bonus": 180, "reaction": 180, "step back": 30, "surge": 90, "second death save": 180, "bless": 1800, "rage": 360, "rage at most": 18000,
 		"blinded": 180, "frightened": 360, "burns again": 180, "slot": 180, "a wonder, 1 min": 1800, "a wonder, 10 min": 18000, "a wonder, 8 h": 108000,
 	}
 	var bodies := {"sword": C.SWORD_INTERVAL, "wind-up": C.GUARD_WINDUP, "dodge": C.DODGE_COOLDOWN, "getting up": C.STAND_UP_TICKS, "slowed by the master": 300}
 	for id: String in rules:
-		t.check(six.get(id) == rules[id] and four.get(id) == rules[id] * OTHER / C.ROUND_SECONDS, "%s: %s and %s ticks" % [id, six.get(id), four.get(id)])
+		t.check(six.get(id) == rules[id] and four.get(id) == rules[id] * OTHER / FIRST and now.get(id) == rules[id] * C.ROUND_SECONDS / FIRST, "%s: %s, %s and now %s ticks" % [id, six.get(id), four.get(id), now.get(id)])
 	for id: String in bodies:
-		t.check(six.get(id) == bodies[id] and four.get(id) == bodies[id], "%s is not of the rules: %s and %s ticks" % [id, six.get(id), four.get(id)])
-	t.check(six.size() == rules.size() + bodies.size(), "every span is compared: %d" % six.size())
+		t.check(six.get(id) == bodies[id] and four.get(id) == bodies[id] and now.get(id) == bodies[id], "%s is not of the rules: %s, %s and now %s ticks" % [id, six.get(id), four.get(id), now.get(id)])
+	t.check(six.size() == rules.size() + bodies.size() and now.size() == six.size(), "every span is compared: %d" % six.size())
 	t.groups_done += 1
 
 
@@ -214,7 +233,7 @@ func _deeds(root: String) -> Dictionary:
 	sim.hurt(wizard, wizard.hp, false)
 	var burnt := []
 	var saves := []
-	for i in 400:
+	for i in 2 * C.ROUND + 40:
 		sim.dice._queue.clear()
 		sim.dice.script_faces([10, 10, 10, 10])
 		sim.step()
@@ -229,40 +248,48 @@ func _deeds(root: String) -> Dictionary:
 	return out
 
 
-## What the player reads at both lengths.
+## What the player reads: at six seconds, at the other number and in the game itself. The columns are COLUMNS.
 func _words() -> void:
-	var there := load(_root + "/core/clock.gd") as GDScript
-	var words := {"ROUND": ["6 с", "4 с"], "TWO_ROUNDS": ["12 с", "8 с"], "HALF_ROUND": ["3 с", "2 с"], "MINUTE": ["минута", "40 с"], "A_MINUTE": ["минуту", "40 с"],
-		"OF_MINUTE": ["минуты", "40 с"], "TEN_MINUTES": ["10 минут", "6 мин 40 с"]}
-	for id: String in words:
-		var told := [(Clock as GDScript).get_script_constant_map()[id], there.get_script_constant_map()[id]]
-		t.check(told == words[id], "%s is told as %s" % [id, told])
-	for entry: Array in [["1 мин", "40 с"], ["до 10 мин", "до 6 мин 40 с"], ["1 ч", "40 мин"], ["до 8 ч", "до 5 ч 20 мин"], ["24 ч", "16 ч"], ["мгновенно", "мгновенно"], ["10 дн.", "10 дн."], ["действие", "действие"]]:
-		t.check(Clock.told(entry[0]) == entry[0] and there.call("told", entry[0]) == entry[1], "%s of the book: %s and %s" % [entry[0], Clock.told(entry[0]), there.call("told", entry[0])])
-	t.check(Clock.span(150) == "5 с" and Clock.span(2700) == "1 мин 30 с" and Clock.span(0) == "0 мин", "any span is told")
-	for entry: Array in [["core/abilities.gd", "ensnare", "1d6 каждые 6 с", "1d6 каждые 4 с"], ["core/abilities.gd", "sacred_weapon", "светится 10 минут", "светится 6 мин 40 с"], ["core/grimoire.gd", "bane", "1 мин", "40 с"], ["core/grimoire.gd", "fly", "10 мин", "6 мин 40 с"]]:
-		var here: String = (load("res://" + entry[0]) as GDScript).call("about", entry[1])
-		var other: String = (load(_root.path_join(entry[0])) as GDScript).call("about", entry[1])
-		t.check(entry[2] in here and entry[3] in other and entry[2] not in other, "%s: %s | %s" % [entry[1], here, other])
-	var things := (load(_root + "/core/items.gd") as GDScript).get_script_constant_map()
-	t.check("40 с Ускорения" in things["ALL"]["potion_speed"]["text"] and "40 с шаг вдвое" in things["ALL"]["boots_speed"]["text"] and "6 мин 40 с в день" in things["ALL"]["boots_speed"]["text"], "the things too")
-	var judged := (load(_root + "/sim/proposals.gd") as GDScript).get_script_constant_map()
-	t.check(judged["CONSEQUENCES"]["blind_foe"] == "Враг ослеплён на 4 с" and judged["CONSEQUENCES"]["bind_foe"] == "Враг опутан на 8 с" and judged["CONSEQUENCES"]["slow_foe"] == "Враг замедлен на 10 с", "and the consequences the master chooses from")
+	const TOLD := {"ROUND": ["6 с", "4 с", "8 с", "10 с"], "TWO_ROUNDS": ["12 с", "8 с", "16 с", "20 с"], "HALF_ROUND": ["3 с", "2 с", "4 с", "5 с"], "MINUTE": ["минута", "40 с", "80 с", "100 с"],
+		"A_MINUTE": ["минуту", "40 с", "80 с", "100 с"], "OF_MINUTE": ["минуты", "40 с", "80 с", "100 с"], "TEN_MINUTES": ["10 минут", "6 мин 40 с", "13 мин 20 с", "16 мин 40 с"]}
+	const OF_BOOK := {"1 мин": ["1 мин", "40 с", "1 мин 20 с", "1 мин 40 с"], "до 10 мин": ["до 10 мин", "до 6 мин 40 с", "до 13 мин 20 с", "до 16 мин 40 с"], "1 ч": ["1 ч", "40 мин", "1 ч 20 мин", "1 ч 40 мин"],
+		"до 8 ч": ["до 8 ч", "до 5 ч 20 мин", "до 10 ч 40 мин", "до 13 ч 20 мин"], "24 ч": ["24 ч", "16 ч", "32 ч", "40 ч"]}
 	# The master's own spans: what the button says is what the server counts.
-	for entry: Array in [["res://", ["6 секунд", "30 секунд", "минуту", "пока не сниму"], [6, 30, 60, 0]], [_root + "/", ["4 секунды", "20 секунд", "40 секунд", "пока не сниму"], [4, 20, 40, 0]]]:
-		var tools: Node = (load(entry[0] + "view/gm_tools.gd") as GDScript).new()
+	const BUTTONS := [["6 секунд", "30 секунд", "минуту"], ["4 секунды", "20 секунд", "40 секунд"], ["8 секунд", "40 секунд", "80 секунд"], ["10 секунд", "50 секунд", "100 секунд"]]
+	for game: Array in [[_six, FIRST], [_root, OTHER], ["res://", C.ROUND_SECONDS]]:
+		var root: String = game[0]
+		var column := COLUMNS.find(game[1])
+		var clock := load(root.path_join("core/clock.gd")) as GDScript
+		for id: String in TOLD:
+			var told: String = clock.get_script_constant_map()[id]
+			t.check(told == TOLD[id][column], "%d s: %s is told as %s" % [game[1], id, told])
+		for term: String in OF_BOOK:
+			t.check(clock.call("told", term) == OF_BOOK[term][column], "%d s: %s of the book: %s" % [game[1], term, clock.call("told", term)])
+		for term: String in ["мгновенно", "10 дн.", "действие"]:
+			t.check(clock.call("told", term) == term, "%d s: %s is no span" % [game[1], term])
+		var ten: String = TOLD["TEN_MINUTES"][column]
+		for entry: Array in [["core/abilities.gd", "ensnare", "1d6 каждые " + TOLD["ROUND"][column]], ["core/abilities.gd", "sacred_weapon", "светится " + ten], ["core/grimoire.gd", "bane", OF_BOOK["1 мин"][column]], ["core/grimoire.gd", "fly", OF_BOOK["до 10 мин"][column].trim_prefix("до ")]]:
+			var about: String = (load(root.path_join(entry[0])) as GDScript).call("about", entry[1])
+			t.check(entry[2] in about and (column == 0 or entry[2] != "" and "1d6 каждые 6 с" not in about and "10 минут" not in about and "10 мин." not in about), "%d s, %s: %s" % [game[1], entry[1], about])
+		var things: Dictionary = (load(root.path_join("core/items.gd")) as GDScript).get_script_constant_map()["ALL"]
+		var minute: String = TOLD["A_MINUTE"][column]
+		t.check(TOLD["MINUTE"][column] + " Ускорения" in things["potion_speed"]["text"] and minute + " шаг вдвое" in things["boots_speed"]["text"] and ten + " в день" in things["boots_speed"]["text"], "%d s: the things too: %s | %s" % [game[1], things["potion_speed"]["text"], things["boots_speed"]["text"]])
+		var judged: Dictionary = (load(root.path_join("sim/proposals.gd")) as GDScript).get_script_constant_map()["CONSEQUENCES"]
+		t.check(judged["blind_foe"] == "Враг ослеплён на " + TOLD["ROUND"][column] and judged["bind_foe"] == "Враг опутан на " + TOLD["TWO_ROUNDS"][column] and judged["slow_foe"] == "Враг замедлен на 10 с", "%d s: and the consequences the master chooses from" % game[1])
+		var tools: Node = (load(root.path_join("view/gm_tools.gd")) as GDScript).new()
 		t.root.add_child(tools)
 		var spans: OptionButton = tools._span
 		var labels := range(spans.item_count).map(func(i: int) -> String: return spans.get_item_text(i))
 		var seconds := range(spans.item_count).map(func(i: int) -> int: return tools.SPANS[i] / C.TPS)
-		t.check(labels == entry[1] and seconds == entry[2], "the master lays a condition for %s: %s" % [labels, seconds])
+		t.check(labels == BUTTONS[column] + ["пока не сниму"] and seconds == [game[1], 5 * game[1], 10 * game[1], 0], "%d s: the master lays a condition for %s: %s" % [game[1], labels, seconds])
 		tools.free()
+	t.check(Clock.span(150) == "5 с" and Clock.span(2700) == "1 мин 30 с" and Clock.span(0) == "0 мин", "any span is told")
 	t.groups_done += 1
 
 
 ## A span of the rules is not written out by hand anywhere on the screen.
 func _screen() -> void:
-	var span := RegEx.create_from_string("(^|[^0-9.,])(2|3|4|6|12) с([^а-яё]|$)|минут|секунд|[0-9] мин")
+	var span := RegEx.create_from_string("(^|[^0-9.,])(2|3|4|5|6|8|10|12|16|20) с([^а-яё]|$)|минут|секунд|[0-9] мин")
 	var seen := 0
 	for folder: String in ["res://core", "res://sim", "res://net", "res://view", "res://voice"]:
 		for file in DirAccess.get_files_at(folder):

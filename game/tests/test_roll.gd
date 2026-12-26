@@ -11,7 +11,7 @@ const Predictor := preload("res://view/predictor.gd")
 const Server := preload("res://net/server.gd")
 
 const SAFE := 6 # ticks
-const HALF := 90 # ticks of breath a roll or a dash takes, of 180
+const HALF := C.ROUND / 2 # ticks of breath a roll or a dash takes, of a whole round
 const KINDS := ["swing", "sector", "aim", "wave", "beam"]
 const FLOOR := Vector3(-7, 0, 0.5) # of the yard, with room to the west
 
@@ -61,9 +61,10 @@ func _yard() -> Match:
 
 func _reckoning() -> void:
 	t.check(Hand.ROLL_SAFE * C.TPS == SAFE and Hand.ROLL_BREATH == HALF and Hand.DASH_BREATH == HALF and Hand.BREATH == 2 * HALF, "a fifth of a second, and a half of the breath each")
-	for case: Array in [[0, 500, 1.0, 0.0], [500, 500, 1.0, 0.0], [590, 500, 0.5, 0.0], [591, 500, 89.0 / 180.0, 1.0], [680, 500, 0.0, 90.0], [680, 545.5, 45.5 / 180.0, 44.5], [680, 590, 0.5, 0.0]]:
+	for case: Array in [[0, 500, 1.0, 0.0], [500, 500, 1.0, 0.0], [500 + HALF, 500, 0.5, 0.0], [501 + HALF, 500, (HALF - 1.0) / C.ROUND, 1.0],
+			[500 + C.ROUND, 500, 0.0, HALF], [500 + C.ROUND, 545.5, 45.5 / C.ROUND, HALF - 45.5], [500 + C.ROUND, 500 + HALF, 0.5, 0.0]]:
 		t.check(is_equal_approx(Hand.breath(case[0], case[1]), case[2]) and is_equal_approx(Hand.breathless(case[0], case[1], HALF), case[3]), "whole at %d, now %.1f: %.3f, wait %.1f" % [case[0], case[1], Hand.breath(case[0], case[1]), Hand.breathless(case[0], case[1], HALF)])
-	t.check(Hand.spent(0, 500, HALF) == 590 and Hand.spent(560, 500, HALF) == 650, "it does not grow past the whole")
+	t.check(Hand.spent(0, 500, HALF) == 500 + HALF and Hand.spent(560, 500, HALF) == 560 + HALF, "it does not grow past the whole")
 	t.check(is_equal_approx(Hand.DASH_AFTER * C.TPS, C.DODGE_TICKS) and Hand.DASH_AFTER > Hand.HOLD_AFTER, "a dash begins where the roll ends, and no tap is that long")
 	t.groups_done += 1
 

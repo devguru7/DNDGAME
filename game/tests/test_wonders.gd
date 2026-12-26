@@ -2,6 +2,7 @@ extends "res://tests/test_gear.gd"
 ## The registry of spells against the game, the spells a master rules on, scrolls, Haste
 ## and Revivify.
 
+const Clock := preload("res://core/clock.gd")
 const Abilities := preload("res://core/abilities.gd")
 const Kin := preload("res://core/kin.gd")
 const Book := preload("res://core/wonders.gd")
@@ -33,7 +34,7 @@ func _json(path: String) -> Variant:
 ## The book of the game against the facts of the SRD: who, when, how far, how long.
 func _letters(claimed: Dictionary) -> void:
 	const CLASSES := {"Bard": "bard", "Cleric": "priest", "Druid": "druid", "Paladin": "paladin", "Ranger": "ranger", "Sorcerer": "sorcerer", "Warlock": "warlock", "Wizard": "wizard"}
-	const LASTS := {"Instantaneous": 0, "1 round": C.ROUND, "up to 1 minute": 1800, "1 minute": 1800, "up to 10 minutes": 18000, "10 minutes": 18000, "up to 1 hour": 108000, "1 hour": 108000, "8 hours": 864000, "24 hours": 2592000}
+	const LASTS := {"Instantaneous": 0, "1 round": C.ROUND, "up to 1 minute": C.MINUTE, "1 minute": C.MINUTE, "up to 10 minutes": 10 * C.MINUTE, "10 minutes": 10 * C.MINUTE, "up to 1 hour": C.HOUR, "1 hour": C.HOUR, "8 hours": 8 * C.HOUR, "24 hours": 24 * C.HOUR}
 	const TIMES := {"auto": "Reaction", "main": "Action", "bonus": "Bonus Action"}
 	# Where the letters differ and the rule does not: what is said in the registry, a reach that
 	# has doubled by the fifth level, a circle nobody has yet, the height of a cylinder.
@@ -176,7 +177,7 @@ func _rulings() -> void:
 	t.check(sim.game_master("allow", {"pid": _card(sim)["id"], "win": "none", "note": "Светится линза"}) == "", "allowed")
 	var told := _told(sim, "wonder")
 	t.check(told.size() == 1 and told[0]["data"]["ritual"] and told[0]["data"]["circle"] == 0 and mage.slots == slots, "said as a ritual: %s" % [told])
-	t.check(mage.conc.get("kind", "") == "wonder:detect_magic" and mage.conc["until"] == sim.tick + 18000, "and held for ten minutes")
+	t.check(mage.conc.get("kind", "") == "wonder:detect_magic" and mage.conc["until"] == sim.tick + 10 * C.MINUTE, "and held for ten minutes")
 	var pid: int = sim.proposals._next - 1
 	t.check(sim.game_master("allow", {"pid": pid, "win": "none", "note": ""}) == "Это предложение уже обработано" and _told(sim, "wonder").is_empty(), "a double click changes nothing")
 	# In a fight the same spell takes a slot, the slow one waits.
@@ -375,7 +376,9 @@ func _haste() -> void:
 		return count
 	hero.attack_ready_at = 0
 	hero.haste_next = 0
-	var quick: int = swings.call(C.ROUND)
+	# As many whole pauses of the sword as a round holds: the extra blow pushes the rest a little, and the last must not fall out.
+	var beats := C.ROUND / C.SWORD_INTERVAL * C.SWORD_INTERVAL
+	var quick: int = swings.call(beats)
 	# The spell is let go: the wave of lethargy, a whole round.
 	sim.take_events()
 	t.check(sim.command(1, "drop", {}) == "" and not Scrolls.hasted(sim, hero) and hero.has("incapacitated") and hero.under("still"), "the friend is out of strength")
@@ -389,7 +392,7 @@ func _haste() -> void:
 	guard.position = hero.position + Vector3(0, 0, -1.6)
 	hero.yaw = 0
 	hero.attack_ready_at = 0
-	var usual: int = swings.call(C.ROUND)
+	var usual: int = swings.call(beats)
 	t.check(quick == usual + 1, "one more blow a round: %d and %d" % [quick, usual])
 	# A wound that breaks the concentration does the same.
 	sim.tick = maxi(sim.tick, mage.attack_ready_at)
@@ -473,7 +476,7 @@ func _revivify() -> void:
 	var priest: Actor = sim.actors[1]
 	var fallen: Actor = sim.actors[2]
 	var scroll := Gear.add(sim, "scroll_revivify", 1, Vector3.ZERO, 3)
-	t.check(_read(sim, 1, scroll) == "Рядом нет товарища, который погиб меньше минуты назад" and scroll["n"] == 3, "nobody to raise: the scroll is whole")
+	t.check(_read(sim, 1, scroll) == "Рядом нет товарища, который погиб меньше %s назад" % Clock.OF_MINUTE and scroll["n"] == 3, "nobody to raise: the scroll is whole")
 	_step(sim, 1)
 	sim.slay(fallen)
 	t.check(fallen.dead and fallen.collision_layer == 0, "the fighter is dead")

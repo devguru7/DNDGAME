@@ -254,7 +254,7 @@ func _stopped() -> void:
 		var hp: int = sim.actors[1].hp
 		var events := _drive(sim, 1, ALONG, 20)
 		t.check(_hits(events) == 0 and sim.actors[1].hp == hp and sim.hazards.is_empty() and (how == "gate" or foe.flat_distance(spot) < 0.1) and Map.walkable(foe.position.x, foe.position.z) and is_equal_approx(foe.position.y, 0.0), "%s: %s" % [how, foe.position])
-		t.check((spot.distance_to(HERE) > 1.0) == (how in ["air", "gate"]) and sim.brains[foe.id].leap_at > sim.tick + 200, "%s: what it has paid is gone" % how)
+		t.check((spot.distance_to(HERE) > 1.0) == (how in ["air", "gate"]) and sim.brains[foe.id].leap_at > sim.tick + _row()["every"] / 2, "%s: what it has paid is gone" % how)
 		_done(sim)
 	t.groups_done += 1
 
@@ -344,7 +344,7 @@ func _by_key() -> void:
 	t.check(sim.command(foe.id, "leap", {}) == "" and sim.hazards[0]["target"] == 1 and sim.hazards[0]["from"].distance_to(sim.actors[1].position) < 0.01, "after a hero who only stands there")
 	t.check(sim.command(foe.id, "attack", {}) != "" and sim.command(foe.id, "leap", {}) != "", "one thing at a time")
 	t.check(_hits(_steps(sim, 40)) == 1, "and strikes")
-	_steps(sim, C.ROUND)
+	_steps(sim, int(foe.stats["interval"])) # the action is back
 	t.check(sim.command(foe.id, "leap", {}).begins_with("Прыгнуть этот враг сможет через "), "not again yet: " + sim.command(foe.id, "leap", {}))
 	brain.leap_at = 0
 	foe.position = HERE

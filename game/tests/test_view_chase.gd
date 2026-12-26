@@ -2,6 +2,8 @@ extends "res://tests/test_view_answers.gd"
 ## A blow at whoever leaves in a real window: the question comes as the guard walks off, says how the blow would land and
 ## shows its zone, and R strikes just so, where the player points.
 
+const Clock := preload("res://core/clock.gd")
+
 
 func run(tree: SceneTree) -> void:
 	t = tree
@@ -150,8 +152,8 @@ func _backs_away(hero: Node) -> void:
 		await _frames(2)
 		asked = asked or _question().visible
 	t.check(not asked and sim.replies.is_empty() and sim.actors[GUARD].position.x > 2.5, "it is away and nobody was asked: %s" % sim.actors[GUARD].position)
-	t.check("отходит: 3 с вслед не ударят" in "\n".join(_view._hud._lines), "and the journal")
-	t.check(await _until(func() -> bool: return not figure.backs and not figure._senses.visible, 240), "until it is over")
+	t.check("отходит: %s вслед не ударят" % Clock.HALF_ROUND in "\n".join(_view._hud._lines), "and the journal")
+	t.check(await _until(func() -> bool: return not figure.backs and not figure._senses.visible, 60 + 2 * C.CUNNING_TICKS), "until it is over")
 	sim.brains.clear()
 	t.groups_done += 1
 

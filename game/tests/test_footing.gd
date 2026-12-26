@@ -40,7 +40,7 @@ func _hit(sim: Match, id: int) -> String:
 	return sim.command(id, "attack", {"target": GUARD, "aim": guard.position + Vector3(0, 0.3 if guard.prone else 1.0, 0), "moment": sim.tick})
 
 
-## Two fighters and a rogue who trips beat the guard for half a minute, and it strikes back.
+## Two fighters and a rogue who trips beat the guard for five rounds, and it strikes back.
 func _held() -> void:
 	var sim := await _fight(["fighter", "fighter", "rogue"])
 	var guard: Actor = sim.actors[GUARD]
@@ -51,7 +51,7 @@ func _held() -> void:
 	var saps: Array = []
 	var rises: Array = []
 	var struck := 0
-	for i in C.TPS * 30:
+	for i in 5 * C.ROUND:
 		var lay := guard.prone
 		var sapped := guard.sap_at
 		sim.dice._queue.clear()
@@ -76,7 +76,7 @@ func _held() -> void:
 		struck += _of(sim.take_events(), "attack").filter(func(event: Dictionary) -> bool: return event["data"]["actor"] == GUARD and event["data"]["dis"]).size()
 	t.check(falls.size() >= 3 and rises.size() >= 3 and saps.size() in [5, 6] and struck >= 4, "it falls, rises, and its attacks are spoiled: %s, %s, %s, %d" % [falls, rises, saps, struck])
 	for i in range(1, falls.size()):
-		t.check(falls[i] - rises[i - 1] >= C.STEADY_TICKS and rises[i - 1] - falls[i - 1] <= C.STAND_UP_TICKS + 2, "fall %d: up in time, and six seconds on its feet" % i)
+		t.check(falls[i] - rises[i - 1] >= C.STEADY_TICKS and rises[i - 1] - falls[i - 1] <= C.STAND_UP_TICKS + 2, "fall %d: up in time, and a round on its feet" % i)
 	for i in range(1, saps.size()):
 		t.check(saps[i] - saps[i - 1] >= HandRules.SAP_AGAIN, "spoiled again after six seconds: %s" % [saps])
 	_done(sim)
@@ -168,14 +168,14 @@ func _sap() -> void:
 			guard.sap_at = 0
 			Save._give(guard, Save.ACTOR_FIELDS, kept)
 			t.check(guard.sap_at == from + HandRules.SAP_AGAIN, "saved and given back")
-			sim.tick = from + 60
+			sim.tick = from + HandRules.SAP_AGAIN - 4 * C.TPS
 			t.check(HandRules.unsapped(guard.sap_at, sim.tick) == "Помеха ему от меча: снова через 4 с", "the words: %s" % HandRules.unsapped(guard.sap_at, sim.tick))
 			# Whoever leaves is struck by the same sword.
 			guard.sapped_until = 0
 			sim.Reactions._chase(sim, sim.actors[1], guard)
 			t.check(guard.sapped_until == 0, "a blow at whoever leaves counts too")
 		sim.tick = from + HandRules.SAP_AGAIN
-		t.check(strike.call(2), "%s: after six seconds" % combat)
+		t.check(strike.call(2), "%s: after a round" % combat)
 		_done(sim)
 	t.groups_done += 1
 

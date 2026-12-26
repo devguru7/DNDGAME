@@ -119,7 +119,7 @@ func _familiar_helps() -> void:
 	_ready(sim)
 	t.check(_cast(sim, "find_familiar", {"target": GUARD, "aim": guard.position, "pick": "raven"}) == "" and bird.order == "attack" and bird.quarry == GUARD and hero.bonus_ready_at <= sim.tick and hero.attack_ready_at <= sim.tick,
 		"to hinder a foe costs the wizard nothing")
-	_step(sim, 200)
+	_step(sim, C.ROUND + 20)
 	t.check(bird.helping_until > sim.tick and guard.hp == guard.max_hp and _of(sim.events, "attack").is_empty(), "it is in his face and does not strike")
 	t.check(_of(sim.events, "pet_help").size() >= 1, "and one can see it")
 	friend.position = guard.position + Vector3(0, 0, 1.4)
@@ -131,7 +131,7 @@ func _familiar_helps() -> void:
 	sim.Blows.strike(sim, friend, guard, "Меч", 1, 8, 0, false)
 	t.check(not _told(sim)["adv"], "only the next one")
 	bird.helping_until = 0
-	_step(sim, 170)
+	_step(sim, C.ROUND - 10)
 	var early := bird.helping_until
 	_step(sim, 40)
 	t.check(early == 0 or bird.helping_until - early >= C.ROUND, "once a round")

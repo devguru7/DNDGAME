@@ -1,7 +1,7 @@
 extends RefCounted
 ## Shared constants. One world unit is one metre; the server runs 30 ticks per second.
 
-const VERSION := "0.7-r"
+const VERSION := "0.7-s"
 const PORT := 7777
 const TPS := 30
 ## The length of a round of the rules, and with it of a turn: the one number to change. Everything the
@@ -9,7 +9,7 @@ const TPS := 30
 ## the words on the screen (core/clock.gd). What a body, a scene, a person or the network needs has its own
 ## ticks below and stays: swings, wind-ups, flights, falls, hands at a lock, bells, waves, the master's
 ## time to answer. The server and the client have to be of one build. docs/RULES.md lists both kinds.
-const ROUND_SECONDS := 6
+const ROUND_SECONDS := 8
 const ROUND := ROUND_SECONDS * TPS
 const MINUTE := 10 * ROUND
 const HOUR := 60 * MINUTE
@@ -44,6 +44,7 @@ const GUARD_SIGHT := 14.0
 const GUARD_LEASH := 6.0 # metres from the place it was told to guard
 const EARSHOT := 4.0 # metres at which a blinded monster, or anybody facing the unseen, still finds a foe
 const GUARD_KEEP_TARGET := 24
+const LEAP_EVERY := 240 # a guard after whoever runs: a hero with ten seconds of breath in one run is still caught, see test_leap
 
 const ARENA_HALF_X := 12.0
 const ARENA_HALF_Z := 9.0
@@ -452,7 +453,7 @@ const MONSTERS := {
 			"attack": {"name": "Удар стража", "harm": "bludgeoning", "dice": [1, 8, 3], "windup": GUARD_WINDUP, "length": REACH, "angle": 120.0,
 				"by_hand": {"length": REACH + 1.0, "angle": 150.0}},
 			"leap": {"name": "Прыжок стража", "harm": "bludgeoning", "dice": [1, 8, 3], "windup": 24, "warns": "leap", "length": 11.0, "width": 1.2, "short": 0.9, "rise": 1.2,
-				"lock": 9, "flight": 9, "decide": [4.0, 7.0], "every": 360, "by_hand": {"length": 10.0, "angle": 60.0}},
+				"lock": 9, "flight": 9, "decide": [4.0, 7.0], "every": LEAP_EVERY, "by_hand": {"length": 10.0, "angle": 60.0}},
 		},
 	},
 	"lookout": {

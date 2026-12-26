@@ -104,7 +104,7 @@ const SAP_AGAIN := C.ROUND
 ## past the hero: a blow, an arrow, a wave, the light of the lantern.
 const ROLL_SAFE := 0.2
 ## Breath comes back by itself, evenly, from nothing in so many ticks. A roll and a dash take a half of it each: two rolls
-## in a row, and then a wait of nearly three seconds.
+## in a row, and then a wait of nearly half a round.
 const BREATH := C.ROUND
 const ROLL_BREATH := BREATH / 2
 const DASH_BREATH := BREATH / 2
@@ -114,7 +114,7 @@ const DASH_AFTER := float(C.DODGE_TICKS) / C.TPS
 const DASH_PAUSE := C.ROUND
 ## A run in walks of whoever runs: 5 m/s of an ordinary pace. The old way has its own, C.RUN_SPEED.
 const RUN := 5.0 / C.WALK_SPEED
-## Every tick of it takes so much of the breath, and none comes back meanwhile, nor in a roll or a dash: six seconds from the
+## Every tick of it takes so much of the breath, and none comes back meanwhile, nor in a roll or a dash: one round from the
 ## whole. When it is gone one walks until so much is back. While no foe is on the alert it takes nothing, see sim/breath.gd.
 const RUN_BREATH := 1
 const RUN_AGAIN := BREATH / 4

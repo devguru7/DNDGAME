@@ -1,5 +1,5 @@
 extends "res://tests/test_roll.gd"
-## The new way of fighting: a run takes breath, 5 m/s for six seconds, then a walk; the dashes of a bonus action are shorter, take
+## The new way of fighting: a run takes breath, 5 m/s for as long as a round, then a walk; the dashes of a bonus action are shorter, take
 ## breath too and end the running of that turn; so nobody shoots and gets away for ever. It takes nothing while no foe is on
 ## the alert, and in the old way everything is as it was. The player's own picture runs out of breath in the same step.
 
@@ -8,7 +8,9 @@ const Breath := preload("res://sim/breath.gd")
 const STEP := 5.0 / 30.0 # metres of a run in a tick
 const WALK := 4.5 / 30.0
 const HOME := Vector3(-9, 0, 4)
-const SPAN := 1800 # a minute
+const FULL := C.ROUND # ticks of a run in the whole breath
+const AGAIN := FULL / 4 # ticks of rest before one runs again
+const SPAN := C.MINUTE
 ## Whoever has a dash for a bonus action, and how it is asked for.
 const HURRIES := {"rogue": "cunning", "monk": "wind_step", "fighter": "rush", "wizard": "expeditious_retreat"}
 
@@ -32,12 +34,12 @@ func run(tree: SceneTree) -> void:
 
 
 func _numbers() -> void:
-	t.check(is_equal_approx(Hand.RUN * C.WALK_SPEED, 5.0) and Hand.RUN_AGAIN == 45 and Hand.DASHES == {"main": 2.0, "bonus": 1.5} and Hand.DASH_REST == 90, "five metres a second, a quarter of the breath, one and a half walks")
+	t.check(is_equal_approx(Hand.RUN * C.WALK_SPEED, 5.0) and Hand.RUN_AGAIN == AGAIN and Hand.DASHES == {"main": 2.0, "bonus": 1.5} and Hand.DASH_REST == HALF, "five metres a second, a quarter of the breath, one and a half walks")
 	for case: Array in [ # fresh, tick, winded, the dash is over at -> winded, ticks until one runs
-			[0, 1000, false, 0, false, 0.0], [1179, 1000, false, 0, false, 0.0], [1180, 1000, false, 0, true, 45.0], [1136, 1000, true, 0, true, 1.0], [1135, 1000, true, 0, false, 0.0],
-			[1136, 1000, false, 0, false, 0.0], [0, 1000, false, 1000, false, 90.0], [0, 1000, false, 911, false, 1.0], [0, 1000, false, 910, false, 0.0], [1180, 1000, true, 1050, true, 140.0]]:
+			[0, 1000, false, 0, false, 0.0], [999 + FULL, 1000, false, 0, false, 0.0], [1000 + FULL, 1000, false, 0, true, float(AGAIN)], [1001 + FULL - AGAIN, 1000, true, 0, true, 1.0], [1000 + FULL - AGAIN, 1000, true, 0, false, 0.0],
+			[1001 + FULL - AGAIN, 1000, false, 0, false, 0.0], [0, 1000, false, 1000, false, float(HALF)], [0, 1000, false, 1001 - HALF, false, 1.0], [0, 1000, false, 1000 - HALF, false, 0.0], [1000 + FULL, 1000, true, 1050, true, 50.0 + HALF]]:
 		t.check(Hand.winded(case[0], case[1], case[2]) == case[4] and Hand.run_left(case[0], case[1], case[2], case[3]) == case[5], "%s: %s, %.1f" % [case, Hand.winded(case[0], case[1], case[2]), Hand.run_left(case[0], case[1], case[2], case[3])])
-	t.check(Hand.no_dash(1090, 1000, 0) == "" and Hand.no_dash(1091, 1000, 1000) == "Вы запыхались: ещё 0.1 с" and Hand.no_dash(0, 1000, 1001) == "Вы и так в рывке", "a dash needs a half of it")
+	t.check(Hand.no_dash(1000 + HALF, 1000, 0) == "" and Hand.no_dash(1001 + HALF, 1000, 1000) == "Вы запыхались: ещё 0.1 с" and Hand.no_dash(0, 1000, 1001) == "Вы и так в рывке", "a dash needs a half of it")
 	t.groups_done += 1
 
 
@@ -77,9 +79,9 @@ func _all(steps: Array, long: float) -> bool:
 
 func _runs_out(sim: Match) -> void:
 	var hero := _alert(sim)
-	t.check(_all(_stride(sim, 180), STEP), "six seconds of a run, five metres in each")
-	t.check(_all(_stride(sim, 45), WALK) and hero.winded, "then a walk, however hard the key is pressed")
-	t.check(_all(_stride(sim, 45), STEP) and Hand.breath(hero.fresh_at, sim.tick) == 0.0, "a quarter of the breath is back: as long a run")
+	t.check(_all(_stride(sim, FULL), STEP), "a whole breath of a run, five metres in each")
+	t.check(_all(_stride(sim, AGAIN), WALK) and hero.winded, "then a walk, however hard the key is pressed")
+	t.check(_all(_stride(sim, AGAIN), STEP) and Hand.breath(hero.fresh_at, sim.tick) == 0.0, "a quarter of the breath is back: as long a run")
 	t.check(_all(_stride(sim, 1), WALK), "and again")
 	# It comes back at a walk and standing, whatever the key says, and not in a roll nor in a dash.
 	for case: Array in [["a walk", false, Vector2(0, 1), -1], ["the key without a step", true, Vector2.ZERO, -1], ["a run", true, Vector2(0, 1), 1]]:
@@ -94,11 +96,11 @@ func _runs_out(sim: Match) -> void:
 	t.check(hero.fresh_at - sim.tick == HALF, "takes its half, and nothing comes back in it: %d" % (hero.fresh_at - sim.tick))
 	t.check(sim.command(HERO, "dodge", {"dir": Vector2(0, 1)}) == "", "so there is still enough for the second")
 	_stride(sim, C.DODGE_TICKS)
-	t.check(hero.fresh_at - sim.tick == 2 * HALF and _all(_stride(sim, 45), WALK) and _all(_stride(sim, 1), STEP), "and then one is out of breath like after a run")
+	t.check(hero.fresh_at - sim.tick == 2 * HALF and _all(_stride(sim, AGAIN), WALK) and _all(_stride(sim, 1), STEP), "and then one is out of breath like after a run")
 	_alert(sim)
 	_stride(sim, 1, false)
-	t.check(sim.command(HERO, "dash", {}) == "" and _all(_stride(sim, 89), WALK * 2.0) and hero.fresh_at - sim.tick == HALF, "a dash of an action is as long as it was: %d" % (hero.fresh_at - sim.tick))
-	t.check(_all(_stride(sim, 91), WALK) and _all(_stride(sim, 1), STEP), "after it a walk to the end of the turn, then a run")
+	t.check(sim.command(HERO, "dash", {}) == "" and _all(_stride(sim, HALF - 1), WALK * 2.0) and hero.fresh_at - sim.tick == HALF, "a dash of an action is as long as it was: %d" % (hero.fresh_at - sim.tick))
+	t.check(_all(_stride(sim, HALF + 1), WALK) and _all(_stride(sim, 1), STEP), "after it a walk to the end of the turn, then a run")
 	# The legs of others: the same part of their own walk.
 	_alert(sim)
 	hero.haste_until = sim.tick + 9999
@@ -109,7 +111,7 @@ func _runs_out(sim: Match) -> void:
 	for winded: bool in [false, true]:
 		_alert(sim)
 		hero.winded = winded
-		hero.fresh_at = sim.tick + (150 if winded else 0)
+		hero.fresh_at = sim.tick + (FULL - 30 if winded else 0)
 		hero.hidden = 30
 		_stride(sim, 2)
 		t.check((hero.hidden == 0) == not winded, "winded %s: heard %s" % [winded, hero.hidden == 0])
@@ -120,8 +122,8 @@ func _runs_out(sim: Match) -> void:
 ## While nobody looks for the party a run takes nothing; in the old way it never does, and is as fast as it was.
 func _only_for_a_foe(sim: Match) -> void:
 	var hero := _alert(sim, false)
-	t.check(_all(_stride(sim, 400), STEP) and hero.fresh_at <= sim.tick and hero.state()["gait"] == Breath.EASY, "for nothing, but no faster")
-	hero.fresh_at = sim.tick + 180
+	t.check(_all(_stride(sim, 2 * FULL + 40), STEP) and hero.fresh_at <= sim.tick and hero.state()["gait"] == Breath.EASY, "for nothing, but no faster")
+	hero.fresh_at = sim.tick + FULL
 	hero.winded = true
 	t.check(_all(_stride(sim, 5), STEP), "out of breath or not")
 	sim.gm_body = sim.GUARD_ID
@@ -136,7 +138,7 @@ func _only_for_a_foe(sim: Match) -> void:
 	t.check(hero.gait == Breath.EASY, "not any more")
 	_alert(sim)
 	sim.combat = Combat.OLD
-	t.check(_all(_stride(sim, 400), C.RUN_SPEED / C.TPS) and hero.fresh_at == 0 and not hero.winded and not hero.state().has("gait"), "the old way: 6.2 m/s for ever")
+	t.check(_all(_stride(sim, 2 * FULL + 40), C.RUN_SPEED / C.TPS) and hero.fresh_at == 0 and not hero.winded and not hero.state().has("gait"), "the old way: 6.2 m/s for ever")
 	sim.combat = Combat.NEW
 	t.groups_done += 1
 
@@ -159,7 +161,7 @@ func _others(sim: Match) -> void:
 
 func _saved(sim: Match) -> void:
 	var hero := _alert(sim)
-	_stride(sim, 180)
+	_stride(sim, FULL)
 	_stride(sim, 5)
 	hero.dash_short = true
 	var was := [hero.fresh_at, hero.winded]
@@ -185,7 +187,7 @@ func _foreseen(sim: Match) -> void:
 	await t.physics_frame
 	await t.physics_frame
 	for line: int in [0, 2, 5]:
-		for case: Array in [["a run to the end", {}, 0], ["with a roll", {20: "dodge"}, 0], ["two in a row", {1: "dodge", 11: "dodge"}, 0], ["a roll, a dash out of it", {30: "dodge", 40: "dash"}, 0], ["a dash alone", {30: "dash"}, 0], ["a dash with the last breath", {5: "dash"}, 85],
+		for case: Array in [["a run to the end", {}, 0], ["with a roll", {20: "dodge"}, 0], ["two in a row", {1: "dodge", 11: "dodge"}, 0], ["a roll, a dash out of it", {30: "dodge", 40: "dash"}, 0], ["a dash alone", {30: "dash"}, 0], ["a dash with the last breath", {5: "dash"}, HALF - 5],
 				["with little breath", {25: "dodge"}, 50]]:
 			var hero := _alert(sim)
 			hero.position = Vector3(-9, 0, 2)
@@ -198,7 +200,7 @@ func _foreseen(sim: Match) -> void:
 			var sent: Array = []
 			var worst := 0.0
 			var winded := [0, 0]
-			for seq in range(1, 290):
+			for seq in range(1, FULL + 110):
 				if seq - 1 >= line or seq == 1:
 					var told: Array = back[clampi(seq - 1 - line, 0, back.size() - 1)]
 					predictor._offset = Vector3.ZERO
@@ -213,7 +215,7 @@ func _foreseen(sim: Match) -> void:
 				sent.append([move, press])
 				predictor.push(seq, move, 0.0, true)
 				winded[0] += int(predictor.body.winded)
-				if seq == 200:
+				if seq == FULL + 20:
 					t.check(predictor.run_left() == Hand.run_left(predictor.body.fresh_at, predictor.comes_at(), predictor.body.winded, predictor.body.dash_until), "%s: what the strip says is what the body does" % case[0])
 				if seq > line:
 					var come: Array = sent[seq - line - 1]
@@ -283,8 +285,8 @@ func _hurries(kind: String) -> void:
 	_stride(sim, 1)
 	var fresh := hero.fresh_at
 	t.check(_hurry(sim) == "" and hero.fresh_at == fresh + HALF and hero.dash_short, "%s: goes, for a half of the breath" % name)
-	t.check(_all(_stride(sim, 89), WALK * 1.5 * own), "%s: one and a half walks" % name)
-	t.check(_all(_stride(sim, 91), WALK * own) and _all(_stride(sim, 1), STEP * own), "%s: then a walk, and a run in the next turn" % name)
+	t.check(_all(_stride(sim, HALF - 1), WALK * 1.5 * own), "%s: one and a half walks" % name)
+	t.check(_all(_stride(sim, HALF + 1), WALK * own) and _all(_stride(sim, 1), STEP * own), "%s: then a walk, and a run in the next turn" % name)
 	# What it cannot be takes nothing, and a dash of an action is no reason for another.
 	_alert(sim)
 	hero.fresh_at = sim.tick + HALF + 1
@@ -307,7 +309,7 @@ func _hurries(kind: String) -> void:
 	_stride(sim, 1)
 	hero.fresh_at = sim.tick + 9999
 	hero.kin_used.clear()
-	t.check(_hurry(sim) == "" and not hero.dash_short and hero.fresh_at == sim.tick + 9999 and _all(_stride(sim, 89), WALK * 2.0 * own) and _all(_stride(sim, 1), C.RUN_SPEED / C.TPS * own), "%s: in the old way as ever" % name)
+	t.check(_hurry(sim) == "" and not hero.dash_short and hero.fresh_at == sim.tick + 9999 and _all(_stride(sim, HALF - 1), WALK * 2.0 * own) and _all(_stride(sim, 1), C.RUN_SPEED / C.TPS * own), "%s: in the old way as ever" % name)
 	sim.get_parent().queue_free()
 	t.groups_done += 1
 

@@ -564,7 +564,7 @@ func _roll() -> void:
 	hero.prone = false
 	_view._predictor.clear() # nobody here answers what it has begun
 	# The line of the keys says how many there is breath for, or how long to wait, and where the dash is.
-	for case: Array in [[0, "×2"], [90, "×1"], [91, "(0.1 с)"], [180, "(3.0 с)"]]:
+	for case: Array in [[0, "×2"], [C.ROUND / 2, "×1"], [C.ROUND / 2 + 1, "(0.1 с)"], [C.ROUND, "(%.1f с)" % (C.ROUND_SECONDS / 2.0)]]:
 		hero.fresh_at = _sim.tick + case[0]
 		_show()
 		var line: String = _view._roll_line()

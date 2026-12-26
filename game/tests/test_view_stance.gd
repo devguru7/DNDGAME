@@ -2,6 +2,8 @@ extends "res://tests/test_view_roll.gd"
 ## The way out and eluding in a real window, on one real key: let go early the hero walks away from the guard untouched, held down
 ## the guard strikes with disadvantage; the screen says which of the two it is, how long, and why it ended.
 
+const Clock := preload("res://core/clock.gd")
+
 
 func run(tree: SceneTree) -> void:
 	t = tree
@@ -51,7 +53,7 @@ func _away(hero: Node) -> void:
 			await _frames(3)
 			t.check(hero.disengage_until == 0, "it waits to be let go")
 			_steer(KEY_X, false)
-			t.check(await _until(func() -> bool: return "Отход: вслед не ударят, 3 с" in _said(), 60) and hero.eluding_until == 0, "the screen says so: " + _said())
+			t.check(await _until(func() -> bool: return "Отход: вслед не ударят, " + Clock.HALF_ROUND in _said(), 60) and hero.eluding_until == 0, "the screen says so: " + _said())
 			t.check(hero.attack_ready_at > _server.sim.tick + C.ROUND - 40, "it has cost the action")
 		_steer(KEY_S, true) # the look is at the guard: straight back
 		await _until(func() -> bool: return hero.position.distance_to(OPEN) > 1.6, 90)
@@ -60,7 +62,7 @@ func _away(hero: Node) -> void:
 		await _frames(6)
 		t.check(_told("attack").is_empty() == out and (hero.hp == 200) == out, "out %s: %d of 200, %s" % [out, hero.hp, _told("attack")])
 		if out:
-			t.check("отходит: 3 с вслед не ударят" in "\n".join(_view._hud._lines), "and the journal")
+			t.check("отходит: %s вслед не ударят" % Clock.HALF_ROUND in "\n".join(_view._hud._lines), "and the journal")
 	t.groups_done += 1
 
 

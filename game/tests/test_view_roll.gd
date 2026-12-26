@@ -202,7 +202,7 @@ func _runs_out(hero: Node) -> void:
 	await _rested(hero, Vector3(-9, 0, 5))
 	_view._yaw = PI
 	hero.winded = false
-	hero.fresh_at = sim.tick + 150
+	hero.fresh_at = sim.tick + C.ROUND - 30
 	await _until(func() -> bool: return _view._my_state().get("gait", "") == "hard" and _view._my_state()["fresh"] == hero.fresh_at, 60)
 	var state: Dictionary = _view._my_state()
 	for kind: String in ["rogue", "monk"]:

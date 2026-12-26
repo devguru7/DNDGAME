@@ -129,7 +129,7 @@ func _not_worth_it() -> void:
 	t.groups_done += 1
 
 
-## Two guards bidden back with a hero after each of them: once in twelve seconds each, and in between they are struck.
+## Two guards bidden back with a hero after each of them: once in two rounds each, and in between they are struck.
 func _never_twice() -> void:
 	var sim := await _yard(["fighter", "rogue"])
 	var first := _one(sim, "guard", Vector3(6, 0, -3))
@@ -141,10 +141,11 @@ func _never_twice() -> void:
 		sim.actors[id].weapon = "sword"
 		sim.actors[id].react = "attack"
 	var again := 0
-	for i in 2 * HandRules.WITHDRAW_AGAIN + 30:
+	const CATCH := 45 # ticks from one time they are caught up with to the next
+	for i in 2 * (HandRules.WITHDRAW_AGAIN + CATCH):
 		for id: int in [1, 2]:
 			var foe: Actor = [first, second][id - 1]
-			if i % 45 == 0: # caught up with
+			if i % CATCH == 0: # caught up with
 				_put(sim, id, foe.position + Vector3(0, 0, 1.3 if foe.position.z < 0.0 else -1.3), foe.position)
 				sim.actors[id].reaction_ready_at = 0
 				foe.hp = 500
@@ -177,12 +178,12 @@ func _master() -> void:
 	var events := _drive(sim, foe.id, Vector2(1, 0), 30, true)
 	t.check(_follows(events) == 0 and foe.hp == 500 and is_equal_approx(snappedf(foe.flat_distance(from), 0.1), snappedf(float(foe.stats["speed"]), 0.1)) and not foe.ran, "a second with the run key down: a walk, %.2f m" % foe.flat_distance(from))
 	_steps(sim, C.ROUND - 30)
-	t.check(sim.command(foe.id, "withdraw", {}) == "Отойти этот враг сможет через 6.0 с" and foe.attack_ready_at <= sim.tick, "too soon: " + sim.command(foe.id, "withdraw", {}))
+	t.check(sim.command(foe.id, "withdraw", {}) == "Отойти этот враг сможет через %.1f с" % C.ROUND_SECONDS and foe.attack_ready_at <= sim.tick, "too soon: " + sim.command(foe.id, "withdraw", {}))
 	from = foe.position
 	_drive(sim, foe.id, Vector2(-1, 0), 15, true)
 	t.check(foe.ran, "and it runs once more")
 	_steps(sim, C.ROUND - 15)
-	t.check(sim.command(foe.id, "withdraw", {}) == "", "twelve seconds after")
+	t.check(sim.command(foe.id, "withdraw", {}) == "", "two rounds after")
 	sim.combat = Combat.OLD
 	foe.disengage_until = 0
 	foe.attack_ready_at = 0

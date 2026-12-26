@@ -10,7 +10,7 @@ const LONGEST := 600 # seconds the master may give at once; 0 is until lifted
 
 
 ## ticks 0: until somebody lifts it. extra: {"save": "con", "dc": 15} repeats a saving throw
-## every six seconds; {"breaks": "attack"} ends it when its bearer attacks.
+## every round; {"breaks": "attack"} ends it when its bearer attacks.
 static func afflict(m: Node, actor: Actor, kind: String, source: int, ticks: int, extra: Dictionary = {}) -> String:
 	if not Conditions.ALL.has(kind) or Conditions.ALL[kind].has("derived"):
 		return "Такое состояние не накладывается"

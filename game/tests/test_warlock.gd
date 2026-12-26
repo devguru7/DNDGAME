@@ -303,7 +303,7 @@ func _hex() -> void:
 	hero.repel = false
 	t.check(_cast(sim, 1, false, [], GUARD) == "", "the curse falls")
 	t.check(hero.slots == [0, 0, 1] and hero.conc["kind"] == "hex" and hero.attack_ready_at == 0 and hero.bonus_ready_at > sim.tick, "a slot of the pact and a bonus action")
-	t.check(int(hero.conc["until"]) - sim.tick == 864000, "eight hours with a slot of circle III")
+	t.check(int(hero.conc["until"]) - sim.tick == 8 * C.HOUR, "eight hours with a slot of circle III")
 	var hits := _shots(sim, [10, 1, 6, 10, 2, 3])
 	t.check(hits[0]["hex"] == [6] and hits[0]["damage"] == 11 and hits[1]["damage"] == 9, "every beam that hits brings its own d6: %s" % [hits])
 	hits = _shots(sim, [20, 1, 1, 4, 5, 2])
@@ -381,7 +381,7 @@ func _darkness() -> void:
 	t.check(_cast(sim, 2, false, [], 0, hero.eye() + Vector3(0, 0, -18.05)).contains("18"), "18.05 m is too far")
 	t.check(hero.slots == [0, 0, 2], "and free")
 	t.check(_cast(sim, 2, false, [], 0, guard.position + Vector3(0, 0.1, 0)) == "", "darkness on the guard")
-	t.check(hero.slots == [0, 0, 1] and hero.conc["kind"] == "darkness" and int(hero.conc["until"]) - sim.tick == 18000 and sim.glooms.size() == 1, "ten minutes of it")
+	t.check(hero.slots == [0, 0, 1] and hero.conc["kind"] == "darkness" and int(hero.conc["until"]) - sim.tick == 10 * C.MINUTE and sim.glooms.size() == 1, "ten minutes of it")
 	var center: Vector3 = hero.conc["zone"]["at"]
 	t.check(guard.position.distance_to(center) < 1.0, "where it was pointed at")
 	_put(sim, HERO, FREE + Vector3(-3, 0, 0))
@@ -773,7 +773,7 @@ func _rite_and_rest() -> void:
 	sim.guard_attacks = false
 	t.check(sim.command(HERO, "gift", {"id": "rite"}).contains("целы"), "nothing to bring back")
 	hero.slots = [0, 0, 0]
-	t.check(sim.command(HERO, "gift", {"id": "rite"}) == "" and hero.state()["pact"]["rite"] == sim.tick + 1800, "a minute")
+	t.check(sim.command(HERO, "gift", {"id": "rite"}) == "" and hero.state()["pact"]["rite"] == sim.tick + C.MINUTE, "a minute")
 	_steps(sim, 100)
 	sim.command(HERO, "attack", {"target": 0, "aim": FREE + Vector3(3, 1, 0)})
 	var events := _steps(sim, 1)
@@ -784,7 +784,7 @@ func _rite_and_rest() -> void:
 		sim.set_input(HERO, Vector2(0, -1), 0.0, false)
 		sim.step()
 	t.check(not hero.rite.is_empty(), "one may pace about")
-	_steps(sim, 1739)
+	_steps(sim, C.MINUTE - 61)
 	t.check(hero.slots == [0, 0, 0], "a tick before the end there is nothing")
 	_steps(sim, 1)
 	t.check(hero.slots == [0, 0, 1] and hero.cunning, "half of two, rounded up")

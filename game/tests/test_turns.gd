@@ -125,7 +125,7 @@ func _held() -> void:
 func _old_way() -> void:
 	var sim := await _fight("fighter", "", Combat.OLD)
 	var hero: Actor = sim.actors[1]
-	t.check(_hold(sim, C.ROUND - 1).size() == 5 and hero.hands_at == 0 and hero.blows == 0, "the old way: five blows")
+	t.check(_hold(sim, C.ROUND - 1).size() == ceili((C.ROUND - 1.0) / C.SWORD_INTERVAL) and hero.hands_at == 0 and hero.blows == 0, "the old way: a blow for every pause of the sword")
 	_again(sim)
 	hero.surges = 1
 	t.check(_hit(sim) == "" and hero.attack_ready_at == sim.tick + C.SWORD_INTERVAL and sim.command(1, "skill", {"n": 3}) == "" and hero.surge_swings == 2 and hero.attack_ready_at == sim.tick and hero.extra_until == 0, "the surge of the old way: quick swings")

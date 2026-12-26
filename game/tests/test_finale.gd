@@ -14,7 +14,9 @@ const Client := preload("res://net/client.gd")
 const Ports := preload("res://tests/ports.gd")
 
 const PARTY := ["fighter", "wizard", "rogue", "priest", "bard"]
-## Heroes -> health, blows in a round, 11 rolled for the anchor, 12 rolled for the wave.
+## Its blows go by the clock of a body and not by rounds (docs/RULES.md): they are counted in six seconds, however long a round is.
+const WHILE := 6 * C.TPS
+## Heroes -> health, blows in that time, 11 rolled for the anchor, 12 rolled for the wave.
 const WANTED := {1: [100, 2, 7, 8], 2: [260, 2, 11, 12], 3: [390, 3, 11, 12], 4: [520, 3, 13, 14], 5: [650, 3, 13, 14]}
 
 var t: SceneTree
@@ -97,7 +99,7 @@ func _table() -> void:
 	for heroes: int in WANTED:
 		var odds := Finale.odds(heroes)
 		var wanted: Array = WANTED[heroes]
-		t.check(odds["max_hp"] == wanted[0] and C.ROUND / int(odds["interval"]) == wanted[1], "%d heroes: %s" % [heroes, odds])
+		t.check(odds["max_hp"] == wanted[0] and WHILE / int(odds["interval"]) == wanted[1], "%d heroes: %s" % [heroes, odds])
 		t.check(int(odds["interval"]) - windup >= C.TPS / 2, "%d heroes: the wind-up fits between two blows with half a second to spare" % heroes)
 		t.check([Finale.blow(odds, 11), Finale.blow(odds, 12)] == [wanted[2], wanted[3]], "%d heroes: the might, rounded down" % heroes)
 	t.check(Finale.odds(0) == Finale.odds(1) and Finale.odds(9) == Finale.odds(5), "nobody left and too many are still a party")
@@ -111,7 +113,7 @@ func _parties() -> void:
 		var sim: Match = await _new_match(heroes)
 		var keeper := _keeper(sim)
 		t.check(keeper.hp == wanted[0] and keeper.max_hp == wanted[0], "%d heroes: %d HP" % [heroes, keeper.max_hp])
-		var beats: Array = _rhythm(sim, C.ROUND)
+		var beats: Array = _rhythm(sim, WHILE)
 		t.check(beats[0].size() == wanted[1] and beats[1].size() == wanted[1], "%d heroes: raised at %s, landed at %s" % [heroes, beats[0], beats[1]])
 		for i in beats[1].size():
 			t.check(beats[1][i] - beats[0][i] == 33 and (i + 1 >= beats[0].size() or beats[0][i + 1] > beats[1][i]), "%d heroes: every blow is shown for 1.1 s, blow %d" % [heroes, i])
@@ -147,8 +149,8 @@ func _way_back() -> void:
 		t.check(Finale.odds(heroes) == {"max_hp": 130 * heroes, "interval": 90, "might": 100}, "the old numbers for %d" % heroes)
 	var sim: Match = await _new_match(5)
 	var keeper := _keeper(sim)
-	var beats: Array = _rhythm(sim, C.ROUND)
-	t.check(keeper.max_hp == 650 and beats[0].size() == 2, "the old finale: 650 HP and two blows in a round: %s" % [beats[0]])
+	var beats: Array = _rhythm(sim, WHILE)
+	t.check(keeper.max_hp == 650 and beats[0].size() == 2, "the old finale: 650 HP and two blows in six seconds: %s" % [beats[0]])
 	Finale.used = "party"
 	_done(sim)
 	t.groups_done += 1
@@ -171,7 +173,7 @@ func _loading() -> void:
 	_steps(other, 60) # whatever was in the air
 	_arrange(other)
 	keeper.attack_ready_at = 0
-	t.check(_rhythm(other, C.ROUND)[0].size() == 3, "it goes on striking three times in a round, though two have not come back")
+	t.check(_rhythm(other, WHILE)[0].size() == 3, "it goes on striking three times in six seconds, though two have not come back")
 	# A file written before there were odds: the attempt ends with the numbers it began with.
 	(data["mission"] as Dictionary).erase("odds")
 	other.load_state(data)
@@ -180,7 +182,7 @@ func _loading() -> void:
 	keeper.attack_ready_at = 0
 	keeper.windup_until = 0
 	t.check(keeper.max_hp == 520 and keeper.hp == 420 and other.mission.odds.is_empty() and not keeper.stats.has("might"), "an old file keeps its keeper")
-	t.check(_rhythm(other, C.ROUND)[0].size() == 2, "and its two blows in a round")
+	t.check(_rhythm(other, WHILE)[0].size() == 2, "and its two blows in six seconds")
 	_done(sim)
 	_done(other)
 	t.groups_done += 1

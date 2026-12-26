@@ -66,7 +66,7 @@ var _title := Label.new()
 var _left := HBoxContainer.new()
 var _name := Label.new()
 var _sort := Label.new()
-var _sign := Sign.new(Vector2(230, 150))
+var _sign := Sign.new(Vector2(230, 140))
 var _text := Label.new()
 var _orders := Label.new() # what the same key does later
 var _state_line := Label.new()
@@ -219,7 +219,7 @@ func _paint() -> void:
 	var spell: Dictionary = G.ALL[_chosen]
 	_orders.text = PetsView.ORDERS.get(_chosen, "")
 	_orders.visible = _orders.text != ""
-	_sign.custom_minimum_size.y = 74.0 if _orders.visible else 150.0
+	_sign.custom_minimum_size.y = 74.0 if _orders.visible else 140.0 # with three lines of facts the page still fits on a small screen
 	_sign.show_spell(_chosen, INK)
 	_name.text = spell["name"]
 	_sort.text = "%s · %s" % [G.SCHOOLS[spell["school"]], G.facts(_chosen)]
