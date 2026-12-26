@@ -1663,11 +1663,11 @@ func snapshot(for_master: bool, seat: int = -1, list: Array[Dictionary] = bodies
 	for hazard: Dictionary in hazards:
 		warnings.append({"id": hazard["id"], "kind": hazard["kind"], "from": hazard["from"], "dir": hazard["dir"],
 			"length": hazard["length"], "width": hazard["width"], "until": hazard["until"], "rise": hazard.get("rise", 0.0),
-			"locked": tick >= int(hazard.get("lock_at", 0))})
+			"locked": tick >= int(hazard.get("lock_at", 0)), "owner": hazard["owner"], "target": hazard.get("target", 0)})
 		if hazard.has("climb"):
-			warnings[-1]["climb"] = hazard["climb"]
-		if hazard.has("off"): # who leaps, after whom, and when
-			warnings[-1].merge({"owner": hazard["owner"], "target": hazard["target"], "off": hazard["off"]})
+			warnings[-1].merge({"climb": hazard["climb"], "flies": hazard["flies"]})
+		if hazard.has("off"): # when it leaps
+			warnings[-1]["off"] = hazard["off"]
 			if hazard.has("to"):
 				warnings[-1].merge({"start": hazard["start"], "to": hazard["to"]})
 	for actor_id: int in ids:

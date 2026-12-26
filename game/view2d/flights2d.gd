@@ -13,6 +13,7 @@ const Items := preload("res://core/items.gd")
 const Map := preload("res://core/map.gd")
 const Quiver := preload("res://sim/quiver.gd")
 const Abyss := preload("res://view/abyss.gd")
+const HarpoonView := preload("res://view/harpoon_view.gd")
 const Spellwork := preload("res://view/spellwork.gd")
 const Surge := preload("res://view/surge.gd")
 const Token := preload("res://view2d/token2d.gd")
@@ -29,7 +30,10 @@ const LOOKS := {
 	"bolt": ["ball", 40.0, FIRE], "wisp": ["ball", 40.0, Color("cce6ff")], "burst": ["ball", 40.0, FIRE], "orb": ["orb", 26.0, FIRE], "dart": ["ball", 34.0, FIRE],
 	"fireball": ["orb", 40.0, FIRE], "flask": ["vial", 14.0, FIRE], "ray": ["ray", 0.0, FIRE], "grimoire": ["ball", 26.0, FIRE], "grim_again": ["ball", 26.0, FIRE],
 	"missiles": ["ball", 40.0, Color("99bfff")], "give_back": ["blade", 40.0, STEEL],
+	"harpoon": ["chain", 0.0, STEEL],
 }
+const AT_ONCE := ["ray", "beam", "chain"] # it is there from end to end
+const LINK := 4.0 # pixels of a chain
 const TIME := Vector2(0.06, 0.5) # seconds in the air, at the least and at the most
 const RAY := 0.3 # seconds a ray is seen
 const LEAP := 0.34 # from one leap of an orb to the next
@@ -170,7 +174,7 @@ func _process(delta: float) -> void:
 	ends = ends.filter(func(one: Dictionary) -> bool: return one["left"] > 0.0)
 	for one in flying:
 		one["gone"] += delta
-		if one["gone"] >= one["time"] and one["shape"] not in ["ray", "beam"]:
+		if one["gone"] >= one["time"] and one["shape"] not in AT_ONCE:
 			_finish(one)
 	flying = flying.filter(func(one: Dictionary) -> bool: return one["gone"] < one["time"])
 	queue_redraw()
@@ -196,9 +200,12 @@ func _at(one: Dictionary, share: float) -> Vector2:
 func _draw_one(one: Dictionary) -> void:
 	var share: float = one["gone"] / one["time"]
 	var color: Color = one["color"]
-	if one["shape"] in ["ray", "beam"]:
+	if one["shape"] in AT_ONCE:
 		var points := PackedVector2Array([_at(one, 0.0), _at(one, 1.0)])
 		var left := 1.0 - share
+		if one["shape"] == "chain":
+			_draw_chain(points[0], points[1], color, left)
+			return
 		draw_polyline(points, Color(color, 0.45 * left), 5.0)
 		draw_polyline(points, Color(Token.INK if one["shape"] == "beam" else color.lightened(0.6), left), 3.0 if one["shape"] == "beam" else 1.0)
 		if one["shape"] == "beam": # it has a dark heart
@@ -230,6 +237,18 @@ func _draw_one(one: Dictionary) -> void:
 			draw_circle(at, size - 1.0, color.lightened(0.7))
 
 
+## Link by link, with the harpoon at its end.
+func _draw_chain(from: Vector2, to: Vector2, color: Color, left: float) -> void:
+	if from.distance_to(to) < 1.0:
+		return
+	var way := from.direction_to(to)
+	draw_line(from, to, Color(Token.INK, left), 4.0)
+	draw_dashed_line(from, to, Color(color, left), 2.0, LINK)
+	for part: Array in [[2.0, Token.INK], [0.0, HarpoonView.STRIP]]:
+		var size: float = 5.0 + part[0]
+		draw_colored_polygon(PackedVector2Array([to + way * size, to - way * size + way.orthogonal() * size, to - way * size * 0.3, to - way * size - way.orthogonal() * size]), Color(part[1], left))
+
+
 ## An arrow with its point there.
 static func draw_arrow(on: Node2D, at: Vector2, way: Vector2, head: Color, shaft: Color) -> void:
 	var tail := at - way * LENGTH
@@ -246,18 +265,18 @@ func _draw_end(one: Dictionary) -> void:
 	var color: Color = one["color"]
 	var gone: float = 1.0 - one["left"] / END
 	var left := 1.0 - gone
-	var glows: bool = one["shape"] not in ["arrow", "blade"]
+	var glows: bool = one["shape"] not in ["arrow", "blade", "chain"]
 	if one["shape"] == "vial" or glows and one["end"] != "air": # it bursts
 		draw_arc(at, (12.0 if one["shape"] in ["vial", "orb"] else 6.0) * ease(gone, 0.4) + 1.0, 0.0, TAU, 20, Color(color, left), 2.0)
 	match one["end"]:
 		"wall": # it is thrown back in pieces
-			if not glows:
+			if one["shape"] in ["arrow", "blade"]:
 				draw_arrow(self, at, way, color, Color(WOOD, left))
 			for i in 5:
 				var chip := (-way).rotated((i - 2) * 0.45) * (3.0 + (6.0 + 2.0 * (i % 2)) * ease(gone, 0.4))
 				draw_rect(Rect2((at + chip).floor(), Vector2.ONE * 2.0), Color(Token.PALE if i % 2 == 0 else Token.DEAD, left))
 		"floor": # it stays there, and the dust goes round
-			if not glows:
+			if one["shape"] in ["arrow", "blade"]:
 				draw_arrow(self, at, way, color, WOOD)
 			draw_set_transform(at, 0.0, Vector2(1.0, 0.6))
 			draw_arc(Vector2.ZERO, 3.0 + 7.0 * ease(gone, 0.4), 0.0, TAU, 20, Color(Token.PALE, 0.6 * left), 1.0)
@@ -268,7 +287,7 @@ func _draw_end(one: Dictionary) -> void:
 
 func _draw_floor() -> void:
 	for one in flying:
-		if one["gone"] < 0.0 or one["shape"] in ["ray", "beam"]:
+		if one["gone"] < 0.0 or one["shape"] in AT_ONCE:
 			continue
 		var at := along(one["from"], one["to"], one["near"], one["gone"] / one["time"])
 		if Map.walkable(at.x, at.z): # there is no shadow over the water

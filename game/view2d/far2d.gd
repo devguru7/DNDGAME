@@ -16,6 +16,9 @@ const HEAP := Color("f0c850") # arrows to be picked up
 var view: Node
 ## Foe -> [where its arrow is in the window, which way it points, metres].
 var marks: Dictionary = {}
+## The same of those the hero does not see, or who are too far for a shot, while what they do is a danger to him, and then what
+## Dangers.called says of it: nobody to point at.
+var threats: Dictionary = {}
 
 
 func _init(game_view: Node) -> void:
@@ -25,6 +28,7 @@ func _init(game_view: Node) -> void:
 
 func _process(_delta: float) -> void:
 	marks = _seek()
+	threats = _threaten()
 	queue_redraw()
 
 
@@ -55,6 +59,19 @@ func _seek() -> Dictionary:
 	return out
 
 
+func _threaten() -> Dictionary:
+	var out := {}
+	var me: Node3D = view.figures.get(view._my_id())
+	for id: int in view.dangers.called: # none when there is no hero
+		var foe: Node3D = view.figures.get(id)
+		if foe == null or marks.has(id) or get_viewport_rect().has_point(view.to_screen(foe.position)) or not room(get_viewport_rect()).has_point(view.to_screen(me.position)):
+			continue
+		var from: Vector2 = view.to_screen(me.position)
+		var to: Vector2 = view.to_screen(foe.position)
+		out[id] = [edge(room(get_viewport_rect()), from, to), (to - from).normalized(), me.position.distance_to(foe.position), view.dangers.called[id]]
+	return out
+
+
 ## What of this part of the window the interface leaves.
 static func room(part: Rect2) -> Rect2:
 	return part.grow_individual(-ROOM["left"], -ROOM["top"], -ROOM["right"], -ROOM["bottom"])
@@ -77,7 +94,10 @@ func _draw() -> void:
 		if clean != "" and view.shot_now().get("by") is int and view.shot_now()["by"] == id: # his circles are past the edge too
 			draw_arc(marks[id][0], GRIP + 3.0, 0.0, TAU, 40, Token.INK, 5.0, true)
 			draw_arc(marks[id][0], GRIP + 3.0, 0.0, TAU, 40, Rings.COLORS[clean], 3.0, true)
-		arrow(self, marks[id][0], marks[id][1], Token.FOE, "%d м" % roundi(marks[id][2]))
+		var danger: Array = view.dangers.called.get(id, [])
+		arrow(self, marks[id][0], marks[id][1], Token.FOE if danger.is_empty() else danger[1], ("" if danger.is_empty() else danger[0] + " · ") + "%d м" % roundi(marks[id][2]))
+	for one: Array in threats.values():
+		arrow(self, one[0], one[1], one[3][1], "%s · %d м" % [one[3][0], roundi(one[2])])
 
 
 ## The nearest arrows to pick up, while the quiver is nearly empty.

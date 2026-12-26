@@ -1,0 +1,195 @@
+extends Node2D
+## What is about to strike, on the floor of the flat picture: a sector for an arm, a circle for a leap and the crate, a strip for an arrow, a
+## harpoon, a wave and the light. Whoever stands in it with the middle of the body is struck; how far it reaches is danger_shape2d.gd. It
+## fills from its source, and is full when the blow comes: on a slow line a little sooner, as the strip of the block is (view/block_bar.gd). The
+## edge is in dashes while it still follows somebody, and whole once it stays. Nothing here is decided: the snapshot says what is on its
+## way, and what is no longer in it is gone at once.
+## What heroes have spread over the floor, ice, roots, thorns, has its edge here and nothing else yet: docs/2d/TASKS_2D.md, П7.
+
+const C := preload("res://core/config.gd")
+const Forms := preload("res://core/forms.gd")
+const HarpoonView := preload("res://view/harpoon_view.gd")
+const Shape := preload("res://view2d/danger_shape2d.gd")
+const Token := preload("res://view2d/token2d.gd")
+const World := preload("res://view2d/world2d.gd")
+
+const RED := Color("ff5a2e")
+## What warns, as in C.MONSTERS ("swing" is a blow without a word there) -> its shape, its colour, what it is called at the edge of the window.
+const LOOKS := {
+	"swing": ["fan", RED, "Удар"], "sector": ["fan", RED, "Якорь"], "leap": ["ring", RED, "Прыжок"], "aim": ["flight", Color("ff3c32"), "Стрела"],
+	"harpoon": ["flight", HarpoonView.STRIP, "Гарпун"], "wave": ["strip", Color("33bfff"), "Волна"], "beam": ["strip", Color("ffeb73"), "Луч"], "cargo": ["ring", RED, "Груз"],
+}
+const SPREAD := {"ice": ["strip", Color("b3ebff")], "roots": ["strip", Color("5ac878")], "thorns": ["ring", Color("5ac878")], "cloud": ["ring", Color("99bfff")], "gloom": ["ring", Color("8a6ad0")]}
+const BEAM_SPARE := 0.5 # metres the light reaches past both its ends, as Threats.in_light has it
+const LEAP_EYE := 1.0 # what a leap comes down on is seen from here over the floor, as Leap.found has it
+const DASH := 4.0 # pixels
+const AWAY := 0.35 # how much is seen of a blow that is for somebody else
+
+var view: Node
+## Id -> {"kind", "owner": whose, 0 for nobody's, "for": whom it is meant for or 0, "zone": see Shape, "area": polygons in metres, "until": tick, INF for what only lies
+## there, "begun": the tick it was seen first, "share": of the time that is gone, "locked", "mine": the hero stands in it, "elsewhere": it can strike
+## only somebody else}.
+var zones: Dictionary = {}
+## Foe -> [the word, the colour] of a danger to the player's own hero: view2d/far2d.gd points at it when the foe is past the edge of the window.
+var called: Dictionary = {}
+
+
+func _init(game_view: Node) -> void:
+	view = game_view
+	process_priority = 3 # after the bodies
+	view.world2d.ground.add_child(self)
+	view.world2d.ground.move_child(view.world2d.bodies, -1)
+
+
+## Whether whoever stands there with this one's middle would be struck.
+func finds(id: String, at: Vector3) -> bool:
+	return zones[id]["area"].any(func(part: PackedVector2Array) -> bool: return Geometry2D.is_point_in_polygon(Shape.flat(at), part))
+
+
+func _process(_delta: float) -> void:
+	var before := zones
+	var tick: float = view._blow_tick()
+	var me: Node3D = view.figures.get(view._my_id())
+	var alive: bool = not view.master and me != null and not me.data.is_empty() and me.data["hp"] > 0
+	var who: Dictionary = Forms.of(me.data).merged({"prone": me.data["prone"]}) if alive else {"radius": C.ACTOR_RADIUS, "height": Forms.TALL, "eyes": Forms.EYES}
+	zones = _coming(view.client.snap)
+	called = {}
+	for id: String in zones:
+		var one: Dictionary = zones[id]
+		var was: Dictionary = before.get(id, {})
+		var made := [one["zone"], who]
+		var same: bool = was.get("made", []) == made
+		one["made"] = made
+		one["area"] = was["area"] if same else Shape.of(view.get_world_3d().direct_space_state, one["zone"], who)
+		var goes_on: bool = was.get("until", -1.0) == one["until"]
+		one["begun"] = was["begun"] if goes_on else minf(tick, one["until"])
+		one["share"] = clampf((tick - one["begun"]) / maxf(one["until"] - one["begun"], 0.01), 0.0, 1.0) if is_finite(one["until"]) else 0.0
+		if goes_on: # a snapshot that is late takes the clock of the screen back a little, but not this
+			one["share"] = maxf(one["share"], was["share"])
+		one["mine"] = alive and not one["elsewhere"] and finds(id, me.position)
+		if one["owner"] != 0 and alive and (one["mine"] or one["for"] == view._my_id()):
+			called[one["owner"]] = [LOOKS[one["kind"]][2], LOOKS[one["kind"]][1]]
+	if not zones.is_empty() or not before.is_empty():
+		queue_redraw()
+
+
+# --- what is on its way ----------------------------------------------------------------------------
+
+func _coming(snap: Dictionary) -> Dictionary:
+	var out := {}
+	var busy := {} # foes whose raised arm is told of by a shape of its own
+	for hazard: Dictionary in snap.get("mission", {}).get("hazards", []):
+		var kind: String = hazard["kind"]
+		var lies: bool = SPREAD.has(kind)
+		if not lies:
+			busy[hazard["owner"]] = true
+		out["%s %d" % [kind, hazard["id"]]] = {"kind": kind, "owner": 0 if lies else hazard["owner"], "for": 0 if lies else hazard["target"], "until": INF if lies else float(hazard["until"]),
+			"locked": hazard["locked"], "elsewhere": false, "zone": _zone(kind, hazard)}
+	for id: int in view.figures:
+		var foe: Node3D = view.figures[id]
+		var data: Dictionary = foe.data
+		if not C.MONSTERS.has(foe.kind) or data.is_empty() or data["windup"] <= 0 or busy.has(id) or not foe.visible or foe.is_down():
+			continue
+		var move: Dictionary = C.MONSTERS[foe.kind]["moves"]["attack"]
+		if move.has("warns"):
+			continue
+		var victim: int = data.get("aims", 0)
+		if victim != 0 and victim == view._my_state().get("mount", 0): # the two are struck as one
+			victim = view._my_id()
+		out["swing %d" % id] = {"kind": "swing", "owner": id, "for": victim, "until": float(data["windup"]), "locked": true, "elsewhere": victim != view._my_id(),
+			"zone": _zone("swing", {"from": data["pos"], "dir": Vector3(-sin(data["yaw"]), 0, -cos(data["yaw"])), "length": move["length"], "width": move["angle"], "owner": id})}
+	if snap.get("cargo", "") in ["released", "falling"]:
+		out["cargo"] = {"kind": "cargo", "owner": 0, "for": 0, "until": float(snap["cargo_hit_at"]), "locked": true, "elsewhere": false,
+			"zone": _zone("cargo", {"from": C.CARGO_CENTER, "dir": Vector3.RIGHT, "length": C.CARGO_RADIUS, "width": C.CARGO_RADIUS, "owner": 0})}
+	return out
+
+
+## As the server looks for whom it finds, see Threats.found.
+func _zone(kind: String, told: Dictionary) -> Dictionary:
+	var from: Vector3 = told["from"]
+	var shape: String = LOOKS[kind][0] if LOOKS.has(kind) else SPREAD[kind][0]
+	var out := {"shape": shape, "from": from, "dir": told["dir"], "length": float(told["length"]), "width": float(told["width"]), "eye": Vector3.INF, "one_floor": kind in ["swing", "sector", "leap", "wave", "beam"]}
+	var foe: Node3D = view.figures.get(told.get("owner", 0))
+	match kind:
+		"swing", "sector", "wave", "aim", "harpoon":
+			out["eye"] = (foe.data["pos"] if foe != null else from) + Vector3(0, Forms.EYES, 0)
+		"leap":
+			out["eye"] = from + Vector3(0, LEAP_EYE, 0)
+		"beam":
+			out["back"] = BEAM_SPARE
+			out["length"] += BEAM_SPARE
+	if kind == "wave":
+		out["stout"] = 0.5
+	if shape == "flight":
+		out["flies"] = told.get("flies", Vector3.INF)
+		# Whoever stands beside the very end of its way is met too, but not behind the wall it has stopped at.
+		out["round"] = out["flies"].is_finite() and foe != null and out["length"] > C.MONSTERS[foe.kind]["moves"]["attack" if kind == "aim" else kind]["length"] - 0.01
+	return out
+
+
+# --- the picture -----------------------------------------------------------------------------------
+
+func _pixels(line: PackedVector2Array) -> PackedVector2Array:
+	return Transform2D(0.0, Vector2.ONE * World.METRE, 0.0, Token.MIDDLE) * line
+
+
+func _draw() -> void:
+	for id: String in zones: # the edges over all that is filled: several lie over each other
+		_draw_area(zones[id])
+	for id: String in zones:
+		_draw_edge(zones[id])
+
+
+func _draw_area(one: Dictionary) -> void:
+	var color: Color = LOOKS[one["kind"]][1] if LOOKS.has(one["kind"]) else SPREAD[one["kind"]][1]
+	var seen := AWAY if one["elsewhere"] and not view.master else 1.0
+	for part: PackedVector2Array in one["area"]:
+		_paint(part, Color(color, (0.2 if LOOKS.has(one["kind"]) else 0.1) * seen))
+		if one["share"] <= 0.0:
+			continue
+		var gone := Shape.filled(one["zone"], one["made"][1], one["share"])
+		for full in Shape.cut(part, gone[0]):
+			_paint(full, Color(color, 0.4 * seen))
+		for line in Geometry2D.intersect_polyline_with_polygon(gone[1], part):
+			draw_polyline(_pixels(line), Color(color.lightened(0.5), seen), 2.0)
+
+
+func _paint(part: PackedVector2Array, color: Color) -> void:
+	var corners := Geometry2D.triangulate_polygon(part)
+	if not corners.is_empty():
+		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), corners, _pixels(part), PackedColorArray([color]))
+
+
+func _draw_edge(one: Dictionary) -> void:
+	var color: Color = LOOKS[one["kind"]][1] if LOOKS.has(one["kind"]) else SPREAD[one["kind"]][1]
+	var seen := AWAY if one["elsewhere"] and not view.master else 1.0
+	var owner_at: Variant = view.figures[one["owner"]].token.middle() if view.figures.has(one["owner"]) else null
+	if one["kind"] == "leap" and owner_at != null: # who will come down there
+		draw_dashed_line(owner_at, _pixels(PackedVector2Array([Shape.flat(one["zone"]["from"])]))[0], Color(color, 0.8), 1.0, 4.0)
+	if one["zone"]["shape"] == "flight" and owner_at != null: # over the heads too, where it harms nobody
+		draw_dashed_line(owner_at, _pixels(PackedVector2Array([Shape.end(one["zone"])]))[0], Color(color, 0.7), 1.0, 3.0)
+	if one["elsewhere"] and view.figures.has(one["for"]) and owner_at != null: # and whom it is for
+		draw_dashed_line(owner_at, view.figures[one["for"]].token.middle(), Color(color, 0.7), 1.0, 3.0)
+	for part: PackedVector2Array in one["area"]:
+		var line := _pixels(part + PackedVector2Array([part[0]]))
+		if one["locked"]:
+			draw_polyline(line, Color(Token.INK, 0.7 * seen), 4.0 if one["mine"] else 3.0)
+			draw_polyline(line, Color(color.lightened(0.6) if one["mine"] else color, seen), 2.0 if one["mine"] else 1.0)
+		else:
+			_dashes(line, Color(color.lightened(0.6) if one["mine"] else color, seen), 2.0 if one["mine"] else 1.0)
+
+
+## Along the whole edge, whatever its corners.
+func _dashes(line: PackedVector2Array, color: Color, wide: float) -> void:
+	var gone := 0.0
+	for i in line.size() - 1:
+		var left := line[i].distance_to(line[i + 1])
+		var way := line[i].direction_to(line[i + 1])
+		var at := line[i]
+		while left > 0.01:
+			var part := minf(left, DASH - fmod(gone, DASH))
+			if int(gone / DASH) % 2 == 0:
+				draw_line(at, at + way * part, color, wide)
+			at += way * part
+			gone += part + 0.0001
+			left -= part

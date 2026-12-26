@@ -6,6 +6,7 @@ extends "res://tests/test_pointer2d.gd"
 const Hand := preload("res://core/hand.gd")
 const Blow := preload("res://view2d/blow2d.gd")
 const Gesture := preload("res://view2d/gesture2d.gd")
+const Nameplate := preload("res://view2d/nameplate2d.gd")
 
 const HERE := YARD
 const HAIR := 0.05 # metres to each side of an edge
@@ -345,7 +346,10 @@ func _theirs() -> void:
 			t.check(await _until(func() -> bool: return mine.marked > 0.0, 10) and mine.mark == "hit" and mine.guarding <= 0.0 and _hero().hp < _hero().max_hp and mine._from.x > 0.9, "the hero is hit: %s" % mine.mark)
 	await _on_floor(HERE + Vector3(-6, 0, 0))
 	await _frames(1)
-	t.check(_view.blow.circles.is_empty() and plate.modulate.a == 1.0, "and is back when the blow is for nobody")
+	await _until(func() -> bool: return is_equal_approx(plate.modulate.a, Nameplate.BEHIND), 30)
+	t.check(_view.blow.circles.is_empty() and is_equal_approx(plate.modulate.a, Nameplate.BEHIND), "it stays pale without the circles too, for it still lies over the guard: %.2f" % plate.modulate.a)
+	_put(OTHER, HERE + Vector3(-3, 0, 3), HERE)
+	t.check(await _until(func() -> bool: return plate.modulate.a == 1.0, 60) and _view.blow.circles.is_empty(), "and is back once the friend has gone from there")
 	sim.remove_hero(OTHER)
 	await _until(func() -> bool: return not _view.figures.has(OTHER))
 	t.groups_done += 1

@@ -653,6 +653,8 @@ func state() -> Dictionary:
 		out.merge({"rider": rider, "quarry": quarry, "helping": helping_until})
 	if risen:
 		out["risen"] = true
+	if windup_until > 0 and windup_target != 0: # whom the raised arm is for
+		out["aims"] = windup_target
 	if eluding_until > 0:
 		out["eluding"] = eluding_until
 	if open_until > 0:

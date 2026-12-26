@@ -15,6 +15,10 @@ const OUTLINE := 5
 const LINE := 1.15 # a line against the size of its letters
 const DOT := 4.0 # of the will of a boss
 const APART := 14.0
+const BEHIND := 0.3 # how much is seen of it, and of the hit points, while it lies over the body of somebody else
+const FADES := 6.0 # shares a second it goes there and back with
+const FARTHEST := 60.0 # pixels from the place of a body to anything of it, in the air or in the saddle
+const SLACK := 1.0 # pixels of the picture a body has to go off from under it before it is back: on its very edge it would flicker
 
 var body: Node3D # actor2d.gd
 var rows: Array = [] # [text, color] from the lowest up
@@ -22,6 +26,8 @@ var rows: Array = [] # [text, color] from the lowest up
 var _token: Token
 var _world: World
 var _will := -1
+var _over := false
+var _seen := 1.0
 
 
 func _init(owner_body: Node3D, token: Token, world: World) -> void:
@@ -32,11 +38,11 @@ func _init(owner_body: Node3D, token: Token, world: World) -> void:
 	visible = false
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	visible = _token.visible
 	if not visible:
+		_seen = 1.0
 		return
-	modulate.a = 1.0 # rings2d.gd may make it faint again
 	position = _world.in_window(_token.position - Vector2(0, _token.top)).round()
 	var now: Array = []
 	var lines: PackedStringArray = body.title().split("\n", false)
@@ -49,6 +55,30 @@ func _process(_delta: float) -> void:
 		rows = now
 		_will = body.will
 		queue_redraw()
+	_over = _hides()
+	_seen = move_toward(_seen, BEHIND if _over else 1.0, delta * FADES)
+	modulate.a = _seen # rings2d.gd may make it fainter still
+	_token.fade_health(_seen)
+
+
+## Whether the name or the bar under it lies over somebody else who is alive and seen. A rider and his steed are one.
+func _hides() -> bool:
+	if rows.is_empty():
+		return false
+	var pixel := _world.in_window(Vector2.ONE)
+	var words := box()
+	var mine := Rect2(words.position / pixel, words.size / pixel).expand(position / pixel + Vector2(Token.BAR.x / 2, Token.BAR.y + 2))
+	mine = mine.grow(SLACK if _over else -SLACK)
+	var middle := mine.get_center()
+	var half := mine.size / 2
+	for other: Node2D in _world.bodies.get_children():
+		if absf(other.position.x - middle.x) > half.x + FARTHEST or absf(other.position.y - middle.y) > half.y + FARTHEST or other == _token or not other.visible or not is_instance_valid(other.body):
+			continue
+		var data: Dictionary = other.body.data
+		var off: Vector2 = (other.middle() - middle).abs() - half
+		if maxf(off.x, off.y) < other.wide() and not data["dead"] and data.get("id", -1) not in [body.data.get("mount", 0), body.data.get("rider", 0)]:
+			return true
+	return false
 
 
 ## Where the letters are, in the units of the node this one is in.

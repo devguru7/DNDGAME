@@ -293,7 +293,7 @@ func _words() -> void:
 	t.check(await _until(func() -> bool: return floats._piles.is_empty(), 90) and floats._sheet.get_child_count() == 0, "and they go away")
 	# How tall they are, and where: over the name.
 	_view._float_text(FOE, "-7", Color.WHITE)
-	await _frames(1)
+	await _frames(2) # it rises 61 pixels a second: after a single short frame it is not over the name yet
 	var word: Rect2 = _over(FOE)[0][2]
 	var plate: Node2D = _view.figures[FOE].plate
 	var name: Rect2 = plate.box()
@@ -444,13 +444,13 @@ func _all_told() -> void:
 	var before: int = _view.get_child_count() + _view.world2d.ground.get_child_count() + _view.world2d.get_child_count()
 	for actor: int in [_client.seat, FOE, 987]:
 		for event: Array in [["shot", {}], ["arrow", {}], ["bolt", {}], ["wisp", {}], ["hatchet", {}], ["dagger", {}], ["burst", {"element": "acid"}], ["orb", {"element": "cold", "leap": 2}], ["dart", {"element": "radiant"}], ["fireball", {}], ["flask", {"kind": "alchemist_fire"}],
-				["ray", {"kind": "blast"}], ["ray", {"kind": "rays"}], ["grimoire", {"spell": "guiding_bolt"}], ["grimoire", {"spell": "fog_cloud"}], ["grim_again", {"spell": "produce_flame"}], ["missiles", {"faces": [1, 2, 3], "target": FOE}], ["give_back", {"ranged": true, "target": FOE}], ["give_back", {"ranged": true, "target": 988}]]:
+				["ray", {"kind": "blast"}], ["ray", {"kind": "rays"}], ["grimoire", {"spell": "guiding_bolt"}], ["grimoire", {"spell": "fog_cloud"}], ["grim_again", {"spell": "produce_flame"}], ["harpoon", {}], ["missiles", {"faces": [1, 2, 3], "target": FOE}], ["give_back", {"ranged": true, "target": FOE}], ["give_back", {"ranged": true, "target": 988}]]:
 			_view.flights.tell({"kind": event[0], "tick": 1, "data": {"actor": actor, "from": LANE + Vector3(0, 1.5, 0), "to": LANE + Vector3(6, 1.2, 0), "at": LANE + Vector3(6, 1.2, 0)}.merged(event[1], true)})
 	t.check(_view.flights.flying.size() > 40, "they fly: %d" % _view.flights.flying.size())
 	var shapes := {}
 	for one: Dictionary in _view.flights.flying:
 		shapes[one["shape"]] = true
-	t.check(shapes.size() == 7, "every shape there is: %s" % [shapes.keys()])
+	t.check(shapes.size() == 8, "every shape there is: %s" % [shapes.keys()])
 	await _frames(4)
 	t.check(await _until(func() -> bool: return _view.flights.flying.is_empty() and _view.flights.ends.is_empty(), 180), "and all are gone")
 	t.check(_view.get_child_count() + _view.world2d.ground.get_child_count() + _view.world2d.get_child_count() <= before, "with nothing left behind")

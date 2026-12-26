@@ -220,7 +220,7 @@ static func advance(m: Node) -> void:
 				hazard["dir"] = body.forward()
 				if hazard["kind"] in ["aim", "harpoon"]:
 					_points(m, body, hazard, target)
-		if hazard["kind"] == "harpoon": # it goes from the hands, wherever they have been shoved to
+		if hazard["kind"] in ["aim", "harpoon", "sector"]: # it goes from the hands, wherever they have been shoved to
 			hazard["from"] = body.position
 		if hazard.has("flies"): # a wall of wind may rise after it is fixed
 			_measure(m, body, hazard)

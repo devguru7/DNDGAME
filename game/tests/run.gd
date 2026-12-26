@@ -7,24 +7,24 @@ extends SceneTree
 
 ## Loaded at run time: a script that does not compile must fail the run, not hang it.
 ## Each line is a process: starting the engine and reading the game takes two seconds of a core, as long as many a suite
-## lasts, so the shorter ones go several together, those with a window apart from the rest. From the quickest line to the
+## lasts, so the shorter ones go several together, nearly all of those with a window apart from the rest. From the quickest line to the
 ## slowest by the last full run, which starts them from the end: a long one begun late would keep the whole run waiting.
-## The run prints the seconds of each suite.
+## The run prints the seconds of each suite. test_view_past aims at runners on a slow line and is not for the rush of the start: it goes last.
 const SUITES := [
-	"test_view_beast,test_gifts,test_view_keyed,test_view2d,test_ground2d,test_actor2d,test_panels2d",
-	"test_view_lag,test_view_grimoire,test_looks,test_camera2d",
-	"test_view_charms,test_view_gear,test_view_shelter,test_everybody2d",
-	"test_voice,test_view_chase,test_view_stance,test_walk2d",
-	"test_practice,test_view_flight,test_view_pets,test_view_block",
-	"test_practice_more,test_view_roll,test_guise,test_view_answers,test_blow2d",
-	"test_view_hand,test_view_past,test_view_deeds,test_controls,test_shot2d",
-	"test_view_lists,test_view_more,test_window,test_abilities",
-	"test_view_charms_more,test_view,test_quick,test_view_wonders,test_pointer2d",
-	"test_regressions,test_situations,test_reach,test_flight,test_barbarian,test_save,test_gear,test_footing,test_reactions,test_combat,test_mail",
-	"test_net,test_turns,test_chase,test_sim,test_backing,test_warlock,test_arms,test_monk,test_wonders,test_roll,test_foes",
-	"test_processes,test_druid,test_harpoon,test_zone,test_answers,test_round,test_targets,test_unaimed,test_sorcerer,test_stance,test_quiver,test_blows,test_tempo",
-	"test_breath,test_inputs,test_heroes,test_lag,test_bard,test_hand,test_kin,test_ranger,test_block,test_finale,test_conditions,test_moves,test_shots,test_threats",
-	"test_mission,test_grimoire,test_shelter,test_keyed,test_leap,test_past,test_rest,test_will,test_senses,test_paladin,test_pets,test_their_arrows,test_stocks",
+	"test_breath,test_grimoire,test_heroes,test_reach,test_kin,test_sim,test_targets,test_unaimed,test_senses,test_pets,test_reactions,test_stocks,test_tempo",
+	"test_net,test_inputs,test_lag,test_bard,test_leap,test_warlock,test_ranger,test_finale,test_monk,test_paladin,test_moves",
+	"test_regressions,test_round,test_zone,test_backing,test_save,test_stance,test_arms,test_conditions,test_wonders,test_their_arrows",
+	"test_mission,test_situations,test_turns,test_harpoon,test_chase,test_barbarian,test_rest,test_block,test_roll,test_sorcerer,test_quiver,test_shots,test_blows,test_foes",
+	"test_processes,test_shelter,test_answers,test_hand,test_flight,test_past,test_will,test_gear,test_footing,test_combat,test_mail,test_threats",
+	"test_view_lag,test_view,test_view_chase,test_druid,test_ground2d",
+	"test_view_beast,test_view_more,test_panels2d,test_view_shelter,test_abilities",
+	"test_practice_more,test_blow2d,test_view_gear,test_guise,test_looks",
+	"test_practice,test_everybody2d,test_view_pets,test_view_stance,test_view_past",
+	"test_view_charms_more,test_pointer2d,test_view_grimoire,test_view_keyed,test_controls",
+	"test_shot2d,test_view_lists,test_gifts,test_window,test_quick",
+	"test_view_charms,test_view_flight,test_view_roll,test_keyed,test_view_wonders",
+	"test_voice,test_walk2d,test_view_deeds,test_view_answers,test_view_block",
+	"test_view_hand,test_dangers2d,test_camera2d,test_view2d,test_actor2d",
 ]
 
 ## Said to such a process: the game itself is compiled by the one that started it.
@@ -44,7 +44,7 @@ var checks := 0
 var failures := 0
 # A script error silently aborts a test group, so every group has to report its end.
 var groups_done := 0
-const GROUPS := 786
+const GROUPS := 795
 
 
 func check(condition: bool, label: String) -> void:

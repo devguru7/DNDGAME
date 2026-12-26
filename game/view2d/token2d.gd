@@ -134,6 +134,16 @@ func _share(at: Vector2) -> float:
 	return maxf(off.x, off.y) if is_foe() else off.length()
 
 
+## From its middle to the edge of its ring.
+func wide() -> float:
+	return (_radius() + RING) * _size()
+
+
+## The bar of the hit points goes pale with the name.
+func fade_health(seen: float) -> void:
+	_health.modulate.a = seen
+
+
 func _upright() -> bool:
 	return art != null and not body.is_down()
 

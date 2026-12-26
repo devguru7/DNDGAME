@@ -73,6 +73,7 @@ const Pointer := preload("res://view2d/pointer2d.gd")
 const Far := preload("res://view2d/far2d.gd")
 const Pings := preload("res://view2d/pings2d.gd")
 const Blow := preload("res://view2d/blow2d.gd")
+const Dangers := preload("res://view2d/dangers2d.gd")
 
 const PAWS := "Лапами не справиться: %s — вернуть свой облик"
 ## Why a hero eludes without having been told to, see sim/shelter.gd.
@@ -158,13 +159,14 @@ var _chatting := false
 var _shake := 0.0
 var _floats: Floats
 var _tools_at := Vector3.INF
-var world2d: Flat # only when `in_2d`, and so are these seven
+var world2d: Flat # only when `in_2d`, and so are these eight
 var pointer: Pointer
 var far: Far
 var pings: Pings
 var blow: Blow
 var aimed: Shot2d
 var flights: Flights
+var dangers: Dangers
 var _follower: FlatCamera
 var _steers := false # see _has_mouse()
 var _led := false # the same as it was told to the pointer, only in the flat picture
@@ -188,6 +190,7 @@ func setup(main_node: Node, client_node: Node, host_info: Dictionary) -> void:
 		world2d.add_child(far)
 		pings = Pings.new(self)
 		world2d.add_child(pings)
+		dangers = Dangers.new(self) # under all that is drawn for the player's own blow
 		blow = Blow.new(self)
 		world2d.add_child(blow)
 		aimed = Shot2d.new(self)

@@ -29,10 +29,12 @@
 | Вид тела в 2D | `view2d/token2d.gd`: круг или картинка из `ART.md`, буквы и цвета (`LOOKS`), клин взгляда, тень, полоса здоровья; лежит в `world2d.bodies` |
 | Удар ближним в 2D | `view2d/blow2d.gd` (`view.blow`): `ground` — сектор на полу и линия удара, `circles` — круги у цели; числа из `look()` и `arm()` в `view/aiming.gd`; проверка — `test_blow2d` |
 | Прицел выстрела в 2D | `view2d/shot2d.gd` (`view.aimed`): `path` — линия и чем кончится, `circles`; числа из `shot_now()`; круги, общие с ударом, — `view2d/rings2d.gd` |
-| Полёты в 2D | `view2d/flights2d.gd` (`view.flights`): таблица `LOOKS` «событие → вид, скорость, цвет», `tell()`, `flying`, `ends`; `along()`, `seen()` — путь; здесь же стрелы на полу; проверка — `test_shot2d` |
+| Полёты в 2D | `view2d/flights2d.gd` (`view.flights`): таблица `LOOKS` «событие → вид, скорость, цвет», `tell()`, `flying`, `ends`; цепь гарпуна; `along()`, `seen()` — путь; здесь же стрелы на полу; проверка — `test_shot2d` |
 | Числа над телами в 2D | `view2d/floats2d.gd`: место в окне; когда и какие слова — `view/floats.gd`, `say()` |
 | Клинок, блок и след удара в 2D | `view2d/gesture2d.gd` (`token.gesture`): `swing`, `rise`, `guard`, `met`; зовёт `actor2d.gd`; `met("hit"/"miss"/"armor"/"block", откуда)` объявлен в `view/body.gd` |
-| Имя над телом в 2D | `view2d/nameplate2d.gd`: буквы в точках окна, лежит в `world2d.words` |
+| Имя над телом в 2D | `view2d/nameplate2d.gd`: буквы в точках окна, лежит в `world2d.words`; бледнеет вместе с полоской здоровья, пока лежит на чужом теле (`_hides`) |
+| Опасности на полу в 2D | `view2d/dangers2d.gd` (`view.dangers`): `LOOKS` «слово `warns` из `C.MONSTERS` → форма, цвет, имя» (новый удар врага — строка здесь), `SPREAD` — что расстелили герои (только контур, П7), `zones`, `finds()`, `called` — кто бьёт героя (для `far2d.gd`); проверка — `test_dangers2d` |
+| Форма опасности | `view2d/danger_shape2d.gd`: `of()` — многоугольники пола с вырезанными стенами и этажами, `filled()` — заполнение |
 
 ## Что повторить в `view2d/actor2d.gd` (из `view/figure.gd`)
 
