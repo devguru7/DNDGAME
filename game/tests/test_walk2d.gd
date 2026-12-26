@@ -16,6 +16,7 @@ const STEPS := 9 # of a walk
 const BACK := 0.0005 # metres that are no step back
 
 var _probe: Probe
+var _mouse := Vector2.ZERO
 
 
 ## Where the player sees his hero at the end of every frame.
@@ -75,11 +76,13 @@ func _keys(codes: Array, down: bool) -> void:
 	Input.flush_buffered_events()
 
 
-## The mouse goes to the side so far, in pixels: the hero looks elsewhere.
-func _turn(pixels: float) -> void:
+## The mouse goes round the hero, so near him that the camera stays: he looks that way.
+func _turn(yaw: float) -> void:
+	var world: Flat = _view.world2d
 	var event := InputEventMouseMotion.new()
-	event.position = t.root.get_visible_rect().size / 2
-	event.relative = Vector2(pixels, 0)
+	event.position = world._sheet.position + (Vector2(Flat.PICTURE) / 2 + Token.MIDDLE + Vector2(-sin(yaw), -cos(yaw)) * 2.4 * Flat.METRE) * world._zoom()
+	event.relative = event.position - _mouse
+	_mouse = event.position
 	t.root.push_input(event, true)
 
 
@@ -95,7 +98,7 @@ func _stand(at := YARD, yaw := 0.0) -> void:
 	hero.winded = false
 	hero.hp = hero.max_hp
 	t.rest(hero)
-	_view._yaw = yaw
+	_turn(yaw)
 	await _until(func() -> bool: return _view._predictor.active() and _view._predictor.body.position.distance_to(hero.position) < 0.001)
 	_view._predictor._offset = Vector3.ZERO # a short way is shown smoothly, which takes most of a second: not what is looked at here
 	await _settled("before the start")
@@ -140,7 +143,8 @@ func _ways() -> void:
 			for i in STEPS:
 				await _frames(1)
 				if i == STEPS / 2:
-					_turn(90.0)
+					_turn(yaw + 0.5)
+					await t.process_frame
 					t.check(absf(angle_difference(_view._yaw, yaw)) > 0.1 and _view._controls.move_vector().is_equal_approx(way.normalized()), name + ": the mouse turns the look and not the walk")
 			t.check(Vector2(_hero().wish.x, _hero().wish.z).is_equal_approx(way.normalized()) and _hero().running == fast, "%s: the server knows the way: %s" % [name, _hero().wish])
 			_keys(KEYS[way] + [KEY_SHIFT], false)
@@ -205,7 +209,7 @@ func _rolls() -> void:
 	await _stand(YARD, 0.5)
 	_hero().windup_until = _server.sim.tick + 60
 	await _until(func() -> bool: return _view._predictor.body.windup_until > 0)
-	_turn(400.0)
+	_turn(1.6)
 	await _frames(2)
 	_keys([KEY_SPACE], true)
 	_keys([KEY_SPACE], false)

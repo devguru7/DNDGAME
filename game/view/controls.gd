@@ -149,8 +149,12 @@ func _mouse(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		view.get_viewport().gui_release_focus() # a click in the world leaves the text field
 	var captured := _captured()
+	if view.pointer != null:
+		view.pointer.passed()
 	if event is InputEventMouseMotion:
-		if view._controls_body() and captured:
+		if view._controls_body() and captured and view.pointer != null: # where he looks the pointer says by its place
+			view._aiming.sway(view.pointer.sweep(event.relative))
+		elif view._controls_body() and captured:
 			var speed: float = MOUSE_SPEED * float(Settings.read("mouse")) * (PRECISE_SPEED if precise else 1.0)
 			view._aiming.sway(event.relative * MOUSE_SPEED * float(Settings.read("mouse")) * Vector2(1.0, -1.0 if Settings.read("invert") else 1.0))
 			view._yaw = wrapf(view._yaw - event.relative.x * speed, -PI, PI)
@@ -167,7 +171,7 @@ func _mouse(event: InputEvent) -> void:
 			block()
 		else:
 			pressed_for = -1.0
-			precise = event.pressed and captured
+			precise = event.pressed and captured and view.pointer == null
 	elif event is InputEventMouseButton and event.pressed:
 		match event.button_index:
 			MOUSE_BUTTON_WHEEL_UP:
@@ -184,6 +188,9 @@ func _mouse(event: InputEvent) -> void:
 				if not captured:
 					view._capture(true) # the first click only takes the mouse
 				else:
+					if view.pointer != null: # at what is under it now, not a frame ago
+						view.pointer.look()
+						view._aim = view._aiming.look()
 					strike()
 
 
@@ -250,9 +257,10 @@ func hold_on(delta: float) -> void:
 			_act(pressed["hold"], pressed["shift"])
 
 
-## Every frame: the right button held long enough brings the look closer.
+## Every frame: the right button held long enough brings the look closer. Not in the flat picture: the camera goes to the pointer by
+## itself, and the button is the block alone.
 func look_closer(delta: float) -> void:
-	if pressed_for >= 0.0:
+	if pressed_for >= 0.0 and view.pointer == null:
 		pressed_for += delta
 		precise = precise or pressed_for >= CLOSER_AFTER
 

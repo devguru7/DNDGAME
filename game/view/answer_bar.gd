@@ -56,7 +56,7 @@ func follow(view: Node) -> void:
 		_id = ask["id"]
 		view._sfx.play("ping")
 	var blow: Dictionary = view._aiming.chased()
-	zone.follow(view, blow)
+	zone.follow(view, blow if view.world2d == null else {})
 	var words := HandView.asked(ask, view._my_state(), view._who, "" if blow.is_empty() else HandView.promise(blow, view.figures[ask["source"]].data, view._estimated_tick()))
 	title = "%s — %s" % [Settings.key_name("react"), words[0]]
 	line = words[1]

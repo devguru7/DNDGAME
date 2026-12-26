@@ -33,48 +33,28 @@ func setup(game_view: Node) -> void:
 ## In the new way, when the left button sends something flying, "shot": see _flight(), and always "from", "along"
 ## and "wall": the line of the crosshair and metres to what is solid on it, for the shots of the keys. "dry": nobody is at
 ## hand and there is no arrow left, the server refuses such a press.}
+## In the flat picture there is no line of the crosshair, everything comes from view2d/pointer2d.gd: "floor" and "led" of its
+## `found` stand for "from", "along" and "wall".
 func look() -> Dictionary:
 	var aim := {"target": 0, "ally": 0, "rope": false, "brace": "", "aim": Vector3.ZERO, "blocked": false}
 	var me: Node = view.figures.get(view._my_id())
 	if me == null or view.master:
 		return aim
-	var origin: Vector3 = view._camera.global_position
-	var direction: Vector3 = -view._camera.global_basis.z
 	var space: PhysicsDirectSpaceState3D = view.get_world_3d().direct_space_state
-	# Both cameras reach equally far: distances count from the hero, not from the lens.
-	var behind := origin.distance_to(me.position + Vector3(0, Forms.eyes(me.data) + 0.1, 0))
 	var beast: String = me.data.get("form", "")
-	var sight := maxf(Arms.ALL["shortbow"]["far"], view.client.snap.get("shot", {}).get("far", 0.0)) + behind
-	var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(origin, origin + direction * sight, C.SOLID))
-	aim["aim"] = origin + direction * (40.0 + behind) if wall.is_empty() else wall["position"]
-	var end := origin + direction * (sight if wall.is_empty() else origin.distance_to(wall["position"]) + 0.3)
 	var goal := Vector3.ZERO
-	var nearest := INF
-	for id: int in view.figures:
-		var figure: Node = view.figures[id]
-		if not view._is_foe(figure) or not figure.visible and me.position.distance_to(figure.position) > C.EARSHOT: # in magical darkness only the nearest are heard
-			continue
-		var body: Dictionary = C.MONSTERS[figure.data["kind"]]
-		var top: float = 3.0 if figure.data["kind"] == "keeper" else 1.8
-		var near := Geometry3D.get_closest_points_between_segments(origin, end, figure.position + Vector3(0, 0.3, 0), figure.position + Vector3(0, top, 0))
-		if near[0].distance_to(near[1]) < float(body["radius"]) + 0.15 and origin.distance_to(near[0]) < nearest:
-			nearest = origin.distance_to(near[0])
-			aim["target"] = id
-			goal = figure.position + Vector3(0, 1.5, 0)
-	var closest := INF
-	for id: int in view.figures:
-		var figure: Node = view.figures[id]
-		if id == view._my_id() or C.MONSTERS.has(figure.data.get("kind", "")) or figure.data["dead"] or view._pets.underfoot(figure):
-			continue
-		var low: bool = figure.data["prone"]
-		var small: bool = figure.kind == "familiar" # looked straight at, or it is not meant
-		var near := Geometry3D.get_closest_points_between_segments(origin, end, figure.position + Vector3(0, 0.2, 0), figure.position + Vector3(0, 0.4 if low else Forms.height(figure.data), 0))
-		if small:
-			var middle: Vector3 = figure.eyes_at(0.2)
-			near = PackedVector3Array([Geometry3D.get_closest_point_to_segment(middle, origin, end), middle])
-		if near[0].distance_to(near[1]) < (0.3 if small else 1.0 if low else 0.6) and origin.distance_to(near[0]) < closest:
-			closest = origin.distance_to(near[0])
-			aim["ally"] = id
+	var at_thing: Callable = view.pointer.is_on if view.pointer != null else Callable() # whether a thing so wide is aimed at
+	if view.pointer != null:
+		if view.pointer.found.is_empty():
+			return aim
+		for word: String in ["target", "ally", "floor", "aim", "led"]:
+			aim[word] = view.pointer.found[word]
+	else:
+		at_thing = _through_lens(aim, me, space)
+	if aim["target"] != 0:
+		goal = view.figures[aim["target"]].position + Vector3(0, 1.5, 0)
+	elif view.pointer != null:
+		aim["blocked"] = view.pointer.found.has("hidden")
 	var mission: Dictionary = view.client.snap.get("mission", {})
 	var braces: Dictionary = mission.get("braces", {})
 	var rope_there: bool = view.client.snap.get("cargo", "") == "intact"
@@ -82,16 +62,18 @@ func look() -> Dictionary:
 	var picks: bool = me.data["kind"] == "ranger" # between blade and bow, by the distance
 	var spoken: bool = arm != "" and Arms.ALL[arm].has("save") # holy light and words ignore cover and hemp
 	var hemp: bool = Forms.ALL[beast]["harm"] == "slashing" if beast != "" else not spoken and Arms.ALL[arm]["harm"] != "bludgeoning" # fists and a bite in passing cannot hurt it either
-	if aim["target"] == 0 and rope_there and hemp and Geometry3D.get_closest_point_to_segment(C.ROPE_POINT, origin, end).distance_to(C.ROPE_POINT) < 0.55:
+	if aim["target"] == 0 and rope_there and hemp and at_thing.call(C.ROPE_POINT, 0.55):
 		aim["rope"] = true
 		goal = C.ROPE_POINT
 	if aim["target"] == 0 and not aim["rope"]:
 		for id: String in braces:
 			var point: Vector3 = Map.BRACES[id]["point"]
-			if braces[id] > 0 and Geometry3D.get_closest_point_to_segment(point, origin, end).distance_to(point) < 0.45:
+			if braces[id] > 0 and at_thing.call(point, 0.45):
 				aim["brace"] = id
 				goal = point
 	var pointed: bool = aim["rope"] or aim["brace"] != "" # else found below, by itself
+	if pointed and aim.has("led"):
+		aim["led"].y = goal.y
 	# A blade also finds by itself what it reaches in front of the hero.
 	var directs: bool = new_way() and me.data.get("pact", {}).get("beams", 0) > 0 # the button points the next ray, whatever is in the hand
 	var blade: bool = not directs and (beast != "" or picks or not Arms.ALL[arm].has("far"))
@@ -123,8 +105,6 @@ func look() -> Dictionary:
 						others.append([view.figures[id].position, C.MONSTERS.get(other["kind"], Forms.of(other)).get("radius", C.ACTOR_RADIUS), Forms.height(other)])
 				if Cover.between(eye, foe.position + Vector3(0, 1.2, 0), others):
 					aim["cover"] = Cover.HALF
-	if new_way():
-		aim.merge({"from": origin, "along": direction, "wall": 1e6 if wall.is_empty() else origin.distance_to(wall["position"])})
 	if new_way() and not directs and aim["target"] != 0:
 		var struck: int = aim["target"] if _by_hand(me, view.figures[aim["target"]]) else 0
 		if struck == 0 and blade and not picks: # somebody far away stands behind the one at hand
@@ -140,6 +120,57 @@ func look() -> Dictionary:
 	if not aim.has("struck") and aim.get("thing", "") == "" and view._gear.dry(me.data) != "":
 		aim["dry"] = true # the server refuses it, see Quiver.EMPTY
 	return aim
+
+
+## The crosshair of the 3D window: whom and what the line from the camera meets, into the words of look(). Returns whether a thing so wide
+## lies on it.
+func _through_lens(aim: Dictionary, me: Node, space: PhysicsDirectSpaceState3D) -> Callable:
+	var origin: Vector3 = view._camera.global_position
+	var direction: Vector3 = -view._camera.global_basis.z
+	# Both cameras reach equally far: distances count from the hero, not from the lens.
+	var behind := origin.distance_to(me.position + Vector3(0, Forms.eyes(me.data) + 0.1, 0))
+	var sight := maxf(Arms.ALL["shortbow"]["far"], view.client.snap.get("shot", {}).get("far", 0.0)) + behind
+	var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(origin, origin + direction * sight, C.SOLID))
+	aim["aim"] = origin + direction * (40.0 + behind) if wall.is_empty() else wall["position"]
+	if new_way():
+		aim.merge({"from": origin, "along": direction, "wall": 1e6 if wall.is_empty() else origin.distance_to(wall["position"])})
+	var end := origin + direction * (sight if wall.is_empty() else origin.distance_to(wall["position"]) + 0.3)
+	var nearest := INF
+	for id: int in foes(me):
+		var figure: Node = view.figures[id]
+		var body: Dictionary = C.MONSTERS[figure.data["kind"]]
+		var top: float = 3.0 if figure.data["kind"] == "keeper" else 1.8
+		var near := Geometry3D.get_closest_points_between_segments(origin, end, figure.position + Vector3(0, 0.3, 0), figure.position + Vector3(0, top, 0))
+		if near[0].distance_to(near[1]) < float(body["radius"]) + 0.15 and origin.distance_to(near[0]) < nearest:
+			nearest = origin.distance_to(near[0])
+			aim["target"] = id
+	var closest := INF
+	for id: int in friends():
+		var figure: Node = view.figures[id]
+		var low: bool = figure.data["prone"]
+		var small: bool = figure.kind == "familiar" # looked straight at, or it is not meant
+		var near := Geometry3D.get_closest_points_between_segments(origin, end, figure.position + Vector3(0, 0.2, 0), figure.position + Vector3(0, 0.4 if low else Forms.height(figure.data), 0))
+		if small:
+			var middle: Vector3 = figure.eyes_at(0.2)
+			near = PackedVector3Array([Geometry3D.get_closest_point_to_segment(middle, origin, end), middle])
+		if near[0].distance_to(near[1]) < (0.3 if small else 1.0 if low else 0.6) and origin.distance_to(near[0]) < closest:
+			closest = origin.distance_to(near[0])
+			aim["ally"] = id
+	return func(point: Vector3, wide: float) -> bool: return Geometry3D.get_closest_point_to_segment(point, origin, end).distance_to(point) < wide
+
+
+## Whom the player may point at as a foe: of those he does not see only the ones he hears.
+func foes(me: Node) -> Array:
+	return view.figures.keys().filter(func(id: int) -> bool:
+		var figure: Node = view.figures[id]
+		return view._is_foe(figure) and (figure.visible or me.position.distance_to(figure.position) <= C.EARSHOT)) # in magical darkness only the nearest are heard
+
+
+## And as a friend.
+func friends() -> Array:
+	return view.figures.keys().filter(func(id: int) -> bool:
+		var figure: Node = view.figures[id]
+		return id != view._my_id() and not C.MONSTERS.has(figure.data.get("kind", "")) and not figure.data["dead"] and not view._pets.underfoot(figure))
 
 
 ## The left button sends something flying: what comes of it is in aim["shot"] and nowhere else, so that
@@ -180,7 +211,7 @@ func _flight(told: Dictionary, me: Node, aim: Dictionary, ahead: Vector3) -> Dic
 	for id: Variant in told["odds"]:
 		if id is String:
 			marks.append(Flight.thing(id, C.ROPE_POINT if id == "rope" else Map.BRACES[id]["point"]).merged({"odds": told["odds"][id]}))
-	var point := _looked_at(eye, aim["from"], aim["along"], aim["wall"], marks, told, ahead)
+	var point := _looked_at(eye, aim["from"], aim["along"], aim["wall"], marks, told, ahead) if view.pointer == null else _led_to(eye, aim, told)
 	var tick := int(view._estimated_tick())
 	var out := Flight.course(view.get_world_3d().direct_space_state, eye, Flight.way(eye, ahead, point, tick if told["shakes"] else -1), told["near"], told["far"], marks, me.data["kind"], told["seeks"],
 		view._tome.charms().filter(func(charm: Dictionary) -> bool: return charm["id"] == "wind_wall") if Arms.looses(told["arm"]) else [])
@@ -212,6 +243,15 @@ func _looked_at(eye: Vector3, origin: Vector3, direction: Vector3, wall: float, 
 			least = worth
 			best = close[0]
 	return best
+
+
+## The same in the flat picture, where nobody can aim higher or lower: an arrow is led above whatever is pointed at by as much as it falls
+## on the way. Pointed at the floor it goes no further than it flies; at somebody out of range the player is told so.
+func _led_to(eye: Vector3, aim: Dictionary, told: Dictionary) -> Vector3:
+	var point: Vector3 = aim["led"]
+	if aim["target"] == 0:
+		point = eye + (point - eye).limit_length(float(told["far"]) - 0.1)
+	return point + Vector3(0, Flight.drop(eye.distance_to(point), told["near"]), 0)
 
 
 ## The left button is for this foe, whatever is under the crosshair.
@@ -325,7 +365,7 @@ func chased() -> Dictionary:
 ## The crosshair is a line over the floor, beside the hero's own: the blow goes to where it passes
 ## what stands there, however high or low the player looks. told: what is forgiven, see _forgiven.
 func _passes(me: Node, body: Vector3, radius: float, dex: int, told: Array) -> Dictionary:
-	var from: Vector3 = view._camera.global_position
+	var from: Vector3 = view._camera.global_position if view.pointer == null else me.position # the hero himself looks where it points
 	var there := from + way() * maxf((body - from).dot(way()), 0.0)
 	var at := Vector3(there.x, body.y + 1.0, there.z)
 	var off := Hand.aside(me.position, Hand.line(me.position, way(), at), body)

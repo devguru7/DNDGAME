@@ -86,7 +86,7 @@ func place(shown: Dictionary, id: String, alt: bool, state: Dictionary, aim: Dic
 	var all := mine(id)
 	var me: Node3D = view.figures[state["id"]]
 	var foe: int = aim["target"]
-	var at: Vector3 = aim["aim"]
+	var at: Vector3 = aim.get("floor", aim["aim"])
 	if foe != 0 and (not view.figures.has(foe) or view.figures[foe].data["dead"]):
 		foe = 0
 	if foe != 0:
@@ -247,10 +247,11 @@ func _special(shown: Dictionary, pet: Node3D, state: Dictionary, aim: Dictionary
 				view._marker.ring(pet.position, C.REACH, tone)
 				view._marker.ring(view.figures[found["id"]].position, 0.6, tone)
 		"fey":
-			shown["aim"] = aim["aim"]
+			var there: Vector3 = aim.get("floor", aim["aim"])
+			shown["aim"] = there
 			var mover: Node3D = view.figures[state["id"]] if int(pet.data.get("rider", 0)) == state["id"] else pet
 			var body: Dictionary = Forms.of(mover.data)
-			var found := Landing.find(pet.get_world_3d().direct_space_state, mover.position, float(body["radius"]), [], aim["aim"], false, float(body["eyes"]), float(body["height"]), Table.GIFT_RANGE)
+			var found := Landing.find(pet.get_world_3d().direct_space_state, mover.position, float(body["radius"]), [], there, false, float(body["eyes"]), float(body["height"]), Table.GIFT_RANGE)
 			if found.has("reason"):
 				shown["reason"] = found["reason"]
 			else:

@@ -16,8 +16,10 @@
 | — снимок сервера, создание фигурок | `_on_snapshot()` (289), `Figure.new()` (309) |
 | — пинг через луч камеры | `_send_ping()` (1395) |
 | — ввод и камера | `_unhandled_input()` (1424), `_update_camera()` (2090) |
-| Ходьба | `view/controls.gd`, `move_vector()`: в 3D от взгляда, в 2D от сторон картинки; мышь крутит `view._yaw` в `_mouse()`; проверка — `test_walk2d` |
-| Берут точку через 3D-камеру | `figure.gd`, `floats.gd`, `game_view.gd`, `hand_zone.gd`, `pets_view.gd`, `shot_zone.gd`, `wardrobe.gd` |
+| Что под курсором в 2D | `view2d/pointer2d.gd` (`view.pointer`): `look()` раз в кадр ставит `found` (`target`, `ally`, `floor`, `aim`, `led`) и `view._yaw`; `sweep()` — росчерк; дальше решает `view/aiming.gd`; проверка — `test_pointer2d` |
+| Стрелки на дальних | `view2d/far2d.gd` (`view.far`): `marks`, `under()` |
+| Ходьба | `view/controls.gd`, `move_vector()`: в 3D от взгляда, в 2D от сторон картинки; взгляд `view._yaw` в 3D крутит `_mouse()`, в 2D — `pointer2d.gd`; проверка — `test_walk2d` |
+| Берут точку через 3D-камеру | остались `floats.gd`, `hand_zone.gd`, `shot_zone.gd` (в 2D не видны, П4.1–П4.2), `_send_ping()` (П3.3), `wardrobe.gd` (своё окно); место в окне для обоих показов — `to_screen()` в `game_view.gd` |
 | Карта | `core/map.gd`: `height_at`, `walkable`, `stone`; полы, стены, ступени и перила — `core/blocks.gd`, тела из них делает `sim/arena.gd` |
 | Карта в 2D | `view2d/ground2d.gd`: рисует `core/blocks.gd` один раз в картинку `Land`, первый ребёнок `world2d.ground` |
 | Шаги игрока на сервере | `net/inputs.gd` (`[номер, move, yaw, running]`), move в осях мира x/z; залежавшиеся шаги выбрасывает `take()`: стоя скоро, на ходу позже, в перекате никогда |

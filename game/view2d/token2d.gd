@@ -95,6 +95,46 @@ func is_foe() -> bool:
 	return C.MONSTERS.has(body.kind)
 
 
+## The middle of the body as it is drawn, on the ground of the picture: whoever is in the air is drawn higher than his place on the floor.
+func middle() -> Vector2:
+	return World.whole(World.spot(body.seen_at())) - Vector2(0, roundf(body.above() * RAISE)) + MIDDLE
+
+
+## Whether this place on the ground of the picture is on the body as it is drawn, its ring included.
+func covers(at: Vector2) -> bool:
+	if _upright():
+		var size: Vector2 = Vector2(art.get_width() / 2.0, art.get_height()) * _size()
+		return Rect2(middle() - Vector2(size.x / 2, size.y), size).has_point(at)
+	return _share(at) <= (_radius() + RING) / _radius()
+
+
+## Which part of the body this place is on: metres to the right and down from its middle. The disc is drawn wider than the body, so its
+## edge is the edge of the body. Of a picture that stands on its feet only the way aside is known: up in it is higher, not further.
+func part(at: Vector2) -> Vector2:
+	if _upright():
+		return Vector2(clampf((at.x - middle().x) / World.METRE, -body.radius, body.radius), 0)
+	return (at - middle()).normalized() * _share(at) * body.radius
+
+
+## From the middle to the edge, 1.0 at the edge of the disc or the square.
+func _share(at: Vector2) -> float:
+	var off := (at - middle()).abs() / (_radius() * _size())
+	return maxf(off.x, off.y) if is_foe() else off.length()
+
+
+func _upright() -> bool:
+	return art != null and not body.is_down()
+
+
+func _size() -> float:
+	return body.shrunk * _sunk
+
+
+## Whether it is drawn over that one.
+func is_over(other: Node2D) -> bool:
+	return z_index > other.z_index or z_index == other.z_index and position.y > other.position.y
+
+
 func _process(delta: float) -> void:
 	visible = body.is_visible_in_tree() and not body.data.is_empty()
 	if not visible:

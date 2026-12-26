@@ -11,7 +11,6 @@ const SOON := 6.0 # the more, the sooner the camera is there: two thirds of the 
 
 var view: Node
 var _aside := Vector2.ZERO # pixels of the picture
-var _mouse := Vector2.INF # where it is in the window, once it has moved
 var _goal := Vector2.ZERO
 
 
@@ -26,13 +25,14 @@ static func aside(pointer: Vector2) -> Vector2:
 	return pointer.normalized() * maxf(0.0, pointer.length() - CALM * World.METRE) * SHARE
 
 
-## Before the panels take it: the pointer is somewhere even when it is over one of them.
-func _input(event: InputEvent) -> void:
-	if event is InputEventMouse:
-		_mouse = event.position
+## The last word of the frame: a body that goes after the snapshots has moved since follow().
+func _process(_delta: float) -> void:
+	follow(0.0)
 
 
-func _process(delta: float) -> void:
+## Called by the game as soon as the own body is where this frame shows it, so that whatever asks what is under the pointer asks the
+## picture of this frame.
+func follow(delta: float) -> void:
 	if not view._controls_body():
 		_aside = Vector2.ZERO
 		view.world2d.centre_on(view._gm_focus)
@@ -40,7 +40,7 @@ func _process(delta: float) -> void:
 	var me: Node3D = view.figures.get(view._my_id())
 	if me == null:
 		return
-	if view._has_mouse() and _mouse.is_finite(): # over a panel the mouse is busy with the panel, and the picture stays as it is
-		_goal = World.whole(aside(view.world2d.off_centre(_mouse)))
+	if view._has_mouse() and view.pointer.at.is_finite(): # while a panel has the mouse the picture stays as it is
+		_goal = World.whole(aside(view.world2d.off_centre(view.pointer.at)))
 	_aside = _aside.lerp(_goal, 1.0 - exp(-delta * SOON))
 	view.world2d.centre_on(me.position, _aside)

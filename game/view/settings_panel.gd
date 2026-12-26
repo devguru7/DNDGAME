@@ -11,6 +11,7 @@ var _refused := false # the last key pressed for it will not do
 var _buttons: Dictionary = {}
 var _refresh: Array[Callable] = []
 var _voice: VoicePanel
+var _mouse_hint := Label.new()
 
 
 func _init() -> void:
@@ -66,10 +67,9 @@ func _init() -> void:
 	_head(list, "Ещё в новом бою: та же клавиша, но держать")
 	for action: String in Settings.HOLDS:
 		_bound(list, action)
-	var hint := Label.new()
-	hint.text = "Мышь: левая — удар, правая — точное наведение (в новом\nбою коротко — блок, держать — наведение), средняя —\nметка союзникам. Esc, Enter и F3 не меняются."
-	hint.add_theme_font_size_override("font_size", 13)
-	keys.add_child(hint)
+	_mouse_hint.text = "Мышь: левая — удар, правая — точное наведение (в новом\nбою коротко — блок, держать — наведение), средняя —\nметка союзникам. Esc, Enter и F3 не меняются."
+	_mouse_hint.add_theme_font_size_override("font_size", 13)
+	keys.add_child(_mouse_hint)
 	_voice = VoicePanel.new()
 	_voice.name = "Голос"
 	tabs.add_child(_voice)
@@ -82,6 +82,11 @@ func _init() -> void:
 		_names())
 	_button(row, "Готово", close)
 	visible = false
+
+
+## For the game in the flat picture, where the mouse has a pointer.
+func flatten() -> void:
+	_mouse_hint.text = "Мышь: герой смотрит на указатель; левая — удар, правая —\nблок (в новом бою), средняя — метка союзникам.\nСкорость указателя — та же, что во всей системе."
 
 
 func _bound(list: Control, action: String) -> void:

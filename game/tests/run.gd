@@ -14,12 +14,12 @@ const SUITES := [
 	"test_view_beast,test_gifts,test_view_keyed,test_view2d,test_ground2d,test_actor2d",
 	"test_view_lag,test_view_grimoire,test_looks,test_camera2d",
 	"test_view_charms,test_view_gear,test_view_shelter,test_everybody2d",
-	"test_view_charms_more,test_view,test_quick,test_view_wonders",
 	"test_voice,test_view_chase,test_view_stance,test_walk2d",
 	"test_practice,test_view_flight,test_view_pets,test_view_block",
 	"test_practice_more,test_view_roll,test_guise,test_view_answers",
 	"test_view_hand,test_view_past,test_view_deeds,test_controls",
 	"test_view_lists,test_view_more,test_window,test_abilities",
+	"test_view_charms_more,test_view,test_quick,test_view_wonders,test_pointer2d",
 	"test_regressions,test_situations,test_reach,test_flight,test_barbarian,test_save,test_gear,test_footing,test_reactions,test_combat,test_mail",
 	"test_net,test_turns,test_chase,test_sim,test_backing,test_warlock,test_arms,test_monk,test_wonders,test_roll,test_foes",
 	"test_processes,test_druid,test_harpoon,test_zone,test_answers,test_round,test_targets,test_unaimed,test_sorcerer,test_stance,test_quiver,test_blows,test_tempo",
@@ -44,7 +44,7 @@ var checks := 0
 var failures := 0
 # A script error silently aborts a test group, so every group has to report its end.
 var groups_done := 0
-const GROUPS := 741
+const GROUPS := 754
 
 
 func check(condition: bool, label: String) -> void:

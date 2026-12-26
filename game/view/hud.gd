@@ -57,6 +57,8 @@ var _log := Label.new()
 var _toast := Label.new()
 var _alarm := Label.new()
 const DARK := Color(0.01, 0.015, 0.02, 0.965)
+const OFF_BODY := 26.0 # in the flat picture: how much further the strips over and under the crosshair are from the middle of the hero
+var flat := false # the world is a flat picture: the mouse has a pointer, and the middle of the window belongs to those who fight there
 var _crosshair := Label.new()
 var zone := HandZone.new() # of a blow, under the crosshair; only in the new way of fighting
 var shot_zone := ShotZone.new() # of a shot, around whom it is for; the same
@@ -184,7 +186,7 @@ func _arrange() -> void:
 		rest_bar.position = Vector2((room.x - rest_bar.size.x) / 2, y)
 		y += rest_bar.size.y + 3.0
 	var told := Fit.write(_toast, _toast_text, middle, high - y, [18, 16, 14])
-	Fit.put(_toast, Vector2((room.x - told.x) / 2, high - told.y), told)
+	Fit.put(_toast, Vector2((room.x - told.x) / 2, y if flat else high - told.y), told)
 
 	var low := room.y / 2 + Fit.BELOW
 	var floor_at := (_abilities.position.y if _abilities.visible else over) - Fit.GAP
@@ -193,8 +195,12 @@ func _arrange() -> void:
 		floor_at -= turn_bar.size.y + Fit.GAP
 	var kept := 0.0 if _speech == "" else 32.0 # at least a row for whoever speaks: the journal has all of it
 	var prompt := Fit.write(_prompt, _hint, middle, floor_at - low - kept, [18, 16, 14])
+	if flat: # at the bottom, over the clocks of the turn
+		low = floor_at - prompt.y
+		floor_at = low - Fit.GAP if prompt.y > 0.0 else floor_at
 	Fit.put(_prompt, Vector2((room.x - prompt.x) / 2, low), prompt)
-	var speech := Fit.write(_subtitle, _speech, middle, floor_at - low - (prompt.y + Fit.GAP if prompt.y > 0.0 else 0.0), [20, 18, 16, 14])
+	var spare := floor_at - low - (prompt.y + Fit.GAP if prompt.y > 0.0 else 0.0)
+	var speech := Fit.write(_subtitle, _speech, middle, floor_at - (room.y / 2 + Fit.BELOW) if flat else spare, [20, 18, 16, 14])
 	Fit.put(_subtitle, Vector2((room.x - speech.x) / 2, floor_at - speech.y), speech)
 
 
@@ -425,6 +431,8 @@ func setup(master: bool) -> void:
 	_sheet.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_sheet.visible = false
 	_root.add_child(_settings)
+	if flat:
+		_settings.flatten()
 	_settings.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 	_settings.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_settings.grow_vertical = Control.GROW_DIRECTION_BOTH
@@ -563,8 +571,16 @@ func set_health(value: int, maximum: int) -> void:
 
 
 func set_crosshair(visible_now: bool, color: Color) -> void:
-	_crosshair.visible = visible_now
+	_crosshair.visible = visible_now and not flat
 	_crosshair.modulate = color
+
+
+## In the flat picture the strips of a blow, a question and the breath stand by the hero, wherever the camera has him in the window.
+func stand_by(hero: Vector2) -> void:
+	var aside := hero - get_viewport().get_visible_rect().size / 2
+	block_bar.position = aside - Vector2(0, OFF_BODY)
+	answer_bar.position = block_bar.position
+	breath_bar.position = aside + Vector2(0, OFF_BODY)
 
 
 func set_alarm(text: String) -> void:

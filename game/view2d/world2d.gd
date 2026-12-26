@@ -103,9 +103,14 @@ func to_screen(at: Vector3) -> Vector2:
 	return _sheet.position + (ground.position + spot(at)) * _zoom()
 
 
+## The place on `ground` under a point of the window.
+func on_ground(at_screen: Vector2) -> Vector2:
+	return (at_screen - _sheet.position) / _zoom() - ground.position
+
+
 ## The place of the floor under a point of the window.
 func to_world(at_screen: Vector2) -> Vector3:
-	var at := ((at_screen - _sheet.position) / _zoom() - ground.position) / METRE
+	var at := on_ground(at_screen) / METRE
 	return Vector3(at.x, Map.height_at(at.x, at.y), at.y)
 
 
@@ -113,6 +118,11 @@ func to_world(at_screen: Vector2) -> Vector3:
 func off_centre(at_screen: Vector2) -> Vector2:
 	var window := get_viewport().get_visible_rect().size
 	return (at_screen.clamp(Vector2.ZERO, window) - window / 2) / _zoom()
+
+
+## A movement of the mouse over the window, in metres of the floor.
+func over_floor(moved: Vector2) -> Vector2:
+	return moved / _zoom() / METRE
 
 
 ## The units of the window in one pixel of the picture: not quite the same across and down, for the window rounds its own height.

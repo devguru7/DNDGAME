@@ -66,6 +66,8 @@ const Flat := preload("res://view2d/world2d.gd")
 const FlatCamera := preload("res://view2d/camera2d.gd")
 const Ground := preload("res://view2d/ground2d.gd")
 const Actor2d := preload("res://view2d/actor2d.gd")
+const Pointer := preload("res://view2d/pointer2d.gd")
+const Far := preload("res://view2d/far2d.gd")
 
 const PAWS := "Лапами не справиться: %s — вернуть свой облик"
 ## Why a hero eludes without having been told to, see sim/shelter.gd.
@@ -151,7 +153,10 @@ var _chatting := false
 var _shake := 0.0
 var _floats := Floats.new()
 var _tools_at := Vector3.INF
-var world2d: Flat # only when `in_2d`
+var world2d: Flat # only when `in_2d`, and so are these three
+var pointer: Pointer
+var far: Far
+var _follower: FlatCamera
 var _steers := false # see _has_mouse()
 
 
@@ -165,9 +170,15 @@ func setup(main_node: Node, client_node: Node, host_info: Dictionary) -> void:
 		world2d.ground.add_child(Ground.new())
 		world2d.ground.move_child(world2d.bodies, -1)
 		add_child(world2d)
-		add_child(FlatCamera.new(self))
+		_follower = FlatCamera.new(self)
+		add_child(_follower)
+		pointer = Pointer.new(self)
+		add_child(pointer)
+		far = Far.new(self)
+		world2d.add_child(far)
 	_build_world()
 	add_child(_sfx)
+	_hud.flat = in_2d
 	add_child(_hud)
 	add_child(_predictor)
 	add_child(_marker)
@@ -283,11 +294,19 @@ func _build_world() -> void:
 func _capture(on: bool) -> void:
 	_steers = on
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if not on else Input.MOUSE_MODE_CAPTURED if world2d == null else Input.MOUSE_MODE_CONFINED
+	Input.set_default_cursor_shape(Input.CURSOR_CROSS if on and world2d != null else Input.CURSOR_ARROW)
 
 
 ## Whether the mouse is the hero's now, not the panels'.
 func _has_mouse() -> bool:
 	return _steers if world2d != null else Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+
+
+## Where a place of the world is in the window, INF when it is behind the camera.
+func to_screen(at: Vector3) -> Vector2:
+	if world2d != null:
+		return world2d.to_screen(at)
+	return Vector2.INF if _camera.is_position_behind(at) else _camera.unproject_position(at)
 
 
 func _my_id() -> int:
@@ -1569,7 +1588,7 @@ func perform(id: String, alt: bool, aim: Dictionary, yaw: float) -> void:
 	elif id.begins_with("hound_"):
 		client.send_command("pet", {"spell": "hound", "order": id.trim_prefix("hound_"), "target": aim["target"]})
 	elif Abilities.ALL[id]["class"] == "pet":
-		client.send_command("pet", {"spell": Abilities.ALL[id]["spell"], "order": Abilities.ALL[id]["order"], "target": aim["target"], "at": aim["aim"]})
+		client.send_command("pet", {"spell": Abilities.ALL[id]["spell"], "order": Abilities.ALL[id]["order"], "target": aim["target"], "at": aim.get("floor", aim["aim"])})
 	elif Abilities.ALL[id].has("way"): # the blade comes; the book opens and strikes at once
 		client.send_command("way", {"id": Abilities.ALL[id]["way"]})
 		if Abilities.ALL[id]["aim"] == "foe":
@@ -2056,6 +2075,11 @@ func _process(delta: float) -> void:
 	if _predictor.active() and figures.has(_my_id()):
 		var mine: Node = figures[_my_id()]
 		mine.position = _predictor.visual(Engine.get_physics_interpolation_fraction(), delta)
+	if pointer != null: # the picture goes with the body, and what is under the pointer with the picture
+		_follower.follow(delta)
+		pointer.look()
+	if _predictor.active() and figures.has(_my_id()):
+		var mine: Node = figures[_my_id()]
 		if mine.data["windup"] <= tick:
 			mine.rotation.y = _yaw # the look follows the mouse without waiting for the server
 	_update_cargo(snap, tick)
@@ -2365,14 +2389,16 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 	var color := Color(1.0, 0.3, 0.2) if _aim["blocked"] and not _shown.has("shot") else (Color(1.0, 0.75, 0.35) if marked else Color.WHITE)
 	var sights: bool = not master and not _gear.panel.visible and not _tome.open()
 	_hud.set_crosshair(sights, color)
-	_hud.zone.follow(self, _aim if sights and not _shown.has("shot") else {})
-	_hud.shot_zone.follow(self, sights)
+	_hud.zone.follow(self, _aim if sights and not _shown.has("shot") and world2d == null else {}) # these two are drawn around the crosshair
+	_hud.shot_zone.follow(self, sights and world2d == null)
 	var fights: bool = sights and _aiming.new_way() and phase == "running" and not state.is_empty() and state["hp"] > 0
 	_hud.breath_bar.follow(_blow_tick(), _controls.fresh(), _controls.breath_tick(), _controls.run_left(), fights)
 	_hud.turn_bar.follow(state, tick, fights)
 	_hud.rest_bar.follow(mission.get("rest", []), tick, phase == "running")
 	_hud.block_bar.follow(self, sights)
 	_hud.answer_bar.follow(self)
+	if world2d != null and figures.has(_my_id()):
+		_hud.stand_by(to_screen(figures[_my_id()].position))
 	var outcome := ""
 	if phase == "ended":
 		outcome = _epilogue(snap)
