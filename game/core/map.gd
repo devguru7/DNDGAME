@@ -26,8 +26,11 @@ const GALLERY := Vector3(31.0, 4.0, 0.0)
 const GALLERY_INNER := 8.5
 const GALLERY_OUTER := 13.0
 const GALLERY_MIDDLE := 10.75
+const TOWER_FOOT := 6.5 # its radius below and above; between it and the gallery there is a drop
+const TOWER_TOP := 5.0
 const COLUMN_ANGLES := [45.0, 135.0, 225.0, 315.0]
 const COLUMN_RADIUS := 0.5
+const COLUMN_HEIGHT := 3.0
 # Outer rail sections (of 48) that are broken: whoever steps or is pushed there falls.
 const RAIL_GAPS := [16, 17, 40, 41]
 const SAFE_DEGREES := 180.0 # a fallen creature climbs back up by the stairs

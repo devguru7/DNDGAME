@@ -62,6 +62,7 @@ const Stocks := preload("res://core/stocks.gd")
 const Sorcerer := preload("res://sim/sorcerer.gd") # only for the names of two spells
 const WEAVE := preload("res://view/weave.gdshader")
 const Flat := preload("res://view2d/world2d.gd")
+const Ground := preload("res://view2d/ground2d.gd")
 
 const PAWS := "Лапами не справиться: %s — вернуть свой облик"
 ## Why a hero eludes without having been told to, see sim/shelter.gd.
@@ -158,6 +159,7 @@ func setup(main_node: Node, client_node: Node, host_info: Dictionary) -> void:
 	_build_world()
 	if in_2d:
 		world2d = Flat.new()
+		world2d.ground.add_child(Ground.new())
 		add_child(world2d)
 	add_child(_sfx)
 	add_child(_hud)

@@ -17,7 +17,8 @@
 | — ввод и камера | `_unhandled_input()` (1424), `_update_camera()` (2090) |
 | Ходьба с поворотом на камеру | `view/controls.gd`, `move_vector()` (202), мышь крутит `view._yaw` (156) |
 | Берут точку через 3D-камеру | `figure.gd`, `floats.gd`, `game_view.gd`, `hand_zone.gd`, `pets_view.gd`, `shot_zone.gd`, `wardrobe.gd` |
-| Карта | `core/map.gd`: `height_at`, `walkable`, `stone`; блоки — `sim/arena.gd` |
+| Карта | `core/map.gd`: `height_at`, `walkable`, `stone`; полы, стены, ступени и перила — `core/blocks.gd`, тела из них делает `sim/arena.gd` |
+| Карта в 2D | `view2d/ground2d.gd`: рисует `core/blocks.gd` один раз в картинку `Land`, первый ребёнок `world2d.ground` |
 | Шаги игрока на сервере | `net/inputs.gd` (`[номер, move, yaw, running]`), move в осях мира x/z |
 
 ## Что повторить в `view2d/actor2d.gd` (из `view/figure.gd`)
