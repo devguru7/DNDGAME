@@ -68,6 +68,7 @@ const Ground := preload("res://view2d/ground2d.gd")
 const Actor2d := preload("res://view2d/actor2d.gd")
 const Pointer := preload("res://view2d/pointer2d.gd")
 const Far := preload("res://view2d/far2d.gd")
+const Pings := preload("res://view2d/pings2d.gd")
 
 const PAWS := "Лапами не справиться: %s — вернуть свой облик"
 ## Why a hero eludes without having been told to, see sim/shelter.gd.
@@ -153,11 +154,13 @@ var _chatting := false
 var _shake := 0.0
 var _floats := Floats.new()
 var _tools_at := Vector3.INF
-var world2d: Flat # only when `in_2d`, and so are these three
+var world2d: Flat # only when `in_2d`, and so are these four
 var pointer: Pointer
 var far: Far
+var pings: Pings
 var _follower: FlatCamera
 var _steers := false # see _has_mouse()
+var _led := false # the same as it was told to the pointer, only in the flat picture
 
 
 ## host_info is filled only for the master of a local room: {"invite", "code", "port"}.
@@ -176,6 +179,8 @@ func setup(main_node: Node, client_node: Node, host_info: Dictionary) -> void:
 		add_child(pointer)
 		far = Far.new(self)
 		world2d.add_child(far)
+		pings = Pings.new(self)
+		world2d.add_child(pings)
 	_build_world()
 	add_child(_sfx)
 	_hud.flat = in_2d
@@ -289,17 +294,33 @@ func _build_world() -> void:
 	_camera.current = true
 
 
-## Gives the mouse to the hero, or back to the panels. In the flat picture the hero's mouse is a pointer that everybody sees and
-## that does not leave the window.
+## Gives the mouse to the hero, or back to the panels.
 func _capture(on: bool) -> void:
 	_steers = on
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if not on else Input.MOUSE_MODE_CAPTURED if world2d == null else Input.MOUSE_MODE_CONFINED
-	Input.set_default_cursor_shape(Input.CURSOR_CROSS if on and world2d != null else Input.CURSOR_ARROW)
+	if world2d == null:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
+	else:
+		_hand_over()
 
 
-## Whether the mouse is the hero's now, not the panels'.
+## In the flat picture the hero's mouse is a pointer that everybody sees and that does not leave the window. Called every frame too: a
+## page may be opened and shut by itself.
+func _hand_over() -> void:
+	if _led == _has_mouse():
+		return
+	_led = not _led
+	Input.mouse_mode = Input.MOUSE_MODE_CONFINED if _led else Input.MOUSE_MODE_VISIBLE
+	Input.set_default_cursor_shape(Input.CURSOR_CROSS if _led else Input.CURSOR_ARROW)
+	pointer.handed()
+
+
+## Whether the mouse is the hero's now, not the panels'. In the flat picture any page that is open has it, a click beside the page or not.
 func _has_mouse() -> bool:
-	return _steers if world2d != null else Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	return _steers and not _page_open() if world2d != null else Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+
+
+func _page_open() -> bool:
+	return _hud.wants_mouse() or _gear.panel.visible or _tome.open()
 
 
 ## Where a place of the world is in the window, INF when it is behind the camera.
@@ -1420,6 +1441,10 @@ func _burst(at: Vector3, radius: float, color: Color) -> void:
 
 ## A companion's marker: a ring on the spot and a name above it.
 func _ping(who: String, at: Vector3) -> void:
+	_sfx.play("ping")
+	if pings != null:
+		pings.add(who, at)
+		return
 	var mark := Marker.new()
 	add_child(mark)
 	mark.begin()
@@ -1436,10 +1461,12 @@ func _ping(who: String, at: Vector3) -> void:
 	label.position = at + Vector3(0, 0.8, 0)
 	mark.add_child(label)
 	get_tree().create_timer(5.0).timeout.connect(mark.queue_free)
-	_sfx.play("ping")
 
 
 func _send_ping(at_screen: Vector2) -> void:
+	if pointer != null:
+		client.send_command("ping", {"at": pointer.spot(at_screen)})
+		return
 	if _controls_body() and not master:
 		var spot: Vector3 = _aim["aim"]
 		if figures.has(_aim["target"]):
@@ -2002,7 +2029,7 @@ func _sheet() -> String:
 	var clues: Array = client.snap.get("mission", {}).get("clues", [])
 	var journal := "" if clues.is_empty() else "\n\nУлики\n• " + "\n• ".join(PackedStringArray(clues))
 	if master:
-		return "Мастер: камера WASD, поворот правой кнопкой, колесо — высота. %s — реплики и миссия, %s — импровизация, средняя кнопка — метка." % [Settings.key_name("director"), Settings.key_name("tools")] + journal
+		return "Мастер: %s. %s — реплики и миссия, %s — импровизация, средняя кнопка — метка." % ["камера WASD, поворот правой кнопкой, колесо — высота" if world2d == null else "WASD — куда смотреть", Settings.key_name("director"), Settings.key_name("tools")] + journal
 	var text: String = {
 		"sorcerer": "Чародей 5 уровня, драконья кровь · HP 37 · КД 16 без доспеха\nВспышка силы +7, 2d8 вашей стихией, до 36 м: каждая восьмёрка добавляет кость. Ячейки 4/3/2.\nСтихий семь, меняйте их даром (Shift+%s): у врагов бывают слабости и сопротивления.\nЦветная сфера (I) 3d8: две одинаковые кости — скачет к соседу. Дыхание дракона (II): вы или союзник %s выдыхаете 3d6 конусом 4,5 м.\nОгненный шар (III) 8d6, радиус 6 м, СЛ 15. Ужас (III): конус 9 м, кто провалит МУД — бросает всё и бежит каждый раунд.\nВрождённая магия (2 раза): %s атаки заклинаний с преимуществом, СЛ +1.\nМетамагия меняет следующее заклинание за очки чародейства: приёмы и обмен очков на ячейки — Shift+%s. Короткий отдых раз вернёт 2 очка. Реакция: Щит (I), КД +5." % [Settings.key_name("skill1"), Clock.A_MINUTE, Clock.A_MINUTE, Settings.key_name("skill4")],
 		"ranger": "Следопыт 5 уровня, Охотник · HP 44 · КД 16\nВплотную клинки +7, 1d6+4, и раз в раунд удар второй рукой; дальше лук +9, 1d8+4, до 45 м, попадание замедляет. Ячейки 4/2.\nМетка охотника: +1d6 к каждому попаданию; с павшего врага переходит даром. Две метки без ячейки.\nУбийца колоссов: +1d8 раненому раз в раунд. Сокрушитель орды: ещё удар по соседу. Сменить можно после отдыха.\nЛозы ждут попадания: СИЛ СЛ 14. Заросли шипов ранят всех, кто по ним идёт. Тихий шаг: Скрытность всей группы +10.\nСледы: %s, где рядом ходил враг. Собаку посылают на врага, зовут и оставляют; раненую поднимет любой." % Settings.key_name("use"),
@@ -2076,6 +2103,7 @@ func _process(delta: float) -> void:
 		var mine: Node = figures[_my_id()]
 		mine.position = _predictor.visual(Engine.get_physics_interpolation_fraction(), delta)
 	if pointer != null: # the picture goes with the body, and what is under the pointer with the picture
+		_hand_over()
 		_follower.follow(delta)
 		pointer.look()
 	if _predictor.active() and figures.has(_my_id()):
@@ -2375,7 +2403,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 				abilities += "\n" + book
 		if _gear.panel.visible or _tome.open(): # the bag or the book covers the middle
 			prompt = ""
-		elif not _has_mouse() and not _hud.menu_open() and not _hud.asking() and not _hud.dressing():
+		elif not _has_mouse() and not (_page_open() if world2d != null else _hud.menu_open() or _hud.asking() or _hud.dressing()):
 			prompt = "Щёлкните, чтобы управлять мышью"
 	var status := ""
 	var proposal: Dictionary = snap.get("mine", {})

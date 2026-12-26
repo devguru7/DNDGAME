@@ -241,6 +241,7 @@ func setup(master: bool) -> void:
 	_label(_self, Control.PRESET_BOTTOM_LEFT, 20)
 	_self.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_health.show_percentage = false
+	_health.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_health.custom_minimum_size = Vector2(240, 14)
 	for pair: Array in [["background", Color(0.12, 0.05, 0.05, 0.85)], ["fill", Color(0.78, 0.22, 0.18)]]:
 		var style := StyleBoxFlat.new()
@@ -716,6 +717,16 @@ func set_menu(open: bool) -> void:
 
 func menu_open() -> bool:
 	return _menu.visible
+
+
+## The page of the hero with the journal.
+func reading() -> bool:
+	return _sheet.visible
+
+
+## Whether something the player has opened here wants the mouse for itself.
+func wants_mouse() -> bool:
+	return menu_open() or asking() or dressing() or reading() or _director.visible or _tools.visible or _saves.visible
 
 
 ## A label knows its lines before it is laid out, but not the gaps between them.

@@ -109,6 +109,8 @@ func _press(event: InputEventKey) -> void:
 
 
 func _act(action: String, shift: bool) -> void:
+	if view.world2d != null and action in Settings.ONLY_3D:
+		return
 	if DEEDS.has(action) and _may(DEEDS[action]["when"]):
 		var deed: Dictionary = DEEDS[action]
 		var words: Array = [deed["n"]] if deed.has("n") else []
@@ -600,6 +602,8 @@ func escape() -> void:
 		view._dress()
 	elif view._gear.panel.visible:
 		view._gear.close()
+	elif view.world2d != null and view._hud.reading(): # there it has taken the mouse, as the bag does
+		sheet()
 	elif held != 0:
 		drop_held()
 	elif view._spoken.busy():

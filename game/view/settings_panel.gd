@@ -12,6 +12,7 @@ var _buttons: Dictionary = {}
 var _refresh: Array[Callable] = []
 var _voice: VoicePanel
 var _mouse_hint := Label.new()
+var _flat := false
 
 
 func _init() -> void:
@@ -86,6 +87,7 @@ func _init() -> void:
 
 ## For the game in the flat picture, where the mouse has a pointer.
 func flatten() -> void:
+	_flat = true
 	_mouse_hint.text = "Мышь: герой смотрит на указатель; левая — удар, правая —\nблок (в новом бою), средняя — метка союзникам.\nСкорость указателя — та же, что во всей системе."
 
 
@@ -153,7 +155,8 @@ func _names() -> void:
 		var now := ("держать " if held else "") + Settings.key_name(action)
 		if action == _waiting:
 			now = "эта занята, нажмите другую…" if _refused else "нажмите клавишу…"
-		_buttons[action].text = "%s — %s" % [(Settings.HOLDS if held else Settings.ACTIONS)[action][0], now]
+		var name: String = (Settings.HOLDS if held else Settings.ACTIONS)[action][0]
+		_buttons[action].text = "%s%s — %s" % [name, " · только в 3D" if _flat and action in Settings.ONLY_3D else "", now]
 
 
 func open() -> void:

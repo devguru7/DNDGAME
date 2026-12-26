@@ -40,6 +40,7 @@ const NEW_ONLY := ["withdraw", "quick"] # and all of HOLDS
 ## keys of a hero do not share theirs.
 const MASTERS := ["release", "director", "tools", "fall_back"]
 const HEROS := ["withdraw", "elude"]
+const ONLY_3D := ["eyes", "shoulder", "swap"] # the flat picture has no camera behind the hero: there they do nothing
 const SPARE := [KEY_U, KEY_Y, KEY_J, KEY_L, KEY_P, KEY_K, KEY_7, KEY_8, KEY_9, KEY_0, KEY_F6, KEY_F7, KEY_F8, KEY_F9, KEY_F10]
 const FIXED := [KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_F3]
 

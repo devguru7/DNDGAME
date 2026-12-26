@@ -42,37 +42,49 @@ func _seek() -> Dictionary:
 		return out
 	var window := get_viewport_rect()
 	var from: Vector2 = view.to_screen(me.position)
-	var inside := window.grow_individual(-ROOM["left"], -ROOM["top"], -ROOM["right"], -ROOM["bottom"])
+	var inside := room(window)
 	for id: int in view._aiming.foes(me):
 		var foe: Node3D = view.figures[id]
 		var to: Vector2 = view.to_screen(foe.position)
 		var away := me.position.distance_to(foe.position)
 		if window.has_point(to) or not foe.visible or away > float(Arms.ALL["shortbow"]["far"]) or not inside.has_point(from) or not view.pointer.sees(foe).is_finite():
 			continue
-		out[id] = [_edge(inside, from, to), (to - from).normalized(), away]
+		out[id] = [edge(inside, from, to), (to - from).normalized(), away]
 	return out
 
 
+## What of this part of the window the interface leaves.
+static func room(part: Rect2) -> Rect2:
+	return part.grow_individual(-ROOM["left"], -ROOM["top"], -ROOM["right"], -ROOM["bottom"])
+
+
 ## Where the way from inside this room to outside leaves it.
-static func _edge(room: Rect2, from: Vector2, to: Vector2) -> Vector2:
+static func edge(within: Rect2, from: Vector2, to: Vector2) -> Vector2:
 	var way := to - from
 	var share := 1.0
 	for axis: int in 2:
 		if way[axis] != 0.0:
-			share = minf(share, ((room.end if way[axis] > 0.0 else room.position)[axis] - from[axis]) / way[axis])
+			share = minf(share, ((within.end if way[axis] > 0.0 else within.position)[axis] - from[axis]) / way[axis])
 	return from + way * share
 
 
 func _draw() -> void:
-	var font := ThemeDB.fallback_font
 	for id: int in marks:
-		var at: Vector2 = marks[id][0]
-		var way: Vector2 = marks[id][1]
-		for part: Array in [[3.0, Token.INK], [0.0, Token.FOE]]:
-			var size: float = SIZE + part[0]
-			draw_colored_polygon(PackedVector2Array([at + way * size, at - way * size * 0.6 + way.orthogonal() * size * 0.75, at - way * size * 0.6 - way.orthogonal() * size * 0.75]), part[1])
-		var text := "%d м" % roundi(marks[id][2])
-		var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, LETTERS).x
-		var start := (at - way * (SIZE + 18.0) + Vector2(-wide / 2, LETTERS * 0.35)).round()
-		draw_string_outline(font, start, text, HORIZONTAL_ALIGNMENT_LEFT, -1, LETTERS, 5, Color.BLACK)
-		draw_string(font, start, text, HORIZONTAL_ALIGNMENT_LEFT, -1, LETTERS, Token.PALE)
+		arrow(self, marks[id][0], marks[id][1], Token.FOE, "%d м" % roundi(marks[id][2]))
+
+
+## An arrow there that points this way, and the words behind it.
+static func arrow(on: Node2D, at: Vector2, way: Vector2, color: Color, text: String) -> void:
+	for part: Array in [[3.0, Token.INK], [0.0, color]]:
+		var size: float = SIZE + part[0]
+		on.draw_colored_polygon(PackedVector2Array([at + way * size, at - way * size * 0.6 + way.orthogonal() * size * 0.75, at - way * size * 0.6 - way.orthogonal() * size * 0.75]), part[1])
+	var wide := ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, LETTERS).x
+	words(on, at - way * (SIZE + 3.0 + absf(way.x) * wide / 2 + absf(way.y) * LETTERS / 2), text, Token.PALE)
+
+
+## A line with its middle there.
+static func words(on: Node2D, at: Vector2, text: String, color: Color) -> void:
+	var font := ThemeDB.fallback_font
+	var start := (at + Vector2(-font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, LETTERS).x / 2, LETTERS * 0.35)).round()
+	on.draw_string_outline(font, start, text, HORIZONTAL_ALIGNMENT_LEFT, -1, LETTERS, 5, Color.BLACK)
+	on.draw_string(font, start, text, HORIZONTAL_ALIGNMENT_LEFT, -1, LETTERS, color)

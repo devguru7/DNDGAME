@@ -44,6 +44,20 @@ func passed() -> void:
 	_busy = false
 
 
+## It has just come from a panel to the hero, and has not moved yet: another panel may still lie under it.
+func handed() -> void:
+	_busy = view.get_viewport().gui_get_hovered_control() != null
+
+
+## The place for a mark: whoever is pointed at, one far away by his arrow too, else the floor there.
+func spot(at_screen: Vector2) -> Vector3:
+	if leads():
+		look()
+		if found.get("target", 0) != 0:
+			return view.figures[found["target"]].position
+	return view.world2d.to_world(at_screen)
+
+
 ## Whether the hero is led by it.
 func leads() -> bool:
 	return at.is_finite() and not _busy and view._has_mouse() and view._controls_body()
