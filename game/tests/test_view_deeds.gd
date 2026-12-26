@@ -3,6 +3,7 @@ extends "res://tests/test_view.gd"
 ## journal, the master's card, and every event of every situation.
 
 const S := preload("res://core/situations.gd")
+const Clock := preload("res://core/clock.gd")
 const Deeds := preload("res://view/situations_view.gd")
 const HandRules := preload("res://core/hand.gd")
 const Quiver := preload("res://sim/quiver.gd")
@@ -119,6 +120,7 @@ func _hero(port: int) -> void:
 	await _firm(sim, seat)
 	await _strewn(sim, seat)
 	await _senses(sim, seat)
+	await _bells(sim)
 	for result: String in ["wreck", "mirrors"]:
 		var lines := Deeds.aftermath({"deeds": {"sailor": "won", "bird": "won"}}, result)
 		t.check(lines.size() == 2 and lines[0].contains("жив") and lines[1].contains("шлюпки") == (result == "wreck"), "the epilogue remembers them: %s" % [lines])
@@ -127,6 +129,24 @@ func _hero(port: int) -> void:
 	sim.remove_hero(seat)
 	await _leave()
 	_server._seats.erase(seat)
+
+
+## The countdown of the finale: told in words when it begins, and kept in minutes and seconds.
+func _bells(sim: Node) -> void:
+	sim.game_master("lobby", {})
+	sim.game_master("start", {"scene": "mission"})
+	sim.brains.clear()
+	await _until(func() -> bool: return _client.snap["phase"] == "running" and _client.snap["mission"].get("stage", "") == "pier")
+	await _frames(2)
+	t.check(sim.game_master("countdown", {}) == "", "the countdown begins")
+	sim.brains.clear()
+	sim.game_master("pause", {})
+	var told := "до третьего звона " + Clock.span(C.FINALE_TICKS)
+	t.check(await _until(func() -> bool: return not _view._hud._lines.is_empty() and Array(_view._hud._lines).any(func(line: String) -> bool: return line.ends_with(told))), "the log says how long it is: %s, %s" % [told, _view._hud._lines])
+	var whole := C.FINALE_TICKS / C.TPS
+	for case: Array in [[whole, "%d:%02d" % [whole / 60, whole % 60]], [61, "1:01"], [60, "1:00"], [59, "0:59"], [1, "0:01"]]:
+		sim.mission.finale_start = sim.tick - C.FINALE_TICKS + int(case[0]) * C.TPS
+		t.check(await _until(func() -> bool: return _view._hud._clock == "До третьего звона " + case[1]), "%d s left are shown as %s: %s" % [case[0], case[1], _view._hud._clock])
 
 
 ## Why Shift with the shove would not throw the foe down: the hint and the server say the same.

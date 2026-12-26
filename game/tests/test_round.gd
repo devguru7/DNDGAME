@@ -31,7 +31,7 @@ const ELSEWHERE := {"grimoire": ["MINUTE", "HOUR", "DAY", "lasts", "for"], "pets
 const OWN_SECONDS := {
 	"res://core/situations.gd": 3, # the scene of the lighthouse: the second lookout is late, the guard is away, the watch looks at the sea
 	"res://view/save_panel.gd": 2, # the autosave; the time of a save
-	"res://view/game_view.gd": 3, # the third bell, the lock, the mirror
+	"res://view/game_view.gd": 2, # the lock, the mirror
 	"res://net/server.gd": 1, # too many wrong codes
 	"res://sim/proposals.gd": 2, # slowed by the master
 	"res://view/bag_panel.gd": 1, # the quiet that a thing asks for

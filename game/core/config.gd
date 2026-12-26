@@ -70,8 +70,8 @@ const LAYER_SMALL := 8 # small bodies: a halfling slips between all the others b
 const SOLID := LAYER_WORLD | LAYER_FLOOR # what stops a ray
 
 # Finale of the mission, section 9 of the design.
-const BELL_TICKS := 900 # a bell every 30 s; the third one decides the ship
-const FINALE_TICKS := 2700
+const BELL_TICKS := 90 * TPS # the third bell decides the ship
+const FINALE_TICKS := 3 * BELL_TICKS
 const WAVE_EVERY := 360
 const WAVE_WARNING := 45
 const WAVE_LOCK := 24

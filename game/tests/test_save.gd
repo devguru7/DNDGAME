@@ -117,10 +117,11 @@ func _busy_match() -> Match:
 	for i in classes.size():
 		sim.actors[i + 1].position = Map.ring_point(120.0 + i * 25.0)
 	sim.game_master("countdown", {})
+	_steps(sim, C.BELL_TICKS - C.BEAM_WARNING - C.MINUTE / 2) # a blessing is shorter than the wait for a bell
 	sim.command(4, "skill", {"n": 2, "alt": false, "target": 1, "aim": Vector3.ZERO}) # bless
 	sim.command(5, "skill", {"n": 1, "alt": false, "target": 4, "aim": Vector3.ZERO}) # a die for the priest
 	sim.command(2, "skill", {"n": 3, "alt": false, "target": 0, "aim": Map.ring_point(160.0)}) # ice
-	_steps(sim, C.BELL_TICKS - C.BEAM_WARNING + 10) # the first beam is warned
+	_steps(sim, C.MINUTE / 2 + 10) # the first beam is warned
 	sim.command(3, "propose", {"about": "mirror", "text": "Подопру зеркало"})
 	sim.hurt(sim.actors[1], 60, false) # dying, with death saves ahead
 	sim.actors[3].inspiration = true

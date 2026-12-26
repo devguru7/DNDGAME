@@ -764,7 +764,7 @@ func _on_event(event: Dictionary) -> void:
 			_hud.add_log("Дозор насторожился")
 			_sfx.play("warning")
 		"finale":
-			_hud.add_log("Удар колокола: до третьего звона 90 секунд")
+			_hud.add_log("Удар колокола: до третьего звона " + Clock.span(C.FINALE_TICKS))
 			_sfx.play("toll")
 		"bell":
 			var number: int = data["number"]

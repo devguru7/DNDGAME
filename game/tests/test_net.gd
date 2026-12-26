@@ -919,7 +919,7 @@ func _mission() -> void:
 	await _send(gm, "countdown")
 	server.sim.brains.clear()
 	await _until(func() -> bool: return wizard.snap["mission"]["stage"] == "finale")
-	t.check(wizard.snap["mission"]["time_left"] > 2000 and wizard.snap["actors"].size() == 5, "the countdown and the keeper are visible")
+	t.check(wizard.snap["mission"]["time_left"] > C.FINALE_TICKS - 700 and wizard.snap["actors"].size() == 5, "the countdown and the keeper are visible")
 	var keeper: Node = server.sim.actors[server.sim.KEEPER_ID]
 	t.check(keeper.max_hp == 260, "HP fixed by the party at the start")
 	server.sim.Threats.start_wave(server.sim, keeper, Vector3(-1, 0, 0), 0)

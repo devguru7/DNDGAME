@@ -2,6 +2,7 @@ extends RefCounted
 ## The busiest screen a hero can have: everything the interface may say, said at once.
 ## Used by the check of the window and by the frames for people (photo.gd, frames=busy).
 
+const C := preload("res://core/config.gd")
 const LONG := "Мирон, держись левее колонны: оттуда смотритель тебя не видит, а я пока сниму скобу с зеркала и позову остальных к лестнице."
 
 
@@ -16,7 +17,7 @@ static func fill(view: Node) -> void:
 		"dash": late, "bardic": late, "inspiration": true, "aura": 3, "conc": "bless" if state["conc"] == "" else state["conc"], "attack_ready": late, "bonus_ready": late, "dodge_ready": late}, true)
 	var mine: Array = snap["roster"].filter(func(person: Dictionary) -> bool: return person["seat"] == view.client.seat)
 	snap["roster"] = [{"seat": 0, "ping": 120, "connected": true, "expired": false, "left": 0, "ready": true}] + mine + mine + mine + mine + mine
-	snap["mission"] = (snap["mission"] as Dictionary).merged({"scene": "mission", "stage": "finale", "time_left": 2700, "hazards": [{"kind": "wave"}]}, true)
+	snap["mission"] = (snap["mission"] as Dictionary).merged({"scene": "mission", "stage": "finale", "time_left": C.FINALE_TICKS, "hazards": [{"kind": "wave"}]}, true)
 	snap["mine"] = {"state": "open", "text": LONG}
 	view._controls.held = 1
 	view._shown = {"reason": "", "note": "Заденет: Страж цепи, Дозорный с фонарём, Ася (СВОЙ), Лев (СВОЙ), Нина (СВОЙ) · погаснет: Огненная стена, Лунный луч"}

@@ -89,7 +89,7 @@ func _run() -> void:
 		for actor: Node in sim.actors.values(): # nobody falls out of the measurement
 			actor.hp = actor.max_hp
 			actor.dying = false
-		sim.mission.finale_start = sim.tick - 300 - tick % 600 # the finale never runs out
+		sim.mission.finale_start = sim.tick - (C.BELL_TICKS - 600) - tick % 600 # the finale never runs out, and a beam is warned every 20 s
 		for i in range(1, 6):
 			var client := clients[i]
 			client.send_input(Vector2.from_angle(float(tick) / 40.0 + i), rng.randf() * TAU, i % 2 == 0)

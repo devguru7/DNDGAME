@@ -258,7 +258,7 @@ func _mirrors() -> void:
 	var sim: Match = await _new_match()
 	var keeper := _finale(sim)
 	t.check(keeper.max_hp == 260 and keeper.hp == keeper.max_hp, "130 HP for each of two heroes")
-	t.check(sim.mission.time_left(sim.tick) == C.FINALE_TICKS and sim.mission.stage == "finale", "90 seconds from the master's word")
+	t.check(sim.mission.time_left(sim.tick) == C.FINALE_TICKS and sim.mission.stage == "finale", "the whole countdown from the master's word")
 	var fighter := _at_mirror(sim, FIGHTER, SOUTH)
 	t.check(sim.command(FIGHTER, "use", {}) == "", "the handle can be tried")
 	t.check(fighter.channel_kind == "pick:mirror_south", "first the brace has to go")
@@ -358,10 +358,14 @@ func _keeper() -> void:
 	_at(sim, FIGHTER, Map.ring_point(150.0))
 	_at(sim, WIZARD, Map.ring_point(200.0))
 	var seen := {}
+	Engine.physics_ticks_per_second = C.TPS * 4 # until the first bell, with the clock four times faster: the ticks are the same
+	Engine.time_scale = 4
 	for i in C.BELL_TICKS - 70:
 		await t.physics_frame
 		for event in _steps(sim, 1):
 			seen[event["kind"]] = seen.get(event["kind"], 0) + 1
+	Engine.physics_ticks_per_second = C.TPS
+	Engine.time_scale = 1
 	t.check(seen.get("wave_warning", 0) >= 1 and seen.get("wave", 0) >= 1, "the keeper raises waves on its own")
 	t.check(seen.get("windup", 0) >= 1, "and swings the anchor when close")
 	sim.mission.phase2 = true
@@ -465,7 +469,7 @@ func _endings() -> void:
 	sim.game_master("pause", {})
 	sim.game_master("lens", {})
 	t.check(sim.phase == "ended" and sim.result == "lens", "the lens ends the episode by the master's word")
-	# Ninety seconds; a bell at 30 and 60, each with a beam that warns first.
+	# The whole countdown: a bell at one third and at two, each with a beam that warns first.
 	sim.game_master("lobby", {})
 	sim.game_master("start", {"scene": "mission"})
 	_finale(sim)
@@ -473,7 +477,7 @@ func _endings() -> void:
 	var start := sim.tick
 	var log := _steps(sim, C.FINALE_TICKS - 1)
 	var bells := _of(log, "bell")
-	t.check(bells.size() == 2 and bells[0]["tick"] - start == C.BELL_TICKS and bells[1]["tick"] - start == 2 * C.BELL_TICKS, "bells at 30 and 60 s")
+	t.check(bells.size() == 2 and bells[0]["tick"] - start == C.BELL_TICKS and bells[1]["tick"] - start == 2 * C.BELL_TICKS, "two bells before the last one, evenly apart")
 	t.check(_of(log, "beam_warning").size() == 2 and _of(log, "beam").size() == 2 and _of(log, "beam")[0]["tick"] - start == C.BELL_TICKS, "the beam lands with the bell")
 	t.check(sim.phase == "running" and sim.mission.time_left(sim.tick) == 1, "one tick left")
 	log = _steps(sim, 1)
