@@ -1,0 +1,91 @@
+extends CanvasLayer
+## The flat picture of the world, under every panel of the interface: while it is on the screen, the window draws no 3D.
+## Whatever stands in the world is a child of `ground` and is placed by spot(); whatever asks where a thing is in the window, or
+## what is under the pointer, asks to_screen() and to_world(). All of them go by the two numbers below and by nothing else.
+
+const Map := preload("res://core/map.gd")
+
+const METRE := 16.0 # pixels of the picture in one metre
+const PICTURE := Vector2i(480, 270) # the whole picture: 30 by 17 metres
+const LAYER := -1 # the interface is on layer 1
+const EMPTY := Color(0.07, 0.13, 0.19) # where there is nothing
+
+var ground := Node2D.new() # the world itself: its zero is the zero of the map
+
+var _picture := SubViewport.new()
+var _sheet := TextureRect.new() # the picture in the window
+
+
+func _init() -> void:
+	layer = LAYER
+	_picture.size = PICTURE
+	_picture.disable_3d = true
+	_picture.gui_disable_input = true
+	_picture.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_picture.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+	_picture.snap_2d_transforms_to_pixel = true
+	add_child(_picture)
+	var empty := ColorRect.new()
+	empty.color = EMPTY
+	empty.size = PICTURE
+	_picture.add_child(empty)
+	_picture.add_child(ground)
+	_sheet.mouse_filter = Control.MOUSE_FILTER_IGNORE # the mouse is for the panels above and for the game itself
+	_sheet.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_sheet.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_sheet.texture = _picture.get_texture()
+	add_child(_sheet)
+	centre_on((Map.BOUNDS_MIN + Map.BOUNDS_MAX) / 2)
+
+
+## The physics of the world does not notice; the menu and the pictures of the heroes are 3D, so it comes back with the way out.
+func _enter_tree() -> void:
+	get_viewport().disable_3d = true
+	get_viewport().size_changed.connect(_fit)
+	_fit()
+
+
+func _exit_tree() -> void:
+	get_viewport().size_changed.disconnect(_fit)
+	get_viewport().disable_3d = false
+
+
+## How many pixels of the window one pixel of the picture takes: a whole number, the least that leaves no bare edges.
+static func times(window: Vector2) -> int:
+	return maxi(1, ceili(maxf(window.x / PICTURE.x, window.y / PICTURE.y)))
+
+
+## The window measures its panels in units of its own, which are not its pixels: the picture goes by the pixels.
+func _fit() -> void:
+	var pixels := get_viewport().get_final_transform()
+	var window := (pixels * get_viewport().get_visible_rect()).size.round()
+	var size := Vector2(PICTURE * times(window))
+	var back := pixels.affine_inverse()
+	_sheet.position = back * ((window - size) / 2).floor()
+	_sheet.size = back.basis_xform(size)
+
+
+## Puts this place into the middle of the picture, to a whole pixel of it.
+func centre_on(at: Vector3) -> void:
+	ground.position = (PICTURE / 2 - Vector2i(spot(at).round()))
+
+
+## A place of the world on `ground`. The height does not move it: the floor is flat in the picture.
+static func spot(at: Vector3) -> Vector2:
+	return Vector2(at.x, at.z) * METRE
+
+
+## Where a place of the world is in the window, in the same units as the position of the mouse in an event.
+func to_screen(at: Vector3) -> Vector2:
+	return _sheet.position + (ground.position + spot(at)) * _zoom()
+
+
+## The place of the floor under a point of the window.
+func to_world(at_screen: Vector2) -> Vector3:
+	var at := ((at_screen - _sheet.position) / _zoom() - ground.position) / METRE
+	return Vector3(at.x, Map.height_at(at.x, at.y), at.y)
+
+
+## The units of the window in one pixel of the picture: not quite the same across and down, for the window rounds its own height.
+func _zoom() -> Vector2:
+	return _sheet.size / Vector2(PICTURE)

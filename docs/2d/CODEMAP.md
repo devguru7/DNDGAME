@@ -8,6 +8,8 @@
 | Что | Где |
 | --- | --- |
 | Разбор флагов запуска | `main.gd`, `_ready()` (стр. 20): `--имя=значение` → `_options` |
+| Флаг `--2d` | `main.gd`, `_play()` → `in_2d` в `view/game_view.gd` (ставится до `setup`), там же `world2d` |
+| Картинка мира в 2D | `view2d/world2d.gd`: `ground` (сюда класть карту и фигурки по `spot()`), `centre_on`, `to_screen`, `to_world` |
 | Экран игры | `view/game_view.gd` (2731 строка, читать кусками) |
 | — арена и камера | `var _arena`, `var _camera` (стр. 108–109), `_build_world()` (223) |
 | — снимок сервера, создание фигурок | `_on_snapshot()` (289), `Figure.new()` (309) |

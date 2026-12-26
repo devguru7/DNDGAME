@@ -1,6 +1,7 @@
 extends Node
 ## Entry point. Without arguments it shows the menu; automation passes arguments after "--".
 ## Invitation secrets travel through the environment, never through the command line.
+## --2d: the world of the game is a flat picture, see view2d/.
 
 const C := preload("res://core/config.gd")
 const Client := preload("res://net/client.gd")
@@ -230,6 +231,7 @@ func _play(target: Dictionary, host_info: Dictionary) -> void:
 	add_child(client)
 	var game: Node = (load("res://view/game_view.gd") as Script).new()
 	_screen = game
+	game.set("in_2d", _options.has("2d"))
 	add_child(game)
 	game.call("setup", self, client, host_info)
 	if _options.has("shots"):

@@ -50,7 +50,7 @@ func run(tree: SceneTree) -> void:
 func _letters(folder: String) -> void:
 	var font := ThemeDB.fallback_font
 	var strings := RegEx.create_from_string("\"(?:[^\"\\\\]|\\\\.)*\"")
-	for sub: String in ["core", "net", "sim", "view", "voice", ""]:
+	for sub: String in ["core", "net", "sim", "view", "view2d", "voice", ""]:
 		var files := DirAccess.get_files_at(folder.path_join(sub))
 		var missing := {}
 		for file: String in files:

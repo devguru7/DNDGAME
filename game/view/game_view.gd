@@ -61,6 +61,7 @@ const Sorcery := preload("res://core/sorcery.gd")
 const Stocks := preload("res://core/stocks.gd")
 const Sorcerer := preload("res://sim/sorcerer.gd") # only for the names of two spells
 const WEAVE := preload("res://view/weave.gdshader")
+const Flat := preload("res://view2d/world2d.gd")
 
 const PAWS := "Лапами не справиться: %s — вернуть свой облик"
 ## Why a hero eludes without having been told to, see sim/shelter.gd.
@@ -89,6 +90,7 @@ const UNHOLY := {"fiend": "исчадие", "undead": "нежить", "celestial
 var main: Node
 var client: Node
 var master := false
+var in_2d := false # the world is a flat picture, see view2d/; said before setup
 var figures: Dictionary = {}
 
 var _hud := Hud.new()
@@ -145,6 +147,7 @@ var _chatting := false
 var _shake := 0.0
 var _floats := Floats.new()
 var _tools_at := Vector3.INF
+var world2d: Flat # only when `in_2d`
 
 
 ## host_info is filled only for the master of a local room: {"invite", "code", "port"}.
@@ -153,6 +156,9 @@ func setup(main_node: Node, client_node: Node, host_info: Dictionary) -> void:
 	client = client_node
 	_host_info = host_info
 	_build_world()
+	if in_2d:
+		world2d = Flat.new()
+		add_child(world2d)
 	add_child(_sfx)
 	add_child(_hud)
 	add_child(_predictor)
