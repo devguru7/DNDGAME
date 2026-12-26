@@ -1,0 +1,81 @@
+# Где что лежит (чтобы не искать заново)
+
+Сверено на коммите `45be7d0` (25.12). Номера строк потом сдвинутся: ищи по имени.
+Все пути от `game/`.
+
+## Точки входа для 2D
+
+| Что | Где |
+| --- | --- |
+| Разбор флагов запуска | `main.gd`, `_ready()` (стр. 20): `--имя=значение` → `_options` |
+| Экран игры | `view/game_view.gd` (2731 строка, читать кусками) |
+| — арена и камера | `var _arena`, `var _camera` (стр. 108–109), `_build_world()` (223) |
+| — снимок сервера, создание фигурок | `_on_snapshot()` (289), `Figure.new()` (309) |
+| — пинг через луч камеры | `_send_ping()` (1395) |
+| — ввод и камера | `_unhandled_input()` (1424), `_update_camera()` (2090) |
+| Ходьба с поворотом на камеру | `view/controls.gd`, `move_vector()` (202), мышь крутит `view._yaw` (156) |
+| Берут точку через 3D-камеру | `figure.gd`, `floats.gd`, `game_view.gd`, `hand_zone.gd`, `pets_view.gd`, `shot_zone.gd`, `wardrobe.gd` |
+| Карта | `core/map.gd`: `height_at`, `walkable`, `stone`; блоки — `sim/arena.gd` |
+| Шаги игрока на сервере | `net/inputs.gd` (`[номер, move, yaw, running]`), move в осях мира x/z |
+
+## Что повторить в `view2d/actor2d.gd` (из `view/figure.gd`)
+
+Поля: `kind target_pos target_yaw data own predicted led solid look origin guise kin form on_map
+focus busy calm backs glowing hunted cursed cursed_own coat open ghostly lift hop saddle steed perch
+perch_yaw aloft shrunk echoes`.
+
+Методы: `look_of build is_carved apply show_will set_open dreaming set_near set_first_person wear
+set_ghostly cast strum defend block shove roar palm_at hand_at exhale rise arrive hurl answer glide
+swing smite flinch set_cracked windup keep_up trail away_from_perch eyes_at`.
+
+Перед работой проверь поиском по `view/`, кто что вызывает: лишнее можно сделать пустым.
+
+## Сервер и правила
+
+| Что | Где |
+| --- | --- |
+| Команда героя / мастера | `sim/match.gd`: `command()` (793), `game_master()` (625), `add_hero()` (232) |
+| Проверка команд из сети | `net/server.gd`: `SCHEMA` (34), `MASTER_KINDS` (29), `_handle()` (478) |
+| Сохранение | `sim/save.gd` |
+| Два вида боя | `core/combat.gd` (`OLD`, `NEW`), сервер спрашивает `m.combat` |
+| Помощь прицелу от бонуса | `core/hand.gd`: `GRACE` |
+| Бой руками | `sim/hand.gd`, `flight.gd`, `block.gd`, `roll.gd`, `unaimed.gd`; замахи — `sim/threats.gd` |
+| Числа, враги, колокол, волны | `core/config.gd`; здоровье смотрителя по числу героев — `core/finale.gd` |
+| Миссия и финал | `sim/mission.gd` |
+| Голос | `voice/voice.gd`, `voice/phrases.gd` |
+| Группы тестов | `tests/run.gd` (`SUITES`, `GROUPS`) |
+
+Обращения к `Combat.NEW` / `Combat.OLD` (число строк), для П5.1: `sim/` — threats 7, hand 7, roll 6,
+match 6, answers 4, block 3, blows 3, lag 3; по 2: actor, flight, grimoire, harpoon, leap, quiver,
+reactions, shelter, strikes; по 1: breath, charge, hound, kindred, mail, past, pets, powers, rest,
+save, senses, shots, sorcerer, stance, tempo, unaimed, warlock, zone. `net/` — server 2, client 1.
+
+## Показ по механикам (что переносить)
+
+| Механика | Файлы `view/` |
+| --- | --- |
+| Заклинания и эффекты | `spellwork surge wild oath abyss trail wind` |
+| Волшебник, гримуар | `grimoire_view grimoire_panel spell_page` |
+| Колдун, чародей, виды | `warlock_view sorcerer_view kin_view` |
+| Спутники и звери | `pets_view beast_motion bird_motion` |
+| Вещи и ситуации | `gear_view situations_view wares` |
+| Прицел и удар руками | `aiming hand_view hand_zone shot_zone keyed_shots block_bar turn_bar breath_bar answer_bar` |
+| Комната и герой | `creator wardrobe heroes menu` |
+| Мастер | `director_panel judge_panel gm_tools` |
+
+Классы на сервере: `sim/bard.gd druid.gd monk.gd paladin.gd ranger.gd sorcerer.gd warlock.gd`;
+воин, волшебник, жрец, плут, варвар — в общих `match`, `blows`, `powers`, `grimoire`, `reactions`.
+
+## Мини-игры и книга (П5–П7)
+
+| Что | Где |
+| --- | --- |
+| Какая игра у умения | `core/plays.gd` (`ALL`, `CASTS`, `of`), поле `play` в `core/abilities.gd` |
+| Доли оценки | `core/hand.gd`: `SHARES`, `WORDS` |
+| Поза «колдую» для друзей | команда `focus`, `sim/match.gd` |
+| Книга: таблица и подготовка | `core/grimoire.gd` (`ALL`, `ROOM`, `FIRST`, `ALWAYS`, `refusal`) |
+| Книга: сервер | `sim/grimoire.gd` (`cast`, `study`) |
+| Книга: окна | `view/grimoire_panel.gd` (K), `view/grimoire_view.gd` (7–0) |
+| Голос и Ctrl | `view/controls.gd`: `speak`, `fall_silent`, `from_book`; `voice/phrases.gd` |
+| Звери друида | `core/forms.gd`: `ORDER` (wolf, bear, cat) |
+| Зрение врагов (для плута) | `sim/senses.gd` |
