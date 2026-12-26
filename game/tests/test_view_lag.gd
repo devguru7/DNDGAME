@@ -27,7 +27,8 @@ func run(tree: SceneTree) -> void:
 	_view._controls.setup(_view)
 	var hero: Node = sim.actors[_client.seat]
 	_put(hero.id, Vector3(-1, 0, 6), Vector3(5, 0, 6))
-	_put(GUARD, Vector3(0.6, 0, 6), Vector3(-1, 0, 6))
+	# So near that after two or three ticks of a roll he is still in reach when the blow comes: past it, it is a "whiff" and nothing has slipped.
+	_put(GUARD, Vector3(0.1, 0, 6), Vector3(-1, 0, 6))
 	await _frames(20)
 	await _point(hero, sim.actors[GUARD], 0.0)
 	await _in_the_middle(hero)
@@ -75,6 +76,7 @@ func _in_the_middle(hero: Node) -> void:
 		hero.shield_until = 0
 		hero.reaction_ready_at = 0
 		hero.slots = [4, 3, 2]
+		sim.actors[GUARD].reaction_ready_at = sim.tick + 9999 if what == "roll" else 0 # or it strikes after him once the roll is over: that is test_roll.gd
 		var comes: int = sim.actors[GUARD].windup_until
 		if what != "answer":
 			t.check(await _until(func() -> bool: return _bar().visible, 90), "%s: the strip is there" % what)

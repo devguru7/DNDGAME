@@ -1,6 +1,6 @@
 extends "res://tests/test_view.gd"
 ## The bodies of the flat picture (view2d/actor2d.gd): they answer to everything view/ asks of a figure, go exactly as the carved one
-## does, and what is seen of them says what the server says. The real yard in a real window; every kind in turn is П2.2.
+## does, and what is seen of them says what the server says. The real yard in a real window; every kind there is: test_everybody2d.gd.
 
 const Settings := preload("res://view/settings.gd")
 const Flat := preload("res://view2d/world2d.gd")
@@ -16,6 +16,23 @@ const FOE := 100
 
 func run(tree: SceneTree) -> void:
 	t = tree
+	await _open()
+	_server.sim.add_hero(FRIEND, "wizard", "Ася")
+	_put(_client.seat, Vector3(-3, 0, 4), Vector3(4, 0, 4))
+	_put(FRIEND, Vector3(-6, 0, 6), Vector3(-6, 0, 0))
+	_put(FOE, Vector3(2, 0, 5), Vector3(-3, 0, 5))
+	await _until(func() -> bool: return _view.figures.has(FRIEND) and _still(FRIEND) and _still(FOE) and _still(_client.seat))
+	_contract()
+	_same_way()
+	await _seen()
+	await _in_the_air()
+	await _pictures()
+	await _gone()
+	await _close()
+
+
+## The practice yard in the flat picture, where nobody does anything by himself.
+func _open() -> void:
 	Settings.path = "user://settings-test-actor2d-%d.cfg" % OS.get_process_id()
 	_main = Main.new()
 	t.root.add_child(_main)
@@ -28,20 +45,12 @@ func run(tree: SceneTree) -> void:
 	_server = _main.server
 	await _until(func() -> bool: return _client.snap.get("phase", "") == "running" and _view._predictor.active())
 	_view.practice.set_process(false)
-	_server.sim.add_hero(FRIEND, "wizard", "Ася")
 	_server.sim.brains.clear()
 	for actor: Node in _server.sim.actors.values(): # nobody comes near and pushes anybody
 		actor.order = "hold"
-	_put(_client.seat, Vector3(-3, 0, 4), Vector3(4, 0, 4))
-	_put(FRIEND, Vector3(-6, 0, 6), Vector3(-6, 0, 0))
-	_put(FOE, Vector3(2, 0, 5), Vector3(-3, 0, 5))
-	await _until(func() -> bool: return _view.figures.has(FRIEND) and _still(FRIEND) and _still(FOE) and _still(_client.seat))
-	_contract()
-	_same_way()
-	await _seen()
-	await _in_the_air()
-	await _pictures()
-	await _gone()
+
+
+func _close() -> void:
 	_main.queue_free()
 	await _frames(3)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.path))

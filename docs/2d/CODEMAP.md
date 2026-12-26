@@ -29,7 +29,7 @@
 ## Что повторить в `view2d/actor2d.gd` (из `view/figure.gd`)
 
 Сделано в П2.1: всё это объявлено в `view/body.gd`; жест оживает, когда `actor2d.gd` переопределит его метод. `test_actor2d` сам
-сверяет список с текстом `view/`.
+сверяет список с текстом `view/`, а `test_everybody2d` зовёт каждый метод и каждое событие для всех, кто есть в таблицах `core/`.
 
 Поля: `kind target_pos target_yaw data own predicted led solid look origin guise kin form on_map
 focus busy calm backs glowing hunted cursed cursed_own coat open ghostly lift hop saddle steed perch

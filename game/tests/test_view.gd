@@ -106,6 +106,20 @@ func _press(code: Key, shift := false) -> void:
 	_view._unhandled_input(event)
 
 
+## The names of all the events the window has something to show for, by its text.
+static func _events_shown() -> Dictionary:
+	var text := ""
+	for place: Array in [["res://view/game_view.gd", "\nfunc _on_event("], ["res://view/sorcerer_view.gd", "\nfunc on_event("], ["res://view/warlock_view.gd", "\nfunc on_event("], ["res://view/kin_view.gd", "\nfunc on_event("], ["res://view/situations_view.gd", "\nfunc on_event("], ["res://view/gear_view.gd", "\nfunc on_event("], ["res://view/grimoire_view.gd", "\nfunc on_event("], ["res://view/pets_view.gd", "\nfunc on_event("]]:
+		var part := FileAccess.get_file_as_string(place[0])
+		part = part.substr(part.find(place[1]))
+		text += part.left(part.find("\nfunc ", 10))
+	var shown := {}
+	for found: RegExMatch in RegEx.create_from_string("(?m)^\\t\\t(\"\\w+\"(?:, \"\\w+\")*):").search_all(text):
+		for word: String in found.get_string(1).split(", "):
+			shown[word.trim_prefix("\"").trim_suffix("\"")] = true
+	return shown
+
+
 ## Whatever the server reports reaches the player, and one name never means two things.
 func _names() -> void:
 	const QUIET := ["settled"] # for the bots only
@@ -117,15 +131,7 @@ func _names() -> void:
 			if file.ends_with(".gd"):
 				for found: RegExMatch in call_of.search_all(FileAccess.get_file_as_string(folder.path_join(file))):
 					sent.get_or_add(found.get_string(1), {})[file] = true
-	var text := ""
-	for place: Array in [["res://view/game_view.gd", "\nfunc _on_event("], ["res://view/sorcerer_view.gd", "\nfunc on_event("], ["res://view/warlock_view.gd", "\nfunc on_event("], ["res://view/kin_view.gd", "\nfunc on_event("], ["res://view/situations_view.gd", "\nfunc on_event("], ["res://view/gear_view.gd", "\nfunc on_event("], ["res://view/grimoire_view.gd", "\nfunc on_event("], ["res://view/pets_view.gd", "\nfunc on_event("]]:
-		var part := FileAccess.get_file_as_string(place[0])
-		part = part.substr(part.find(place[1]))
-		text += part.left(part.find("\nfunc ", 10))
-	var shown := {}
-	for found: RegExMatch in RegEx.create_from_string("(?m)^\\t\\t(\"\\w+\"(?:, \"\\w+\")*):").search_all(text):
-		for word: String in found.get_string(1).split(", "):
-			shown[word.trim_prefix("\"").trim_suffix("\"")] = true
+	var shown := _events_shown()
 	var silent := sent.keys().filter(func(event: String) -> bool: return not shown.has(event) and event not in QUIET)
 	var doubled := sent.keys().filter(func(event: String) -> bool: return sent[event].size() > 1 and event not in SHARED)
 	var invented := shown.keys().filter(func(event: String) -> bool: return not sent.has(event))
