@@ -12,7 +12,7 @@ extends SceneTree
 ## The run prints the seconds of each suite.
 const SUITES := [
 	"test_view_beast,test_gifts,test_view_keyed,test_view2d,test_ground2d",
-	"test_view_lag,test_view_grimoire,test_looks",
+	"test_view_lag,test_view_grimoire,test_looks,test_camera2d",
 	"test_view_charms,test_view_gear,test_view_shelter",
 	"test_view_charms_more,test_view,test_quick,test_view_wonders",
 	"test_voice,test_view_chase,test_view_stance",
@@ -44,7 +44,7 @@ var checks := 0
 var failures := 0
 # A script error silently aborts a test group, so every group has to report its end.
 var groups_done := 0
-const GROUPS := 714
+const GROUPS := 722
 
 
 func check(condition: bool, label: String) -> void:

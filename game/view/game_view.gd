@@ -62,6 +62,7 @@ const Stocks := preload("res://core/stocks.gd")
 const Sorcerer := preload("res://sim/sorcerer.gd") # only for the names of two spells
 const WEAVE := preload("res://view/weave.gdshader")
 const Flat := preload("res://view2d/world2d.gd")
+const FlatCamera := preload("res://view2d/camera2d.gd")
 const Ground := preload("res://view2d/ground2d.gd")
 
 const PAWS := "Лапами не справиться: %s — вернуть свой облик"
@@ -149,6 +150,7 @@ var _shake := 0.0
 var _floats := Floats.new()
 var _tools_at := Vector3.INF
 var world2d: Flat # only when `in_2d`
+var _steers := false # see _has_mouse()
 
 
 ## host_info is filled only for the master of a local room: {"invite", "code", "port"}.
@@ -161,6 +163,7 @@ func setup(main_node: Node, client_node: Node, host_info: Dictionary) -> void:
 		world2d = Flat.new()
 		world2d.ground.add_child(Ground.new())
 		add_child(world2d)
+		add_child(FlatCamera.new(self))
 	add_child(_sfx)
 	add_child(_hud)
 	add_child(_predictor)
@@ -266,8 +269,16 @@ func _build_world() -> void:
 	_camera.current = true
 
 
+## Gives the mouse to the hero, or back to the panels. In the flat picture the hero's mouse is a pointer that everybody sees and
+## that does not leave the window.
 func _capture(on: bool) -> void:
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
+	_steers = on
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if not on else Input.MOUSE_MODE_CAPTURED if world2d == null else Input.MOUSE_MODE_CONFINED
+
+
+## Whether the mouse is the hero's now, not the panels'.
+func _has_mouse() -> bool:
+	return _steers if world2d != null else Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 
 
 func _my_id() -> int:
@@ -2331,7 +2342,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 				abilities += "\n" + book
 		if _gear.panel.visible or _tome.open(): # the bag or the book covers the middle
 			prompt = ""
-		elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not _hud.menu_open() and not _hud.asking() and not _hud.dressing():
+		elif not _has_mouse() and not _hud.menu_open() and not _hud.asking() and not _hud.dressing():
 			prompt = "Щёлкните, чтобы управлять мышью"
 	var status := ""
 	var proposal: Dictionary = snap.get("mine", {})
@@ -2358,7 +2369,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 		outcome = _epilogue(snap)
 		if not master:
 			outcome += "\nЖдём мастера"
-		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if _has_mouse():
 			_capture(false)
 	_hud.set_result(outcome, mission.get("checkpoint", false))
 

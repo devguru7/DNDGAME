@@ -155,7 +155,7 @@ func _mouse(event: InputEvent) -> void:
 			view._aiming.sway(event.relative * MOUSE_SPEED * float(Settings.read("mouse")) * Vector2(1.0, -1.0 if Settings.read("invert") else 1.0))
 			view._yaw = wrapf(view._yaw - event.relative.x * speed, -PI, PI)
 			view._pitch = clampf(view._pitch - event.relative.y * speed * (-1.0 if Settings.read("invert") else 1.0), -1.3 if view._first else -1.1, 1.3 if view._first else 0.7)
-		elif view.master and event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
+		elif view.master and view.world2d == null and event.button_mask & MOUSE_BUTTON_MASK_RIGHT: # the flat picture does not turn
 			view._gm_yaw -= event.relative.x * 0.005
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and view._controls_body():
 		if event.pressed and held != 0:
@@ -187,9 +187,9 @@ func _mouse(event: InputEvent) -> void:
 					strike()
 
 
-## Whether the mouse turns the look instead of moving a pointer.
+## Whether the mouse turns the look of the hero and strikes.
 func _captured() -> bool:
-	return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	return view._has_mouse()
 
 
 # --- keys asked every frame ---------------------------------------------------

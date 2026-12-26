@@ -65,9 +65,15 @@ func _fit() -> void:
 	_sheet.size = back.basis_xform(size)
 
 
-## Puts this place into the middle of the picture, to a whole pixel of it.
-func centre_on(at: Vector3) -> void:
-	ground.position = (PICTURE / 2 - Vector2i(spot(at).round()))
+## Puts this place into the middle of the picture, or so many pixels aside of it. Each of the two is a whole number of pixels by
+## itself: while the camera goes aside, whoever stands in that place does not tremble in the picture.
+func centre_on(at: Vector3, aside := Vector2.ZERO) -> void:
+	ground.position = Vector2(PICTURE / 2) - whole(spot(at)) - whole(aside)
+
+
+## The pixel a place on `ground` is drawn at: the same one the engine takes for a node that stands there.
+static func whole(at: Vector2) -> Vector2:
+	return (at + Vector2(0.5, 0.5)).floor()
 
 
 ## A place of the world on `ground`. The height does not move it: the floor is flat in the picture.
@@ -84,6 +90,12 @@ func to_screen(at: Vector3) -> Vector2:
 func to_world(at_screen: Vector2) -> Vector3:
 	var at := ((at_screen - _sheet.position) / _zoom() - ground.position) / METRE
 	return Vector3(at.x, Map.height_at(at.x, at.y), at.y)
+
+
+## How far a point of the window is from the middle of it, in pixels of the picture; a point past the edge is at the edge.
+func off_centre(at_screen: Vector2) -> Vector2:
+	var window := get_viewport().get_visible_rect().size
+	return (at_screen.clamp(Vector2.ZERO, window) - window / 2) / _zoom()
 
 
 ## The units of the window in one pixel of the picture: not quite the same across and down, for the window rounds its own height.
