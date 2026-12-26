@@ -1316,8 +1316,9 @@ func _reflect(charm: Dictionary, figure: Node3D, clock: float) -> void:
 		now = {"of": figure.get_instance_id(), "id": charm["id"], "all": []}
 		_ghosts[n] = now
 	while now["all"].size() < count:
-		var ghost: Node3D = figure.get_script().new()
-		ghost.own = true # without a name
+		var ghost: Node3D = view.new_figure()
+		ghost.own = figure.own
+		ghost.nameless = true
 		ghost.solid = false
 		ghost.predicted = true # placed here
 		ghost.build(figure.kind, figure.look, figure.form, figure.origin, figure.guise)
@@ -1385,7 +1386,7 @@ func _signs(all: Array) -> void:
 		if not node.visible:
 			continue
 		node.scale = Vector3.ONE * 0.2 * clampf(away / 6.0, 0.8, 1.8)
-		node.position = figure.position + Vector3(0, figure._label.position.y + (0.0 if figure.own else 0.10 * maxf(3.0, away) * 0.55), 0)
+		node.position = figure.position + Vector3(0, figure.name_height() + (0.0 if figure.own else 0.10 * maxf(3.0, away) * 0.55), 0)
 		node.rotation.y = atan2(camera.x - node.position.x, camera.z - node.position.z)
 
 

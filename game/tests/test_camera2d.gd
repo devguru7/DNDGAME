@@ -122,7 +122,7 @@ func _seconds(time: float) -> void:
 
 ## The camera has gone as far aside as it means to.
 func _rest() -> void:
-	await _frames(1)
+	await _frames(2) # right after a timer one of them may end before the camera has looked at the mouse
 	var camera: Camera = _view.get_children().filter(func(one: Node) -> bool: return one is Camera)[0]
 	camera._aside = camera._goal
 	await _frames(1)

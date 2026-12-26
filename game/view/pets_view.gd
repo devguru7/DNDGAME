@@ -510,8 +510,7 @@ func refresh() -> void:
 		figure.saddle = Table.SADDLE if steed != null else 0.0
 		if steed != null:
 			steed.predicted = true # its rider moves it
-			if "bowed" in steed._motion:
-				steed._motion.bowed = figure.own and view._first
+			steed.bow(figure.own and view._first)
 		if figure.kind == "familiar" and Table.winged(figure.kind, figure.look):
 			_wing(figure, tick)
 	_lay_bones()

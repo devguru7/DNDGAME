@@ -8,7 +8,7 @@ const Map := preload("res://core/map.gd")
 const S := preload("res://core/situations.gd")
 const Skills := preload("res://core/skills.gd")
 const Arena := preload("res://sim/arena.gd")
-const Figure := preload("res://view/figure.gd")
+const Body := preload("res://view/body.gd")
 const Settings := preload("res://view/settings.gd")
 
 const NEAR := 7.0 # how close one has to be to notice that a place offers something
@@ -20,7 +20,7 @@ var view: Node
 
 var _props: Dictionary = {} # situation -> its node
 var _glints: Dictionary = {} # situation -> the lights over its places
-var _sailor: Figure
+var _sailor: Body
 var _bird: Node3D
 var _gone_at := 0.0 # when the bird took off
 var _swing := 0.0 # the thread, the bells and the gong keep moving for a while
@@ -112,8 +112,9 @@ static func _bell(size: float) -> Node3D:
 
 func _build_sailor() -> void:
 	var node := _prop("sailor", Vector3(-21.5, -0.5, 4.42), 0.0)
-	_sailor = Figure.new()
+	_sailor = view.new_figure()
 	_sailor.solid = false
+	_sailor.only_name = true
 	_sailor.build("mechanic")
 	node.add_child(_sailor)
 	node.add_child(_tube(0.55, 0.75, 0.05, Color(0.75, 0.85, 0.88, 0.5), Vector3(0, -1.0, 0), 20))
@@ -312,9 +313,6 @@ func _dress(mission: Dictionary, deeds: Dictionary, now: float, delta: float) ->
 	_sailor.apply({"name": "Моряк", "pos": Vector3.ZERO, "yaw": PI * 0.8 if safe else 0.0, "hp": 4, "max_hp": 4, "dead": false, "dying": false, "stable": false,
 		"prone": false, "moving": false, "channel": 1 << 30 if not safe else 0, "channel_kind": "aid"})
 	_sailor.position = Vector3.ZERO
-	for child in _sailor.get_children():
-		if child is Label3D:
-			child.text = "Моряк" # his hit points are nobody's business
 	(_props["crane"].get_node("Boom") as Node3D).rotation.z = 0.025 * sin(now * 0.9) + 0.05 * rocking
 	_props["thread"].visible = not deeds.has("thread")
 	for i in 3:

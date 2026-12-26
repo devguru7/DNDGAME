@@ -1,0 +1,218 @@
+extends Node2D
+## How a body looks in the flat picture: a disc in the colour of the class with its letter, a square one with a red ring for a foe; a
+## wedge where it looks, its shadow on the floor and its hit points over it. A picture named as docs/2d/ART.md says takes the place
+## of the disc. It only looks at its body (actor2d.gd) once everybody has moved, and draws anew only when something has changed.
+
+const Body := preload("res://view/body.gd")
+const C := preload("res://core/config.gd")
+const Arms := preload("res://core/arms.gd")
+const World := preload("res://view2d/world2d.gd")
+
+const INK := Color("14121c")
+const PALE := Color("f0ece0")
+const OWN := Color("f0c850") # the ring of the player's own hero
+const FOE := Color("c4463e")
+const FRIEND := Color("5ac878")
+const DEAD := Color("5b6070")
+## The letters and the colour of every kind. Two letters where one would be said of several.
+const LOOKS := {"fighter": ["ВО", Color("c4463e")], "wizard": ["ВЛ", Color("2c5f8a")], "rogue": ["ПЛ", Color("5a2f7a")],
+	"priest": ["Ж", Color("f0ece0")], "barbarian": ["ВА", Color("e8823a")], "bard": ["Б", Color("b98a54")], "druid": ["Д", Color("2f5d3a")],
+	"monk": ["М", Color("f0c850")], "paladin": ["ПА", Color("aadceb")], "ranger": ["С", Color("5ac878")], "sorcerer": ["Ч", Color("d278dc")],
+	"warlock": ["К", Color("3a3a4a")],
+	"guard": ["С", Color("5b6070")], "lookout": ["Д", Color("855c38")], "keeper": ["СМ", Color("16324f")],
+	"hound": ["П", Color("855c38")], "familiar": ["Ф", Color("8a8f9c")], "steed": ["Л", Color("f4d7b0")], "zombie": ["З", Color("2f5d3a")],
+	"skeleton": ["С", Color("c3c7cf")], "mechanic": ["М", Color("855c38")]}
+const GLYPHS := { # five by seven pixels: letters of a font are not legible at this size
+	"А": [".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"],
+	"Б": ["#####", "#....", "#....", "####.", "#...#", "#...#", "####."],
+	"В": ["####.", "#...#", "#...#", "####.", "#...#", "#...#", "####."],
+	"Д": [".###.", ".#.#.", ".#.#.", ".#.#.", ".#.#.", "#####", "#...#"],
+	"Ж": ["#.#.#", "#.#.#", "#.#.#", ".###.", "#.#.#", "#.#.#", "#.#.#"],
+	"З": [".###.", "#...#", "....#", "..##.", "....#", "#...#", ".###."],
+	"К": ["#...#", "#..#.", "#.#..", "##...", "#.#..", "#..#.", "#...#"],
+	"Л": ["..###", ".#..#", ".#..#", ".#..#", ".#..#", "#...#", "#...#"],
+	"М": ["#...#", "##.##", "#.#.#", "#.#.#", "#...#", "#...#", "#...#"],
+	"О": [".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."],
+	"П": ["#####", "#...#", "#...#", "#...#", "#...#", "#...#", "#...#"],
+	"С": [".###.", "#...#", "#....", "#....", "#....", "#...#", ".###."],
+	"Ф": [".###.", "#.#.#", "#.#.#", "#.#.#", ".###.", "..#..", "..#.."],
+	"Ч": ["#...#", "#...#", "#...#", ".####", "....#", "....#", "....#"],
+}
+const LETTER := 6 # pixels from one letter to the next
+
+const SIZE := 20.0 # pixels of the disc in one metre of the body: a quarter more than the floor takes, or the letters have no room
+const LEAST := 5.0
+const RING := 2.0 # pixels from the disc to the ring around it
+const NOSE := 7.0 # pixels the wedge goes out
+const RAISE := 8.0 # pixels up for a metre above the floor: seen from above it is less than a metre aside
+const FAINT := 0.65 # of whoever hides, as in 3D
+const BAR := Vector2(16, 2) # pixels of the hit points
+const STEP := 0.18 # seconds of a frame of the walk
+const HAND := 5.0 # pixels from the middle to the handle of a weapon
+const CHEST := 10.0 # pixels from the feet to the hands in a picture
+const MIDDLE := Vector2(0.5, 0.5) # of the pixel the body stands at: everything is drawn around it
+
+static var _found: Dictionary = {} # "heroes/fighter" -> its picture or null
+
+var body: Node3D # actor2d.gd
+var art: Texture2D
+var top := 0.0 # pixels from the spot up to where the name begins
+
+var _weapon: Texture2D
+var _was: Array = [] # what is drawn now
+var _left := false # a picture looks right by itself
+var _sunk := 1.0 # whoever falls off the edge grows small
+var _walked := 0.0
+var _shade := Node2D.new()
+var _gaze := Node2D.new()
+var _shape := Node2D.new()
+var _blade := Sprite2D.new()
+var _health := Node2D.new()
+
+
+func _init(owner_body: Node3D) -> void:
+	body = owner_body
+	process_priority = 1 # after the bodies have moved
+	visible = false # until it is known where
+	art = picture("heroes" if C.HEROES.has(body.kind) else "monsters", body.kind) if body.form == "" else null
+	for part: Array in [[_shade, _draw_shade], [_gaze, _draw_gaze], [_shape, _draw_shape], [_blade, Callable()], [_health, _draw_health]]:
+		add_child(part[0])
+		if part[1].is_valid():
+			part[0].draw.connect(part[1])
+	_blade.centered = false
+
+
+## A picture that docs/2d/ART.md names, or null: the game does without.
+static func picture(folder: String, what: String) -> Texture2D:
+	var name := folder + "/" + what
+	if not _found.has(name):
+		var path := "res://assets/sprites/%s.png" % name
+		_found[name] = load(path) if ResourceLoader.exists(path) else null
+	return _found[name]
+
+
+func is_foe() -> bool:
+	return C.MONSTERS.has(body.kind)
+
+
+func _process(delta: float) -> void:
+	visible = body.is_visible_in_tree() and not body.data.is_empty()
+	if not visible:
+		return
+	var down: bool = body.is_down()
+	var up: float = roundf(body.above() * RAISE)
+	position = World.whole(World.spot(body.seen_at())) + Vector2(0, 1 if body.saddle > 0.0 else 0) # the rider is in front of the steed
+	z_index = -1 if down else 0
+	_sunk = move_toward(_sunk, 0.3 if body.data.get("falling", false) else 1.0, delta * 1.5)
+	var yaw: float = body.seen_yaw()
+	if absf(sin(yaw)) > 0.1:
+		_left = sin(yaw) > 0.0
+	var size: float = body.shrunk * _sunk
+	for part: Node2D in [_shape, _gaze, _blade]:
+		part.position = Vector2(0, -up)
+		part.scale = Vector2.ONE * size
+		part.modulate.a = 1.0 - maxf(body.ghostly, FAINT if body.is_faint() else 0.0)
+	_shape.rotation = -PI / 2 if down else 0.0
+	_gaze.position += MIDDLE
+	_gaze.visible = not down
+	_gaze.rotation = -yaw - PI / 2
+	_shade.scale = Vector2.ONE * size
+	_shade.modulate.a = _shape.modulate.a
+	_arm(yaw, down)
+	_walked = _walked + delta if body.data.get("moving", false) and not down else 0.0
+	var share := clampf(float(body.data["hp"]) / maxf(1.0, body.data["max_hp"]), 0.0, 1.0)
+	_health.visible = not body.nameless and not body.only_name and not body.data["dead"] and not body.data.get("captured", false)
+	top = (_radius() + RING if art == null or down else float(art.get_height())) * size + up + 2
+	_health.position = Vector2(0, -top - BAR.y)
+	if _health.visible:
+		top += BAR.y + 3
+	var now := [_radius(), body.coat, body.open, body.data["dead"], down, _left, int(_walked / STEP) % 2, ceili(share * BAR.x)]
+	if now != _was:
+		_was = now
+		for part: Node2D in [_shade, _gaze, _shape, _health]:
+			part.queue_redraw()
+
+
+func _radius() -> float:
+	return maxf(LEAST, roundf(body.radius * SIZE)) + 0.5
+
+
+func _ring_color() -> Color:
+	return FOE if is_foe() else OWN if body.own else PALE
+
+
+## The colour under a spell that lies on the whole body, and of the dead.
+func _tinted(color: Color) -> Color:
+	if body.data["dead"]:
+		return color.lerp(DEAD, 0.8)
+	var over: Color = Body.OPEN if body.open else Color(0.52, 0.53, 0.52, 0.86) if "petrified" in Body.Conditions.present(body.data) else body.coat
+	return color.lerp(Color(over, color.a), over.a)
+
+
+func _draw_shade() -> void:
+	var r := _radius()
+	_shade.draw_set_transform(MIDDLE + Vector2(0, r * 0.45 if art == null else 0.0), 0.0, Vector2(1, 0.7))
+	if art != null: # nothing else would tell whose it is
+		_shade.draw_circle(Vector2.ZERO, r + 2, _ring_color() if is_foe() or body.own else INK)
+	_shade.draw_circle(Vector2.ZERO, r + 1, Color(INK, 0.5))
+
+
+func _draw_gaze() -> void:
+	var r := _radius()
+	for part: Array in [[2.0, INK], [0.0, _ring_color()]]:
+		_gaze.draw_colored_polygon(PackedVector2Array([Vector2(r + NOSE + part[0], 0), Vector2(r - 1, -4 - part[0]), Vector2(r - 1, 4 + part[0])]), part[1])
+
+
+func _draw_shape() -> void:
+	if art != null:
+		var frame := Vector2(art.get_width() / 2.0, art.get_height())
+		_shape.draw_set_transform(Vector2(0, frame.x / 2.0 - 4 if body.is_down() else 0.0), 0.0, Vector2(-1 if _left else 1, 1))
+		_shape.draw_texture_rect_region(art, Rect2(Vector2(-frame.x / 2, -frame.y), frame), Rect2(Vector2(frame.x * (int(_walked / STEP) % 2), 0), frame), _tinted(Color.WHITE))
+		return
+	var r := _radius()
+	if is_foe() or body.own:
+		_disc(r + RING, _ring_color())
+		_disc(r + RING - 1, INK)
+	else:
+		_disc(r + 1, INK)
+	var paint := _tinted(LOOKS[body.kind][1])
+	_disc(r, paint)
+	var letters: String = LOOKS[body.kind][0]
+	var color := INK if paint.get_luminance() > 0.5 else PALE
+	var times := 2 if r > 13.0 else 1 # there is room in a boss
+	for i in letters.length():
+		var glyph: Array = GLYPHS[letters[i]]
+		var corner := Vector2(i * LETTER - (letters.length() - 1) * LETTER / 2.0 - 2, -3) * times + (Vector2.ZERO if times == 1 else -MIDDLE)
+		for y in glyph.size():
+			for x in (glyph[y] as String).length():
+				if glyph[y][x] == "#":
+					_shape.draw_rect(Rect2(corner + Vector2(x, y) * times, Vector2.ONE * times), color)
+	if body.data["dead"]:
+		for way: float in [-1.0, 1.0]:
+			_shape.draw_line(MIDDLE + Vector2(-r, -r * way) * 0.8, MIDDLE + Vector2(r, r * way) * 0.8, INK, 2.0)
+
+
+## Round for the friends, square for the foes: the colour alone would not do.
+func _disc(r: float, color: Color) -> void:
+	if is_foe():
+		_shape.draw_rect(Rect2(MIDDLE - Vector2.ONE * r, Vector2.ONE * r * 2), color)
+	else:
+		_shape.draw_circle(MIDDLE, r, color)
+
+
+func _draw_health() -> void:
+	_health.draw_rect(Rect2(-BAR.x / 2 - 1, -1, BAR.x + 2, BAR.y + 2), INK)
+	_health.draw_rect(Rect2(-BAR.x / 2, 0, _was[-1], BAR.y), FOE if is_foe() else FRIEND)
+
+
+## The picture of what is in the hand, if there is one, points where the body looks.
+func _arm(yaw: float, down: bool) -> void:
+	_weapon = picture("weapons", Arms.left(body.kind, body.data.get("weapon", ""))) if body.form == "" and C.HEROES.has(body.kind) else null
+	_blade.visible = _weapon != null and not down
+	if not _blade.visible:
+		return
+	_blade.texture = _weapon
+	_blade.rotation = -yaw - PI / 2
+	_blade.offset = Vector2(HAND, -_weapon.get_height() / 2.0)
+	_blade.flip_v = _left
+	_blade.position.y -= CHEST if art != null else 0.0

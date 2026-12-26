@@ -8,6 +8,7 @@ const Arms := preload("res://core/arms.gd")
 const Combat := preload("res://core/combat.gd")
 const Conditions := preload("res://core/conditions.gd")
 const Arena := preload("res://sim/arena.gd")
+const Body := preload("res://view/body.gd")
 const Figure := preload("res://view/figure.gd")
 const Hud := preload("res://view/hud.gd")
 const Floats := preload("res://view/floats.gd")
@@ -64,6 +65,7 @@ const WEAVE := preload("res://view/weave.gdshader")
 const Flat := preload("res://view2d/world2d.gd")
 const FlatCamera := preload("res://view2d/camera2d.gd")
 const Ground := preload("res://view2d/ground2d.gd")
+const Actor2d := preload("res://view2d/actor2d.gd")
 
 const PAWS := "Лапами не справиться: %s — вернуть свой облик"
 ## Why a hero eludes without having been told to, see sim/shelter.gd.
@@ -158,12 +160,13 @@ func setup(main_node: Node, client_node: Node, host_info: Dictionary) -> void:
 	main = main_node
 	client = client_node
 	_host_info = host_info
-	_build_world()
 	if in_2d:
 		world2d = Flat.new()
 		world2d.ground.add_child(Ground.new())
+		world2d.ground.move_child(world2d.bodies, -1)
 		add_child(world2d)
 		add_child(FlatCamera.new(self))
+	_build_world()
 	add_child(_sfx)
 	add_child(_hud)
 	add_child(_predictor)
@@ -231,9 +234,15 @@ func _on_proposed(text: String) -> void:
 	_chatting = false
 
 
+## What a body is shown by; the rest of view/ does not know which of the two it is.
+func new_figure() -> Body:
+	return Actor2d.new(world2d) if in_2d else Figure.new()
+
+
 func _build_world() -> void:
 	add_child(_arena)
 	_arena.build() # static colliders also serve the camera and aiming rays
+	_scenery.new_figure = new_figure
 	add_child(_scenery)
 	_stage = Stage.light(self)
 	Stage.open_sky(_stage)
@@ -320,12 +329,12 @@ func _on_snapshot(snap: Dictionary) -> void:
 		var id: int = state["id"]
 		seen.append(id)
 		var turned := false
-		if figures.has(id) and (figures[id].look != Figure.look_of(state["kind"], state.get("look", "")) or figures[id].form != state.get("form", "") or figures[id].origin != _origin_of(state) or figures[id].guise != _guise_of(state)):
+		if figures.has(id) and (figures[id].look != Body.look_of(state["kind"], state.get("look", "")) or figures[id].form != state.get("form", "") or figures[id].origin != _origin_of(state) or figures[id].guise != _guise_of(state)):
 			turned = figures[id].form != state.get("form", "")
 			figures[id].queue_free() # other clothes in the waiting room, or another body altogether
 			figures.erase(id)
 		if not figures.has(id):
-			var figure := Figure.new()
+			var figure := new_figure()
 			figure.own = not master and id == client.seat
 			figure.build(state["kind"], state.get("look", ""), state.get("form", ""), _origin_of(state), _guise_of(state))
 			figure.position = state["pos"]

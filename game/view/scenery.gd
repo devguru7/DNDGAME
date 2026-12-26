@@ -5,6 +5,7 @@ extends Node3D
 const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
 const Arena := preload("res://sim/arena.gd")
+const Body := preload("res://view/body.gd")
 const Figure := preload("res://view/figure.gd")
 const Wild := preload("res://view/wild.gd")
 const Trail := preload("res://view/trail.gd")
@@ -14,11 +15,12 @@ const SHIP_FAR := Vector3(52, -0.8, 52)
 const SHIP_ROCKS := Vector3(52, -0.8, 27)
 const SHIP_SAFE := Vector3(80, -0.8, 40)
 
+var new_figure: Callable = func() -> Body: return Figure.new() # or that of game_view.gd
 var _braces: Dictionary = {}
 var _mirrors: Dictionary = {}
 var _ship := Node3D.new()
 var _beam := Node3D.new()
-var _mechanic: Figure
+var _mechanic: Body
 var _hazards: Dictionary = {} # id -> node
 var _turned: Array = []
 
@@ -78,19 +80,17 @@ func _ready() -> void:
 	var ray := Arena.box_mesh(Vector3(34, 0.7, 0.7), Color(1.0, 0.95, 0.7, 0.16), Vector3(19, 0, 0), 1.5)
 	_beam.add_child(ray)
 
-	_mechanic = Figure.new()
+	_mechanic = new_figure.call()
 	_mechanic.solid = false
+	_mechanic.only_name = true
 	_mechanic.build("mechanic")
 	_mechanic.position = Map.MECHANIC
 	add_child(_mechanic)
 	_mechanic.apply({"name": "Механик", "pos": Map.MECHANIC, "yaw": PI / 2, "hp": 4, "max_hp": 4, "dead": false,
 		"dying": false, "stable": false, "prone": false, "moving": false})
-	for child in _mechanic.get_children():
-		if child is Label3D:
-			child.text = "Механик"
 
 
-func mechanic() -> Figure:
+func mechanic() -> Body:
 	return _mechanic
 
 

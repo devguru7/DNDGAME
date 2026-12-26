@@ -1,6 +1,6 @@
 extends CanvasLayer
 ## The flat picture of the world, under every panel of the interface: while it is on the screen, the window draws no 3D.
-## Whatever stands in the world is a child of `ground` and is placed by spot(); whatever asks where a thing is in the window, or
+## Whatever lies in the world is a child of `ground`, whoever stands there one of `bodies`, both placed by spot(); whatever asks where a thing is in the window, or
 ## what is under the pointer, asks to_screen() and to_world(). All of them go by the two numbers below and by nothing else.
 
 const Map := preload("res://core/map.gd")
@@ -11,6 +11,8 @@ const LAYER := -1 # the interface is on layer 1
 const EMPTY := Color(0.07, 0.13, 0.19) # where there is nothing
 
 var ground := Node2D.new() # the world itself: its zero is the zero of the map
+var bodies := Node2D.new() # on it, above everything on the floor: who is lower in the picture is drawn over who is higher
+var words := Node2D.new() # above the picture, in the units of the window: letters too fine for its pixels, placed by in_window()
 
 var _picture := SubViewport.new()
 var _sheet := TextureRect.new() # the picture in the window
@@ -30,11 +32,15 @@ func _init() -> void:
 	empty.size = PICTURE
 	_picture.add_child(empty)
 	_picture.add_child(ground)
+	bodies.y_sort_enabled = true
+	bodies.z_index = 2 # those who lie down are at 1, under everybody's feet
+	ground.add_child(bodies)
 	_sheet.mouse_filter = Control.MOUSE_FILTER_IGNORE # the mouse is for the panels above and for the game itself
 	_sheet.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_sheet.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_sheet.texture = _picture.get_texture()
 	add_child(_sheet)
+	add_child(words)
 	centre_on((Map.BOUNDS_MIN + Map.BOUNDS_MAX) / 2)
 
 
@@ -63,12 +69,23 @@ func _fit() -> void:
 	var back := pixels.affine_inverse()
 	_sheet.position = back * ((window - size) / 2).floor()
 	_sheet.size = back.basis_xform(size)
+	_place_words()
 
 
 ## Puts this place into the middle of the picture, or so many pixels aside of it. Each of the two is a whole number of pixels by
 ## itself: while the camera goes aside, whoever stands in that place does not tremble in the picture.
 func centre_on(at: Vector3, aside := Vector2.ZERO) -> void:
 	ground.position = Vector2(PICTURE / 2) - whole(spot(at)) - whole(aside)
+	_place_words()
+
+
+func _place_words() -> void:
+	words.position = _sheet.position + ground.position * _zoom()
+
+
+## Where on `words` a point of `ground` is.
+func in_window(at: Vector2) -> Vector2:
+	return at * _zoom()
 
 
 ## The pixel a place on `ground` is drawn at: the same one the engine takes for a node that stands there.
