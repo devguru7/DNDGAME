@@ -35,6 +35,10 @@
 | Имя над телом в 2D | `view2d/nameplate2d.gd`: буквы в точках окна, лежит в `world2d.words`; бледнеет вместе с полоской здоровья, пока лежит на чужом теле (`_hides`) |
 | Опасности на полу в 2D | `view2d/dangers2d.gd` (`view.dangers`): `LOOKS` «слово `warns` из `C.MONSTERS` → форма, цвет, имя» (новый удар врага — строка здесь), `SPREAD` — что расстелили герои (только контур, П7), `zones`, `finds()`, `called` — кто бьёт героя (для `far2d.gd`); проверка — `test_dangers2d` |
 | Форма опасности | `view2d/danger_shape2d.gd`: `of()` — многоугольники пола с вырезанными стенами и этажами, `filled()` — заполнение |
+| Сила удара в 2D, все числа | `view2d/feel2d.gd`: тряска, стоп-кадр, вспышка, отлёт, пыль, свет ламп; выключатели — `shake` и `flashes` в `view/settings.gd` |
+| Что удар делает с телом в 2D | `view2d/struck2d.gd` (`token.struck`): `aside` — сдвиг только картинки, `white`; зовут `met()`, `hold()` и `apply()` в `actor2d.gd`; `token.middle()` — всегда настоящее место; проверка — `test_feel2d` |
+| Тряска и пыль в 2D | `view2d/impacts2d.gd` (`view.impacts`): `tell()` — события, `shake()` — зовёт `_jolt()` из `game_view.gd`, `dust()`; двигает картинку `world2d.shake()`, прицел и имена на месте |
+| Свет ламп в 2D | `view2d/torches2d.gd`: пятно под каждой лампой из `lamps` в `view/decor.gd`, `flicker()` |
 
 ## Что повторить в `view2d/actor2d.gd` (из `view/figure.gd`)
 

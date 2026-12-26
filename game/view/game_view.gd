@@ -74,6 +74,8 @@ const Far := preload("res://view2d/far2d.gd")
 const Pings := preload("res://view2d/pings2d.gd")
 const Blow := preload("res://view2d/blow2d.gd")
 const Dangers := preload("res://view2d/dangers2d.gd")
+const Impacts := preload("res://view2d/impacts2d.gd")
+const Torches := preload("res://view2d/torches2d.gd")
 
 const PAWS := "Лапами не справиться: %s — вернуть свой облик"
 ## Why a hero eludes without having been told to, see sim/shelter.gd.
@@ -159,7 +161,7 @@ var _chatting := false
 var _shake := 0.0
 var _floats: Floats
 var _tools_at := Vector3.INF
-var world2d: Flat # only when `in_2d`, and so are these eight
+var world2d: Flat # only when `in_2d`, and so is what follows
 var pointer: Pointer
 var far: Far
 var pings: Pings
@@ -167,6 +169,7 @@ var blow: Blow
 var aimed: Shot2d
 var flights: Flights
 var dangers: Dangers
+var impacts: Impacts
 var _follower: FlatCamera
 var _steers := false # see _has_mouse()
 var _led := false # the same as it was told to the pointer, only in the flat picture
@@ -196,6 +199,7 @@ func setup(main_node: Node, client_node: Node, host_info: Dictionary) -> void:
 		aimed = Shot2d.new(self)
 		world2d.add_child(aimed)
 		flights = Flights.new(self)
+		impacts = Impacts.new(self)
 	_floats = Floats2d.new(self) if in_2d else Floats.new()
 	_build_world()
 	add_child(_sfx)
@@ -281,6 +285,10 @@ func _build_world() -> void:
 	var decor := Decor.new()
 	add_child(decor)
 	decor.build()
+	if in_2d:
+		var torches := Torches.new(decor.lamps)
+		world2d.ground.add_child(torches)
+		world2d.ground.move_child(torches, 1)
 
 	for part: Array in [[Vector3(1.3, 0.8, 1.3), Vector3.ZERO, Arena.WOOD], [Vector3(1.36, 0.1, 1.36), Vector3(0, 0.2, 0), Arena.BRASS], [Vector3(0.9, 0.5, 0.9), Vector3(0, 0.6, 0), Arena.WOOD.darkened(0.2)]]:
 		_cargo.add_child(Arena.box_mesh(part[0], part[2], part[1]))
@@ -629,7 +637,11 @@ func _verdict(data: Dictionary) -> Array:
 
 func _jolt(at: Vector3, strength: float) -> void:
 	if Settings.read("shake") and _controls_body():
-		_shake = maxf(_shake, strength * clampf(1.0 - _camera.global_position.distance_to(at) / 25.0, 0.0, 1.0))
+		strength *= clampf(1.0 - _camera.global_position.distance_to(at) / 25.0, 0.0, 1.0)
+		if impacts != null:
+			impacts.shake(strength)
+		else:
+			_shake = maxf(_shake, strength)
 
 
 ## Events arrive once each, so sounds and animations never double.
@@ -638,6 +650,7 @@ func _on_event(event: Dictionary) -> void:
 	var actor: int = data.get("actor", 0)
 	if flights != null:
 		flights.tell(event)
+		impacts.tell(event)
 	if _magic.on_event(event) or _abyss.on_event(event) or _blood.on_event(event) or _deeds.on_event(event) or _gear.on_event(event) or _tome.on_event(event) or _pets.on_event(event):
 		return
 	match event["kind"]:

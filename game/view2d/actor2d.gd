@@ -6,6 +6,7 @@ extends "res://view/body.gd"
 const Arms := preload("res://core/arms.gd")
 const Reach := preload("res://core/reach.gd")
 const World := preload("res://view2d/world2d.gd")
+const Feel := preload("res://view2d/feel2d.gd")
 const Token := preload("res://view2d/token2d.gd")
 const Nameplate := preload("res://view2d/nameplate2d.gd")
 
@@ -40,6 +41,14 @@ func _notification(what: int) -> void:
 
 func is_carved() -> bool:
 	return token != null and token.art != null
+
+
+## Whatever has hurt it: a blow is told of at once, all the rest is seen by its hit points.
+func apply(state: Dictionary) -> void:
+	var before: int = data.get("hp", 0)
+	super(state)
+	if token != null and state["hp"] < before:
+		token.struck.flash()
 
 
 func show_will(boss: bool, left: int) -> void:
@@ -110,6 +119,19 @@ func defend() -> void:
 
 func met(how: String, from: Vector3) -> void:
 	token.gesture.met(how, from)
+	if not Feel.FLY.has(how): # it has gone past
+		return
+	hold()
+	if how == "hit":
+		token.struck.flash()
+	if not is_down():
+		token.struck.fly(World.spot(position - from), Feel.FLY[how] * clampf(C.ACTOR_RADIUS / radius, Feel.FLY_LEAST, 1.0))
+
+
+## The still frame of a blow, of whoever strikes and of whoever is struck.
+func hold() -> void:
+	if token.struck.stop():
+		token.gesture.stop(Feel.STOP)
 
 
 ## Of a blow at arm's length: how many metres the blade gets and how many degrees to each side; ZERO when this is a shot or a spell. move, stroke:

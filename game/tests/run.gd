@@ -11,7 +11,7 @@ extends SceneTree
 ## slowest by the last full run, which starts them from the end: a long one begun late would keep the whole run waiting.
 ## The run prints the seconds of each suite. test_view_past aims at runners on a slow line and is not for the rush of the start: it goes last.
 const SUITES := [
-	"test_breath,test_grimoire,test_heroes,test_reach,test_kin,test_sim,test_targets,test_unaimed,test_senses,test_pets,test_reactions,test_stocks,test_tempo",
+	"test_feel2d,test_breath,test_grimoire,test_heroes,test_reach,test_kin,test_sim,test_targets,test_unaimed,test_senses,test_pets,test_reactions,test_stocks,test_tempo",
 	"test_net,test_inputs,test_lag,test_bard,test_leap,test_warlock,test_ranger,test_finale,test_monk,test_paladin,test_moves",
 	"test_regressions,test_round,test_zone,test_backing,test_save,test_stance,test_arms,test_conditions,test_wonders,test_their_arrows",
 	"test_mission,test_situations,test_turns,test_harpoon,test_chase,test_barbarian,test_rest,test_block,test_roll,test_sorcerer,test_quiver,test_shots,test_blows,test_foes",
@@ -44,7 +44,7 @@ var checks := 0
 var failures := 0
 # A script error silently aborts a test group, so every group has to report its end.
 var groups_done := 0
-const GROUPS := 795
+const GROUPS := 803
 
 
 func check(condition: bool, label: String) -> void:

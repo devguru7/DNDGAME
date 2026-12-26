@@ -15,6 +15,7 @@ const CHOP := 9.0 # degrees to each side of what comes down from above
 const STAYS := 0.25 # seconds an arm is still up after the time is over: the blow itself comes with the next snapshot
 const GUARD := 0.35
 const MARK := 0.4
+const MEETS := 0.5 # the part of its way a blade has gone when it meets the body
 const MARKS := {"hit": Color("ff5040"), "miss": Color("c0ccd8"), "armor": Color("dce6ff"), "block": Color("73f299")}
 
 var length := 0.0 # of the blade, in metres from the middle of the body
@@ -28,6 +29,7 @@ var mark := "" # a key of MARKS
 var color := STEEL
 
 var _from := Vector2.UP # where what has met the body came from
+var _stop := 0.0 # seconds of the still frame left
 var _turns := 0 # strokes nobody has named go now from the left, now from the right
 
 
@@ -66,6 +68,11 @@ func met(how: String, from: Vector3) -> void:
 	_from = way.normalized() if way.length() > 0.1 else Vector2.UP
 
 
+## The still frame of a blow: a blade waits on the body it has met, a mark stays as it is.
+func stop(seconds: float) -> void:
+	_stop = seconds
+
+
 ## Where the end of the blade is now, in pixels from the middle of the body; ZERO when no arm is up.
 func tip() -> Vector2:
 	if swinging <= 0.0 and raised <= 0.0:
@@ -102,9 +109,14 @@ func _near() -> float:
 
 func _process(delta: float) -> void:
 	if swinging <= 0.0 and raised <= 0.0 and guarding <= 0.0 and marked <= 0.0:
+		_stop = 0.0
+		return
+	raised = maxf(0.0, raised - delta) # what is still to come does not wait
+	if _stop > 0.0 and (swinging <= 0.0 or _gone() >= MEETS):
+		_stop -= delta
+		queue_redraw()
 		return
 	swinging = maxf(0.0, swinging - delta)
-	raised = maxf(0.0, raised - delta)
 	guarding = maxf(0.0, guarding - delta)
 	marked = maxf(0.0, marked - delta)
 	if get_parent().body.is_down():

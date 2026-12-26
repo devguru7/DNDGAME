@@ -13,6 +13,7 @@ var _refresh: Array[Callable] = []
 var _voice: VoicePanel
 var _mouse_hint := Label.new()
 var _flat := false
+var _checks: Dictionary = {}
 
 
 func _init() -> void:
@@ -48,6 +49,7 @@ func _init() -> void:
 		check.toggled.connect(func(on: bool) -> void: _change(entry[0], on))
 		_refresh.append(func() -> void: check.set_pressed_no_signal(Settings.read(entry[0])))
 		view.add_child(check)
+		_checks[entry[0]] = check
 
 	var tabs := TabContainer.new()
 	tabs.focus_mode = Control.FOCUS_NONE
@@ -88,6 +90,8 @@ func _init() -> void:
 ## For the game in the flat picture, where the mouse has a pointer.
 func flatten() -> void:
 	_flat = true
+	_checks["flashes"].text = "Вспышки от ударов и мигание огней"
+	_checks["shake"].text = "Тряска картинки от ударов"
 	_mouse_hint.text = "Мышь: герой смотрит на указатель; левая — удар, правая —\nблок (в новом бою), средняя — метка союзникам.\nСкорость указателя — та же, что во всей системе."
 
 

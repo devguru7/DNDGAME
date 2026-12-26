@@ -11,6 +11,8 @@ const ROCK := Color(0.27, 0.29, 0.31)
 const FLAME := Color(1.0, 0.72, 0.36)
 const CLOTH := Color(0.16, 0.34, 0.52)
 
+var lamps: Array[OmniLight3D] = [] # that shine: the flat picture has its light where these are, see view2d/torches2d.gd
+
 var _plain := SurfaceTool.new()
 var _glowing := SurfaceTool.new()
 var _random := RandomNumberGenerator.new()
@@ -101,6 +103,7 @@ func _lamp(at: Vector3, color := FLAME, reach := 7.0, energy := 1.1) -> void:
 		light.shadow_enabled = false
 		light.position = at
 		add_child(light)
+		lamps.append(light)
 
 
 func _yard() -> void:

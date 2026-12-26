@@ -8,6 +8,8 @@ const C := preload("res://core/config.gd")
 const Arms := preload("res://core/arms.gd")
 const World := preload("res://view2d/world2d.gd")
 const Gesture := preload("res://view2d/gesture2d.gd")
+const Struck := preload("res://view2d/struck2d.gd")
+const WHITE := preload("res://view2d/white2d.gdshader")
 
 const INK := Color("14121c")
 const PALE := Color("f0ece0")
@@ -53,6 +55,7 @@ const HAND := 5.0 # pixels from the middle to the handle of a weapon
 const CHEST := 10.0 # pixels from the feet to the hands in a picture
 const MIDDLE := Vector2(0.5, 0.5) # of the pixel the body stands at: everything is drawn around it
 
+static var _white: ShaderMaterial # one for all
 static var _found: Dictionary = {} # "heroes/fighter" -> its picture or null
 
 var body: Node3D # actor2d.gd
@@ -60,6 +63,7 @@ var art: Texture2D
 var top := 0.0 # pixels from the spot up to where the name begins
 
 var gesture := Gesture.new()
+var struck := Struck.new() # it is drawn aside of its place for a moment: nothing below goes by that
 var _weapon: Texture2D
 var _was: Array = [] # what is drawn now
 var _left := false # a picture looks right by itself
@@ -82,6 +86,9 @@ func _init(owner_body: Node3D) -> void:
 		if part[1].is_valid():
 			part[0].draw.connect(part[1])
 	_blade.centered = false
+	if _white == null:
+		_white = ShaderMaterial.new()
+		_white.shader = WHITE
 	gesture.z_index = 1 # over whoever stands beside
 	add_child(gesture)
 
@@ -160,10 +167,13 @@ func is_over(other: Node2D) -> bool:
 func _process(delta: float) -> void:
 	visible = body.is_visible_in_tree() and not body.data.is_empty()
 	if not visible:
+		struck.clear()
 		return
 	var down: bool = body.is_down()
 	var up: float = roundf(body.above() * RAISE)
-	position = World.whole(World.spot(body.seen_at())) + Vector2(0, 1 if body.saddle > 0.0 else 0) # the rider is in front of the steed
+	var place := World.whole(World.spot(body.seen_at()))
+	position = place + Vector2(0, 1 if body.saddle > 0.0 else 0) # the rider is in front of the steed
+	struck.step(delta, place, not body.own and body.saddle <= 0.0 and body.data.get("rider", 0) == 0) # the two of a pair keep together
 	z_index = -1 if down else 0
 	_sunk = move_toward(_sunk, 0.3 if body.data.get("falling", false) else 1.0, delta * 1.5)
 	var yaw: float = body.seen_yaw()
@@ -171,7 +181,7 @@ func _process(delta: float) -> void:
 		_left = sin(yaw) > 0.0
 	var size: float = body.shrunk * _sunk
 	for part: Node2D in [_shape, _gaze, _blade]:
-		part.position = Vector2(0, -up)
+		part.position = struck.aside - Vector2(0, up)
 		part.scale = Vector2.ONE * size
 		part.modulate.a = 1.0 - maxf(body.ghostly, FAINT if body.is_faint() else 0.0)
 	_shape.rotation = -PI / 2 if down else 0.0
@@ -180,6 +190,8 @@ func _process(delta: float) -> void:
 	gesture.modulate.a = _gaze.modulate.a
 	_gaze.visible = not down
 	_gaze.rotation = -yaw - PI / 2
+	_shape.material = _white if struck.white else null
+	_shade.position = struck.aside
 	_shade.scale = Vector2.ONE * size
 	_shade.modulate.a = _shape.modulate.a
 	_arm(yaw, down)

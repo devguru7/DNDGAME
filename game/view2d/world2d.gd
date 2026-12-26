@@ -29,7 +29,8 @@ func _init() -> void:
 	add_child(_picture)
 	var empty := ColorRect.new()
 	empty.color = EMPTY
-	empty.size = PICTURE
+	empty.position = -PICTURE # and beside the picture too: it shakes
+	empty.size = PICTURE * 3
 	_picture.add_child(empty)
 	_picture.add_child(ground)
 	bodies.y_sort_enabled = true
@@ -77,6 +78,12 @@ func _fit() -> void:
 func centre_on(at: Vector3, aside := Vector2.ZERO) -> void:
 	ground.position = Vector2(PICTURE / 2) - whole(spot(at)) - whole(aside)
 	_place_words()
+
+
+## Moves the picture aside by these whole pixels, and nothing else: the names, and where a thing is and what is under the pointer, stay with
+## the place in the world.
+func shake(by: Vector2) -> void:
+	_picture.canvas_transform = Transform2D(0.0, by)
 
 
 func _place_words() -> void:
