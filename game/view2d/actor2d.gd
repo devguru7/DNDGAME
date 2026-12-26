@@ -1,8 +1,10 @@
 extends "res://view/body.gd"
 ## A body in the flat picture. It goes and answers like the carved figure of view/figure.gd, for both inherit view/body.gd; there is
 ## nothing to see at the place itself. What is seen is token2d.gd in the world and nameplate2d.gd over it: they belong to this body,
-## look at it every frame and go when it goes. The gestures (blows, spells, blocks) are not shown yet: docs/2d/TASKS_2D.md, П4 and П7.
+## look at it every frame and go when it goes. Blows and blocks are drawn by gesture2d.gd; the gestures of spells are not shown yet: docs/2d/TASKS_2D.md, П7.
 
+const Arms := preload("res://core/arms.gd")
+const Reach := preload("res://core/reach.gd")
 const World := preload("res://view2d/world2d.gd")
 const Token := preload("res://view2d/token2d.gd")
 const Nameplate := preload("res://view2d/nameplate2d.gd")
@@ -66,3 +68,63 @@ func seen_yaw() -> float:
 ## Metres between the feet and the floor.
 func above() -> float:
 	return 0.0 if is_down() else maxf(0.0, lift + hop + saddle + seen_at().y - global_position.y)
+
+
+# --- gestures ------------------------------------------------------------------------------------
+
+func swing(move := "", stroke := "") -> void:
+	for echo in echoes:
+		echo.swing(move, stroke)
+	var arm := _arm(move, stroke)
+	if arm != Vector2.ZERO:
+		token.gesture.swing(arm.x, arm.y, stroke)
+	else:
+		token.gesture.raised = 0.0
+
+
+## One's own has begun on the press, and only now it is known what is in it.
+func smite(_what: String, stroke := "") -> void:
+	if token.gesture.swinging <= 0.0:
+		swing("", stroke)
+	token.gesture.color = token.gesture.LIGHT
+
+
+func windup(seconds: float) -> void:
+	var arm := _arm("", "")
+	if arm != Vector2.ZERO:
+		token.gesture.rise(arm.x, arm.y, seconds)
+
+
+func keep_up(seconds: float) -> void:
+	if token.gesture.raised > 0.0:
+		token.gesture.raised = maxf(token.gesture.raised, seconds)
+
+
+func block() -> void:
+	token.gesture.guard()
+
+
+func defend() -> void:
+	token.gesture.guard()
+
+
+func met(how: String, from: Vector3) -> void:
+	token.gesture.met(how, from)
+
+
+## Of a blow at arm's length: how many metres the blade gets and how many degrees to each side; ZERO when this is a shot or a spell. move, stroke:
+## as for swing().
+func _arm(move: String, stroke: String) -> Vector2:
+	if C.MONSTERS.has(kind):
+		var blow: Dictionary = C.MONSTERS[kind]["moves"]["attack"]
+		return Vector2.ZERO if blow.has("stand") else Vector2(blow["length"], blow["angle"] / 2.0)
+	var shoots: bool = move in ["shoot", "beam", "ray"]
+	if stroke == "" and form == "" and C.HEROES.has(kind) and not shoots:
+		match kind:
+			"ranger": # only a blade has a name
+				shoots = move == ""
+			"priest": # the mace is out for whoever walks away
+				shoots = data.get("react", "") != "on"
+			_:
+				shoots = Arms.ALL.get(Arms.left(kind, data.get("weapon", "")), {"far": 0.0}).has("far")
+	return Vector2.ZERO if shoots else Vector2(C.REACH, Reach.ARC)

@@ -69,6 +69,7 @@ const Actor2d := preload("res://view2d/actor2d.gd")
 const Pointer := preload("res://view2d/pointer2d.gd")
 const Far := preload("res://view2d/far2d.gd")
 const Pings := preload("res://view2d/pings2d.gd")
+const Blow := preload("res://view2d/blow2d.gd")
 
 const PAWS := "Лапами не справиться: %s — вернуть свой облик"
 ## Why a hero eludes without having been told to, see sim/shelter.gd.
@@ -154,10 +155,11 @@ var _chatting := false
 var _shake := 0.0
 var _floats := Floats.new()
 var _tools_at := Vector3.INF
-var world2d: Flat # only when `in_2d`, and so are these four
+var world2d: Flat # only when `in_2d`, and so are these five
 var pointer: Pointer
 var far: Far
 var pings: Pings
+var blow: Blow
 var _follower: FlatCamera
 var _steers := false # see _has_mouse()
 var _led := false # the same as it was told to the pointer, only in the flat picture
@@ -181,6 +183,8 @@ func setup(main_node: Node, client_node: Node, host_info: Dictionary) -> void:
 		world2d.add_child(far)
 		pings = Pings.new(self)
 		world2d.add_child(pings)
+		blow = Blow.new(self)
+		world2d.add_child(blow)
 	_build_world()
 	add_child(_sfx)
 	_hud.flat = in_2d
@@ -712,6 +716,8 @@ func _on_event(event: Dictionary) -> void:
 			else:
 				_sfx.play("swing" if _verdict(data)[0] == "мимо" else "block")
 			var word := _verdict(data)
+			if figures.has(target):
+				figures[target].met("hit" if data["hit"] else "miss" if word[0] == "мимо" else "armor", figures[actor if figures.has(actor) else target].position)
 			if word[0] != "":
 				_float_text(target, word[0], word[1], spot + Vector3(0, 0.6, 0), word[2])
 		"whiff":
@@ -730,6 +736,7 @@ func _on_event(event: Dictionary) -> void:
 				_float_text(actor, "БЛОК", Color(0.45, 0.95, 0.6), Vector3.ZERO, 84)
 				if figures.has(actor):
 					figures[actor].block()
+					figures[actor].met("block", figures[data["source"] if figures.has(data["source"]) else actor].position)
 				if figures.has(data["source"]):
 					figures[data["source"]].flinch()
 				_sfx.play("block")
@@ -2427,6 +2434,8 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 	_hud.answer_bar.follow(self)
 	if world2d != null and figures.has(_my_id()):
 		_hud.stand_by(to_screen(figures[_my_id()].position))
+	if blow != null:
+		blow.follow(_aim if sights and phase == "running" and not _shown.has("shot") else {}, _aiming.chased() if _hud.answer_bar.visible else {})
 	var outcome := ""
 	if phase == "ended":
 		outcome = _epilogue(snap)

@@ -346,6 +346,23 @@ func _pointed(me: Node, foe: Node) -> Dictionary:
 	return _passes(me, foe.position, view._tome._body(foe), int(C.MONSTERS[foe.kind]["dex_save"]), _forgiven(foe.data["id"]))
 
 
+## How many degrees to each side of the look the arm gets to, when the left button would now be a blow at arm's length; 0.0 when it shoots or
+## speaks. aim: from look().
+func arm(aim: Dictionary) -> float:
+	var me: Dictionary = view._my_state()
+	if aim.has("shot") or me.is_empty():
+		return 0.0
+	if me["form"] != "":
+		return Reach.ARC
+	if me["kind"] == "druid": # see _by_hand
+		return Reach.AROUND if view.figures.has(aim["target"]) and _by_hand(view.figures[view._my_id()], view.figures[aim["target"]]) else 0.0
+	if aim.has("at"):
+		return Reach.ARC
+	if me["kind"] == "ranger":
+		return Reach.ARC if not new_way() and at_blades(me, wish(aim)) else 0.0
+	return 0.0 if Arms.ALL[Arms.left(me["kind"], me["weapon"])].has("far") else Reach.ARC
+
+
 ## What the server forgives to a blow of the left button at this foe or thing, [] for whom the hero does not see. id: as in
 ## the snapshot, see Hand.foretells.
 func _forgiven(id: Variant) -> Array:

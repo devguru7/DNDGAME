@@ -50,9 +50,22 @@ func _process(_delta: float) -> void:
 		queue_redraw()
 
 
+## Where the letters are, in the units of the node this one is in.
+func box() -> Rect2:
+	var wide := 0.0
+	for row: Array in rows:
+		wide = maxf(wide, ThemeDB.fallback_font.get_string_size(row[0], HORIZONTAL_ALIGNMENT_LEFT, -1, _letters()).x)
+	var tall := _letters() * LINE * rows.size()
+	return Rect2(position - Vector2(wide / 2, tall), Vector2(wide, tall))
+
+
+func _letters() -> int:
+	return PET_SIZE if Body.Pets.is_pet(body.kind) and body.kind != "hound" else SIZE
+
+
 func _draw() -> void:
 	var font := ThemeDB.fallback_font
-	var size := PET_SIZE if Body.Pets.is_pet(body.kind) and body.kind != "hound" else SIZE
+	var size := _letters()
 	var up := -font.get_descent(size)
 	if _will >= 0:
 		for i in HandRules.BOSS_WILL:

@@ -322,6 +322,11 @@ func flinch() -> void:
 	pass
 
 
+## What has come of a blow at this body: "hit", "miss", "armor" or "block"; from: where it came from.
+func met(_how: String, _from: Vector3) -> void:
+	pass
+
+
 func windup(_seconds: float) -> void:
 	pass
 

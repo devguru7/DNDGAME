@@ -7,6 +7,7 @@ const Body := preload("res://view/body.gd")
 const C := preload("res://core/config.gd")
 const Arms := preload("res://core/arms.gd")
 const World := preload("res://view2d/world2d.gd")
+const Gesture := preload("res://view2d/gesture2d.gd")
 
 const INK := Color("14121c")
 const PALE := Color("f0ece0")
@@ -58,6 +59,7 @@ var body: Node3D # actor2d.gd
 var art: Texture2D
 var top := 0.0 # pixels from the spot up to where the name begins
 
+var gesture := Gesture.new()
 var _weapon: Texture2D
 var _was: Array = [] # what is drawn now
 var _left := false # a picture looks right by itself
@@ -80,6 +82,8 @@ func _init(owner_body: Node3D) -> void:
 		if part[1].is_valid():
 			part[0].draw.connect(part[1])
 	_blade.centered = false
+	gesture.z_index = 1 # over whoever stands beside
+	add_child(gesture)
 
 
 ## A picture that docs/2d/ART.md names, or null: the game does without.
@@ -114,6 +118,14 @@ func part(at: Vector2) -> Vector2:
 	if _upright():
 		return Vector2(clampf((at.x - middle().x) / World.METRE, -body.radius, body.radius), 0)
 	return (at - middle()).normalized() * _share(at) * body.radius
+
+
+## How far from the middle, in pixels of the picture, a place is drawn that is so many metres aside of it: the other way about. Within the
+## body as part() has it, past its ring as the floor is.
+func drawn(metres: float) -> float:
+	var on_body: float = metres / body.radius * _radius() * _size()
+	var rim := (_radius() + RING) * _size()
+	return metres * World.METRE if _upright() else on_body if on_body <= rim else maxf(rim, metres * World.METRE)
 
 
 ## From the middle to the edge, 1.0 at the edge of the disc or the square.
@@ -154,6 +166,8 @@ func _process(delta: float) -> void:
 		part.modulate.a = 1.0 - maxf(body.ghostly, FAINT if body.is_faint() else 0.0)
 	_shape.rotation = -PI / 2 if down else 0.0
 	_gaze.position += MIDDLE
+	gesture.position = _gaze.position
+	gesture.modulate.a = _gaze.modulate.a
 	_gaze.visible = not down
 	_gaze.rotation = -yaw - PI / 2
 	_shade.scale = Vector2.ONE * size
