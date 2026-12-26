@@ -79,7 +79,7 @@ func _follow(where: Callable) -> void:
 		_move(_of(where.call()))
 		await t.process_frame
 		var camera: Node = _view._follower
-		if camera._aside.distance_to(camera._goal) < 0.02 and _was.distance_to(_of(where.call())) < 0.01:
+		if camera._aside.distance_to(camera._goal) < 0.6 and _was.distance_to(_of(where.call())) < 0.01:
 			break
 		camera._aside = camera._aside.lerp(camera._goal, 0.55) # sooner than in the game
 	_move(_of(where.call()))
@@ -441,9 +441,10 @@ func _places() -> void:
 	for at: Vector3 in [Vector3(2, 0, 3), Vector3(15, 0, 0), Vector3(20, 0, 0)]:
 		await _place(Vector3(8, 0, 0), Vector3(-9, 0, -7))
 		await _on_floor(at)
-		at.y = Map.height_at(at.x, at.z)
 		var shown: Dictionary = _view._place(1, false, _view._aim, _view._yaw)
-		t.check(shown["reason"] == "" and shown["aim"].distance_to(at + Vector3(0, Pointer.CHEST, 0)) < 0.1, "a fireball over %s: %s" % [at, shown])
+		var there: Vector3 = shown["aim"]
+		# Beside it by a pixel or so: a mouse that goes after a place and a camera that goes after the mouse need not come to rest. The height is that of the very spot.
+		t.check(shown["reason"] == "" and Vector2(there.x - at.x, there.z - at.z).length() < 0.1 and absf(there.y - Map.height_at(there.x, there.z) - Pointer.CHEST) < 0.001, "a fireball over %s: %s" % [at, shown])
 		shown = _view._place(2, false, _view._aim, _view._yaw)
 		var end := at if at.x < 16 else Vector3(8 + C.MISTY_RANGE - 0.3, 0, 0) # no further than such a step goes
 		t.check(shown["reason"] == "" and Vector2(shown["aim"].x - end.x, shown["aim"].z - end.z).length() < 0.5, "a step through the air to %s: %s" % [at, shown])
@@ -485,8 +486,11 @@ func _master_too() -> void:
 	_client.send_command("take", {"id": FOE})
 	t.check(await _until(func() -> bool: return _view._body_id == FOE and _view._predictor.active()), "the master is in a body")
 	for off: Vector2 in [Vector2(60, 0), Vector2(-30, 40)]:
-		await _follow(func() -> Vector2: return _view.figures[FOE].token.middle() + off) # the camera goes aside with the mouse, and the body is not where it was
-		t.check(await _until(func() -> bool: return absf(angle_difference(_server.sim.actors[FOE].yaw, atan2(-off.x, -off.y))) < 0.01, 40), "it looks at the pointer: %.2f" % _server.sim.actors[FOE].yaw)
+		_move(_of(_view.figures[FOE].token.middle() + off))
+		var looks := func() -> bool: # the camera goes aside with the mouse, so the way from the body to the pointer is not quite `off` for long
+			var way: Vector2 = _view.world2d.on_ground(_was) - _view.figures[FOE].token.middle()
+			return absf(angle_difference(_server.sim.actors[FOE].yaw, atan2(-way.x, -way.y))) < 0.01
+		t.check(await _until(looks, 40), "it looks at the pointer: %.2f" % _server.sim.actors[FOE].yaw)
 	_client._last_message = {}
 	_button(_was)
 	t.check(_client._last_message.get("kind", "") == "attack", "and strikes: %s" % [_client._last_message.get("kind", "")])

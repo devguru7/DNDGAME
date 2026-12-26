@@ -7,24 +7,34 @@ extends SceneTree
 
 ## Loaded at run time: a script that does not compile must fail the run, not hang it.
 ## Each line is a process: starting the engine and reading the game takes two seconds of a core, as long as many a suite
-## lasts, so the shorter ones go several together, nearly all of those with a window apart from the rest. From the quickest line to the
+## lasts, so the shorter ones go several together, up to eighty seconds of them. From the quickest line to the
 ## slowest by the last full run, which starts them from the end: a long one begun late would keep the whole run waiting.
 ## The run prints the seconds of each suite. test_view_past aims at runners on a slow line and is not for the rush of the start: it goes last.
 const SUITES := [
-	"test_feel2d,test_breath,test_grimoire,test_heroes,test_reach,test_kin,test_sim,test_targets,test_unaimed,test_senses,test_pets,test_reactions,test_stocks,test_tempo",
-	"test_net,test_inputs,test_lag,test_bard,test_leap,test_warlock,test_ranger,test_finale,test_monk,test_paladin,test_moves",
-	"test_regressions,test_round,test_zone,test_backing,test_save,test_stance,test_arms,test_conditions,test_wonders,test_their_arrows",
-	"test_mission,test_situations,test_turns,test_harpoon,test_chase,test_barbarian,test_rest,test_block,test_roll,test_sorcerer,test_quiver,test_shots,test_blows,test_foes",
-	"test_processes,test_shelter,test_answers,test_hand,test_flight,test_past,test_will,test_gear,test_footing,test_combat,test_mail,test_threats",
-	"test_view_lag,test_view,test_view_chase,test_druid,test_ground2d",
-	"test_view_beast,test_view_more,test_panels2d,test_view_shelter,test_abilities",
-	"test_practice_more,test_blow2d,test_view_gear,test_guise,test_looks",
-	"test_practice,test_everybody2d,test_view_pets,test_view_stance,test_view_past",
-	"test_view_charms_more,test_pointer2d,test_view_grimoire,test_view_keyed,test_controls",
-	"test_shot2d,test_view_lists,test_gifts,test_window,test_quick",
-	"test_view_charms,test_view_flight,test_view_roll,test_keyed,test_view_wonders",
-	"test_voice,test_walk2d,test_view_deeds,test_view_answers,test_view_block",
-	"test_view_hand,test_dangers2d,test_camera2d,test_view2d,test_actor2d",
+	"test_view_past",
+	"test_gear,test_footing,test_paladin,test_reactions,test_monk,test_conditions,test_combat,test_quiver,test_ground2d,test_their_arrows,test_moves",
+	"test_view_pets,test_breath,test_situations,test_keyed,test_answers,test_view_stance",
+	"test_heroes,test_flight,test_rest,test_save,test_zone,test_past,test_backing,test_will,test_targets,test_warlock,test_unaimed,test_round,test_controls,test_quick,test_block,test_senses,test_arms,test_ranger,test_sorcerer",
+	"test_view,test_everybody2d,test_view_grimoire",
+	"test_view_lists,test_mission",
+	"test_shelter,test_reach,test_grimoire,test_guise,test_view_answers,test_bard,test_view2d,test_finale",
+	"test_view_chase,test_feel2d,test_window,test_view_shelter,test_mail",
+	"test_view_lag,test_view_keyed,test_shots",
+	"test_processes,test_view_gear",
+	"test_view_charms_more,test_inputs,test_wonders",
+	"test_dangers2d,test_walk2d,test_blows",
+	"test_regressions,test_camera2d,test_lag,test_tempo",
+	"test_view_charms,test_turns,test_roll",
+	"test_view_beast,test_druid,test_stocks,test_foes",
+	"test_practice_more,test_view_deeds,test_threats",
+	"test_view_hand,test_view_roll",
+	"test_shot2d,test_panels2d,test_pets",
+	"test_practice,test_gifts,test_hand",
+	"test_pointer2d,test_view_flight",
+	"test_blow2d,test_view_more,test_abilities",
+	"test_looks,test_view_wonders,test_harpoon,test_leap,test_view_block,test_barbarian,test_actor2d,test_kin,test_sim,test_chase,test_stance",
+	"test_net",
+	"test_voice",
 ]
 
 ## Said to such a process: the game itself is compiled by the one that started it.
@@ -127,7 +137,7 @@ func _apart(paths: Array[String]) -> bool:
 		waiting.append(together.split(","))
 	waiting.reverse() # the longest are at the end of the list
 	var running := {} # process -> [suites, log file]
-	var seats := clampi(OS.get_processor_count() * 3 + 2, 4, 14) # they mostly wait: a third of a core each
+	var seats := clampi(OS.get_processor_count() * 5 / 2, 4, 10) # they mostly wait; with more of them at once the windows of the game starve, and whatever counts frames fails
 	var line := RegEx.create_from_string("PART (\\S+) checks=(\\d+) failures=(\\d+) script_errors=(\\d+) groups=(\\d+) seconds=(\\S+)")
 	var complaint := RegEx.create_from_string("(?m)^(SCRIPT ERROR|ERROR|Parse Error):.*$")
 	while not waiting.is_empty() or not running.is_empty() or not paths.is_empty():

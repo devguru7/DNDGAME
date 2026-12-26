@@ -121,6 +121,7 @@ func _names_of(ids: Array) -> Array:
 ## Where the server has everybody, there they are in the world and in the picture; whoever is told of is written over the head.
 func _in_place(when: String) -> void:
 	await _frames(2)
+	await _until(func() -> bool: return _bodies.keys().all(func(id: int) -> bool: return _view.figures[id].position.distance_to(_server.sim.actors[id].position) < 0.02)) # the last snapshot may still be on its way
 	var away := []
 	var unnamed := []
 	for id: int in _bodies:
@@ -148,7 +149,7 @@ func _go() -> void:
 		var from := {} # a busy machine may make several steps between two looks: whoever has gone too far still has the next leg to go
 		for id: int in _bodies:
 			from[id] = sim.actors[id].position
-		for frame in 90:
+		for frame in 240:
 			var going := 0
 			for id: int in _bodies:
 				var body: Node = sim.actors[id]

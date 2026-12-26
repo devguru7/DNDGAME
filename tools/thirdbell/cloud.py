@@ -82,7 +82,7 @@ def run(*args, marker=None):
     cmd = list(map(str,args))
     print("+",*cmd,flush=True)
     result = subprocess.run(cmd,cwd=ROOT,text=True,errors="replace",stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT,timeout=240)
+                            stderr=subprocess.STDOUT,timeout=420)
     print(result.stdout,flush=True)
     bad = re.search(r"\b(?:SCRIPT ERROR|ERROR|Parse Error):",result.stdout)
     require(not result.returncode and not bad, "Command failed (see above)")

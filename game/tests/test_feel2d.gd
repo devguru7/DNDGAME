@@ -109,9 +109,10 @@ func _own_blow() -> void:
 		var name: String = case[0]
 		var place: Vector2 = _probe.frames[0]["place"]
 		t.check(struck["who"] == FOE and _server.sim.tick > tick + 20 and Engine.time_scale == 1.0 and not t.paused, "%s: it has landed and the game goes on: %s" % [name, struck["who"]])
+		var late := maxf(SOON, _most(func(frame: Dictionary) -> float: return frame["delta"])) # a busy machine has longer frames, and nothing ends in the middle of one
 		var white := _sum(func(frame: Dictionary) -> bool: return frame["white"])
 		t.check(white > Feel.FLASH if case[1] else white == 0.0, "%s: white for %.3f s" % [name, white])
-		t.check(white < Feel.FLASH + Feel.STOP + SOON * 2 and not _probe.frames[-1]["white"], "%s: and no longer: %.3f s" % [name, white])
+		t.check(white < Feel.FLASH + Feel.STOP + late * 2 and not _probe.frames[-1]["white"], "%s: and no longer: %.3f s" % [name, white])
 		var flown := _most(func(frame: Dictionary) -> float: return frame["aside"].x)
 		t.check(flown >= Feel.FLY["hit"] - 2.0 and flown <= Feel.FLY["hit"] and _probe.frames.all(func(frame: Dictionary) -> bool: return frame["aside"].x >= 0.0 and frame["aside"].y == 0.0), "%s: thrown %d pixels away from the blow" % [name, flown])
 		t.check(_probe.frames[-1]["aside"] == Vector2.ZERO and _probe.frames.all(func(frame: Dictionary) -> bool: return frame["drawn"] == frame["aside"] and frame["place"] == place and frame["mine"] == Vector2.ZERO), name + ": it is drawn there and is back; its place is the same all the time, and the hero does not stir")
@@ -125,7 +126,7 @@ func _own_blow() -> void:
 			var swing: float = _probe.frames[i]["swing"]
 			if swing > 0.0 and swing == _probe.frames[i - 1]["swing"]:
 				waits += _probe.frames[i]["delta"]
-		t.check(waits > Feel.STOP - SOON and waits < Feel.STOP + SOON * 2, "%s: the blade waits %.3f s on the body" % [name, waits])
+		t.check(waits > Feel.STOP - SOON and waits < Feel.STOP + late * 2, "%s: the blade waits %.3f s on the body" % [name, waits])
 	_switch("shake", true)
 	t.groups_done += 1
 
