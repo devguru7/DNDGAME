@@ -79,7 +79,7 @@ func _follow(where: Callable) -> void:
 		_move(_of(where.call()))
 		await t.process_frame
 		var camera: Node = _view._follower
-		if camera._aside.distance_to(camera._goal) < 0.6 and _was.distance_to(_of(where.call())) < 0.01:
+		if camera._aside.distance_to(camera._goal) < 0.02 and _was.distance_to(_of(where.call())) < 0.01:
 			break
 		camera._aside = camera._aside.lerp(camera._goal, 0.55) # sooner than in the game
 	_move(_of(where.call()))
@@ -485,7 +485,7 @@ func _master_too() -> void:
 	_client.send_command("take", {"id": FOE})
 	t.check(await _until(func() -> bool: return _view._body_id == FOE and _view._predictor.active()), "the master is in a body")
 	for off: Vector2 in [Vector2(60, 0), Vector2(-30, 40)]:
-		_move(_of(_view.figures[FOE].token.middle() + off))
+		await _follow(func() -> Vector2: return _view.figures[FOE].token.middle() + off) # the camera goes aside with the mouse, and the body is not where it was
 		t.check(await _until(func() -> bool: return absf(angle_difference(_server.sim.actors[FOE].yaw, atan2(-off.x, -off.y))) < 0.01, 40), "it looks at the pointer: %.2f" % _server.sim.actors[FOE].yaw)
 	_client._last_message = {}
 	_button(_was)
