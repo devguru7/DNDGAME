@@ -197,7 +197,10 @@ func practice(cls: String, look: String, origin := "", guise := "") -> void:
 	var port := 0
 	for attempt in 20: # any free port: nobody else joins
 		port = 41000 + randi() % 20000
-		if server.start(port, tokens) == OK:
+		var probe := PacketPeerUDP.new() # asks quietly: the engine calls a port that is taken an error
+		var free_now := probe.bind(port) == OK
+		probe.close()
+		if free_now and server.start(port, tokens) == OK:
 			break
 		port = 0
 	if port == 0:

@@ -144,12 +144,15 @@ func _go() -> void:
 	for id: int in _bodies:
 		was[id] = sim.actors[id].position
 		ways[id] = {}
-	for leg in range(1, LEGS + 1):
+	for leg in LEGS:
+		var from := {} # a busy machine may make several steps between two looks: whoever has gone too far still has the next leg to go
+		for id: int in _bodies:
+			from[id] = sim.actors[id].position
 		for frame in 90:
 			var going := 0
 			for id: int in _bodies:
 				var body: Node = sim.actors[id]
-				var on: bool = id != _client.seat and body.position.x - was[id].x < STEP * leg / LEGS # the player's own goes by the keys: П3.1
+				var on: bool = id != _client.seat and body.position.x - from[id].x < STEP / LEGS # the player's own goes by the keys: test_walk2d.gd
 				body.wish = Vector3(1, 0, 0) if on else Vector3.ZERO
 				body.input_until = sim.tick + 10
 				body.yaw = -PI / 2

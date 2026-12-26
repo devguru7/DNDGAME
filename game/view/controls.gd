@@ -198,13 +198,14 @@ func _down(action: String) -> float:
 	return float(Input.is_physical_key_pressed(Settings.key(action)))
 
 
-## Where the keys lead over the floor: the hero, or the look of a master without a body.
+## Where the keys lead over the floor: the hero, or the look of a master without a body. In 3D ahead is where the look goes; in the
+## flat picture up is up, wherever the hero looks.
 func move_vector() -> Vector2:
 	if view._typing():
 		return Vector2.ZERO
 	var side := _down("right") - _down("left")
 	var ahead := _down("forward") - _down("back")
-	var yaw: float = view._yaw if view._controls_body() else view._gm_yaw
+	var yaw: float = 0.0 if view.world2d != null else view._yaw if view._controls_body() else view._gm_yaw
 	var move := Vector2(cos(yaw), -sin(yaw)) * side + Vector2(-sin(yaw), -cos(yaw)) * ahead
 	return move.limit_length(1.0)
 
@@ -463,8 +464,8 @@ func dodge() -> void:
 			view._hud.breath_bar.press(tick)
 	else:
 		view.client.send_command("dodge", {"dir": move})
-	if view._predictor.active() and ready:
-		var direction := Vector3(move.x, 0, move.y).normalized() if move.length() > 0.1 else Vector3(sin(view._yaw), 0, cos(view._yaw))
+	if view._predictor.active() and ready: # with no key a step back from where the hero looks: on the server that is the yaw of the last step sent, or the one a wind-up holds
+		var direction: Vector3 = Vector3(move.x, 0, move.y).normalized() if move.length() > 0.1 else -view._predictor.body.forward()
 		view._predictor.start_dodge(view.client.next_input(), direction)
 
 

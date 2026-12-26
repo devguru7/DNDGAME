@@ -526,7 +526,8 @@ func _feed_inputs() -> void:
 		if seat == GM_SEAT and sim.gm_body == 0:
 			record["inputs"].clear()
 			continue
-		var item: Array = record["inputs"].take()
+		var body: Node = sim.actors.get(actor)
+		var item: Array = record["inputs"].take(body != null and body.dodge_until > sim.tick)
 		if item.is_empty():
 			sim.idle(actor)
 			continue

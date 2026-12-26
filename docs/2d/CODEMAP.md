@@ -16,11 +16,11 @@
 | — снимок сервера, создание фигурок | `_on_snapshot()` (289), `Figure.new()` (309) |
 | — пинг через луч камеры | `_send_ping()` (1395) |
 | — ввод и камера | `_unhandled_input()` (1424), `_update_camera()` (2090) |
-| Ходьба с поворотом на камеру | `view/controls.gd`, `move_vector()` (202), мышь крутит `view._yaw` (156) |
+| Ходьба | `view/controls.gd`, `move_vector()`: в 3D от взгляда, в 2D от сторон картинки; мышь крутит `view._yaw` в `_mouse()`; проверка — `test_walk2d` |
 | Берут точку через 3D-камеру | `figure.gd`, `floats.gd`, `game_view.gd`, `hand_zone.gd`, `pets_view.gd`, `shot_zone.gd`, `wardrobe.gd` |
 | Карта | `core/map.gd`: `height_at`, `walkable`, `stone`; полы, стены, ступени и перила — `core/blocks.gd`, тела из них делает `sim/arena.gd` |
 | Карта в 2D | `view2d/ground2d.gd`: рисует `core/blocks.gd` один раз в картинку `Land`, первый ребёнок `world2d.ground` |
-| Шаги игрока на сервере | `net/inputs.gd` (`[номер, move, yaw, running]`), move в осях мира x/z |
+| Шаги игрока на сервере | `net/inputs.gd` (`[номер, move, yaw, running]`), move в осях мира x/z; залежавшиеся шаги выбрасывает `take()`: стоя скоро, на ходу позже, в перекате никогда |
 | Общее у 3D-фигурки и 2D | `view/body.gd`: поля, ход за снимками (`trail`), препятствие для своего шага, имя и состояние словами (`title`, `senses`), пустые жесты; от него `view/figure.gd` и `view2d/actor2d.gd`, создаёт `new_figure()` в `game_view.gd` |
 | Тело в 2D | `view2d/actor2d.gd`: `seen_at`, `seen_yaw`, `above`, `token`, `plate`; сам невидим |
 | Вид тела в 2D | `view2d/token2d.gd`: круг или картинка из `ART.md`, буквы и цвета (`LOOKS`), клин взгляда, тень, полоса здоровья; лежит в `world2d.bodies` |

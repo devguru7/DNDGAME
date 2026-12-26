@@ -53,50 +53,74 @@ func run(tree: SceneTree) -> void:
 	await _after_a_hitch()
 
 
-## The rule by itself: what lies over for long goes one by one, the last one much later; on a link that loses two in a hundred
-## one is kept, and hardly ever anything is thrown away.
+## The rule by itself: what lies over for long goes one by one, the last one much later and never on the walk; a step of whoever stands
+## goes sooner. On a link that loses two in a hundred one is kept, and hardly ever anything is thrown away.
 func _patience() -> void:
-	var inputs := Inputs.new()
-	var next := 0
-	for i in 9:
-		next += 1
-		inputs.add([next, Vector2.ZERO, 0.0, false])
-	t.check(inputs.size() == Inputs.LIMIT and inputs.before(next) == Inputs.LIMIT and inputs.before(next - 1) == Inputs.LIMIT - 1 and inputs.before(0) == 0, "so many are kept, the newest, and one can ask how many came before")
-	var left: Array = [] # after how many ticks fewer lie over
-	var last := 0
-	var most := 0
-	var fair := true
-	for tick in 400:
-		var item: Array = inputs.take()
-		fair = fair and item[0] > last and item[0] - last <= (Inputs.LIMIT + 2 if tick == 0 else 2)
-		last = item[0]
-		if tick == 0:
-			most = inputs.size()
-		elif inputs.size() < most:
-			most = inputs.size()
-			left.append(tick + 1)
-		next += 1
-		inputs.add([next, Vector2.ZERO, 0.0, false])
-	t.check(fair, "none twice, and no more than one is left out at once")
-	t.check(left == [Inputs.PATIENCE[3], Inputs.PATIENCE[3] + Inputs.PATIENCE[2], Inputs.PATIENCE[3] + Inputs.PATIENCE[2] + Inputs.PATIENCE[1]], "three, two and one go in their time: %s" % [left])
-	inputs.clear()
-	t.check(inputs.take().is_empty() and inputs.size() == 0, "nothing for a tick in which nothing came")
-	var random := RandomNumberGenerator.new()
-	random.seed = 5
-	next = 0
-	last = 0
-	var gaps := 0
-	var thrown := 0
-	for tick in 10 * 60 * C.TPS: # every datagram repeats the last three steps
-		next += 1
-		if random.randf() >= 0.02:
-			for number in range(maxi(last + 1, next - 2), next + 1):
-				inputs.add([number, Vector2.ZERO, 0.0, false])
-				last = number
-		var before := inputs.size()
-		gaps += int(inputs.take().is_empty())
-		thrown += int(before - inputs.size() == 2)
-	t.check(gaps <= 40 and thrown <= 40 and inputs.size() <= 2, "ten minutes with two losses in a hundred: %d ticks without a step, %d thrown away" % [gaps, thrown])
+	var walks: Array = Inputs.PATIENCE
+	var stands: Array = Inputs.STANDING
+	t.check(stands[3] < walks[3] and stands[2] < walks[2] and stands[1] < walks[1], "whoever stands loses nothing by it, so it is done sooner")
+	for move: Vector2 in [Vector2.RIGHT, Vector2.ZERO]:
+		var inputs := Inputs.new()
+		var next := 0
+		for i in 9:
+			next += 1
+			inputs.add([next, move, 0.0, false])
+		t.check(inputs.size() == Inputs.LIMIT and inputs.before(next) == Inputs.LIMIT and inputs.before(next - 1) == Inputs.LIMIT - 1 and inputs.before(0) == 0, "so many are kept, the newest, and one can ask how many came before")
+		var left: Array = [] # after how many ticks fewer lie over
+		var last := 0
+		var most := 0
+		var fair := true
+		for tick in 400:
+			var item: Array = inputs.take()
+			fair = fair and item[0] > last and item[0] - last <= (Inputs.LIMIT + 2 if tick == 0 else 2)
+			last = item[0]
+			if tick == 0:
+				most = inputs.size()
+			elif inputs.size() < most:
+				most = inputs.size()
+				left.append(tick + 1)
+			next += 1
+			inputs.add([next, move, 0.0, false])
+		t.check(fair, "%s: none twice, and no more than one is left out at once" % move)
+		if move == Vector2.ZERO:
+			t.check(left == [stands[3], stands[3] + stands[2], stands[3] + stands[2] + stands[1]], "three, two and one go in their time: %s" % [left])
+		else:
+			t.check(left == [walks[3], walks[3] + walks[2]], "three and two go in their time, the last one stays while the walk goes on: %s" % [left])
+			for tick in 3: # the last step of the walk, the first of the stand
+				t.check(inputs.take()[1] == (Vector2.ZERO if tick > 1 else move), "not a step of the walk is lost at its end")
+				next += 1
+				inputs.add([next, Vector2.ZERO, 0.0, false])
+			t.check(inputs.size() == 1, "and it goes as soon as he stands: %d" % inputs.size())
+			# One lies over again, and then a hitch leaves two more: they do not hide behind it.
+			for tick in 50:
+				next += 1
+				inputs.add([next, move, 0.0, false])
+				inputs.take()
+			t.check(inputs.size() == 1, "one lies over: %d" % inputs.size())
+			for tick in walks[3] + walks[2]:
+				for i in 3 if tick == 0 else 1:
+					next += 1
+					inputs.add([next, move, 0.0, false])
+				inputs.take()
+			t.check(inputs.size() == 1, "and soon it is one again: %d" % inputs.size())
+		inputs.clear()
+		t.check(inputs.take().is_empty() and inputs.size() == 0, "nothing for a tick in which nothing came")
+		var random := RandomNumberGenerator.new()
+		random.seed = 5
+		next = 0
+		last = 0
+		var gaps := 0
+		var thrown := 0
+		for tick in 10 * 60 * C.TPS: # every datagram repeats the last three steps
+			next += 1
+			if random.randf() >= 0.02:
+				for number in range(maxi(last + 1, next - 2), next + 1):
+					inputs.add([number, move, 0.0, false])
+					last = number
+			var before := inputs.size()
+			gaps += int(inputs.take().is_empty())
+			thrown += int(before - inputs.size() == 2)
+		t.check(gaps <= 40 and thrown <= 40 and inputs.size() <= 2, "%s: ten minutes with two losses in a hundred: %d ticks without a step, %d thrown away" % [move, gaps, thrown])
 	t.groups_done += 1
 
 
