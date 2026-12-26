@@ -71,7 +71,7 @@ func _still() -> void:
 	var land := _land.texture
 	await _frames(5)
 	t.check(_ground.get_child_count() == 2 and not _ground.is_processing() and _ground.get_script().get_script_method_list().all(func(one: Dictionary) -> bool: return one["name"] not in ["_draw", "_process", "_physics_process"]), "two pictures, and nobody draws them again")
-	t.check(_land.texture == land and _view.world2d.ground.get_children() == [_ground, _view.blow._floor, _view.world2d.bodies], "the same picture five frames later, and only the arc of a blow and the bodies are above it")
+	t.check(_land.texture == land and _view.world2d.ground.get_children() == [_ground, _view.blow._floor, _view.aimed._floor, _view.flights._floor, _view.world2d.bodies, _view.flights], "the same picture five frames later; above it only the arc of a blow, the way of a shot and what lies there, then the bodies and what flies")
 	var sea := _ground.get_child(0) as Sprite2D
 	var covers := Rect2(sea.position, sea.region_rect.size)
 	for x: float in [Map.BOUNDS_MIN.x, Map.BOUNDS_MAX.x]:

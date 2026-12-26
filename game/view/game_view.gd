@@ -63,6 +63,9 @@ const Stocks := preload("res://core/stocks.gd")
 const Sorcerer := preload("res://sim/sorcerer.gd") # only for the names of two spells
 const WEAVE := preload("res://view/weave.gdshader")
 const Flat := preload("res://view2d/world2d.gd")
+const Shot2d := preload("res://view2d/shot2d.gd")
+const Flights := preload("res://view2d/flights2d.gd")
+const Floats2d := preload("res://view2d/floats2d.gd")
 const FlatCamera := preload("res://view2d/camera2d.gd")
 const Ground := preload("res://view2d/ground2d.gd")
 const Actor2d := preload("res://view2d/actor2d.gd")
@@ -153,13 +156,15 @@ var _focus_wait := 0.0
 var _said := ["", 0] # the last spell cast by voice and when: a click on top of it is the same wish
 var _chatting := false
 var _shake := 0.0
-var _floats := Floats.new()
+var _floats: Floats
 var _tools_at := Vector3.INF
-var world2d: Flat # only when `in_2d`, and so are these five
+var world2d: Flat # only when `in_2d`, and so are these seven
 var pointer: Pointer
 var far: Far
 var pings: Pings
 var blow: Blow
+var aimed: Shot2d
+var flights: Flights
 var _follower: FlatCamera
 var _steers := false # see _has_mouse()
 var _led := false # the same as it was told to the pointer, only in the flat picture
@@ -185,6 +190,10 @@ func setup(main_node: Node, client_node: Node, host_info: Dictionary) -> void:
 		world2d.add_child(pings)
 		blow = Blow.new(self)
 		world2d.add_child(blow)
+		aimed = Shot2d.new(self)
+		world2d.add_child(aimed)
+		flights = Flights.new(self)
+	_floats = Floats2d.new(self) if in_2d else Floats.new()
 	_build_world()
 	add_child(_sfx)
 	_hud.flat = in_2d
@@ -624,6 +633,8 @@ func _jolt(at: Vector3, strength: float) -> void:
 func _on_event(event: Dictionary) -> void:
 	var data: Dictionary = event["data"]
 	var actor: int = data.get("actor", 0)
+	if flights != null:
+		flights.tell(event)
 	if _magic.on_event(event) or _abyss.on_event(event) or _blood.on_event(event) or _deeds.on_event(event) or _gear.on_event(event) or _tome.on_event(event) or _pets.on_event(event):
 		return
 	match event["kind"]:
@@ -2435,7 +2446,9 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 	if world2d != null and figures.has(_my_id()):
 		_hud.stand_by(to_screen(figures[_my_id()].position))
 	if blow != null:
-		blow.follow(_aim if sights and phase == "running" and not _shown.has("shot") else {}, _aiming.chased() if _hud.answer_bar.visible else {})
+		var flat_aim: Dictionary = _aim if sights and phase == "running" and not _shown.has("shot") else {}
+		blow.follow(flat_aim, _aiming.chased() if _hud.answer_bar.visible else {})
+		aimed.follow(shot if sights and phase == "running" else {}, flat_aim)
 	var outcome := ""
 	if phase == "ended":
 		outcome = _epilogue(snap)

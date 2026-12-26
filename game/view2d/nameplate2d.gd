@@ -36,6 +36,7 @@ func _process(_delta: float) -> void:
 	visible = _token.visible
 	if not visible:
 		return
+	modulate.a = 1.0 # rings2d.gd may make it faint again
 	position = _world.in_window(_token.position - Vector2(0, _token.top)).round()
 	var now: Array = []
 	var lines: PackedStringArray = body.title().split("\n", false)

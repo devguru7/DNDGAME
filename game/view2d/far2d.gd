@@ -4,12 +4,14 @@ extends Node2D
 ## units of the window, under the interface.
 
 const Arms := preload("res://core/arms.gd")
+const Rings := preload("res://view2d/rings2d.gd")
 const Token := preload("res://view2d/token2d.gd")
 
 const ROOM := {"left": 28.0, "top": 70.0, "right": 28.0, "bottom": 110.0} # of the window left to the interface
 const SIZE := 13.0 # from the middle of an arrow to its point
 const GRIP := 16.0 # how near the pointer is on it
 const LETTERS := 14
+const HEAP := Color("f0c850") # arrows to be picked up
 
 var view: Node
 ## Foe -> [where its arrow is in the window, which way it points, metres].
@@ -69,8 +71,29 @@ static func edge(within: Rect2, from: Vector2, to: Vector2) -> Vector2:
 
 
 func _draw() -> void:
+	_draw_called()
+	var clean: String = view.aimed.path.get("clean", "")
 	for id: int in marks:
+		if clean != "" and view.shot_now().get("by") is int and view.shot_now()["by"] == id: # his circles are past the edge too
+			draw_arc(marks[id][0], GRIP + 3.0, 0.0, TAU, 40, Token.INK, 5.0, true)
+			draw_arc(marks[id][0], GRIP + 3.0, 0.0, TAU, 40, Rings.COLORS[clean], 3.0, true)
 		arrow(self, marks[id][0], marks[id][1], Token.FOE, "%d м" % roundi(marks[id][2]))
+
+
+## The nearest arrows to pick up, while the quiver is nearly empty.
+func _draw_called() -> void:
+	var heap: Dictionary = view._gear.called
+	var me: Node3D = view.figures.get(view._my_id())
+	if heap.is_empty() or me == null:
+		return
+	var window := get_viewport_rect()
+	var to: Vector2 = view.to_screen(heap["at"])
+	var text := "%s · %d м" % [view._gear._named(heap), ceili(me.position.distance_to(heap["at"]))]
+	if window.has_point(to):
+		words(self, to + Vector2(0, 28), text, HEAP)
+	elif room(window).has_point(view.to_screen(me.position)):
+		var from: Vector2 = view.to_screen(me.position)
+		arrow(self, edge(room(window), from, to), (to - from).normalized(), HEAP, text)
 
 
 ## An arrow there that points this way, and the words behind it.

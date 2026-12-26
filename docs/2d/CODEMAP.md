@@ -28,6 +28,9 @@
 | Тело в 2D | `view2d/actor2d.gd`: `seen_at`, `seen_yaw`, `above`, `token`, `plate`; сам невидим |
 | Вид тела в 2D | `view2d/token2d.gd`: круг или картинка из `ART.md`, буквы и цвета (`LOOKS`), клин взгляда, тень, полоса здоровья; лежит в `world2d.bodies` |
 | Удар ближним в 2D | `view2d/blow2d.gd` (`view.blow`): `ground` — сектор на полу и линия удара, `circles` — круги у цели; числа из `look()` и `arm()` в `view/aiming.gd`; проверка — `test_blow2d` |
+| Прицел выстрела в 2D | `view2d/shot2d.gd` (`view.aimed`): `path` — линия и чем кончится, `circles`; числа из `shot_now()`; круги, общие с ударом, — `view2d/rings2d.gd` |
+| Полёты в 2D | `view2d/flights2d.gd` (`view.flights`): таблица `LOOKS` «событие → вид, скорость, цвет», `tell()`, `flying`, `ends`; `along()`, `seen()` — путь; здесь же стрелы на полу; проверка — `test_shot2d` |
+| Числа над телами в 2D | `view2d/floats2d.gd`: место в окне; когда и какие слова — `view/floats.gd`, `say()` |
 | Клинок, блок и след удара в 2D | `view2d/gesture2d.gd` (`token.gesture`): `swing`, `rise`, `guard`, `met`; зовёт `actor2d.gd`; `met("hit"/"miss"/"armor"/"block", откуда)` объявлен в `view/body.gd` |
 | Имя над телом в 2D | `view2d/nameplate2d.gd`: буквы в точках окна, лежит в `world2d.words` |
 

@@ -24,6 +24,7 @@ var panel := BagPanel.new()
 var quick := "" # the kind kept at hand
 
 var _lying: Dictionary = {} # id -> node
+var called: Dictionary = {} # the heap of arrows shown from anywhere, see _call_back; {} for none
 var _flames: Dictionary = {} # actor -> particles
 var _trails: Dictionary = {} # the same for whoever is hastened
 var _warned := -INF # when the reader was told whom the fire would catch
@@ -98,6 +99,7 @@ func refresh(snap: Dictionary) -> void:
 				_near = thing
 			elif _near.is_empty():
 				_full = _named(thing)
+	called = {}
 	_arrows = _call_back(strewn, state) if archer else INF
 	readable.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	for entry: Array in readable.slice(0, 3):
@@ -126,6 +128,7 @@ func _call_back(strewn: Array, state: Dictionary) -> float:
 			least = away
 			best = heap
 	if not best.is_empty() and state["arrows"] <= Hand.ARROW_FEW and least > Hand.ARROW_NEAR:
+		called = best
 		var label: Label3D = _lying[best["id"]].get_meta("label")
 		label.text = "%s · %d м" % [_named(best), ceili(least)]
 		label.no_depth_test = true

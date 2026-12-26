@@ -3,7 +3,7 @@ extends Node3D
 ## a column and never lie on each other, whatever the angle of the camera: the column grows
 ## within the plane of the letters. A word keeps clear of the crosshair, is no larger over a
 ## friend beside the camera than over one a few steps away, and is silent about a body
-## the player cannot see.
+## the player cannot see. The flat picture has the same columns with letters of its own: view2d/floats2d.gd.
 
 const Forms := preload("res://core/forms.gd")
 const PIXEL := 0.004 # metres in one pixel of a letter
@@ -14,6 +14,7 @@ const OUTLINE := 16
 const TALL := 1.25 # a line against the size of its letters
 const NEAR := 5.0 # metres: closer than this a word stops growing
 const SIGHT := 26.0 # half of the square around the crosshair, in pixels of the window
+const TRIES := 8 # how many times a column steps over what is in its way before the next frame
 
 var _figures: Dictionary
 var _camera: Camera3D
@@ -37,6 +38,18 @@ func say(id: int, text: String, color: Color, at := Vector3.ZERO, size := 72) ->
 			return
 		whose = id
 		at = over(_figures[id])
+	var label := _letters(text, color, size)
+	var pile: Dictionary = _piles.get_or_add(whose, {"at": at, "lift": 0.0, "words": []})
+	var word := {"label": label, "up": 0.0, "tall": size * TALL, "left": LIFE,
+		"wide": ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + OUTLINE}
+	if not pile["words"].is_empty():
+		var last: Dictionary = pile["words"].back()
+		word["up"] = maxf(0.0, last["up"] + (last["tall"] + word["tall"]) / 2 + GAP)
+	pile["words"].append(word)
+	_place(whose)
+
+
+func _letters(text: String, color: Color, size: int) -> Node:
 	var label := Label3D.new()
 	label.text = text
 	label.modulate = color
@@ -46,14 +59,7 @@ func say(id: int, text: String, color: Color, at := Vector3.ZERO, size := 72) ->
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = true
 	add_child(label)
-	var pile: Dictionary = _piles.get_or_add(whose, {"at": at, "lift": 0.0, "words": []})
-	var word := {"label": label, "up": 0.0, "tall": size * TALL, "left": LIFE,
-		"wide": ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + OUTLINE}
-	if not pile["words"].is_empty():
-		var last: Dictionary = pile["words"].back()
-		word["up"] = maxf(0.0, last["up"] + (last["tall"] + word["tall"]) / 2 + GAP)
-	pile["words"].append(word)
-	_place(whose)
+	return label
 
 
 func _process(delta: float) -> void:
@@ -72,22 +78,46 @@ func _process(delta: float) -> void:
 
 func _place(whose: Variant) -> void:
 	var pile: Dictionary = _piles[whose]
-	var seen := true
-	if whose is int and _figures.has(whose):
-		pile["at"] = over(_figures[whose])
-		seen = _figures[whose].visible
-	var scale_now := minf(1.0, _depth(pile["at"]) / NEAR)
+	var seen := _stands(whose, pile)
+	var taken := _taken(whose)
+	for again in TRIES:
+		var clear := true
+		for word: Dictionary in pile["words"]:
+			for place: Rect2 in taken:
+				var where := _rect(pile, word)
+				if where.intersects(place):
+					_give_way(pile, where, place)
+					clear = false
+		if clear:
+			break
 	for word: Dictionary in pile["words"]:
-		var where := _rect(pile, word)
-		var sight := _sight()
-		if where.intersects(sight): # the whole column steps over the crosshair
-			pile["lift"] += (where.end.y - sight.position.y) / _zoom(pile["at"])
-	for word: Dictionary in pile["words"]:
-		var label: Label3D = word["label"]
-		label.visible = seen
-		label.position = pile["at"]
-		label.pixel_size = PIXEL * scale_now
-		label.offset.y = word["up"] + pile["lift"]
+		word["label"].visible = seen
+		_put(word, pile)
+
+
+## The whole column steps over it.
+func _give_way(pile: Dictionary, word: Rect2, place: Rect2) -> void:
+	pile["lift"] += (word.end.y - place.position.y) / _zoom(pile["at"])
+
+
+## Finds the column again: its body may have moved. Whether it is seen at all.
+func _stands(whose: Variant, pile: Dictionary) -> bool:
+	if not (whose is int and _figures.has(whose)):
+		return true
+	pile["at"] = over(_figures[whose])
+	return _figures[whose].visible
+
+
+## What the words of this column may not cover, in the window.
+func _taken(_whose: Variant) -> Array[Rect2]:
+	return [Rect2(_camera.get_viewport().get_visible_rect().get_center(), Vector2.ZERO).grow(SIGHT)]
+
+
+func _put(word: Dictionary, pile: Dictionary) -> void:
+	var label: Label3D = word["label"]
+	label.position = pile["at"]
+	label.pixel_size = PIXEL * minf(1.0, _depth(pile["at"]) / NEAR)
+	label.offset.y = word["up"] + pile["lift"]
 
 
 func _depth(at: Vector3) -> float:
@@ -100,15 +130,17 @@ func _zoom(at: Vector3) -> float:
 	return PIXEL * minf(1.0, _depth(at) / NEAR) * room / (2.0 * _depth(at) * tan(deg_to_rad(_camera.fov) / 2))
 
 
-func _sight() -> Rect2:
-	return Rect2(_camera.get_viewport().get_visible_rect().get_center(), Vector2.ZERO).grow(SIGHT)
+## Where the foot of the column is in the window, INF when it is behind the camera.
+func _foot(pile: Dictionary) -> Vector2:
+	return Vector2.INF if _camera.is_position_behind(pile["at"]) else _camera.unproject_position(pile["at"])
 
 
 func _rect(pile: Dictionary, word: Dictionary) -> Rect2:
-	if _camera.is_position_behind(pile["at"]):
+	var foot := _foot(pile)
+	if not foot.is_finite():
 		return Rect2()
 	var zoom := _zoom(pile["at"])
-	var middle := _camera.unproject_position(pile["at"]) - Vector2(0, (word["up"] + pile["lift"]) * zoom)
+	var middle := foot - Vector2(0, (word["up"] + pile["lift"]) * zoom)
 	var size := Vector2(word["wide"], word["tall"]) * zoom
 	return Rect2(middle - size / 2, size)
 

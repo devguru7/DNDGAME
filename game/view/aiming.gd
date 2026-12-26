@@ -198,7 +198,7 @@ func foresee(told: Dictionary, aim: Dictionary, yaw: float) -> Dictionary:
 
 
 ## The shot as the server would reckon it now, by the same core/flight.gd: what Flight.course says, and
-## "point": what the player looks at, "tick": the moment of it, "shakes": whether the hands tremble, "away": metres to
+## "point": what the player looks at, "tick": the moment of it, "near": the near range, "shakes": whether the hands tremble, "away": metres to
 ## that point, "far": it is out of range and refused, "body": the one it says that of (Flight.body), and when that one is seen "tilt", "zone": as
 ## for a blow at arm's length, in metres. "low": by how much an arrow falls on the way there.
 func _flight(told: Dictionary, me: Node, aim: Dictionary, ahead: Vector3) -> Dictionary:
@@ -215,7 +215,7 @@ func _flight(told: Dictionary, me: Node, aim: Dictionary, ahead: Vector3) -> Dic
 	var tick := int(view._estimated_tick())
 	var out := Flight.course(view.get_world_3d().direct_space_state, eye, Flight.way(eye, ahead, point, tick if told["shakes"] else -1), told["near"], told["far"], marks, me.data["kind"], told["seeks"],
 		view._tome.charms().filter(func(charm: Dictionary) -> bool: return charm["id"] == "wind_wall") if Arms.looses(told["arm"]) else [])
-	out.merge({"point": point, "tick": tick, "shakes": told["shakes"], "away": eye.distance_to(point), "far": eye.distance_to(point) > told["far"], "low": Flight.drop(eye.distance_to(point) if out["by"] == null else out["gone"], told["near"])})
+	out.merge({"point": point, "tick": tick, "near": told["near"], "shakes": told["shakes"], "away": eye.distance_to(point), "far": eye.distance_to(point) > told["far"], "low": Flight.drop(eye.distance_to(point) if out["by"] == null else out["gone"], told["near"])})
 	for mark: Dictionary in marks:
 		if is_same(mark["id"], out["by"]):
 			out["body"] = mark

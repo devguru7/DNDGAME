@@ -354,7 +354,8 @@ func _master(port: int) -> void:
 	_view._gm_focus = Vector3(2, 0, 3)
 	(tools._hero_buttons[3] as Button).pressed.emit()
 	t.check(await _until(func() -> bool: return Gear.of(sim, 0).size() == 5) and Gear.of(sim, 0)[-1]["at"] == Vector3(2, 0, 3), "and one under the camera")
-	t.check(_client.snap["gm"]["bags"][0][1].size() == 1, "whose bag holds what is known to the master")
+	# The server has it already; the window learns of it with the next snapshot.
+	t.check(await _until(func() -> bool: return _client.snap["gm"]["bags"][0][1].size() == 1), "whose bag holds what is known to the master")
 	_view._hud.toggle_tools()
 	sim.game_master("lobby", {})
 	await _until(func() -> bool: return _view._gear._lying.is_empty())
