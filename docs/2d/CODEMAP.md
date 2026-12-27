@@ -28,6 +28,7 @@
 | Тело в 2D | `view2d/actor2d.gd`: `seen_at`, `seen_yaw`, `above`, `token`, `plate`; сам невидим |
 | Вид тела в 2D | `view2d/token2d.gd`: круг или картинка из `ART.md`, буквы и цвета (`LOOKS`), клин взгляда, тень, полоса здоровья; лежит в `world2d.bodies` |
 | Картинки в 2D | `view2d/art2d.gd`: `picture("heroes/fighter")` или null, `grip()` — точка хвата; `off` — как без картинок (`only=test_x:bare`); файлы приносит `tools/art.sh`, проверяет `test_art2d` |
+| Движения по кадрам в 2D | `view2d/motion2d.gd` (`token.motion`): какая лента и кадр (`deed`, `frame`), след (`trail`), поворот оружия `TURNS`, что в руке у врага `HOLDS`; `contact()` — через сколько будет виден удар, его ждут `when_it_lands()` в `actor2d.gd`, `say()` в `floats2d.gd`, `shake()` в `impacts2d.gd`; предел — `Feel.LATE`; проверка — `test_motion2d` |
 | Середина тела в 2D | `token2d.gd`: `feet()` — место на полу, `middle()` — грудь картинки или центр круга, `half()`, `drawn()`; `chest()` — на сколько выше |
 | Удар ближним в 2D | `view2d/blow2d.gd` (`view.blow`): `ground` — сектор на полу и линия удара, `circles` — круги у цели; числа из `look()` и `arm()` в `view/aiming.gd`; проверка — `test_blow2d` |
 | Прицел выстрела в 2D | `view2d/shot2d.gd` (`view.aimed`): `path` — линия и чем кончится, `circles`; числа из `shot_now()`; круги, общие с ударом, — `view2d/rings2d.gd` |

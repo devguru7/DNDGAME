@@ -20,6 +20,8 @@ var shaken := 0.0 # how strongly, now
 ## Where dust is: {"kind": a word of Feel.DUST, "at": in the picture, "turn", "left": seconds}.
 var clouds: Array[Dictionary] = []
 
+var _late := 0.0 # seconds the blow that is told of now is seen to land after it
+var _coming: Array[Array] = [] # shakes that wait for theirs: [seconds, strength]
 var _jerk := 0.0 # seconds until the next
 var _turn := 0.0 # which way it was
 var _shift := Vector2.ZERO
@@ -35,11 +37,21 @@ func _init(game_view: Node) -> void:
 
 ## The strongest one counts: a crowd of blows shakes no more than the hardest of them. The game asks only when the player wants it.
 func shake(strength: float) -> void:
-	shaken = clampf(strength, shaken, 1.0)
+	if _late > 0.0:
+		_coming.append([_late, strength])
+	else:
+		shaken = clampf(strength, shaken, 1.0)
 
 
 func tell(event: Dictionary) -> void:
 	var data: Dictionary = event["data"]
+	_late = 0.0
+	match event["kind"]:
+		"attack", "blocked", "whiff":
+			_land(event["kind"], data)
+		"windup", "aim", "leap", "wave_warning", "harpoon_warning":
+			if view.figures.has(data["actor"]):
+				view.figures[data["actor"]].token.motion.special = {"wave_warning": "wave", "harpoon_warning": "harpoon"}.get(event["kind"], "")
 	match event["kind"]:
 		"attack":
 			var target: Node3D = _seen(data["target"])
@@ -65,6 +77,25 @@ func tell(event: Dictionary) -> void:
 			dust("cargo", C.CARGO_CENTER)
 
 
+## Both of the two wait for the frame of the strip that lands, so all the rest of this event waits with them.
+func _land(kind: String, data: Dictionary) -> void:
+	var source: Node3D = _seen(data["source" if kind == "blocked" else "actor"])
+	if source == null:
+		return
+	var own: bool = source.own and source.predicted and not data.get("series", false)
+	if kind == "whiff":
+		if own:
+			source.token.motion.answered()
+		return
+	if source._arm(data.get("move", ""), data.get("stroke", "")) == Vector2.ZERO:
+		return
+	_late = source.token.motion.contact(data.get("move", ""), data.get("stroke", ""), own)
+	source.expect(_late)
+	var target: Node3D = _seen(data["actor" if kind == "blocked" else "target"])
+	if target != null:
+		target.expect(_late)
+
+
 func dust(kind: String, at: Vector3) -> void:
 	if not Map.walkable(at.x, at.z): # there is none over the water
 		return
@@ -86,7 +117,13 @@ func _meets(source: Node3D, move: String, stroke: String) -> void:
 
 
 func _process(delta: float) -> void:
+	_late = 0.0
 	_follow(delta)
+	for one in _coming:
+		one[0] -= delta
+		if one[0] <= 0.0:
+			shake(one[1])
+	_coming = _coming.filter(func(one: Array) -> bool: return one[0] > 0.0)
 	shaken = maxf(0.0, shaken - delta * Feel.SHAKE_FADES)
 	_jerk -= delta
 	var far := minf(roundf(shaken * Feel.SHAKE), Feel.SHAKE_MOST) if Settings.read("shake") else 0.0
@@ -120,6 +157,7 @@ func _follow(delta: float) -> void:
 		var same: bool = typeof(roll) == typeof(was["roll"]) # or the hero has only just come into the player's hands
 		if same and (roll and not was["roll"] if own else roll > was["roll"]) and wait <= 0.0:
 			wait = AGAIN
+			figure.roll()
 			if figure.visible:
 				dust("roll", figure.position)
 		var up: bool = figure.hop > (LOW if was["up"] else HIGH)

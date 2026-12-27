@@ -17,6 +17,9 @@ const STOP_APART := 0.3 # seconds from one to the next for the same body, or a c
 const STOP_LAG := 8.0 # pixels it may be behind its place
 const STOP_BACK := 80.0 # pixels a second it catches up with
 
+# When a blow is drawn by frames (motion2d.gd), whatever shows it waits for the frame that lands: the flash, the still frame, the number, the shake.
+const LATE := 0.1 # seconds after the server has told of it, and never more
+
 # The body that is struck goes white. No body more often than three times a second.
 const FLASH := 0.08 # seconds, and the still frame before them
 const FLASH_APART := 0.34 # seconds from the beginning of one to the next

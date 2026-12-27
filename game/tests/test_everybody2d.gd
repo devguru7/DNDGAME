@@ -185,14 +185,14 @@ func _knocked_down() -> void:
 		sim.actors[id].prone = true
 	await _until(func() -> bool: return _view.figures.values().all(func(figure: Node) -> bool: return figure.data["prone"]))
 	await _frames(2)
-	var up := _bodies.keys().filter(func(id: int) -> bool: return _view.figures[id].token._gaze.visible or _view.figures[id].token._shape.rotation == 0.0 or _view.figures[id].token.z_index != -1)
+	var up := _bodies.keys().filter(func(id: int) -> bool: return _view.figures[id].token._gaze.visible or not _view.figures[id].token.lies() or _view.figures[id].token.z_index != -1)
 	t.check(up.is_empty(), "all lie, but %s" % [_names_of(up)])
 	t.check(_drawn.size() == _bodies.size(), "and are drawn anew, but %s" % [_names_of(_bodies.keys().filter(func(id: int) -> bool: return not _drawn.has(id)))])
 	for id: int in _bodies:
 		sim.stand_up(sim.actors[id])
 	await _until(func() -> bool: return _view.figures.values().all(func(figure: Node) -> bool: return not figure.data["prone"]))
 	await _frames(2)
-	var down := _bodies.keys().filter(func(id: int) -> bool: return not _view.figures[id].token._gaze.visible or _view.figures[id].token._shape.rotation != 0.0 or _view.figures[id].token.z_index != 0)
+	var down := _bodies.keys().filter(func(id: int) -> bool: return not _view.figures[id].token._gaze.visible or _view.figures[id].token.lies() or _view.figures[id].token.z_index != 0)
 	t.check(down.is_empty(), "and stand again, but %s" % [_names_of(down)])
 	await _in_place("has risen")
 	t.groups_done += 1
@@ -368,7 +368,7 @@ func _leave_one_by_one() -> void:
 		sim.hurt(sim.actors[id], 100000, false)
 	await _until(func() -> bool: return foes.all(func(id: int) -> bool: return _view.figures[id].data["dead"]))
 	await _frames(2)
-	t.check(foes.size() == C.MONSTERS.size() and foes.all(func(id: int) -> bool: return "пал" in _view.figures[id].plate.rows[0][0] and not _view.figures[id].token._health.visible and _view.figures[id].token._shape.rotation != 0.0), "the dead foes lie without colour: %s" % [_names_of(foes)])
+	t.check(foes.size() == C.MONSTERS.size() and foes.all(func(id: int) -> bool: return "пал" in _view.figures[id].plate.rows[0][0] and not _view.figures[id].token._health.visible and _view.figures[id].token.lies()), "the dead foes lie without colour: %s" % [_names_of(foes)])
 	var tokens := {}
 	for id: int in _bodies:
 		if id != _client.seat and id != FOE:

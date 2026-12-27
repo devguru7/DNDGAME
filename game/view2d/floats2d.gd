@@ -14,12 +14,31 @@ const OVER_ARROW := 20.0
 var view: Node
 
 var _sheet := Node2D.new()
+var _coming: Array[Array] = [] # words of a blow that is not seen to land yet: [seconds, what say() was told]
 
 
 func _init(game_view: Node) -> void:
 	view = game_view
 	process_priority = 4 # after the names and the arrows have found their places
 	view.world2d.add_child(_sheet)
+
+
+## A word over somebody who is about to be struck waits for the blow, and so does every word after it.
+func say(id: int, text: String, color: Color, at := Vector3.ZERO, size := 72) -> void:
+	var wait: float = _figures[id].due() if _figures.has(id) else 0.0
+	if wait > 0.0:
+		_coming.append([wait, [id, text, color, at, size]])
+	else:
+		super(id, text, color, at, size)
+
+
+func _process(delta: float) -> void:
+	for one in _coming:
+		one[0] -= delta
+	while not _coming.is_empty() and _coming[0][0] <= 0.0:
+		var told: Array = _coming.pop_front()[1]
+		super.say(told[0], told[1], told[2], told[3], told[4])
+	super(delta)
 
 
 func _letters(text: String, color: Color, size: int) -> Node:

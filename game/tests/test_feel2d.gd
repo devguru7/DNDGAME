@@ -153,7 +153,7 @@ func _at_me() -> void:
 	await _frames(12)
 	var far := _most(func(frame: Dictionary) -> float: return frame["shift"].length())
 	t.check(_hero().hp < hp and far >= 2.0 and far <= Feel.SHAKE_MOST * 1.5, "struck, he feels it more than what he strikes: %.1f pixels" % far)
-	t.check(_sum(func(frame: Dictionary) -> bool: return frame["my_white"]) > 0.0 and _most(func(frame: Dictionary) -> float: return -frame["mine"].x) >= 2.0, "he goes white and away from the foe")
+	t.check(_sum(func(frame: Dictionary) -> bool: return frame["my_white"]) > 0.0 and _most(func(frame: Dictionary) -> float: return -frame["mine"].x) >= 2.0, "he goes white for %.3f s and %.1f pixels away from the foe" % [_sum(func(frame: Dictionary) -> bool: return frame["my_white"]), _most(func(frame: Dictionary) -> float: return -frame["mine"].x)])
 	var back := 0.0
 	var still := 0.0
 	var going := false

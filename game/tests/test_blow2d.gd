@@ -6,6 +6,7 @@ extends "res://tests/test_pointer2d.gd"
 const Hand := preload("res://core/hand.gd")
 const Blow := preload("res://view2d/blow2d.gd")
 const Gesture := preload("res://view2d/gesture2d.gd")
+const Feel := preload("res://view2d/feel2d.gd")
 const Nameplate := preload("res://view2d/nameplate2d.gd")
 
 const HERE := YARD
@@ -301,8 +302,15 @@ func _own_blade() -> void:
 		await _on_body(FOE, Vector2(0, part))
 		await _until(func() -> bool: return foe.marked <= 0.0)
 		var struck := await _strike()
+		await _lands(FOE)
 		t.check(foe.marked > 0.0 and foe.mark == ("hit" if part == 0.0 else "miss") and (struck["who"] == FOE) == (part == 0.0) and foe._from.x < -0.9, "%.1f aside: %s from %s" % [part, foe.mark, foe._from])
 	t.groups_done += 1
+
+
+## Frames of a strip show the blow a moment after the server has told of it, no more than Feel.LATE.
+func _lands(id: int) -> void:
+	t.check(_view.figures[id].due() <= Feel.LATE, "it is seen to land %.3f s after it is told" % _view.figures[id].due())
+	await _until(func() -> bool: return _view.figures[id].due() <= 0.0, 12)
 
 
 ## A friend's blow and a foe's: the arm goes up, the blade goes, and a hit is not like a block.
@@ -372,6 +380,7 @@ func _old_way() -> void:
 		sim.dice._queue.clear()
 		sim.dice.script_faces([case[0], case[0]])
 		var thrown := await _strike()
+		await _lands(FOE)
 		t.check(foe.marked > 0.0 and foe.mark == case[1] and thrown["who"] == (FOE if case[0] == 20 else 0) and _view.figures[_client.seat].token.gesture.swinging > 0.0, "the old way, a %d: %s" % [case[0], foe.mark])
 	sim.dice._queue.clear()
 	t.groups_done += 1

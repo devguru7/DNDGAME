@@ -27,6 +27,7 @@ var guarding := 0.0
 var marked := 0.0
 var mark := "" # a key of MARKS
 var color := STEEL
+var drawn := false # pictures show the arm or the way of the blade now (motion2d.gd): then there is no line for it
 
 var _from := Vector2.UP # where what has met the body came from
 var _stop := 0.0 # seconds of the still frame left
@@ -127,7 +128,7 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	if swinging > 0.0 or raised > 0.0:
+	if not drawn and (swinging > 0.0 or raised > 0.0):
 		_draw_blade()
 	if guarding > 0.0:
 		_bar(Vector2.from_angle(_look()), get_parent()._radius() + 5.0, STEEL, 1.0)

@@ -9,6 +9,7 @@ static var off := false # as if there were no files at all: the tests go through
 
 static var _found: Dictionary = {} # "heroes/fighter" -> its picture or null
 static var _grips: Dictionary = {} # a picture of a weapon -> its pixel
+static var _strips: Dictionary = {} # "heroes/fighter_left" -> see strip()
 
 
 ## name: with its folder, "tiles/planks".
@@ -19,6 +20,39 @@ static func picture(name: String) -> Texture2D:
 		var path := FOLDER + name + ".png"
 		_found[name] = load(path) if ResourceLoader.exists(path) else null
 	return _found[name]
+
+
+## Frames in a row with a json beside them, {} when there are none: "picture", "frame" the size of one, "hit" the frame of the blow, "hand" and "head"
+## a pixel of every frame (null when a head is not to be put there), "begins" the seconds each frame begins at and, last, the end of them all.
+static func strip(name: String) -> Dictionary:
+	if off:
+		return {}
+	if not _strips.has(name):
+		_strips[name] = _read(name)
+	return _strips[name]
+
+
+static func _read(name: String) -> Dictionary:
+	var path := FOLDER + name + ".json"
+	var sheet := picture(name)
+	if sheet == null or not ResourceLoader.exists(path):
+		return {}
+	var note: Dictionary = (load(path) as JSON).data
+	var begins := PackedFloat32Array([0.0])
+	for ms: float in note["ms"]:
+		begins.append(begins[-1] + ms / 1000.0)
+	var spots := func(list: Array) -> Array: return list.map(func(spot: Variant) -> Variant: return null if spot == null else Vector2(spot[0], spot[1]))
+	return {"picture": sheet, "frame": Vector2(note["frame"][0], note["frame"][1]), "hit": int(note["hit"]), "hand": spots.call(note.get("hand", [])), "head": spots.call(note.get("head", [])), "begins": begins}
+
+
+## Which frame of a strip is seen so many seconds after its beginning; the last one stays.
+static func frame_at(strip: Dictionary, seconds: float) -> int:
+	return clampi(strip["begins"].bsearch(seconds, false) - 1, 0, strip["begins"].size() - 2)
+
+
+## Seconds from its beginning to its blow.
+static func lead(strip: Dictionary) -> float:
+	return strip["begins"][strip["hit"]]
 
 
 ## Whether those who stand are drawn as people at all, and not as discs.

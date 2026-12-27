@@ -9,6 +9,7 @@ const Arms := preload("res://core/arms.gd")
 const Art := preload("res://view2d/art2d.gd")
 const World := preload("res://view2d/world2d.gd")
 const Gesture := preload("res://view2d/gesture2d.gd")
+const Motion := preload("res://view2d/motion2d.gd")
 const Struck := preload("res://view2d/struck2d.gd")
 const WHITE := preload("res://view2d/white2d.gdshader")
 
@@ -55,6 +56,8 @@ const STEP := 0.18 # seconds of a frame of the walk
 const HAND := 5.0 # pixels from the middle to the handle of a weapon
 const CHEST := 0.45 # of the height of a picture from the feet to the middle of whoever stands in it: that is what one points at
 const TALL := 32 # pixels of the picture of a hero
+const LIES := 6.0 # pixels whoever has fallen lies lower than he stood
+const STRING := 12.0 # pixels from the grip of a bow back to the middle of the trail of its shot
 const MIDDLE := Vector2(0.5, 0.5) # of the pixel the body stands at: everything is drawn around it
 
 static var _white: ShaderMaterial # one for all
@@ -65,6 +68,7 @@ var top := 0.0 # pixels from the spot up to where the name begins
 
 var gesture := Gesture.new()
 var struck := Struck.new() # it is drawn aside of its place for a moment: nothing below goes by that
+var motion: Motion
 var _weapon: Texture2D
 var _was: Array = [] # what is drawn now
 var _left := false # a picture looks right by itself
@@ -74,6 +78,7 @@ var _shade := Node2D.new()
 var _gaze := Node2D.new()
 var _shape := Node2D.new()
 var _blade := Sprite2D.new()
+var _trail := Sprite2D.new() # the way of the weapon, by frames
 var _health := Node2D.new()
 
 
@@ -82,11 +87,13 @@ func _init(owner_body: Node3D) -> void:
 	process_priority = 1 # after the bodies have moved
 	visible = false # until it is known where
 	art = Art.picture(("heroes/" if C.HEROES.has(body.kind) else "monsters/") + body.kind) if body.form == "" else null
-	for part: Array in [[_shade, _draw_shade], [_gaze, _draw_gaze], [_shape, _draw_shape], [_blade, Callable()], [_health, _draw_health]]:
+	motion = Motion.new(body)
+	for part: Array in [[_shade, _draw_shade], [_gaze, _draw_gaze], [_trail, Callable()], [_blade, Callable()], [_shape, _draw_shape], [_health, _draw_health]]:
 		add_child(part[0])
 		if part[1].is_valid():
 			part[0].draw.connect(part[1])
 	_blade.centered = false
+	_trail.region_enabled = true
 	if _white == null:
 		_white = ShaderMaterial.new()
 		_white.shader = WHITE
@@ -193,12 +200,14 @@ func _process(delta: float) -> void:
 	var yaw: float = body.seen_yaw()
 	if absf(sin(yaw)) > 0.1:
 		_left = sin(yaw) > 0.0
+	motion.step(delta, _left)
+	gesture.drawn = motion.shows_arm() if gesture.swinging <= 0.0 else motion.shows_blade()
 	var size: float = body.shrunk * _sunk
-	for part: Node2D in [_shape, _gaze, _blade]:
+	for part: Node2D in [_shape, _gaze, _blade, _trail]:
 		part.position = struck.aside - Vector2(0, up)
 		part.scale = Vector2.ONE * size
 		part.modulate.a = 1.0 - maxf(body.ghostly, FAINT if body.is_faint() else 0.0)
-	_shape.rotation = -PI / 2 if down else 0.0
+	_shape.rotation = -PI / 2 if down and motion.strip.is_empty() else 0.0
 	_gaze.position += MIDDLE
 	gesture.position = _gaze.position - Vector2(0, lift())
 	if art == null:
@@ -211,6 +220,7 @@ func _process(delta: float) -> void:
 	_shade.scale = Vector2.ONE * size
 	_shade.modulate.a = _shape.modulate.a
 	_arm(yaw, down)
+	_sweep(yaw)
 	_walked = _walked + delta if body.data.get("moving", false) and not down else 0.0
 	var share := clampf(float(body.data["hp"]) / maxf(1.0, body.data["max_hp"]), 0.0, 1.0)
 	_health.visible = not body.nameless and not body.only_name and not body.data["dead"] and not body.data.get("captured", false)
@@ -218,7 +228,7 @@ func _process(delta: float) -> void:
 	_health.position = Vector2(0, -top - BAR.y)
 	if _health.visible:
 		top += BAR.y + 3
-	var now := [_radius(), body.coat, body.open, body.data["dead"], down, _left, int(_walked / STEP) % 2, ceili(share * BAR.x)]
+	var now := [_radius(), body.coat, body.open, body.data["dead"], down, _left, int(_walked / STEP) % 2, motion.deed, motion.frame, ceili(share * BAR.x)]
 	if now != _was:
 		_was = now
 		for part: Node2D in [_shade, _gaze, _shape, _health]:
@@ -256,6 +266,12 @@ func _draw_gaze() -> void:
 
 
 func _draw_shape() -> void:
+	if art != null and not motion.strip.is_empty():
+		var strip := motion.strip
+		var one: Vector2 = strip["frame"]
+		_shape.draw_set_transform(Vector2(0, _settled()), 0.0, Vector2(-1 if _left else 1, 1))
+		_shape.draw_texture_rect_region(strip["picture"], Rect2(Vector2(-one.x / 2, -one.y), one), Rect2(Vector2(one.x * motion.frame, 0), one), _tinted(Color.WHITE))
+		return
 	if art != null:
 		var frame := Vector2(art.get_width() / 2.0, art.get_height())
 		_shape.draw_set_transform(Vector2(0, frame.x / 2.0 - 4 if body.is_down() else 0.0), 0.0, Vector2(-1 if _left else 1, 1))
@@ -297,15 +313,54 @@ func _draw_health() -> void:
 	_health.draw_rect(Rect2(-BAR.x / 2, 0, _was[-1], BAR.y), FOE if is_foe() else FRIEND)
 
 
-## The picture of what is in the hand, if there is one, points where the body looks.
+## Whether the picture is that of somebody who lies.
+func lies() -> bool:
+	return motion.deed == "fall" or _shape.rotation != 0.0
+
+
+## Whoever lies does so around his place, and not above it.
+func _settled() -> float:
+	return roundf(LIES * minf(1.0, float(motion.frame) / motion.strip["hit"])) if motion.deed == "fall" else 0.0
+
+
+## The picture of what is in the hand, if there is one, points where the body looks, or where the frame of the blow has it. It is held where the frame has the
+## hand, or beside the middle of a standing picture.
 func _arm(yaw: float, down: bool) -> void:
-	_weapon = Art.picture("weapons/" + Arms.left(body.kind, body.data.get("weapon", ""))) if body.form == "" and C.HEROES.has(body.kind) else null
-	_blade.visible = _weapon != null and not down
+	var name: String = motion.held if motion.held != "" else motion.HOLDS.get(body.kind, "") if is_foe() else Arms.left(body.kind, body.data.get("weapon", ""))
+	_weapon = Art.picture("weapons/" + name) if art != null and name != "" else null
+	_blade.visible = _weapon != null and not down and (not is_foe() or not motion.strip.is_empty())
 	if not _blade.visible:
 		return
 	_blade.texture = _weapon
-	_blade.rotation = -yaw - PI / 2
+	_blade.rotation = -yaw - PI / 2 + deg_to_rad(motion.turn()) * (-1.0 if _left else 1.0)
 	_blade.flip_v = _left
 	var grip := Art.grip(_weapon)
-	_blade.offset = Vector2(HAND - grip.x, -(_weapon.get_height() - 1.0 - grip.y if _left else grip.y) - 0.5)
-	_blade.position.y -= lift()
+	var held := not motion.strip.is_empty()
+	_blade.offset = Vector2((-0.5 if held else HAND) - grip.x, -(_weapon.get_height() - 1.0 - grip.y if _left else grip.y) - 0.5)
+	if held:
+		_blade.position += _hand() * _blade.scale
+	else:
+		_blade.position.y -= lift()
+
+
+func _hand() -> Vector2:
+	return motion.hand() * Vector2(-1 if _left else 1, 1)
+
+
+## The trail turns with the look around the middle of the frame of the body, a shot around the bow. It goes before whoever is struck, and behind the
+## body itself when it goes up from it.
+func _sweep(yaw: float) -> void:
+	_trail.visible = motion.shows_blade() and motion.trail_frame >= 0 and not body.is_down()
+	if not _trail.visible:
+		return
+	var one: Vector2 = motion.trail["frame"]
+	var way := Vector2.from_angle(-yaw - PI / 2)
+	_trail.texture = motion.trail["picture"]
+	_trail.region_rect = Rect2(Vector2(one.x * motion.trail_frame, 0), one)
+	_trail.flip_v = motion.trail_back
+	_trail.rotation = way.angle()
+	_trail.z_index = 1 if way.y > -0.5 else 0
+	if motion.deed == "shoot":
+		_trail.position += (_hand() - way * STRING) * _trail.scale
+	else:
+		_trail.position.y -= (motion.strip["frame"].y if not motion.strip.is_empty() else art.get_height() * 1.5) / 2.0 * _trail.scale.y if art != null else 0.0

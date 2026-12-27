@@ -177,7 +177,7 @@ func _seen() -> void:
 	sick.prone = true
 	await _until(func() -> bool: return friend.data["prone"])
 	await _frames(2)
-	t.check(friend.token._shape.rotation != 0.0 and not friend.token._gaze.visible and friend.token.z_index == -1 and foe.token.z_index == 0 and friend.token._health.visible, "who is knocked down lies under the feet of the others and looks nowhere")
+	t.check(friend.token.lies() and not friend.token._gaze.visible and friend.token.z_index == -1 and foe.token.z_index == 0 and friend.token._health.visible, "who is knocked down lies under the feet of the others and looks nowhere")
 	var alive: Color = friend.token._tinted(Token.LOOKS["wizard"][1])
 	sick.hp = 0
 	sick.dead = true
