@@ -148,4 +148,11 @@ func _by_dice() -> void:
 	_client._last_message = {}
 	_button(_was)
 	t.check(not _view._games.busy() and _client._last_message.get("kind", "") == "attack", "by the dice the click is the blow")
+	t.check("d20: нужно" in _view._about_foe(_view._my_state(), _view._estimated_tick()), "the player is told what the die has to show: %s" % _view._about_foe(_view._my_state(), _view._estimated_tick()))
+	_told.clear()
+	await _until(func() -> bool: return _told.any(func(event: Dictionary) -> bool: return event["kind"] == "attack"), 40)
+	var blow: Dictionary = _told.filter(func(event: Dictionary) -> bool: return event["kind"] == "attack")[0]["data"]
+	t.check(blow.has("face") and _view._die.visible and _view._die.face == blow["face"] and _view._die.good == blow["hit"], "and the die is thrown: %s" % blow)
+	_view._die._process(_view._die.LASTS + 0.01)
+	t.check(not _view._die.visible and _view._die.LASTS <= 0.6, "it stays no longer than 0.6 s")
 	t.groups_done += 1

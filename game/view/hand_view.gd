@@ -45,6 +45,17 @@ static func promise_thing(aim: Dictionary, ac: int) -> String:
 	return landing(aim["clean"]) + "\n" + armor(ac) + TILTS[int(aim["tilt"])] if aim.has("clean") else "не достать: подойдите ближе"
 
 
+## A blow by the dice: told: [the least face that hits, advantage or disadvantage, cover], see sim/throw.gd.
+static func by_dice(told: Array) -> String:
+	return "бросок d20: нужно %d и выше · %d%%%s" % [told[0], roundi(chance(told[0], told[1]) * 100.0), {1: " · преимущество", 0: "", -1: " · помеха"}[int(told[1])]]
+
+
+## Of throwing this face or more. The one never hits and the twenty always does, so the face is between 2 and 20.
+static func chance(face: int, tilt: int) -> float:
+	var one := (21 - face) / 20.0
+	return one if tilt == 0 else 1.0 - (1.0 - one) * (1.0 - one) if tilt > 0 else one * one
+
+
 static func landing(clean: String) -> String:
 	return "мимо: удар уйдёт в воздух" if clean == "" else "удар: " + share(clean)
 

@@ -29,6 +29,7 @@ const Reach := preload("res://core/reach.gd")
 const Abilities := preload("res://core/abilities.gd")
 const Aiming := preload("res://view/aiming.gd")
 const Controls := preload("res://view/controls.gd")
+const Die := preload("res://view/die.gd")
 const GamesHost := preload("res://view/games/host.gd")
 const Spoken := preload("res://view/spoken.gd")
 const Footing := preload("res://core/footing.gd")
@@ -116,6 +117,7 @@ var _predictor := Predictor.new()
 var _aiming := Aiming.new()
 var _shots := KeyedShots.new()
 var _controls := Controls.new()
+var _die := Die.new()
 var _games := GamesHost.new() # the small games, see docs/2d/GAMES.md
 var _magic := SorcererView.new()
 var _abyss := WarlockView.new()
@@ -218,6 +220,7 @@ func setup(main_node: Node, client_node: Node, host_info: Dictionary) -> void:
 	_controls.setup(self)
 	_games.view = self
 	_hud.add_child(_games)
+	_hud.add_child(_die)
 	add_child(_spoken)
 	_spoken.setup(self)
 	add_child(_magic)
@@ -567,6 +570,15 @@ func _swing(actor: int, move := "", own_too := false, stroke := "") -> void:
 
 ## What somebody is busy with, for the log (0) or for the one who does it (1).
 ## How long to hold the key against what holds the hero, or that it is held.
+## A d20 the player has thrown, or one thrown against him, tumbles over his hero.
+func _throws(actor: int, data: Dictionary) -> void:
+	var me := _my_id()
+	if data.has("face") and _aiming.new_way() and figures.has(me) and (actor == me or data["target"] is int and data["target"] == me):
+		var at := to_screen(figures[me].position)
+		if at.is_finite():
+			_die.throw(data["face"], data["hit"], at + Vector2(-96, -72), actor != me)
+
+
 func _held_fast(state: Dictionary, tick: float) -> String:
 	if state["channel"] > tick and state["channel_kind"] == "wrest":
 		return _working("wrest", 1)
@@ -700,6 +712,7 @@ func _on_event(event: Dictionary) -> void:
 		"hauled":
 			_hud.add_log("Гарпун подтянул: %s, на %.1f м" % [_who(actor), data["far"]])
 		"attack":
+			_throws(actor, data)
 			var move: String = data.get("move", "")
 			var smite: Dictionary = data.get("smite", {})
 			var extras_first := ""
@@ -2525,6 +2538,8 @@ func _about_foe(mine: Dictionary, tick: float) -> String:
 		text += "\n" + _about_blow(tick)
 	elif _aim.has("dry"):
 		text += "\n" + _gear.dry(mine)
+	elif client.snap.get("faces", {}).has(_aim["target"]):
+		text += "\n" + HandView.by_dice(client.snap["faces"][_aim["target"]])
 	return text + _firm(mine, foe, tick)
 
 

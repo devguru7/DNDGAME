@@ -12,14 +12,15 @@ const HandRules := preload("res://core/hand.gd")
 const Actor := preload("res://sim/actor.gd")
 const Bard := preload("res://sim/bard.gd")
 const Grimoire := preload("res://sim/grimoire.gd")
+const Way := preload("res://sim/way.gd")
 const Hand := preload("res://sim/hand.gd")
 const Powers := preload("res://sim/powers.gd")
 const Reactions := preload("res://sim/reactions.gd")
 
 
-## Whether this blow goes so. A hero's other ones that turn to their target by themselves keep the d20.
+## Whether this blow goes so; who has chosen the dice throws them for a blow after somebody too. A hero's other ones that turn to their target by themselves keep the d20.
 static func leads(m: Node, source: Actor, options: Dictionary) -> bool:
-	return m.combat == Combat.NEW and (not source.is_hero() or options.get("reaction", false))
+	return m.combat == Combat.NEW and (not source.is_hero() or options.get("reaction", false) and not Way.dices(m, source, "attack"))
 
 
 ## In place of Blows.decide, for the same fields of the blow. bonus: all there is to hit without the dice.

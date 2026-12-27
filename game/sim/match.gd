@@ -65,6 +65,7 @@ const Will := preload("res://sim/will.gd")
 const Scrolls := preload("res://sim/scrolls.gd")
 const Way := preload("res://sim/way.gd")
 const Games := preload("res://sim/games.gd")
+const Throw := preload("res://sim/throw.gd")
 
 ## The moment before the finale, the point worth keeping whatever happens next.
 signal before_finale
@@ -1763,6 +1764,7 @@ func snapshot(for_master: bool, seat: int = -1, list: Array[Dictionary] = bodies
 				snap["block"] = Block.foretells(self, actors[seat])
 				snap["roll"] = Roll.foretells(self, actors[seat])
 				snap["ask"] = Answers.foretells(self, actors[seat])
+				snap["faces"] = Throw.foretells(self, actors[seat])
 				snap["next"] = Games.offers(self, actors[seat])
 				snap["wrest"] = Wrest.needs(self, actors[seat])
 				snap["mail"] = Mail.rattles(self, actors[seat])

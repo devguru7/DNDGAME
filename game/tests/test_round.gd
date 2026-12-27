@@ -37,6 +37,8 @@ const OWN_SECONDS := {
 	"res://view/bag_panel.gd": 1, # the quiet that a thing asks for
 }
 
+const FOLDERS := ["core", "core/games", "core/games/cards", "sim", "view"]
+const FOLDERS_BACK := ["core/games/cards", "core/games", "core", "sim", "view"] # the inner ones first
 var _six := "user://round-%d-six" % OS.get_process_id()
 var _root := "user://round-%d" % OS.get_process_id()
 
@@ -56,7 +58,7 @@ func run(tree: SceneTree) -> void:
 ## The game of core/, sim/ and the master's tools with the other number in it, read from user://.
 func _copy(to: String, seconds: int) -> void:
 	var changed := 0
-	for folder: String in ["core", "sim", "view"]:
+	for folder: String in FOLDERS:
 		DirAccess.make_dir_recursive_absolute(to.path_join(folder))
 		for file in ["gm_tools.gd"] if folder == "view" else Array(DirAccess.get_files_at("res://" + folder)):
 			if file.get_extension() != "gd":
@@ -74,7 +76,7 @@ func _copy(to: String, seconds: int) -> void:
 
 func _clear() -> void:
 	for root: String in [_six, _root]:
-		for folder: String in ["core", "sim", "view"]:
+		for folder: String in FOLDERS_BACK:
 			for file in DirAccess.get_files_at(root.path_join(folder)):
 				DirAccess.remove_absolute(root.path_join(folder).path_join(file))
 			DirAccess.remove_absolute(root.path_join(folder))

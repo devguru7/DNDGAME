@@ -112,7 +112,7 @@ static func worth(m: Node, source: Actor, bonus: int) -> float:
 ## must not be told.
 static func foretells(m: Node, hero: Actor) -> Dictionary:
 	var out := {}
-	if m.combat != Combat.NEW or not hero.can_act():
+	if not Way.chosen(m, hero, "attack") or not hero.can_act():
 		return out
 	if m.cargo == "intact" and Reach.near(hero.position, Vector3(C.ROPE_POINT.x, 0, C.ROPE_POINT.z), Hand.FORESEEN):
 		_foretell_thing(m, hero, "rope", out)

@@ -8,6 +8,7 @@ const C := preload("res://core/config.gd")
 const Abilities := preload("res://core/abilities.gd")
 const Arms := preload("res://core/arms.gd")
 const Combat := preload("res://core/combat.gd")
+const Ways := preload("res://core/ways.gd")
 const Cover := preload("res://core/cover.gd")
 const Forms := preload("res://core/forms.gd")
 const Flight := preload("res://core/flight.gd")
@@ -105,7 +106,7 @@ func look() -> Dictionary:
 						others.append([view.figures[id].position, C.MONSTERS.get(other["kind"], Forms.of(other)).get("radius", C.ACTOR_RADIUS), Forms.height(other)])
 				if Cover.between(eye, foe.position + Vector3(0, 1.2, 0), others):
 					aim["cover"] = Cover.HALF
-	if new_way() and not directs and aim["target"] != 0:
+	if by_hand() and not directs and aim["target"] != 0:
 		var struck: int = aim["target"] if _by_hand(me, view.figures[aim["target"]]) else 0
 		if struck == 0 and blade and not picks: # somebody far away stands behind the one at hand
 			struck = foe_near(me.position)
@@ -113,9 +114,9 @@ func look() -> Dictionary:
 			_strikes(aim, me, struck)
 		if struck != 0 or blade and not picks: # nothing to hide behind from a blade but a wall
 			aim["cover"] = 0
-	elif new_way() and not directs and (aim["rope"] or aim["brace"] != ""):
+	elif by_hand() and not directs and (aim["rope"] or aim["brace"] != ""):
 		_at_thing(aim, me, blade, pointed)
-	if new_way() and not aim.has("struck") and aim.get("thing", "") == "" and not view.client.snap.get("shot", {}).is_empty():
+	if by_hand() and not aim.has("struck") and aim.get("thing", "") == "" and not view.client.snap.get("shot", {}).is_empty():
 		_shoots(aim, me)
 	if not aim.has("struck") and aim.get("thing", "") == "" and view._gear.dry(me.data) != "":
 		aim["dry"] = true # the server refuses it, see Quiver.EMPTY
@@ -312,7 +313,7 @@ func sway(turn: Vector2) -> void:
 ## blow at arm's length, and always in the old way.
 func stroke(aim: Dictionary) -> String:
 	var me: Dictionary = view._my_state()
-	if not new_way() or view.master or me.is_empty() or aim.has("shot"):
+	if not by_hand() or view.master or me.is_empty() or aim.has("shot"):
 		return ""
 	# With nobody at hand a ranger shoots, whichever weapon was the last.
 	if not aim.has("at") and me["form"] == "" and (me["kind"] == "ranger" or Arms.ALL[Arms.left(me["kind"], me["weapon"])].has("far")):
@@ -331,6 +332,12 @@ func swept() -> String:
 
 func new_way() -> bool:
 	return view.client.snap.get("combat", Combat.OLD) == Combat.NEW
+
+
+## Whether the hero of this window strikes by hand and not by the dice, see core/ways.gd. sort: of the deed. A body the master has taken
+## strikes as every foe of the new way.
+func by_hand(sort := "attack") -> bool:
+	return new_way() and view._my_state().get("ways", {}).get(sort, Ways.HANDS) == Ways.HANDS
 
 
 ## Whether the left button would now be a blow at arm's length at this foe: the server chooses the same way.
@@ -359,7 +366,7 @@ func arm(aim: Dictionary) -> float:
 	if aim.has("at"):
 		return Reach.ARC
 	if me["kind"] == "ranger":
-		return Reach.ARC if not new_way() and at_blades(me, wish(aim)) else 0.0
+		return Reach.ARC if not by_hand() and at_blades(me, wish(aim)) else 0.0
 	return 0.0 if Arms.ALL[Arms.left(me["kind"], me["weapon"])].has("far") else Reach.ARC
 
 

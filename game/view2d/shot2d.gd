@@ -37,7 +37,7 @@ func follow(shot: Dictionary, aim: Dictionary) -> void:
 
 ## A straight line to what is pointed at, or to the wall before it, as sim/shots.gd has it.
 func _by_dice(me: Node3D, eye: Vector3, aim: Dictionary) -> void:
-	if aim.is_empty() or view._aiming.new_way() or me.data["form"] != "" or not C.HEROES.has(me.kind) or view._aiming.arm(aim) > 0.0:
+	if aim.is_empty() or view._aiming.by_hand() or me.data["form"] != "" or not C.HEROES.has(me.kind) or view._aiming.arm(aim) > 0.0:
 		return
 	var arm := Arms.left(me.kind, me.data["weapon"])
 	if not Arms.shoots(arm) or aim.has("dry"):

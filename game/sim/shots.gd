@@ -89,8 +89,11 @@ static func loose(m: Node, actor: Actor, at: Dictionary, shot: Shot) -> bool:
 		m.emit(shot.event, told)
 	if not wall.is_empty() and not (shot.past_walls and at["brace"] != ""):
 		m.emit("wall", {"at": wall["position"]})
+		m.Throw.lies(m, actor, shot, wall["position"], null)
 		return false
-	return meet(m, actor, at, shot)
+	var hit := meet(m, actor, at, shot)
+	m.Throw.lies(m, actor, shot, goal, m.actors.get(at["target"]) if hit else null)
+	return hit
 
 
 ## The end of the flight, when nothing has stopped it. True: a foe was hit.

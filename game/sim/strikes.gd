@@ -9,6 +9,7 @@ const Map := preload("res://core/map.gd")
 const Rules := preload("res://core/rules.gd")
 const Arms := preload("res://core/arms.gd")
 const Combat := preload("res://core/combat.gd")
+const Way := preload("res://sim/way.gd")
 const Forms := preload("res://core/forms.gd")
 const Reach := preload("res://core/reach.gd")
 const Actor := preload("res://sim/actor.gd")
@@ -64,6 +65,8 @@ static func _attack(m: Node, actor: Actor, data: Dictionary) -> String:
 	var aim: Variant = data.get("aim", Vector3.ZERO)
 	var aim_point: Vector3 = aim if aim is Vector3 and (aim as Vector3).is_finite() else actor.eye() + actor.forward() * 5.0
 	Hand.takes(m, actor, aim_point, data)
+	if target == null and not to_rope and brace == "" and aim is Vector3 and Way.by_dice(m, actor): # a click beside the foe
+		target = m.Throw.near(m, actor, aim_point)
 	var mark := Shots.pointed(m, actor, target, to_rope, brace, aim_point)
 	match actor.kind:
 		"fighter", "barbarian", "paladin":

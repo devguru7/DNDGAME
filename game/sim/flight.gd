@@ -10,6 +10,7 @@ const Combat := preload("res://core/combat.gd")
 const Flight := preload("res://core/flight.gd")
 const HandRules := preload("res://core/hand.gd")
 const Map := preload("res://core/map.gd")
+const Way := preload("res://sim/way.gd")
 const Actor := preload("res://sim/actor.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Grimoire := preload("res://sim/grimoire.gd")
@@ -156,7 +157,7 @@ static func lost(m: Node, source: Actor, course: Dictionary) -> void:
 ## "rope" or the name of a brace, [the bonus, advantage, disadvantage]; "past": whom it goes past, those the hero is
 ## charmed by. {} when the left button looses nothing. Nothing is spent. A foe the hero does not see is not in it.
 static func foretells(m: Node, hero: Actor) -> Dictionary:
-	var shot: RefCounted = m.Strikes.from_afar(m, hero) if m.combat == Combat.NEW and hero.can_act() else null
+	var shot: RefCounted = m.Strikes.from_afar(m, hero) if Way.chosen(m, hero, "attack") and hero.can_act() else null
 	return _told(m, hero, shot) if shot != null else {}
 
 
@@ -165,6 +166,8 @@ static func foretells_keys(m: Node, hero: Actor) -> Dictionary:
 	var out := {}
 	var shots := keys(m, hero) if m.combat == Combat.NEW and hero.can_act() else {}
 	for id: String in shots:
+		if not Way.chosen(m, hero, "attack" if Arms.wields(shots[id].arm) else "spell"):
+			continue
 		out[id] = _told(m, hero, shots[id])
 	return out
 
