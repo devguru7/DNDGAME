@@ -10,12 +10,13 @@ import json
 from pathlib import Path
 import sys
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tools.sprites import EMPTY, HEROES, NEAREST, PREVIEW, ROOT, fit, load_image, read_ready, stone, write_ready
 from fighter_motion import clamp_hand, in_canvas, lean
 from races import DETAILS, EXPOSED_REGIONS, SKINTONES, sample_head
+from repair_actions import clean_islands
 
 
 
@@ -80,9 +81,40 @@ def build(hero, atlas_folder, key_points):
         moved_hand = (hand[0]+dx,hand[1]+dy) if hand[1] < line else hand
         return lean(image,dx,dy,line),head,moved_hand
 
+    def sweep_between(prep, peak):
+        before, h0, first = prep
+        strike, h1, last = peak
+        if h0 is not None and h1 is not None:
+            dx,dy = (round((b-a)/2) for a,b in zip(h0,h1))
+            head = h0[0]+dx,h0[1]+dy
+        else:
+            dx,dy,head = 1,0,h0
+        frame = lean(before,dx,dy,35)
+        source = strike.crop((last[0]-2,last[1]-2,last[0]+3,last[1]+3))
+        stop = tuple(round((a+b)/2) for a,b in zip(first,last))
+        from_hand = (first[0]+dx,first[1]+dy)
+        path = Image.new("1",frame.size)
+        ImageDraw.Draw(path).line((from_hand,stop),fill=1,width=3)
+        skin = strike.getpixel(tuple(clamp_hand(strike,last)))
+        # Fill the short movement path using the colors of the drawn hand.
+        for y in range(max(1,min(stop[1],from_hand[1])-2),min(47,max(stop[1],from_hand[1])+3)):
+            for x in range(max(1,min(stop[0],from_hand[0])-2),min(47,max(stop[0],from_hand[0])+3)):
+                if path.getpixel((x,y)) and not frame.getpixel((x,y))[3]:
+                    frame.putpixel((x,y),skin if (x+y)%3 else (20,18,28,255))
+        frame.alpha_composite(source,(stop[0]-2,stop[1]-2))
+        return frame,head,stop
+
+    def turn_roll(pose):
+        image,_,hand = pose
+        body = image.rotate(29, resample=NEAREST, center=(24,35))
+        canvas = Image.new("RGBA",image.size)
+        canvas.alpha_composite(body,(1,-2))
+        return canvas,None,hand
+
     def pack(move, poses, ms, hit):
         images = []
         for i, (frame,_,_) in enumerate(poses):
+            clean_islands(frame)
             frame.save(atlas_folder / f"{move}_{i+1}.png")
             images.append(frame)
         hands = [clamp_hand(frame, hand) for frame, _, hand in poses]
@@ -131,12 +163,13 @@ def build(hero, atlas_folder, key_points):
             pack(move,[relaxed,prep,peak,tail,shifted(tail,dy=1),shifted(peak,dx=-1)],
                  [20,50,30,90,60,50],3)
         elif move in ("shoot","punch","palm","thrust"):
-            pack(move,[relaxed,prep,shifted(peak,-2,1,37),peak,shifted(tail,dy=1),tail],
+            middle = shifted(peak,-2,1,37) if move=="shoot" else sweep_between(prep,peak)
+            pack(move,[relaxed,prep,middle,peak,shifted(tail,dy=1),tail],
                  [20,50,30,90,60,50],3)
         else:
             timing = [10,60,20,30,110,70,60] if hero == "barbarian" else [20,50,20,30,90,60,60]
             pack(move,[relaxed,prep,shifted(prep,dx=1,dy=1),
-                       shifted(peak,-2,1,38),peak,tail,shifted(tail,dx=-1)],
+                       sweep_between(prep,peak),peak,tail,shifted(tail,dx=-1)],
                  timing,4)
 
 

@@ -69,7 +69,7 @@
   - [x] Guard. [Восемь движений](preview/guard_motions.md).
   - [x] Wizard. [Восемь движений](preview/wizard_motions.md).
   - [x] Rogue. [Одиннадцать движений](preview/rogue_motions.md).
-  - [ ] Barbarian.
+  - [x] Barbarian. [Десять движений](preview/barbarian_motions.md).
   - [ ] Priest.
   - [ ] Ranger.
   - [ ] Paladin.
@@ -101,4 +101,4 @@
 
 ## Продолжить
 
-Этап В: доделать варвара по сохранённым листам `barbarian_locomotion_grid.png` и `barbarian_attacks_grid.png`. Затем жрец.
+Этап В: закончить priest, затем ranger, paladin, monk, warlock, sorcerer, bard, druid, lookout, keeper. После них вернуться к оставшимся пунктам этапа 7.
