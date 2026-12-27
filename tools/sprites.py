@@ -597,7 +597,7 @@ def contact_effect(subject, move, phase):
     else:
         radii = {"punch": (3, 4), "palm": (4, 7), "kick": (7, 5)}
         rx, ry = radii[move]
-        x = middle + (10, 13, 17, 18, 20)[phase]
+        x = middle + (10, 13, 17, 18, 19)[phase]
         rx += max(0, phase - 1)
         tone = ("#855c38", "#b98a54", "#f0ece0", "#c3c7cf", "#855c38")[phase]
         if phase < 4:
