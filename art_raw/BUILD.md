@@ -8,7 +8,7 @@ python3 tools/sprites.py prepare art_raw/concepts/wizard_study_2.png heroes/wiza
 python3 tools/sprites.py prepare art_raw/frames/guard_brass.png monsters/guard.png --content 28 29
 python3 tools/sprites.py prepare art_raw/frames/longsword_long.png weapons/longsword.png
 python3 tools/sprites.py strip heroes/fighter_left.png art_raw/frames/fighter_lit_left_{0,1,2,3,4,5,6}.png \
-  --ms 25 45 20 30 90 60 60 --hit 4 \
+  --ms 20 50 20 30 90 60 60 --hit 4 \
   --hand 32 31 --hand 13 30 --hand 17 28 --hand 35 27 --hand 37 28 --hand 31 36 --hand 32 31
 python3 tools/sprites.py trail
 python3 tools/sprites.py check
