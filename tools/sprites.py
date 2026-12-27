@@ -880,7 +880,30 @@ def reach_scale(body_size, hit_hand, sword_tip, radius, aim):
     return (x + sword_tip) / span, 1
 
 
-def render_pose(body, sword, effect, hand, sword_angle, aim, mirror, scale=(1, 1)):
+def aim_at_weapon(effect, body_size, hand, length, blade_angle, aim, mirror, move):
+    """Rotate the center-based trail so its bright border meets the sword point."""
+    center = effect.width // 2
+    radius = 42 if effect.width == 96 else 24
+    reference_angle = 12 if move == "over" else 0
+    candidates = [(x-center, y-center) for y in range(effect.height) for x in range(effect.width)
+                  if effect.getpixel((x,y))[3] and radius-4 <= math.hypot(x-center,y-center) <= radius+1]
+    if not candidates:
+        return aim, (1,1)
+    fx, fy = min(candidates, key=lambda point: (
+        abs(math.degrees(math.atan2(point[1],point[0]))-reference_angle), -math.hypot(*point)))
+    if mirror:
+        fx = -fx
+    radians = math.radians(aim + (180-blade_angle if mirror else blade_angle))
+    px = (body_size[0]-1-hand[0] if mirror else hand[0]) - body_size[0]//2
+    py = hand[1] - body_size[1]//2
+    px += length * math.cos(radians)
+    py += length * math.sin(radians)
+    angle = math.degrees(math.atan2(py, px) - math.atan2(fy, fx))
+    scale = max(0.25, math.hypot(px, py) / math.hypot(fx, fy))
+    return angle, (scale,scale)
+
+
+def render_pose(body, sword, effect, hand, sword_angle, aim, mirror, scale=(1, 1), trail_aim=None):
     width, height = 76, 72
     origin = (37, 32)
     scene = stone((width, height))
@@ -897,7 +920,7 @@ def render_pose(body, sword, effect, hand, sword_angle, aim, mirror, scale=(1, 1
     offset = (origin[0] - body.width // 2, origin[1] - body.height // 2)
     if effect is not None:
         pivot = ((effect.width - 1 if mirror else effect.width) - effect.width // 2, effect.height // 2)
-        layer = rotate_at(effect, pivot, aim, origin, scene.size)
+        layer = rotate_at(effect, pivot, aim if trail_aim is None else trail_aim, origin, scene.size)
         if scale != (1, 1):
             layer = layer.resize((round(width * scale[0]), round(height * scale[1])), NEAREST)
             aligned = Image.new("RGBA", scene.size)
@@ -945,13 +968,20 @@ def show(args):
     ):
         radius = 42 if effect[0].width == 96 else 24
         tip = sword[0].getbbox()[2] - 1 - 2
-        scale = reach_scale(body[0].size, body_info["hand"][body_info["hit"]], tip, radius, aim)
+        peak = body_info["hit"]
+        scale = reach_scale(body[0].size, body_info["hand"][peak], tip, radius, aim)
+        move = Path(args.effect).stem.rsplit("_",1)[-1]
+        trail_aim = None
+        if move in ("over", "thrust"):
+            trail_aim, scale = aim_at_weapon(effect[fx_info["hit"]], body[0].size,
+                                              body_info["hand"][peak], tip, angles[peak],
+                                              aim, mirror, move)
         timeline = []
         for start in changes[:-1]:
             frame = position(body_times, start)
             trail = position(fx_times, start-delay) if start >= delay else None
             timeline.append(render_pose(body[frame], sword[0], effect[trail] if trail is not None else None,
-                                        body_info["hand"][frame], angles[frame], aim, mirror, scale))
+                                        body_info["hand"][frame], angles[frame], aim, mirror, scale, trail_aim))
         durations = [end-start for start, end in zip(changes, changes[1:])]
         if direction == "right":
             right_frames = [timeline[changes.index(sum(body_times[:i]))] for i in range(len(body))]

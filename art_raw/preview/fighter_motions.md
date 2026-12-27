@@ -12,3 +12,5 @@
 | Выпад | [1×](fighter_thrust_right.gif) / [¼×](fighter_thrust_right_slow.gif) | [1×](fighter_thrust_left.gif) / [¼×](fighter_thrust_left_slow.gif) | [1×](fighter_thrust_up.gif) / [¼×](fighter_thrust_up_slow.gif) | [1×](fighter_thrust_down.gif) / [¼×](fighter_thrust_down_slow.gif) |
 
 [Заметки по позам](../frames/fighter_movements.md). Все четыре попадания начинаются в пределах 120 мс. В GIF допустимы те же отражения и повороты слоёв, которые были проверены для первого удара.
+
+После проверки ускорен переход между шагами. В показах удара сверху и выпада след повернут вокруг центра кадра так, чтобы яркий край встречался с остриём.

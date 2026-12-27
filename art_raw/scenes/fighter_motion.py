@@ -100,6 +100,8 @@ def key(move, number):
         px, py = sx+x-18, sy+y-8
         if frame.getpixel((px,py))[3]:
             frame.putpixel((px,py),reference.getpixel((x,y)))
+    if move == "fall" and number == 1:
+        frame.putpixel((24,26), EMPTY)
     return frame, center, hand
 
 
@@ -158,7 +160,7 @@ def reactions():
 def footwork():
     first, cross, second = [key("step", index) for index in range(1, 4)]
     finish_poses("walk",[first,pivot_pose(first,0,1),cross,
-                         second,pivot_pose(second,0,1),pivot_pose(cross,1,-1)], [90,70,70,90,70,70],0)
+                         second,pivot_pose(second,0,1),pivot_pose(cross,1,-1)], [70,50,80,70,50,80],0)
     block = [key("block", index) for index in range(1, 4)]
     finish_poses("guard",block,[70,110,130],1)
 
