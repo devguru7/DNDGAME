@@ -11,4 +11,4 @@
 | Сверху | [1×](paladin_over_right.gif) / [¼×](paladin_over_right_slow.gif) | [1×](paladin_over_left.gif) / [¼×](paladin_over_left_slow.gif) | [1×](paladin_over_up.gif) / [¼×](paladin_over_up_slow.gif) | [1×](paladin_over_down.gif) / [¼×](paladin_over_down_slow.gif) |
 | Выпад | [1×](paladin_thrust_right.gif) / [¼×](paladin_thrust_right_slow.gif) | [1×](paladin_thrust_left.gif) / [¼×](paladin_thrust_left_slow.gif) | [1×](paladin_thrust_up.gif) / [¼×](paladin_thrust_up_slow.gif) | [1×](paladin_thrust_down.gif) / [¼×](paladin_thrust_down_slow.gif) |
 
-Удар сверху проходит от поднятых над шлемом рук через наклонный мах к низкой вытяжке. Тяжёлый плащ задерживается после попадания. Заклинание достигает пика на широкой позе с открытыми ладонями.
+Верхний удар проходит от рук над шлемом через диагональный мах к низкой вытяжке. На возврате плащ запаздывает, а его кромка светлеет на камне. Заклинание достигает пика на позе с широко раскрытыми ладонями.

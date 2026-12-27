@@ -134,12 +134,22 @@ def build(hero, atlas_folder, key_points):
         pen.point((x+1,y),fill="#b98a54")
         pen.point((x+1,y+1),fill="#855c38")
 
+    def light_paladin_cape(frame, head):
+        left = frame.getbbox()[0]
+        for y in range(head[1]+8,min(44,head[1]+17)):
+            for x in range(left+1,head[0]-5):
+                if frame.getpixel((x,y)) == (22,50,79,255) and frame.getpixel((x-1,y)) == (20,18,28,255):
+                    frame.putpixel((x,y),(44,95,138,255))
+                    break
+
     def pack(move, poses, ms, hit):
         images = []
         for i, (frame,head,_) in enumerate(poses):
             draw_priest_lantern(frame,head)
             if hero == "ranger" and move == "shoot" and i in (1,2):
                 draw_ranger_glove(frame,head)
+            if hero == "paladin" and head is not None:
+                light_paladin_cape(frame,head)
             clean_islands(frame)
             frame.save(atlas_folder / f"{move}_{i+1}.png")
             images.append(frame)
