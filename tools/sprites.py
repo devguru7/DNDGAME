@@ -918,6 +918,13 @@ def show(args):
     body, body_info = read_ready(args.body)
     sword, _ = read_ready(args.weapon)
     effect, fx_info = read_ready(args.effect)
+    if args.reverse_sweep:
+        reversed_frames = []
+        for frame in effect:
+            aligned = Image.new("RGBA", frame.size)
+            aligned.alpha_composite(frame.transpose(Image.Transpose.FLIP_TOP_BOTTOM), (0, 1))
+            reversed_frames.append(aligned)
+        effect = reversed_frames
     if body_info is None or fx_info is None:
         raise ValueError("телу и следу нужны данные по кадрам")
     body_times, fx_times = body_info["ms"], fx_info["ms"]
@@ -994,6 +1001,7 @@ def main():
     preview.add_argument("weapon")
     preview.add_argument("effect")
     preview.add_argument("--angles", type=int, nargs="+", default=[-58, -126, -81, -37, 0, 47, 65])
+    preview.add_argument("--reverse-sweep", action="store_true", help="отразить след снизу вверх")
     preview.set_defaults(action=show)
     commands.add_parser("tileset", help="плитки и три поля 6×6").set_defaults(action=tileset)
     compare = commands.add_parser("lineup", help="ряд на камне, досках и в силуэте")

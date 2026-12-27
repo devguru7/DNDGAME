@@ -36,8 +36,9 @@
 - [ ] Этап 6. Движения.
   - [ ] Fighter.
     - [x] idle (4), left (7).
-    - [ ] walk (6), guard (3), hit (2), fall (5), roll (5).
-    - [ ] right (7), over (7), thrust (6).
+    - [ ] walk (6), guard (3).
+    - [x] hit (2), fall (5), roll (5).
+    - [x] right (7), over (7), thrust (6).
     - [ ] Показ полного набора.
   - [ ] Guard.
   - [ ] Wizard.
