@@ -15,8 +15,8 @@
   - [x] Ranger.
   - [ ] Paladin.
   - [ ] Monk.
-  - [ ] Warlock.
-  - [ ] Sorcerer.
+  - [x] Warlock.
+  - [x] Sorcerer.
   - [ ] Bard.
   - [ ] Druid.
   - [ ] Lookout.
