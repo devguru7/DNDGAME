@@ -66,6 +66,7 @@ const Scrolls := preload("res://sim/scrolls.gd")
 const Way := preload("res://sim/way.gd")
 const Games := preload("res://sim/games.gd")
 const Throw := preload("res://sim/throw.gd")
+const Guard := preload("res://sim/guard.gd")
 
 ## The moment before the finale, the point worth keeping whatever happens next.
 signal before_finale

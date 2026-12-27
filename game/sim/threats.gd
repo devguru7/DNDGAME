@@ -103,6 +103,7 @@ static func start_swing(m: Node, body: Actor, target: Actor) -> void:
 	var move := body.move("attack")
 	Tempo.spend_main(m, body, int(body.stats["interval"]))
 	body.windup_until = m.tick + windup(m, move)
+	m.Guard.notes(m, body)
 	body.windup_target = target.id if target != null else 0
 	if move.has("warns"):
 		_warn(m, {"kind": move["warns"], "owner": body.id, "from": body.position, "dir": body.forward(), "length": move["length"], "width": move["angle"], "until": body.windup_until})
@@ -118,6 +119,7 @@ static func start_aim(m: Node, body: Actor, target: Actor) -> void:
 	var move := body.move("attack")
 	Tempo.spend_main(m, body, int(body.stats["interval"]))
 	body.windup_until = m.tick + windup(m, move)
+	m.Guard.notes(m, body)
 	_warn(m, {"kind": move["warns"], "owner": body.id, "from": body.position, "dir": body.forward(), "length": move["length"], "width": move["width"],
 		"until": body.windup_until, "lock_at": body.windup_until - int(move["lock"]), "target": target.id if target != null else 0,
 		"rise": (target.position.y - body.position.y) if target != null else 0.0})

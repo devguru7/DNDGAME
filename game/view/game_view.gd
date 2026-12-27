@@ -617,6 +617,8 @@ func _dice(data: Dictionary) -> String:
 		text = Hand.STROKES[data["stroke"]] + " · " + text
 	if data.get("cover", 0) > 0:
 		text += " (укрытие +%d)" % data["cover"]
+	if data.has("guard"):
+		text += " (защита кубиком +%d)" % data["guard"]
 	if data.has("damage"):
 		var faces := PackedStringArray()
 		for face: int in data["faces"]:

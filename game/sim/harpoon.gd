@@ -65,6 +65,7 @@ static func _start(m: Node, body: Actor, target: Actor) -> void:
 	brain.wave_at = maxi(brain.wave_at, _free(m, move))
 	Tempo.spend_main(m, body, int(body.stats["interval"]))
 	body.windup_until = m.tick + m.Threats.windup(m, move)
+	m.Guard.notes(m, body)
 	body.windup_target = 0
 	if target != null:
 		body.face_towards(target.position)
@@ -101,7 +102,7 @@ static func land(m: Node, body: Actor, threat: Dictionary, victims: Array[Actor]
 	for victim: Actor in victims if m.guard_attacks else []:
 		var options := {"type": move["harm"]}
 		if Blows.strike(m, body, victim, move["name"], move["dice"][0], move["dice"][1], move["dice"][2], true, options) and options.get("dealt", 0) > 0 and not victim.dead:
-			_haul(m, body, victim, move["pull"], options["chance"])
+			_haul(m, body, victim, move["pull"], options.get("chance", 1.0))
 
 
 ## Straight towards the keeper, no nearer than beside it, and as with every push a wall or a column on the way stops it.

@@ -99,6 +99,7 @@ var deals := 0
 var met: Dictionary = {} # the cards this player knows
 var favourites: Dictionary = {} # slot -> the favourite card
 var grade := "" # how well the small game of the last deed went, "" without one
+var guards := {} # of a foe that has raised its arm: number of a hero -> whether he meets this blow by the dice, see sim/guard.gd
 var asks := true # in the new way of fighting the player answers by hand, and the mode above is only for what cannot be asked
 var slots: Array = [0, 0, 0]
 var winds := 0 # fighter: second wind charges

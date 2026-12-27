@@ -12,15 +12,16 @@ const HandRules := preload("res://core/hand.gd")
 const Actor := preload("res://sim/actor.gd")
 const Bard := preload("res://sim/bard.gd")
 const Grimoire := preload("res://sim/grimoire.gd")
+const Guard := preload("res://sim/guard.gd")
 const Way := preload("res://sim/way.gd")
 const Hand := preload("res://sim/hand.gd")
 const Powers := preload("res://sim/powers.gd")
 const Reactions := preload("res://sim/reactions.gd")
 
 
-## Whether this blow goes so; who has chosen the dice throws them for a blow after somebody too. A hero's other ones that turn to their target by themselves keep the d20.
-static func leads(m: Node, source: Actor, options: Dictionary) -> bool:
-	return m.combat == Combat.NEW and (not source.is_hero() or options.get("reaction", false) and not Way.dices(m, source, "attack"))
+## Whether this blow goes so; a hero who meets blows by the dice is thrown at (sim/guard.gd), and who has chosen the dice throws them for a blow after somebody too. A hero's other ones that turn to their target by themselves keep the d20.
+static func leads(m: Node, source: Actor, target: Actor, options: Dictionary) -> bool:
+	return m.combat == Combat.NEW and not Guard.dices(m, source, target) and (not source.is_hero() or options.get("reaction", false) and not Way.dices(m, source, "attack"))
 
 
 ## In place of Blows.decide, for the same fields of the blow. bonus: all there is to hit without the dice.
@@ -46,16 +47,17 @@ static func decide(m: Node, blow: RefCounted, bonus: int) -> void:
 
 
 ## The part of its damage this blow would come with now, before it is dealt: for whoever is asked about it. far: a shot;
-## more: armor on top of what there is, spoiled: disadvantage as well. Changes nothing.
+## With the dice it is how likely it hits. more: armor on top of what there is, spoiled: disadvantage as well. Changes nothing.
 static func foreseen(m: Node, source: Actor, target: Actor, far: bool, more := 0, spoiled := false) -> float:
 	var blow: RefCounted = m.Blows.foreseen(m, source, target, {}, far)
 	blow.cover = m.Blows.cover_of(m, source, target, far)
+	blow.guard = Guard.armor(m, source, target)
 	blow.disadvantage = blow.disadvantage or spoiled
 	return _chance(m, blow, Hand.worth(m, source, m.Blows.bonus_of(m, blow)), more)
 
 
 static func _chance(m: Node, blow: RefCounted, worth: float, more := 0) -> float:
-	return HandRules.chance(worth, Powers.armor(m, blow.target) + blow.cover + more, blow.advantage, blow.disadvantage)
+	return HandRules.chance(worth, Powers.armor(m, blow.target) + blow.cover + blow.guard + more, blow.advantage, blow.disadvantage)
 
 
 ## Whether the worst dice would bring the target down, before anything that makes a wound smaller.

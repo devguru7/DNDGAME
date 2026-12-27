@@ -129,6 +129,7 @@ static func step(m: Node, before: Dictionary) -> void:
 			spend(m, attacker, "бьёт уходящего", mover.id)
 			m.Roll.tell(m, attacker, mover)
 		elif attacker.is_foe():
+			attacker.guards = {}
 			m.Answers.come(m, attacker, CHASE, [mover], [])
 		else:
 			strike_leaving(m, attacker, mover)

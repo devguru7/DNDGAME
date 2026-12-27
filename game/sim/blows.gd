@@ -52,6 +52,7 @@ class Blow:
 	var advantage := false
 	var disadvantage := false
 	var cover := 0
+	var guard := 0 # and what the dice give a hero who meets it so, see sim/guard.gd
 	# decide()
 	var hit := false
 	var critical := false
@@ -99,9 +100,10 @@ static func strike(m: Node, source: Actor, target: Actor, weapon: String, count:
 	blow.told.merge(Hand.tells(m, source, options))
 	if Hand.leads(m, source, options):
 		Hand.decide(m, blow, bonus_of(m, blow))
-	elif Unaimed.leads(m, source, options):
+	elif Unaimed.leads(m, source, target, options):
 		Unaimed.decide(m, blow, bonus_of(m, blow))
 	else:
+		blow.guard = m.Guard.armor(m, source, target)
 		decide(m, blow)
 	if blow.hit:
 		damage(m, blow)
@@ -193,7 +195,7 @@ static func decide(m: Node, blow: Blow) -> void:
 	var face := Kindred.d20(m, source, blow.advantage, blow.disadvantage)
 	var bless := Powers.bless_die(m, source)
 	var to_hit := bonus_of(m, blow) + bless
-	var armor := Powers.armor(m, target) + blow.cover
+	var armor := Powers.armor(m, target) + blow.cover + blow.guard
 	if blow.options.has("spell"):
 		face = Sorcerer.seek(m, source, face, to_hit, armor)
 	var last := Powers.rescue(m, source, face, to_hit, armor, true)
@@ -201,7 +203,7 @@ static func decide(m: Node, blow: Blow) -> void:
 	to_hit += last["extra"]
 	var hit := Rules.attack_hits(face, to_hit, armor)
 	if hit and target.is_hero() and Reactions.shield(m, target, face, face + to_hit, armor):
-		armor = Powers.armor(m, target) + blow.cover
+		armor = Powers.armor(m, target) + blow.cover + blow.guard
 		hit = Rules.attack_hits(face, to_hit, armor)
 	if hit and not target.is_foe() and face != 20:
 		to_hit -= Bard.cut(m, source, face + to_hit - armor)
@@ -210,6 +212,8 @@ static func decide(m: Node, blow: Blow) -> void:
 	blow.hit = hit and glass == -1
 	blow.critical = blow.hit and (face == 20 or (blow.near and target.under("felled")))
 	blow.told.merge({"face": face, "bonus": to_hit, "bless": bless, "ac": armor, "hit": blow.hit, "crit": blow.critical})
+	if blow.guard > 0:
+		blow.told["guard"] = blow.guard
 	if glass != -1:
 		blow.told["glass"] = glass
 

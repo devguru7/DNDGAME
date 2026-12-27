@@ -15,7 +15,7 @@ const SUITES := [
 	"test_view_past",
 	"test_gear,test_footing,test_paladin,test_reactions,test_monk,test_conditions,test_combat,test_quiver,test_ground2d,test_their_arrows,test_moves",
 	"test_view_pets,test_breath,test_situations,test_keyed,test_answers,test_view_stance",
-	"test_heroes,test_flight,test_rest,test_save,test_zone,test_own_fire,test_wrest,test_way,test_games,test_throw,test_past,test_backing,test_will,test_targets,test_warlock,test_unaimed,test_round,test_controls,test_quick,test_block,test_senses,test_arms,test_ranger,test_sorcerer",
+	"test_heroes,test_flight,test_rest,test_save,test_zone,test_own_fire,test_wrest,test_way,test_games,test_throw,test_guard,test_past,test_backing,test_will,test_targets,test_warlock,test_unaimed,test_round,test_controls,test_quick,test_block,test_senses,test_arms,test_ranger,test_sorcerer",
 	"test_view,test_everybody2d,test_view_grimoire",
 	"test_view_lists,test_mission",
 	"test_shelter,test_reach,test_grimoire,test_guise,test_view_answers,test_bard,test_view2d,test_finale",
@@ -58,7 +58,7 @@ var checks := 0
 var failures := 0
 # A script error silently aborts a test group, so every group has to report its end.
 var groups_done := 0
-const GROUPS := 912
+const GROUPS := 917
 
 
 func check(condition: bool, label: String) -> void:

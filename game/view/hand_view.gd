@@ -185,7 +185,7 @@ static func asked(ask: Dictionary, me: Dictionary, who: Callable, blow := "") ->
 ## What would come through with the answer and without it.
 static func _instead(ask: Dictionary) -> String:
 	if not Hand.PLACES.has(ask.get("kind", "")):
-		return "сила удара %d%% вместо %d%%" % [ask["then"], ask["now"]]
+		return ("попадёт с шансом %d%% вместо %d%%" if ask.get("dice", false) else "сила удара %d%% вместо %d%%") % [ask["then"], ask["now"]]
 	return "%s: %s вместо %d%%" % [Hand.PLACES[ask["kind"]], "урона не будет" if ask["then"] == 0 else "половина урона" if ask["then"] == 50 else "%d%% урона" % ask["then"], ask["now"]]
 
 

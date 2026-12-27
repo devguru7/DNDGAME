@@ -6,6 +6,8 @@ const DICE := "dice"
 const HANDS := "hands"
 ## The sorts of deeds: a blow or a shot of the left button, a way out of a foe's blow, a spell, and a check with the saving throws.
 const SORTS := {"attack": "Атака", "guard": "Защита", "spell": "Заклинания", "check": "Проверки"}
+## Armor on top of his own for a hero who meets blows by the dice: it stands for the steps he does not have to take. By the bots, see docs/2d/STATUS.
+const DICE_GUARD := 4
 const NAMES := {DICE: "кубик", HANDS: "руками"}
 
 

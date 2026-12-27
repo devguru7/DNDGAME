@@ -232,7 +232,7 @@ static func _offer(m: Node, hero: Actor, what: String, body: Actor, kind: String
 static func _part(m: Node, body: Actor, victim: Actor, kind: String, more: int, spoiled: bool) -> Dictionary:
 	var now := roundi(m.Unaimed.foreseen(m, body, victim, kind in FLIES) * 100.0)
 	var then := roundi(m.Unaimed.foreseen(m, body, victim, kind in FLIES, more, spoiled) * 100.0)
-	return {"for": victim.id, "now": now, "then": then} if then < now else {}
+	return {"for": victim.id, "now": now, "then": then}.merged({"dice": true} if m.Guard.dices(m, body, victim) else {}) if then < now else {}
 
 
 ## The answer of the player, for Reactions.agrees. about: see there; "for": whom this one would save.
@@ -330,7 +330,7 @@ static func foretells(m: Node, hero: Actor) -> Dictionary:
 			if seen:
 				out["source"] = body.id
 			if asked.has("now") and (seen or record["body"] == 0): # the lantern and the cargo are nobody's secret
-				out.merge({"now": asked["now"], "then": asked["then"], "kind": record["threat"]["kind"]})
+				out.merge({"now": asked["now"], "then": asked["then"], "kind": record["threat"]["kind"], "dice": asked.get("dice", false)})
 			return out
 	for reply: Dictionary in m.replies if not answered else []:
 		if reply["hero"] == hero.id and _stands(m, reply):

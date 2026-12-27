@@ -36,7 +36,7 @@ const ACTOR_FIELDS := ["seat", "hp", "max_hp", "yaw", "attack_ready_at", "dodge_
 	"kin_used", "kin_ready", "large_until", "savage_at", "tremor_until", "chilled_until", "mirage", "brews", "ablaze", "pinned_until",
 	"studied", "sealed", "prayed", "away_until", "feathered", "leaping", "loud_until"]
 # Identity, data rebuilt from the config, and whatever keys were held before the pause.
-const ACTOR_SKIPPED := ["dealt", "bags", "deals", "grade", "id", "focus", "kind", "look", "guise", "bio", "stats", "moving", "radius", "base_speed", "tall", "eyes", "kin", "line", "lent", "_capsule", "buffered", "past", "moment", "slowed", "mired", "flying", "springy", "fears", "gloom",
+const ACTOR_SKIPPED := ["guards", "dealt", "bags", "deals", "grade", "id", "focus", "kind", "look", "guise", "bio", "stats", "moving", "radius", "base_speed", "tall", "eyes", "kin", "line", "lent", "_capsule", "buffered", "past", "moment", "slowed", "mired", "flying", "springy", "fears", "gloom",
 	"wish", "running", "ran", "run_up", "gait", "input_until", "rolls"]
 
 # The checkpoint before the countdown is a smaller snapshot, kept in the mission. What a body has left to spend goes into

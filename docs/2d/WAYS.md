@@ -9,7 +9,7 @@
 | `hand.leads`, `hand.goes_on` | герой | удар по прицелу или d20; второй враг под замахом |
 | `shots.pointed`, `warlock` (луч из умения), `sorcerer._orb`, `kindred` (дары-выстрелы), `grimoire` (снаряды, пламя в руке) | герой | летит куда смотрит курсор или в названную цель |
 | `hand.foretells`, `flight.foretells*` | герой | круги прощения; кубиком — `throw.foretells` (снимок `faces`): сколько надо выбросить |
-| `threats` 339, `block`, `roll.slips`, `answers`, `unaimed` | мир; защита героя — П5.4 | удар врага по герою |
+| `threats` 339, `block`, `roll.slips`, `answers`, `unaimed` | герой (`sim/guard.gd`, решено в начале замаха) | удар врага по герою |
 | `reactions` 213 и 218 | герой (`unaimed.leads`) | удар вдогонку: кубиком тоже бросок |
 | `hand.takes`, `hand.saw`, `strikes` (запомнить росчерк), `past`, `lag` | мир | записать прицел и миг: кубику не мешает |
 | `threats` (замахи, предупреждения, луч), `leap`, `harpoon`, `charge`, `senses`, `mail`, `will`, `stance` | мир | как ведут себя враги |

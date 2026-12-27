@@ -77,6 +77,7 @@ static func _start(m: Node, body: Actor, at: Vector3, target: Actor) -> void:
 	Tempo.spend_main(m, body, int(body.stats["interval"]))
 	var off: int = m.tick + m.Threats.windup(m, move)
 	body.windup_until = off + int(move["flight"])
+	m.Guard.notes(m, body)
 	body.windup_target = 0
 	body.face_towards(at)
 	m.Threats._warn(m, {"kind": move["warns"], "owner": body.id, "from": at, "dir": body.forward(), "length": move["length"], "width": move["width"],
