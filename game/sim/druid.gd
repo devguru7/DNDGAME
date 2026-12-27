@@ -167,10 +167,10 @@ static func _entangle(m: Node, actor: Actor, aim: Vector3) -> String:
 	var victims: Array[Dictionary] = []
 	var caught: Array[Actor] = []
 	for other: Actor in m.Powers._all(m):
-		if other == actor or not other.in_fight() or (not other.is_foe() and not m.friendly_fire) or not rooted_ground(center, dir, other.position) \
+		if other == actor or not other.in_fight() or m.Zone.missed(m, other, actor) or not rooted_ground(center, dir, other.position) \
 				or not m.line_clear(center + Vector3(0, 0.6, 0), other.at_height(1.5)):
 			continue
-		var roll: Dictionary = m.Powers.save(m, other, "str", C.SPELL_DC)
+		var roll: Dictionary = m.Zone.caught(m, other, "str", C.SPELL_DC)
 		if not roll["saved"]:
 			caught.append(other)
 		roll.merge({"actor": other.id})
@@ -204,15 +204,21 @@ static func bonds(actor: Actor) -> String:
 	return ""
 
 
+## How hard this bond is to break.
+static func bond_of(actor: Actor, spell: String) -> int:
+	var dc: int = BONDS[spell]
+	for entry: Dictionary in actor.ailments:
+		if entry.get("spell", "") == spell:
+			dc = entry.get("bond", dc)
+	return dc
+
+
 ## An action against the roots: Athletics for a hero, the same check for a monster.
 static func struggle(m: Node, actor: Actor) -> String:
 	var spell := bonds(actor)
 	if spell == "":
 		return "Вас ничто не держит"
-	var dc: int = BONDS[spell]
-	for entry: Dictionary in actor.ailments:
-		if entry.get("spell", "") == spell:
-			dc = entry.get("bond", dc)
+	var dc := bond_of(actor, spell)
 	var reason: String = Tempo.main_refusal(m, actor)
 	if reason != "":
 		return reason
@@ -283,10 +289,10 @@ static func _strike(m: Node, actor: Actor, point: Vector3) -> void:
 	m.emit("lightning", {"actor": actor.id, "at": point, "total": total})
 	var victims: Array[Dictionary] = []
 	for other: Actor in m.Powers._all(m):
-		if other.dead or other.captured or other.gone() or (not other.is_foe() and other != actor and not m.friendly_fire) \
+		if other.dead or other.captured or other.gone() or m.Zone.missed(m, other, actor) \
 				or not in_bolt(point, other.position, other.radius):
 			continue
-		var roll: Dictionary = m.Powers.save(m, other, "dex", C.SPELL_DC)
+		var roll: Dictionary = m.Zone.caught(m, other, "dex", C.SPELL_DC)
 		var amount: int = m.Powers.soak(m, other, Rules.half(total) if roll["saved"] else total, "lightning")
 		roll.merge({"actor": other.id, "damage": amount})
 		victims.append(roll)

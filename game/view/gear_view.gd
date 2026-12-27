@@ -588,7 +588,7 @@ func on_event(event: Dictionary) -> bool:
 			hud.add_log("%s рассыпает калтропы" % who)
 			view._sfx.play("gear_drop")
 		"snagged":
-			hud.add_log("%s на калтропах: ЛОВ %d%+d против СЛ %d · %s" % [who, data["face"], data["bonus"], data["dc"], "переступил" if data["saved"] else "наколол ногу, стоит " + Clock.ROUND])
+			hud.add_log("%s на калтропах: %s%s" % [who, "" if data.get("whole", false) else "ЛОВ %d%+d против СЛ %d · " % [data["face"], data["bonus"], data["dc"]], "переступил" if data["saved"] else "наколол ногу, стоит " + Clock.ROUND])
 			if not data["saved"]:
 				view._float_text(actor, "Наколол ногу", Color(0.85, 0.85, 0.9))
 				view._sfx.play("gear_drop")

@@ -400,7 +400,7 @@ static func exhale(m: Node, actor: Actor) -> String:
 	var caught := _in_cone(m, actor, C.BREATH_LENGTH)
 	m.emit("exhale", {"actor": actor.id, "element": element, "from": tip, "dir": actor.forward()})
 	for other: Actor in caught:
-		var roll: Dictionary = m.Powers.save(m, other, "dex", goal, Cover.behind(m.get_world_3d().direct_space_state, tip, other.position, other.tall / 1.8))
+		var roll: Dictionary = m.Zone.caught(m, other, "dex", goal, Cover.behind(m.get_world_3d().direct_space_state, tip, other.position, other.tall / 1.8))
 		var amount: int = m.Powers.soak(m, other, Rules.half(total) if roll["saved"] else total, element)
 		roll.merge({"actor": other.id, "damage": amount})
 		victims.append(roll)
@@ -420,7 +420,7 @@ static func _in_cone(m: Node, actor: Actor, length: float) -> Array[Actor]:
 	var out: Array[Actor] = []
 	var tip := mouth(actor.position, actor.tall)
 	for other: Actor in m.Powers._all(m):
-		if other == actor or other.dead or other.captured or other.gone() or (not other.is_foe() and not m.friendly_fire):
+		if other == actor or other.dead or other.captured or other.gone() or m.Zone.missed(m, other, actor):
 			continue
 		if Sorcery.in_cone(tip, actor.forward(), length, other.at_height(1.0), other.radius) and (m.line_clear(tip, other.eye()) or m.line_clear(tip, other.at_height(0.5))):
 			out.append(other)
@@ -446,7 +446,7 @@ static func _dread(m: Node, actor: Actor) -> String:
 		if other.id in kept:
 			victims.append({"actor": other.id, "saved": true, "spared": true})
 			continue
-		var roll: Dictionary = m.Powers.save(m, other, "wis", dc(m, actor), 0, false, other.id == chief, "frightened")
+		var roll: Dictionary = m.Zone.caught(m, other, "wis", dc(m, actor), 0, false, other.id == chief, "frightened")
 		Will.turn(m, other, roll, Will.ACT)
 		if not roll["saved"]:
 			broken.append(other)
@@ -492,9 +492,16 @@ static func _terror(m: Node, actor: Actor) -> void:
 			actor.conc["turns"].erase(id)
 			actor.conc["targets"].erase(id)
 			continue
+		if m.Wrest.by_hand(m, victim):
+			if m.Wrest.comes_to(m, victim, actor, actor.conc.get_or_add("unseen", {})):
+				m.emit("came_to", {"actor": victim.id})
+				Ailments.lift(m, victim, "dread", actor.id)
+				actor.conc["turns"].erase(id)
+				actor.conc["targets"].erase(id)
+				continue
 		if m.tick < int(actor.conc["turns"][id]):
 			continue
-		if not Ailments.sees(victim, actor) or not m.line_clear(victim.eye(), actor.eye()):
+		if not m.Wrest.by_hand(m, victim) and (not Ailments.sees(victim, actor) or not m.line_clear(victim.eye(), actor.eye())):
 			var roll: Dictionary = m.Powers.save(m, victim, "wis", dc(m, actor), 0, false, false, "frightened")
 			m.emit("dread_save", {"actor": victim.id, "face": roll["face"], "bonus": roll["bonus"] + roll["bless"], "dc": dc(m, actor), "saved": roll["saved"]})
 			if roll["saved"]:

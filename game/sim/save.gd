@@ -25,7 +25,7 @@ const ACTOR_FIELDS := ["seat", "hp", "max_hp", "yaw", "attack_ready_at", "dodge_
 	"slot_lock_until", "react", "asks", "slots", "winds", "surges", "surge_swings", "surge_until", "arrows", "splinters", "weapon",
 	"shield_until", "sneak_ready_at", "vex_target", "vex_until", "hidden", "hide_serial", "conc", "dash_until", "dash_short",
 	"disengage_until", "eluding_until", "slow_until", "falling_until", "inspiration", "use_inspiration", "grip", "trick", "grappling",
-	"grappled_by", "escape_at", "ailments", "exhaustion", "temp_hp", "sparks", "potions", "hit_dice", "recovered", "clock",
+	"grappled_by", "escape_at", "wrest_off", "wrest_spurred", "ailments", "exhaustion", "temp_hp", "sparks", "potions", "hit_dice", "recovered", "clock",
 	"rages", "rage_until", "rage_ends", "reckless", "reckless_until", "frenzy_at", "cleave_at", "hatchets", "verses", "bardic_until", "flee_until", "flee_to",
 	"shapes", "shape", "form", "form_until", "claw_at", "trip_at", "stray", "lit_until",
 	"poise", "renewed", "style", "stunning", "stun_at", "flurry", "combo", "daggers", "patient_until", "shaken_until",

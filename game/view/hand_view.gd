@@ -3,6 +3,7 @@ extends RefCounted
 ## was. The reckoning is core/hand.gd, the same the server asks.
 
 const C := preload("res://core/config.gd")
+const Combat := preload("res://core/combat.gd")
 const Conditions := preload("res://core/conditions.gd")
 const Hand := preload("res://core/hand.gd")
 const Kin := preload("res://core/kin.gd")
@@ -129,6 +130,16 @@ static func leave(kind: String, percent: int, riding: bool) -> String:
 
 
 ## And what they have done, a line for each: who has not got out of it in time and what has come through.
+## The dice of a saving throw as the log tells them, or that there were none: the fire of one's own side, see sim/zone.gd.
+static func thrown(row: Dictionary) -> String:
+	return "" if row.get("whole", false) else "%d + %d · " % [row["face"], int(row["bonus"]) + int(row.get("bless", 0))]
+
+
+## What the question before one's own fire adds in the new way.
+static func whole(snap: Dictionary) -> String:
+	return "" if snap.get("combat", "") != Combat.NEW else " (целиком, спасброска нет)"
+
+
 static func stayed(what: String, data: Dictionary, who: Callable) -> Array[String]:
 	var out: Array[String] = ["%s: урон %d · %s" % [what, data["total"], "не ушли:" if not data["victims"].is_empty() else "никого не задело"]]
 	for victim: Dictionary in data["victims"]:

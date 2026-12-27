@@ -7,6 +7,7 @@ extends Node
 const C := preload("res://core/config.gd")
 const Clock := preload("res://core/clock.gd")
 const Forms := preload("res://core/forms.gd")
+const HandView := preload("res://view/hand_view.gd")
 const Sorcery := preload("res://core/sorcery.gd")
 const Landing := preload("res://core/landing.gd")
 const Marker := preload("res://view/marker.gd")
@@ -372,7 +373,7 @@ func on_event(event: Dictionary) -> bool:
 					hud.add_log("  %s: сбережён" % view._who(victim["actor"]))
 					_spare(victim["actor"])
 					continue
-				hud.add_log("  %s: %d + %d · %s" % [view._who(victim["actor"]), victim["face"], victim["bonus"] + victim["bless"], "не дрогнул" if victim["saved"] else "бежит в ужасе"])
+				hud.add_log("  %s: %s%s" % [view._who(victim["actor"]), HandView.thrown(victim), "не дрогнул" if victim["saved"] else "бежит в ужасе"])
 				if victim["saved"]:
 					view._float_text(victim["actor"], "не дрогнул", Color(0.85, 0.85, 0.9))
 			if data["victims"].is_empty():

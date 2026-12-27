@@ -92,6 +92,7 @@ const WORKS := {
 	"key": ["открывает замок ключом…", "Открываете замок ключом… не двигайтесь"], "bolt": ["отодвигает засов…", "Отодвигаете засов… не двигайтесь"],
 	"turn": ["разворачивает зеркало…", "Разворачиваете зеркало… не двигайтесь"], "sit": ["занят делом…", "Заняты делом… не двигайтесь"],
 	"don": ["настраивается на магическую вещь…", "Настраиваетесь на вещь… не двигайтесь"],
+	"wrest": ["вырывается…", "Вырываетесь… держите клавишу"],
 	"mount": ["садится в седло…", "Садитесь в седло… не двигайтесь"], "dismount": ["слезает с седла…", "Слезаете с седла…"],
 }
 const CONC := {"breath": "Дыхание дракона", "dread": "Ужас", "bless": "Благословение", "faith": "Щит веры", "ice": "Ледяная полоса", "hypnotic": "Гипнотический узор",
@@ -554,6 +555,13 @@ func _swing(actor: int, move := "", own_too := false, stroke := "") -> void:
 
 
 ## What somebody is busy with, for the log (0) or for the one who does it (1).
+## How long to hold the key against what holds the hero, or that it is held.
+func _held_fast(state: Dictionary, tick: float) -> String:
+	if state["channel"] > tick and state["channel_kind"] == "wrest":
+		return _working("wrest", 1)
+	return "%s — держать %s: вырваться%s" % [Settings.key_name("use"), Hand.seconds(client.snap["wrest"]), " из хватки" if state["grappled"] != 0 else ""]
+
+
 static func _working(what: String, for_whom: int) -> String:
 	var kind := what.get_slice(":", 0)
 	var deed: Dictionary = Situations.ALL.get(what.get_slice(":", 1), {}) if kind == "sit" else {}
@@ -609,7 +617,7 @@ func _struck(what: String, data: Dictionary, rolled: String, saved: String) -> v
 		_hud.add_log(rolled % [data["total"], data["dc"]])
 	for victim: Dictionary in data["victims"]:
 		if data.has("dc"):
-			_hud.add_log("  %s: %d + %d · %s · -%d" % [_who(victim["actor"]), victim["face"], victim["bonus"], saved if victim["saved"] else "полный урон", victim["damage"]])
+			_hud.add_log("  %s: %s%s · -%d" % [_who(victim["actor"]), HandView.thrown(victim), saved if victim["saved"] else "полный урон", victim["damage"]])
 		if victim["damage"] > 0:
 			_float_text(victim["actor"], "-%d" % victim["damage"], Color(1.0, 0.35, 0.3))
 			if figures.has(victim["actor"]):
@@ -1108,7 +1116,7 @@ func _on_event(event: Dictionary) -> void:
 			_weave(data["at"], data["dir"])
 			_hud.add_log("%s: Гипнотический узор, спасбросок МУД против СЛ %d" % [_who(actor), data["dc"]])
 			for victim: Dictionary in data["victims"]:
-				_hud.add_log("  %s: %d + %d · %s" % [_who(victim["actor"]), victim["face"], victim["bonus"] + victim["bless"], "отводит глаза" if victim["saved"] else "смотрит на узор"])
+				_hud.add_log("  %s: %s%s" % [_who(victim["actor"]), HandView.thrown(victim), "отводит глаза" if victim["saved"] else "смотрит на узор"])
 				if victim["saved"]:
 					_float_text(victim["actor"], "отводит глаза", Color(0.85, 0.85, 0.9))
 			if data["victims"].is_empty():
@@ -1140,7 +1148,7 @@ func _on_event(event: Dictionary) -> void:
 				figures[actor].cast("plant")
 			_hud.add_log("%s: Цепкие корни, спасбросок СИЛ против СЛ %d" % [_who(actor), data["dc"]])
 			for victim: Dictionary in data["victims"]:
-				_hud.add_log("  %s: %d + %d · %s" % [_who(victim["actor"]), victim["face"], victim["bonus"] + victim["bless"], "увернулся от корней" if victim["saved"] else "опутан"])
+				_hud.add_log("  %s: %s%s" % [_who(victim["actor"]), HandView.thrown(victim), "увернулся от корней" if victim["saved"] else "опутан"])
 				if victim["saved"]:
 					_float_text(victim["actor"], "увернулся", Color(0.85, 0.9, 0.75))
 			if data["victims"].is_empty():
@@ -1150,6 +1158,16 @@ func _on_event(event: Dictionary) -> void:
 			_hud.add_log("%s рвёт " % _who(actor) + ("лозы" if data.get("spell", "") == "ensnare" else "корни") + ": %d + %d против СЛ %d · %s" % [data["face"], data["bonus"], data["dc"], "свободен" if data["success"] else "держат"])
 			_float_text(actor, "свободен" if data["success"] else "держат", Color(0.8, 0.95, 0.5))
 			_sfx.play("snap" if data["success"] else "roots")
+		"wrested":
+			_hud.add_log("%s вырывается: %s" % [_who(actor), "из хватки, держал %s" % _who(data["target"]) if data["what"] == "grip" else {"entangle": "корни порваны", "ensnare": "лозы порваны", "web": "паутина порвана"}[data["what"]]])
+			_float_text(actor, "свободен", Color(0.8, 0.95, 0.5))
+			_sfx.play("snap")
+		"spurred":
+			_hud.add_log("%s: второе дыхание, рывок вдвое короче" % _who(actor))
+			_float_text(actor, "рывок!", Color(1.0, 0.8, 0.3))
+		"came_to":
+			_hud.add_log("%s приходит в себя: страха больше не видно" % _who(actor))
+			_float_text(actor, "опомнился", Color(0.85, 0.85, 0.9))
 		"storm":
 			_hud.add_log("%s собирает тучу: молнии бьют, пока её держат" % _who(actor))
 		"lightning":
@@ -1306,7 +1324,7 @@ func _on_event(event: Dictionary) -> void:
 			for victim: Dictionary in data["victims"]:
 				if _magic.blast_line(victim):
 					continue
-				_hud.add_log("  %s: %d + %d · %s · -%d" % [_who(victim["actor"]), victim["face"], victim["bonus"] + victim["bless"], "половина" if victim["saved"] else "полный урон", victim["damage"]] + _hide(victim["actor"], data.get("element", "")))
+				_hud.add_log("  %s: %s%s · -%d" % [_who(victim["actor"]), HandView.thrown(victim), "половина" if victim["saved"] else "полный урон", victim["damage"]] + _hide(victim["actor"], data.get("element", "")))
 				_float_text(victim["actor"], "-%d" % victim["damage"], Color(1.0, 0.35, 0.3))
 				if figures.has(victim["actor"]):
 					figures[victim["actor"]].flinch()
@@ -1629,13 +1647,13 @@ func danger_of(id: String, aim: Dictionary, yaw: float) -> String:
 		if _my_state().get("form", "") != "" or not Grimoire.ALL[id].has("save") and not Grimoire.ALL[id].has("harm") or not _tome.mine(id).is_empty():
 			return ""
 		var there := _place(_tome.number_of(id), false, aim, yaw)
-		return "" if there["friends"].is_empty() or there["reason"] != "" else "«%s» заденет своих: %s. ЛКМ — бросить, ПКМ — отмена" % [Grimoire.ALL[id]["name"], ", ".join(there["friends"])]
+		return "" if there["friends"].is_empty() or there["reason"] != "" else "«%s» заденет своих%s: %s. ЛКМ — бросить, ПКМ — отмена" % [Grimoire.ALL[id]["name"], HandView.whole(client.snap), ", ".join(there["friends"])]
 	var harm: String = {"fireball": "Огонь заденет", "hypnotic_pattern": "Узор заденет", "entangle": "Корни схватят", "call_lightning": "Молния заденет", "spike_growth": "Шипы поранят",
 		"sorcerer_fireball": "Взрыв заденет", "dread": "Ужас погонит", "dragon_breath": "Дыхание заденет", "darkness": "Тьма ослепит"}.get(id, "")
 	if harm == "" or not _placed_ability(Abilities.ALL[id]["class"], Abilities.ALL[id]["key"], Abilities.ALL[id].has("alt")):
 		return ""
 	var shown := _place(Abilities.ALL[id]["key"], Abilities.ALL[id].has("alt"), aim, yaw)
-	return "" if shown["friends"].is_empty() or shown["reason"] != "" else "%s своих: %s. ЛКМ — бросить, ПКМ — отмена" % [harm, ", ".join(shown["friends"])]
+	return "" if shown["friends"].is_empty() or shown["reason"] != "" else "%s своих%s: %s. ЛКМ — бросить, ПКМ — отмена" % [harm, HandView.whole(client.snap), ", ".join(shown["friends"])]
 
 
 func perform(id: String, alt: bool, aim: Dictionary, yaw: float) -> void:
@@ -2385,6 +2403,8 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 			prompt = "Страх гонит вас прочь: ещё %d с" % ceili((state["flees"] - tick) / C.TPS)
 		elif helpless != "":
 			prompt = "Вы не можете действовать: %s" % helpless
+		elif int(client.snap.get("wrest", 0)) > 0 and not state["ablaze"]:
+			prompt = _held_fast(state, tick)
 		elif Conditions.spellbound(state, "entangle"):
 			prompt = "%s — рвать корни (Атлетика СЛ %d)" % [Settings.key_name("use"), C.SPELL_DC]
 		elif state["ablaze"]:
@@ -2461,6 +2481,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 	_hud.turn_bar.follow(state, tick, fights)
 	_hud.rest_bar.follow(mission.get("rest", []), tick, phase == "running")
 	_hud.block_bar.follow(self, sights)
+	_hud.wrest_bar.follow(int(client.snap.get("wrest", 0)), state["channel"] if state.get("channel_kind", "") == "wrest" else 0.0, tick)
 	_hud.answer_bar.follow(self)
 	if world2d != null and figures.has(_my_id()):
 		_hud.stand_by(to_screen(figures[_my_id()].position))

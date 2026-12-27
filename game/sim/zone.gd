@@ -113,6 +113,30 @@ static func _spends(m: Node, hero: Actor, what: String, pressed: bool, wound: in
 	return true
 
 
+# --- the fire of one's own side ----------------------------------------------------------
+
+## A spell of one's own side has caught this one. A hero throws nothing against it and takes the whole of it: what saves them is to
+## be asked beforehand, to roll (`missed`), to walk out, a ring and a sorcerer who is careful. Everybody else throws a saving throw.
+static func caught(m: Node, other: Actor, ability: String, dc: int, cover := 0, favoured := false, hindered := false, against := "") -> Dictionary:
+	if not whole(m, other):
+		return Powers.save(m, other, ability, dc, cover, favoured, hindered, against)
+	return {"face": 0, "bonus": 0, "bless": 0, "saved": ability == "dex" and Gear.evades(m, other), "whole": true}
+
+
+static func whole(m: Node, other: Actor) -> bool:
+	return m.combat == Combat.NEW and other.is_hero()
+
+
+## Whether it goes past somebody the caster would not hurt: by the word of the master, or by a roll of the caught one.
+static func missed(m: Node, other: Actor, caster: Actor) -> bool:
+	return not other.is_foe() and other != caster and not m.friendly_fire or m.Roll.slips(m, other)
+
+
+## What lies on the ground, spell or spikes, does nothing in the first half a second. Remembers in `came` who stands there since when.
+static func still_leaving(m: Node, came: Dictionary, other: Actor) -> bool:
+	return whole(m, other) and m.tick < int(came.get_or_add(other.id, m.tick)) + HandRules.LEAVE_TICKS
+
+
 # --- who is in it -------------------------------------------------------------
 
 ## Whoever has a rider takes nothing by itself: the two are struck once.

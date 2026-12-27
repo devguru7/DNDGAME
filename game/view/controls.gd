@@ -42,7 +42,7 @@ const DEEDS := {
 	"magic": {"when": "any", "down": "speak", "up": "fall_silent"},
 	"potion": {"when": "hero", "down": "potion"}, "grip": {"when": "hero", "down": "grip"},
 	"dodge": {"when": "free", "down": "dodge", "at_once": true}, "dash": {"when": "fight", "down": "dash", "after": Hand.DASH_AFTER},
-	"withdraw": {"when": "fight", "down": "withdraw"}, "elude": {"when": "fight", "down": "elude"}, "use": {"when": "play", "down": "hand", "shift": true},
+	"withdraw": {"when": "fight", "down": "withdraw"}, "elude": {"when": "fight", "down": "elude"}, "use": {"when": "play", "down": "hand", "up": "hand_up", "shift": true},
 	"force": {"when": "play", "down": "tear"}, "mercy": {"when": "play", "down": "mercy"},
 	"react": {"when": "hero", "first": "answer", "down": "reaction"}, "rule": {"when": "hero", "down": "next_rule", "after": Hand.RULE_AFTER, "again": true}, "reserve": {"when": "hero", "down": "reserve"},
 	"drop": {"when": "hero", "down": "let_spell_go"}, "propose": {"when": "fight", "down": "propose"},
@@ -65,6 +65,7 @@ var held_alt := false
 var held_for := 0.0
 var held_gone := false # the key is already up, the cast follows
 var magic_down := false
+var wresting := false # the key of deeds is down against what holds the hero
 
 
 func setup(game_view: Node) -> void:
@@ -283,6 +284,7 @@ func forget() -> void:
 	pressed_for = -1.0
 	waiting.clear()
 	drop_held()
+	hand_up()
 	magic_down = false
 
 
@@ -524,6 +526,9 @@ func elude() -> void:
 func hand(other: bool) -> void:
 	if view._my_state().get("ablaze", false):
 		view.client.send_command("use")
+	elif int(view.client.snap.get("wrest", 0)) > 0: # held by something: the key is held against it, and nothing else is done with it
+		wresting = true
+		view.client.send_command("use")
 	elif view._gear.take():
 		pass
 	elif other and view._deeds.turn():
@@ -532,6 +537,12 @@ func hand(other: bool) -> void:
 		view.client.send_command("try", {"id": view._deeds.chosen()})
 	else:
 		view.client.send_command("use")
+
+
+func hand_up() -> void:
+	if wresting:
+		wresting = false
+		view.client.send_command("use", {"off": true})
 
 
 func tear() -> void:

@@ -819,12 +819,13 @@ func _tell(actor: int, id: String, data: Dictionary) -> void:
 
 
 func _row(id: String, who: int, row: Dictionary) -> void:
-	var rolled: bool = row.get("rolled", row["face"] > 0)
+	var rolled: bool = row.get("rolled", row["face"] > 0) and not row.get("whole", false)
+	var told: bool = rolled or row.get("whole", false)
 	var fail: String = FAILS.get(id, "не устоял")
 	var result := "устоял" if row["saved"] else ("не устоял" if fail == "" else fail)
-	var line: String = "  %s: %s%s" % [view._who(who), "%d %+d · " % [row["face"], row["bonus"]] if rolled else "", result if rolled else ""]
+	var line: String = "  %s: %s%s" % [view._who(who), "%d %+d · " % [row["face"], row["bonus"]] if rolled else "", result if told else ""]
 	if row["damage"] > 0:
-		line += (" · " if rolled else "") + "-%d %s" % [row["damage"], G.BY.get(G.ALL[id].get("harm", ""), "")]
+		line += (" · " if told else "") + "-%d %s" % [row["damage"], G.BY.get(G.ALL[id].get("harm", ""), "")]
 	view._hud.add_log(line.trim_suffix(" "))
 	if row["damage"] > 0:
 		view._float_text(who, "-%d" % row["damage"], Color(1.0, 0.35, 0.3) if not row["saved"] else Color(1.0, 0.6, 0.45))
@@ -834,7 +835,7 @@ func _row(id: String, who: int, row: Dictionary) -> void:
 			view._jolt(view._camera.global_position, 0.4)
 	elif row["saved"]:
 		view._float_text(who, "устоял", Color(0.85, 0.85, 0.9), Vector3.ZERO, 60)
-	elif fail != "" and rolled:
+	elif fail != "" and told:
 		view._float_text(who, fail, Spellwork.light(id))
 
 
@@ -847,7 +848,7 @@ func _touch(id: String, data: Dictionary) -> void:
 			view._hud.add_log("  %s: %d %+d · %s" % [view._who(who), data["face"], data["bonus"], "опомнился"])
 			view._float_text(who, "опомнился", Color(0.85, 0.85, 0.9), Vector3.ZERO, 60)
 		elif id == "sleep":
-			view._hud.add_log("  %s: %d %+d · засыпает" % [view._who(who), data["face"], data["bonus"]])
+			view._hud.add_log("  %s: %sзасыпает" % [view._who(who), "" if data.get("whole", false) else "%d %+d · " % [data["face"], data["bonus"]]])
 		elif id == "bestow_curse":
 			view._hud.add_log("  %s: %d %+d · теряет ход" % [view._who(who), data["face"], data["bonus"]])
 			view._float_text(who, "теряет ход", Spellwork.light(id))

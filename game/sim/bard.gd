@@ -43,6 +43,7 @@ static func inspire(m: Node, actor: Actor, target: Actor, alt: bool) -> String:
 	actor.channel_until = 0
 	actor.hidden = 0
 	target.bardic_until = m.tick + C.BARDIC_LASTS
+	m.Wrest.heartened(m, target)
 	m.emit("bardic", {"actor": actor.id, "target": target.id})
 	return ""
 
@@ -215,10 +216,10 @@ static func pattern(m: Node, actor: Actor, aim: Vector3) -> String:
 	var victims: Array[Dictionary] = []
 	var caught: Array[Actor] = []
 	for other: Actor in m.Powers._all(m):
-		if other == actor or not other.in_fight() or other.gone() or (not other.is_foe() and not m.friendly_fire) \
+		if other == actor or not other.in_fight() or other.gone() or m.Zone.missed(m, other, actor) \
 				or not in_square(center, dir, other.position) or other.has("blinded") or not m.line_clear(center + Vector3(0, 0.6, 0), other.eye()):
 			continue
-		var roll: Dictionary = m.Powers.save(m, other, "wis", C.SPELL_DC, 0, false, false, "charmed")
+		var roll: Dictionary = m.Zone.caught(m, other, "wis", C.SPELL_DC, 0, false, false, "charmed")
 		Will.turn(m, other, roll, Will.ACT)
 		if not roll["saved"]:
 			caught.append(other)

@@ -267,10 +267,10 @@ static func _faerie(m: Node, actor: Actor, aim: Vector3) -> String:
 	m.Powers._concentrate(m, actor, {"kind": "faerie", "until": m.tick + C.HOLD_TICKS, "targets": []})
 	var victims: Array[Dictionary] = []
 	for other: Actor in m.Powers._all(m):
-		if not other.in_fight() or other.gone() or (not other.is_foe() and not m.friendly_fire) \
+		if not other.in_fight() or other.gone() or m.Zone.missed(m, other, null) \
 				or not Bard.in_square(center, dir, other.position, 6.0) or not m.line_clear(center + Vector3(0, 0.6, 0), other.eye()):
 			continue
-		var roll: Dictionary = m.Powers.save(m, other, "dex", dc)
+		var roll: Dictionary = m.Zone.caught(m, other, "dex", dc)
 		roll["actor"] = other.id
 		victims.append(roll)
 		if not roll["saved"]:
@@ -322,7 +322,7 @@ static func _breathe(m: Node, actor: Actor, shape: String) -> String:
 	m.emit("exhale", {"actor": actor.id, "element": element, "from": tip, "dir": dir, "shape": shape})
 	var victims: Array[Dictionary] = []
 	for other: Actor in caught(m, actor, shape):
-		var roll: Dictionary = m.Powers.save(m, other, "dex", dc, Cover.behind(m.get_world_3d().direct_space_state, tip, other.position, other.tall / 1.8))
+		var roll: Dictionary = m.Zone.caught(m, other, "dex", dc, Cover.behind(m.get_world_3d().direct_space_state, tip, other.position, other.tall / 1.8))
 		var amount: int = m.Powers.soak(m, other, Rules.half(total) if roll["saved"] else total, element)
 		roll.merge({"actor": other.id, "damage": amount})
 		victims.append(roll)
@@ -346,7 +346,7 @@ static func caught(m: Node, actor: Actor, shape: String) -> Array[Actor]:
 	var out: Array[Actor] = []
 	var tip := Sorcerer.mouth(actor.position, actor.tall)
 	for other: Actor in m.Powers._all(m):
-		if other == actor or other.dead or other.captured or other.gone() or (not other.is_foe() and not m.friendly_fire):
+		if other == actor or other.dead or other.captured or other.gone() or m.Zone.missed(m, other, actor):
 			continue
 		if reaches(tip, actor.forward(), shape, other.at_height(1.0), other.radius) and (m.line_clear(tip, other.eye()) or m.line_clear(tip, other.at_height(0.5))):
 			out.append(other)

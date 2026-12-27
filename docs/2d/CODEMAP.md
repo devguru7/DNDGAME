@@ -110,3 +110,5 @@ save, senses, shots, sorcerer, stance, tempo, unaimed, warlock, zone. `net/` —
 | Голос и Ctrl | `view/controls.gd`: `speak`, `fall_silent`, `from_book`; `voice/phrases.gd` |
 | Звери друида | `core/forms.gd`: `ORDER` (wolf, bear, cat) |
 | Зрение врагов (для плута) | `sim/senses.gd` |
+| Свой огонь по герою | `caught`, `missed`, `still_leaving` в `sim/zone.gd`; слова журнала — `HandView.thrown` |
+| Вырваться (E держать) | `sim/wrest.gd`, срок `HandRules.wrest`, снимок `wrest`, полоска `view/wrest_bar.gd` |

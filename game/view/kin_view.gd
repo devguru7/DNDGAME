@@ -5,6 +5,7 @@ extends Node
 ## server asks (core/kin.gd, sim/kindred.gd).
 
 const C := preload("res://core/config.gd")
+const HandView := preload("res://view/hand_view.gd")
 const Turns := preload("res://core/turns.gd")
 const Clock := preload("res://core/clock.gd")
 const Kin := preload("res://core/kin.gd")
@@ -350,7 +351,7 @@ func on_event(event: Dictionary) -> bool:
 			view.add_child(Surge.splash(data["at"] + Vector3(0, 0.8, 0), "psychic", 3.2, bright, 44))
 			hud.add_log("%s: Волшебный огонь, спасбросок ЛОВ против СЛ %d%s" % [who, data["dc"], "" if not data["victims"].is_empty() else " · никого не задело"])
 			for victim: Dictionary in data["victims"]:
-				hud.add_log("  %s: %d + %d · %s" % [view._who(victim["actor"]), victim["face"], victim["bonus"] + victim["bless"], "увернулся" if victim["saved"] else "светится: по нему бьют с преимуществом"])
+				hud.add_log("  %s: %s%s" % [view._who(victim["actor"]), HandView.thrown(victim), "увернулся" if victim["saved"] else "светится: по нему бьют с преимуществом"])
 				view._float_text(victim["actor"], "увернулся" if victim["saved"] else "светится", Color(0.85, 0.85, 0.9) if victim["saved"] else Color(0.95, 0.6, 0.95))
 			view._sfx.play("surge_craft")
 		"enfeeble":

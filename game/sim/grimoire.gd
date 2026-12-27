@@ -645,7 +645,7 @@ static func _shards(m: Node, actor: Actor, id: String, circle: int, target: Acto
 	var total := Rules.total(m.dice.rolls(pool[0], pool[1]))
 	var at := target.at_height(0.9)
 	for other: Actor in m.Powers._all(m):
-		if other.dead or other.captured or other.gone() or not other.is_foe() and other != actor and not m.friendly_fire \
+		if other.dead or other.captured or other.gone() or m.Zone.missed(m, other, actor) \
 				or at.distance_to(other.at_height(0.9)) > float(spell["radius"]) + other.radius or not m.line_clear(at, other.at_height(0.9)):
 			continue
 		var roll := _save(m, actor, other, "dex", at)
@@ -659,12 +659,12 @@ static func _save(m: Node, actor: Actor, other: Actor, ability: String, from: Ve
 	var cover := 0
 	if ability == "dex" and from.is_finite():
 		cover = Cover.behind(m.get_world_3d().direct_space_state, from, other.position, other.tall / 1.8)
-	return m.Powers.save(m, other, ability, Wonders.dc(m, actor), cover, false, hindered, against)
+	return m.Zone.caught(m, other, ability, Wonders.dc(m, actor), cover, false, hindered, against)
 
 
 static func _row(m: Node, actor: Actor, other: Actor, id: String, roll: Dictionary, damage: int) -> Dictionary:
 	return {"actor": actor.id, "target": other.id, "spell": id, "face": roll.get("face", 0), "bonus": int(roll.get("bonus", 0)) + int(roll.get("bless", 0)), "dc": Wonders.dc(m, actor),
-		"saved": roll.get("saved", false), "rolled": roll.has("face"), "missed": roll.get("missed", false), "damage": damage}
+		"saved": roll.get("saved", false), "rolled": roll.has("face"), "whole": roll.has("whole"), "missed": roll.get("missed", false), "damage": damage}
 
 
 ## Damage of a spell to one body, with what its caster's curse adds, told and dealt.
@@ -686,6 +686,8 @@ static func _blast(m: Node, actor: Actor, id: String, circle: int, plan: Diction
 	var rows: Array = []
 	var after: Array = [] # [body, damage, saved]
 	for other: Actor in plan["targets"]:
+		if m.Roll.slips(m, other):
+			continue
 		var roll: Dictionary
 		if id == "sleep" and other.stats.get("type", "humanoid") in G.SLEEPLESS:
 			roll = {"face": 0, "bonus": 0, "bless": 0, "saved": true}
@@ -698,7 +700,7 @@ static func _blast(m: Node, actor: Actor, id: String, circle: int, plan: Diction
 			amount = m.Powers.soak(m, other, Rules.half(total) if roll["saved"] else total, spell["harm"])
 			if amount > 0 and _cursed(m, actor, other, "harm"):
 				amount += m.Powers.soak(m, other, m.dice.roll(8), "necrotic")
-		rows.append({"actor": other.id, "face": roll["face"], "bonus": roll["bonus"] + roll["bless"], "saved": roll["saved"], "damage": amount})
+		rows.append({"actor": other.id, "face": roll["face"], "bonus": roll["bonus"] + roll["bless"], "saved": roll["saved"], "damage": amount, "whole": roll.has("whole")})
 		after.append([other, amount, roll["saved"]])
 	_shown(m, actor, id, circle, plan, {"rows": rows, "total": total})
 	var asleep: Array = []
@@ -749,7 +751,7 @@ static func _mind(m: Node, actor: Actor, id: String, circle: int, plan: Dictiona
 			amount = m.Powers.soak(m, other, Rules.half(total) if roll["saved"] and spell.get("half", false) else total, spell["harm"])
 			if amount > 0 and _cursed(m, actor, other, "harm"):
 				amount += m.Powers.soak(m, other, m.dice.roll(8), "necrotic")
-		rows.append({"actor": other.id, "face": roll["face"], "bonus": roll["bonus"] + roll["bless"], "saved": roll["saved"], "damage": amount})
+		rows.append({"actor": other.id, "face": roll["face"], "bonus": roll["bonus"] + roll["bless"], "saved": roll["saved"], "damage": amount, "whole": roll.has("whole")})
 		after.append([other, amount, roll["saved"]])
 	_shown(m, actor, id, circle, plan, {"rows": rows, "total": total, "pick": pick})
 	var held: Array = []
@@ -1130,6 +1132,7 @@ static func _ground(m: Node, charm: Dictionary, caster: Actor, spell: Dictionary
 	for other: Actor in m.Powers._all(m):
 		var inside := covers(charm, other.position, other.radius if spell["shape"] in ["servant", "aura"] or spell.has("wall") else 0.0)
 		if not inside:
+			charm.get("came", {}).erase(other.id)
 			if id == "web" and Ailments.spellbound(other, id, caster.id): # torn out of it by force
 				Ailments.lift(m, other, id, caster.id)
 			continue
@@ -1143,7 +1146,7 @@ static func _ground(m: Node, charm: Dictionary, caster: Actor, spell: Dictionary
 			other.mired = true
 		if id == "grease" and other.flying:
 			continue
-		if spell.get("each", false) and m.tick >= int(charm["felt"].get(other.id, 0)):
+		if spell.get("each", false) and m.tick >= int(charm["felt"].get(other.id, 0)) and not m.Zone.still_leaving(m, charm.get_or_add("came", {}), other):
 			charm["felt"][other.id] = m.tick + C.ROUND
 			_touch(m, charm, other)
 

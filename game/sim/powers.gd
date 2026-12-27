@@ -101,6 +101,19 @@ static func leans(m: Node, actor: Actor, ability: String, against := "") -> Dict
 ## the situation gives: 1 advantage, -1 disadvantage; the conditions add their own, a
 ## listener charmed by the hero is easier to talk to, and a bard performs by playing. "why": what has hindered it, for the event.
 static func check(m: Node, actor: Actor, skill: String, dc: int, mode := 0, listener: Actor = null) -> Dictionary:
+	var odds := tilt(m, actor, skill, mode, listener)
+	var bonus: int = odds["bonus"]
+	var mail: String = odds["mail"]
+	var face := Kindred.d20(m, actor, odds["better"], odds["worse"])
+	var last := rescue(m, actor, face, bonus, dc)
+	face = last["face"]
+	bonus += last["extra"]
+	bonus += tactical(m, actor, face + bonus, dc)
+	return {"face": face, "bonus": bonus, "success": face + bonus >= dc, "why": {} if mail == "" else {"mail": mail}}
+
+
+## What speaks for this check and against it, without the dice, like `leans`. "mail": the armour that rattles.
+static func tilt(m: Node, actor: Actor, skill: String, mode := 0, listener: Actor = null) -> Dictionary:
 	var charmed: Array = Grimoire.check_tilt(m, actor, skill)
 	var bonus: int = Skills.bonus(actor.stats, skill) - Ailments.burden(actor) + int(charmed[0]) + (Ranger.hush(m, actor) if skill == "stealth" else 0)
 	var strong: bool = Skills.LIST[skill][0] == "str"
@@ -110,12 +123,8 @@ static func check(m: Node, actor: Actor, skill: String, dc: int, mode := 0, list
 	var fond: bool = listener != null and skill in Skills.SOCIAL and Ailments.charmed_by(listener, actor)
 	var played: bool = skill == "performance" and Skills.handy(actor.stats, skill) or skill in actor.stats.get("gear", {}).get("eager", [])
 	var mail := Mail.rattles(m, actor) if skill == "stealth" else ""
-	var face := Kindred.d20(m, actor, mode > 0 or charmed[1] or fond or played or strong and (raging(m, actor) or actor.large_until > m.tick), mode < 0 or charmed[2] or mail != "" or Ailments.weak(m, actor, Skills.LIST[skill][0]))
-	var last := rescue(m, actor, face, bonus, dc)
-	face = last["face"]
-	bonus += last["extra"]
-	bonus += tactical(m, actor, face + bonus, dc)
-	return {"face": face, "bonus": bonus, "success": face + bonus >= dc, "why": {} if mail == "" else {"mail": mail}}
+	return {"bonus": bonus, "mail": mail, "better": mode > 0 or charmed[1] or fond or played or strong and (raging(m, actor) or actor.large_until > m.tick),
+		"worse": mode < 0 or charmed[2] or mail != "" or Ailments.weak(m, actor, Skills.LIST[skill][0])}
 
 
 ## Tactical Mind: a fighter adds 1d10 to a failed ability check. The use of Second Wind
@@ -374,6 +383,7 @@ static func upkeep(m: Node, actor: Actor) -> void:
 	actor.slowed = actor.slow_until > m.tick or actor.mired or rough_ground(m, actor)
 	if actor.grappled_by != 0:
 		_held(m, actor)
+	m.Wrest.upkeep(m, actor)
 	Ailments.upkeep(m, actor)
 
 
@@ -385,7 +395,7 @@ static func _held(m: Node, foe: Actor) -> void:
 			hero.grappling = 0
 		foe.grappled_by = 0
 		return
-	if m.phase == "running" and m.tick >= foe.escape_at and foe.windup_until <= m.tick and foe.can_act():
+	if m.phase == "running" and not m.Wrest.by_hand(m, foe) and m.tick >= foe.escape_at and foe.windup_until <= m.tick and foe.can_act():
 		foe.escape_at = m.tick + C.ESCAPE_TICKS
 		Tempo.delay_main(m, foe, C.GUARD_INTERVAL) # its action
 		var strong := int(foe.stats["athletics"]) >= int(foe.stats["dex_save"])
@@ -715,7 +725,7 @@ static func explode(m: Node, actor: Actor, aim: Vector3, total: int, dc: int, el
 	center -= (center - actor.eye()).normalized() * 0.15
 	var caught: Array = []
 	for other: Actor in _all(m):
-		if other.dead or other.gone() or (not other.is_foe() and other != actor and not m.friendly_fire):
+		if other.dead or other.gone() or m.Zone.missed(m, other, actor):
 			continue
 		var middle: Vector3 = other.at_height(0.9)
 		if center.distance_to(middle) > C.FIREBALL_RADIUS + other.radius:
@@ -730,7 +740,7 @@ static func explode(m: Node, actor: Actor, aim: Vector3, total: int, dc: int, el
 		if other.id in kept:
 			victims.append({"actor": other.id, "saved": true, "spared": true, "damage": 0})
 			continue
-		var roll := save(m, other, "dex", dc, Cover.behind(m.get_world_3d().direct_space_state, center, other.position, other.tall / 1.8), false, other.id == chief)
+		var roll: Dictionary = m.Zone.caught(m, other, "dex", dc, Cover.behind(m.get_world_3d().direct_space_state, center, other.position, other.tall / 1.8), false, other.id == chief)
 		var amount := soak(m, other, Rules.half(total) if roll["saved"] else total, element)
 		roll.merge({"actor": other.id, "damage": amount})
 		victims.append(roll)

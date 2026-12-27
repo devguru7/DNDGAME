@@ -35,7 +35,7 @@ const ANEW := ["seat", "max_hp", "yaw", "attack_ready_at", "dodge_ready_at", "do
 	"channel_until", "channel_kind", "mercy", "order", "prone", "stands_at", "steady_until", "block_at", "block_ready_at", "rolled_at", "fresh_at", "winded",
 	"open_until", "loud_until", "hand_at", "stroke", "sapped_until", "sap_at", "will_used", "daze_at", "next_death_save", "bonus_ready_at", "reaction_ready_at", "hands_at", "blows", "blows_until", "shoved",
 	"extra_until", "slot_lock_until", "surge_swings", "surge_until", "shield_until", "sneak_ready_at", "vex_target", "vex_until", "hidden", "hide_serial",
-	"conc", "dash_until", "dash_short", "disengage_until", "eluding_until", "slow_until", "falling_until", "grappling", "grappled_by", "escape_at", "ailments",
+	"conc", "dash_until", "dash_short", "disengage_until", "eluding_until", "slow_until", "falling_until", "grappling", "grappled_by", "escape_at", "wrest_off", "wrest_spurred", "ailments",
 	"temp_hp", "clock", "rage_until", "rage_ends", "reckless_until", "frenzy_at", "cleave_at", "flee_until", "flee_to", "form", "form_until",
 	"claw_at", "trip_at", "stray", "lit_until", "stunning", "stun_at", "flurry", "combo", "patient_until", "shaken_until", "smiting", "blade_until",
 	"sense_until", "searing", "prey_at", "snaring", "nick_at", "offhand", "owner_id", "quarry", "goal", "circle", "rider", "helping_until",

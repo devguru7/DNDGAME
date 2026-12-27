@@ -570,12 +570,14 @@ static func _prick(m: Node, thing: Dictionary) -> void:
 		if not actor.in_fight() or actor.captured or absf(actor.position.y - thing["at"].y) > 0.5:
 			continue
 		var inside := actor.flat_distance(thing["at"]) <= C.CALTROPS_RADIUS
-		if not inside or m.tick < int(thing["spread"].get(actor.id, 0)):
+		if not inside:
+			thing.get_or_add("came", {}).erase(actor.id)
+		if not inside or m.tick < int(thing["spread"].get(actor.id, 0)) or m.Zone.still_leaving(m, thing.get_or_add("came", {}), actor):
 			continue
 		thing["spread"][actor.id] = m.tick + C.ROUND
-		var roll: Dictionary = m.Powers.save(m, actor, "dex", C.CALTROPS_DC)
+		var roll: Dictionary = m.Zone.caught(m, actor, "dex", C.CALTROPS_DC)
 		var amount: int = 0 if roll["saved"] else m.Powers.soak(m, actor, 1, "piercing")
-		m.emit("snagged", {"actor": actor.id, "face": roll["face"], "bonus": roll["bonus"] + roll["bless"], "dc": C.CALTROPS_DC, "saved": roll["saved"], "damage": amount})
+		m.emit("snagged", {"actor": actor.id, "face": roll["face"], "bonus": roll["bonus"] + roll["bless"], "whole": roll.has("whole"), "dc": C.CALTROPS_DC, "saved": roll["saved"], "damage": amount})
 		if not roll["saved"]:
 			actor.pinned_until = m.tick + C.ROUND
 			m.hurt(actor, amount, false)

@@ -24,6 +24,7 @@ func run(tree: SceneTree) -> void:
 	await _away(hero)
 	await _elusive(hero)
 	await _no_action(hero)
+	await _held_fast(hero)
 	await _leave()
 	_server.queue_free()
 	_main.free()
@@ -109,4 +110,29 @@ func _no_action(hero: Node) -> void:
 	_server.sim.combat = Combat.OLD
 	t.check(await _until(func() -> bool: return not _view._hud.turn_bar.visible, 60), "the old way has no turns to show")
 	_server.sim.combat = Combat.NEW
+	t.groups_done += 1
+
+
+## A grip: the prompt promises how long to hold E, the strip fills, let go it is gone for nothing, held to the end the hero is free.
+func _held_fast(hero: Node) -> void:
+	await _beside(hero)
+	var guard: Node = _server.sim.actors[GUARD]
+	t.check(_server.sim.Powers.hold(_server.sim, guard, hero) == "", "held")
+	var bar: Control = _view._hud.wrest_bar
+	t.check(await _until(func() -> bool: return int(_view.client.snap.get("wrest", 0)) > 0, 90) and not bar.visible, "the server says that something holds")
+	var needs: int = _server.sim.Wrest.needs(_server.sim, hero)
+	var said: String = _view._held_fast(_view._my_state(), _view._estimated_tick())
+	t.check(said == "E — держать %s: вырваться из хватки" % _view.Hand.seconds(needs), "the prompt: " + said)
+	_steer(KEY_E, true)
+	t.check(await _until(func() -> bool: return bar.visible and bar.part > 0.2, 90), "the strip fills")
+	var part: float = bar.part
+	await _frames(6)
+	t.check(bar.part > part and bar.word != "", "and goes on")
+	_steer(KEY_E, false)
+	t.check(await _until(func() -> bool: return not bar.visible, 60) and hero.grappled_by == GUARD and hero.attack_ready_at == 0, "let go: held still, nothing is spent")
+	_steer(KEY_E, true)
+	var began: int = _server.sim.tick
+	t.check(await _until(func() -> bool: return hero.grappled_by == 0, 400) and absi(_server.sim.tick - began - needs) < 12, "free in the time that was promised: %d of %d" % [_server.sim.tick - began, needs])
+	_steer(KEY_E, false)
+	t.check(await _until(func() -> bool: return "вырывается: из хватки" in "\n".join(_view._hud._lines), 60), "and the journal")
 	t.groups_done += 1

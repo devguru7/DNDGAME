@@ -16,6 +16,7 @@ const Hand := preload("res://sim/hand.gd")
 const Flight := preload("res://sim/flight.gd")
 const Threats := preload("res://sim/threats.gd")
 const Zone := preload("res://sim/zone.gd")
+const Wrest := preload("res://sim/wrest.gd")
 const Past := preload("res://sim/past.gd")
 const Block := preload("res://sim/block.gd")
 const Roll := preload("res://sim/roll.gd")
@@ -478,6 +479,7 @@ func load_state(data: Dictionary) -> void:
 	combat = Combat.of_save(data["match"]) # what this room had chosen does not pass to an older file
 	Save._give(proposals, Save.PROPOSAL_FIELDS, data["proposals"])
 	_heroes().map(func(actor: Actor) -> void: Gear.refit(self, actor))
+	_heroes().map(func(actor: Actor) -> void: Wrest.drop(actor)) # nobody holds the key over a loading
 	dice.load_state(data["dice"])
 	paused = true
 	emit("phase", {"phase": phase})
@@ -924,8 +926,13 @@ func _obey(actor_id: int, kind: String, data: Dictionary) -> String:
 		"item":
 			return Gear.command(self, actor, data)
 		"use":
+			if data.get("off", false): # the key is up: that ends only what has to be held
+				Wrest.let_go(self, actor)
+				return ""
 			if actor.ablaze > 0:
 				return Gear.douse(self, actor)
+			if Wrest.by_hand(self, actor) and Wrest.held(actor) != "":
+				return Wrest.begin(self, actor)
 			if Druid.bonds(actor) != "":
 				return Druid.struggle(self, actor)
 			if not actor.is_hero():
@@ -1021,7 +1028,8 @@ func dice_array(faces: Array) -> Array[int]:
 func hurt(target: Actor, amount: int, critical: bool, by: Actor = null) -> void:
 	if target.dead or amount <= 0:
 		return
-	target.channel_until = 0
+	if target.channel_kind != Wrest.WORK: # whoever tears free does not mind a wound
+		target.channel_until = 0
 	target.hidden = 0
 	target.stray = false
 	if brains.has(target.id):
@@ -1455,7 +1463,7 @@ func step() -> void:
 			actor.get_up(tick)
 		if actor.input_until < tick and (actor.is_hero() or actor_id == gm_body) and actor.flee_until <= tick:
 			actor.wish = Vector3.ZERO
-		if actor.channel_until > tick and actor.wish.length() > 0.1:
+		if actor.channel_until > tick and actor.wish.length() > 0.1 and actor.channel_kind != Wrest.WORK:
 			actor.channel_until = 0
 		actor.move_tick(tick)
 		if actor.hidden > 0 and actor.ran:
@@ -1512,6 +1520,8 @@ func step() -> void:
 				if actor.channel_kind == "cut":
 					if Reach.within(actor.position, C.ROPE_POINT, Reach.SPARE):
 						break_rope(str(actor.stats["name"]))
+				elif actor.channel_kind == Wrest.WORK:
+					Wrest.done(self, actor)
 				elif actor.channel_kind in ["mount", "dismount"]:
 					Pets.climbed(self, actor)
 				else:
@@ -1724,6 +1734,7 @@ func snapshot(for_master: bool, seat: int = -1, list: Array[Dictionary] = bodies
 				snap["block"] = Block.foretells(self, actors[seat])
 				snap["roll"] = Roll.foretells(self, actors[seat])
 				snap["ask"] = Answers.foretells(self, actors[seat])
+				snap["wrest"] = Wrest.needs(self, actors[seat])
 				snap["mail"] = Mail.rattles(self, actors[seat])
 				if Powers.may_hide(actors[seat]):
 					snap["watched"] = Powers.seen_by_foe(self, actors[seat])

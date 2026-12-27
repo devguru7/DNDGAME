@@ -370,7 +370,7 @@ func _play(hero: Actor) -> void:
 		_face(hero, hero.position + hero.forward())
 		return
 	var now := sim.tick % 15 == hero.id
-	if now and hero.has("restrained") and hero.ablaze == 0: # torn out of a friend's web as out of a foe's
+	if now and (hero.has("restrained") or hero.grappled_by != 0) and hero.ablaze == 0: # torn out of a friend's web as out of a foe's
 		sim.command(hero.id, "use", {})
 	# Someone on the floor: words from afar, hands when close.
 	for other: Actor in _heroes():

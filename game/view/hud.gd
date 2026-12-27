@@ -23,6 +23,7 @@ const HandZone := preload("res://view/hand_zone.gd")
 const ShotZone := preload("res://view/shot_zone.gd")
 const BlockBar := preload("res://view/block_bar.gd")
 const BreathBar := preload("res://view/breath_bar.gd")
+const WrestBar := preload("res://view/wrest_bar.gd")
 const TurnBar := preload("res://view/turn_bar.gd")
 const AnswerBar := preload("res://view/answer_bar.gd")
 const RestBar := preload("res://view/rest_bar.gd")
@@ -63,6 +64,7 @@ var _crosshair := Label.new()
 var zone := HandZone.new() # of a blow, under the crosshair; only in the new way of fighting
 var shot_zone := ShotZone.new() # of a shot, around whom it is for; the same
 var block_bar := BlockBar.new() # when to press against a blow; the same
+var wrest_bar := WrestBar.new() # how long to hold the key to get free; the same
 var breath_bar := BreathBar.new() # what is left for rolls and dashes; the same
 var turn_bar := TurnBar.new() # the action, the bonus action and the reaction; the same
 var answer_bar := AnswerBar.new() # what R would answer right now; the same
@@ -315,6 +317,8 @@ func setup(master: bool) -> void:
 	shot_zone.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(block_bar)
 	block_bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(wrest_bar)
+	wrest_bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(breath_bar)
 	breath_bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(turn_bar)
@@ -582,6 +586,7 @@ func stand_by(hero: Vector2) -> void:
 	block_bar.position = aside - Vector2(0, OFF_BODY)
 	answer_bar.position = block_bar.position
 	breath_bar.position = aside + Vector2(0, OFF_BODY)
+	wrest_bar.position = breath_bar.position
 
 
 func set_alarm(text: String) -> void:

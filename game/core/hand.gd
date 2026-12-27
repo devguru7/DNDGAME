@@ -90,6 +90,14 @@ const PLACES := {"wave": "волна", "beam": "луч", "cargo": "груз"}
 ## What makes such a part smaller for whoever has it and says so: the ring makes the save good, the die of a bard adds its average, and
 ## inspiration lets a failed one be thrown again. In this order they are asked about too, see ASKED: the ring helps most, and the die is
 ## gone soon anyway.
+const LEAVE_TICKS := 15 # whoever has stepped into a spell on the ground has this long to step out again, see sim/zone.gd
+## Getting free by the key held down, see sim/wrest.gd: seconds, seconds for a point that is lacking, and the borders of it all.
+const WREST := 1.5
+const WREST_POINT := 0.15
+const WREST_LEAST := 1.0
+const WREST_MOST := 4.0
+const WREST_AGAIN := 12 # ticks a fighter has to press the key once more after it was let go
+const TERROR_TICKS := 90 # out of sight for so long the one who is feared is feared no more
 const HELPS := ["evade", "bardic", "inspire"]
 const BARDIC := (C.BARDIC_DIE + 1) / 2.0
 
@@ -370,6 +378,15 @@ static func chance(bonus: float, armor: int, advantage: bool, disadvantage: bool
 ## So much of the damage, to the nearest whole number; a blow that has landed is never for nothing.
 static func weighed(total: int, part: float) -> int:
 	return maxi(1, roundi(total * part)) if total > 0 else 0
+
+
+## Ticks a hero has to hold the key to get free of what holds them, see sim/wrest.gd: longer by a little for every point the bonus
+## falls short of the difficulty.
+static func wrest(bonus: int, dc: int, advantage: bool, disadvantage: bool) -> int:
+	var seconds := WREST + WREST_POINT * maxi(0, dc - bonus)
+	if advantage != disadvantage:
+		seconds *= 0.5 if advantage else 2.0
+	return roundi(clampf(seconds, WREST_LEAST, WREST_MOST) * C.TPS)
 
 
 ## The part of what covers a place that whoever has stayed there takes: the chance to fail the saving throw of the rules, and a half of
