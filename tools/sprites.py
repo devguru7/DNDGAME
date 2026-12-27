@@ -33,6 +33,10 @@ LONG_WEAPONS = {"longsword", "greataxe", "staff", "shillelagh"}
 TILE_VARIANTS = ("planks", "stone", "stone_high")
 TILES = ("planks stone stone_high ledge stairs water tower rail".split()
          + [f"{base}_{i}" for base in TILE_VARIANTS for i in (2, 3)])
+ARCHITECTURE_TILES = [
+    "wall_top", "wall_top_2", "wall_top_3", "wall_side", "wall_side_2", "wall_side_3",
+    "shutter", "crate_top", "crate_side",
+]
 DECOR_SIZES = {
     "torch": (16, 24), "crate": (16, 16), "barrel": (16, 16),
     "chest": (24, 16), "chest_open": (24, 16), "rope": (16, 16),
@@ -109,7 +113,7 @@ def spec(relative):
             if base == "longbow":
                 return SpriteSpec((16, 24))
             return SpriteSpec((16, 16))
-    if folder == "tiles" and name in TILES:
+    if folder == "tiles" and name in TILES + ARCHITECTURE_TILES:
         return SpriteSpec((16, 16), count=2 if name == "water" else 1, tile=True)
     if folder == "decor" and name in DECOR_SIZES:
         return SpriteSpec(DECOR_SIZES[name], count=4 if name == "torch" else 1,
