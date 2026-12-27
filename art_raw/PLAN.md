@@ -39,8 +39,8 @@
     - [x] wizard (8 голов).
     - [x] priest (8 голов).
     - [x] barbarian (8 голов).
-    - [ ] bard (8 голов).
-    - [ ] druid (8 голов).
+    - [x] bard (8 голов).
+    - [x] druid (8 голов).
     - [x] paladin (8 голов).
     - [x] ranger (8 голов).
     - [ ] sorcerer (8 голов).
