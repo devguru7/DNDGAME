@@ -108,7 +108,7 @@ def build(hero, atlas_folder, key_points):
         image,_,hand = pose
         body = image.rotate(29, resample=NEAREST, center=(24,35))
         canvas = Image.new("RGBA",image.size)
-        canvas.alpha_composite(body,(1,-2))
+        canvas.alpha_composite(body,(1,47-body.getbbox()[3]))
         return canvas,None,hand
 
     def draw_priest_lantern(frame, head):
@@ -172,7 +172,7 @@ def build(hero, atlas_folder, key_points):
             pack(move,[prep,shifted(prep,1,2,36),peak,shifted(tail,dy=-1,line=43),tail],
                  [70,50,70,100,180],3)
         elif move == "roll":
-            pack(move,[prep,shifted(prep,1,2,40),peak,shifted(peak,2,1,43),tail],
+            pack(move,[prep,shifted(prep,1,2,40),peak,turn_roll(peak),tail],
                  [50,60,70,60,90],4)
         elif move == "cast":
             pack(move,[relaxed,prep,peak,tail,shifted(tail,dy=1),shifted(peak,dx=-1)],

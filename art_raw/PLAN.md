@@ -71,7 +71,7 @@
   - [x] Rogue. [Одиннадцать движений](preview/rogue_motions.md).
   - [x] Barbarian. [Десять движений](preview/barbarian_motions.md).
   - [x] Priest. [Движения](preview/priest_motions.md).
-  - [ ] Ranger.
+  - [x] Ranger. [Движения](preview/ranger_motions.md).
   - [ ] Paladin.
   - [ ] Monk.
   - [ ] Warlock.
@@ -103,4 +103,4 @@
 
 ## Продолжить
 
-Этап В: ranger по списку. После оставшихся движений вернуться к этапу 7.
+Этап В: paladin по списку. После оставшихся движений вернуться к этапу 7.
