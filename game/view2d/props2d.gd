@@ -21,6 +21,9 @@ const HANGS := 0.55 # how much is seen of the cargo in the air: whoever stands b
 const LOW := 1.0 # metres: here it has come down
 const ROPE := 14.0 # pixels of the rope above it
 const HEMP := Color("e8c08a")
+const STACK_SIDE := 14 # pixels of the crates seen from the front, the rest is their top
+const CARGO := [22, [["crate_top", 11], ["crate_side", 13]]] # as wide, and what of it is seen
+const SHUTTER := 18 # pixels of the wicket when it is shut
 const TURNED := Color(1.35, 1.15, 0.7) # a mirror that has caught the light
 
 var view: Node
@@ -28,7 +31,11 @@ var torches: Array[Sprite2D] = []
 
 var _flame: Dictionary = {}
 var _clock := 0.0
+var stack: Sprite2D # the crates to hide behind, when their tiles are there
+
 var _gate: Sprite2D
+var _shut: Texture2D
+var _hangs: Texture2D # the cargo
 var _rope: Sprite2D
 var _cargo: Node2D
 var _mirrors := {} # a key of Map.MIRRORS -> its sprite
@@ -52,13 +59,19 @@ func _init(game_view: Node, things: Array[Array], lamps: Array[OmniLight3D], lan
 		_stand("column", World.spot(Map.ring_point(degrees)) + Vector2(0, Map.COLUMN_RADIUS * World.METRE))
 	_crates()
 	_gate = _stand("gate", World.spot(Vector3(Map.WICKET_X, 0, Blocks.DOOR[3])))
+	_shut = Art.built(int(Map.WICKET_HALF * 2 * World.METRE), [["shutter", SHUTTER]])
+	if _shut == null:
+		_shut = Art.picture("decor/gate")
 	_rope = _stand("rope", World.spot(C.ROPE_POINT), Token.chest())
 	if _rope != null:
 		_rope.position.y += 1 # before its post
 	for id: String in Map.MIRRORS:
 		var handle: Vector3 = Map.MIRRORS[id]["handle"]
 		_mirrors[id] = _stand("mirror", World.spot(handle + Vector3(0, 0, signf(handle.z))))
-	if Art.picture("decor/crate") != null:
+	_hangs = Art.built(CARGO[0], CARGO[1])
+	if _hangs == null:
+		_hangs = Art.picture("decor/crate")
+	if _hangs != null:
 		_cargo = Node2D.new()
 		_cargo.position = World.whole(World.spot(C.CARGO_CENTER))
 		_cargo.draw.connect(_draw_cargo)
@@ -110,14 +123,22 @@ func _lamp(lamp: OmniLight3D) -> bool:
 	return true
 
 
-## The one to hide behind is as large as it is for the bodies: as many crates as fill its place.
+## The one to hide behind is as large as it is for the bodies: a stack that fills its place, or as many crates as there is room for.
 func _crates() -> void:
+	var from := (World.spot(C.CRATE_CENTER - C.CRATE_SIZE / 2.0)).round()
+	var size := (World.spot(C.CRATE_CENTER + C.CRATE_SIZE / 2.0)).round() - from
+	var built := Art.built(int(size.x), [["crate_top", int(size.y) - STACK_SIDE], ["crate_side", STACK_SIDE]])
+	if built != null:
+		stack = Sprite2D.new()
+		stack.texture = built
+		stack.centered = false
+		stack.position = from # behind whoever is beside it: all of it is within the place nobody can stand on
+		view.world2d.bodies.add_child(stack)
+		return
 	var picture := Art.picture("decor/crate")
 	if picture == null:
 		return
 	var one := Vector2(Art.used(picture).size)
-	var from := (World.spot(C.CRATE_CENTER - C.CRATE_SIZE / 2.0)).round()
-	var size := (World.spot(C.CRATE_CENTER + C.CRATE_SIZE / 2.0)).round() - from
 	var many := (size / one).floor()
 	var gap := (size - many * one) / 2.0
 	for y in int(many.y):
@@ -133,7 +154,9 @@ func _process(delta: float) -> void:
 			torches[i].region_rect.position.x = _flame["frame"].x * Art.frame_at(_flame, fmod(_clock + i * 0.13, _flame["begins"][-1])) if lively else 0.0
 	if _gate != null:
 		var open := Art.picture("decor/gate_open")
-		_gate.texture = open if view._arena._door_open and open != null else Art.picture("decor/gate")
+		_gate.texture = open if view._arena._door_open and open != null else _shut
+		var used := Art.used(_gate.texture)
+		_gate.offset = -Vector2(used.get_center().x, used.end.y)
 	if _rope != null:
 		_rope.visible = view._weak_rope.visible
 	for id: String in _mirrors:
@@ -146,17 +169,14 @@ func _process(delta: float) -> void:
 func _draw_cargo() -> void:
 	var high: float = view._cargo.position.y
 	var in_air := high > LOW
-	var picture := Art.picture("decor/crate")
-	var used := Rect2(Art.used(picture))
+	var used := Rect2(Art.used(_hangs))
 	_cargo.draw_set_transform(Vector2.ZERO, 0.0, Vector2(1, 0.6))
-	_cargo.draw_circle(Vector2.ZERO, used.size.x, Color(Token.INK, 0.4))
+	_cargo.draw_circle(Vector2.ZERO, CARGO[0] / 2.0 + 1, Color(Token.INK, 0.4))
 	_cargo.draw_set_transform(Vector2(0, -roundf(high * Token.RAISE) if in_air else 0.0))
 	var seen := Color(1, 1, 1, HANGS if in_air else 1.0)
 	if in_air:
-		_cargo.draw_rect(Rect2(-1, -used.size.y * 1.5 - ROPE, 2, ROPE), Color(HEMP, HANGS))
-	for x: float in [-1.0, 0.0]:
-		for y: float in [-1.5, -0.5]:
-			_cargo.draw_texture_rect_region(picture, Rect2(Vector2(x, y) * used.size, used.size), used, seen)
+		_cargo.draw_rect(Rect2(-1, -used.size.y * 0.75 - ROPE, 2, ROPE), Color(HEMP, HANGS))
+	_cargo.draw_texture_rect_region(_hangs, Rect2(-used.size * Vector2(0.5, 0.75), used.size), used, seen)
 
 
 func _draw() -> void:

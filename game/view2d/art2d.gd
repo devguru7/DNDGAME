@@ -2,6 +2,8 @@ extends RefCounted
 ## The pictures of game/assets/sprites as docs/2d/ART.md names them; tools/art.sh puts them there. Each is looked for once. Whatever has no
 ## file is null here, and whoever has asked draws it without: the game goes with all of them, with some and with none.
 
+const C := preload("res://core/config.gd")
+
 const FOLDER := "res://assets/sprites/"
 const GRIP := Vector2(2, 7) # the pixel of a weapon the hand is on; a bow is held by its wood instead, in the middle
 
@@ -9,9 +11,12 @@ const MASK := [Color("5b6070"), Color("8a8f9c"), Color("c3c7cf")] # the three gr
 ## What they become for a people whose skin is not that of the picture itself: the colours of its heads.
 const SKINS := {"goliath": [Color("5b6070"), Color("8a8f9c"), Color("c3c7cf")], "orc": [Color("1e3f27"), Color("2f5d3a"), Color("5a8a5e")],
 	"tiefling": [Color("4a1420"), Color("7a1f2b"), Color("c4463e")], "dragonborn": [Color("855c38"), Color("b98a54"), Color("e8c08a")]}
+const INK := Color("14121c")
 const HEAD := Vector2(12, 12) # the pixel of a head that comes to the place the frame has for it
 
 static var off := false # as if there were no files at all: the tests go through both
+
+static var still: Array = [] # "heroes/bard_": as if this body had no strips yet, for the tests
 
 static var _found: Dictionary = {} # "heroes/fighter" -> its picture or null
 static var _grips: Dictionary = {} # a picture of a weapon -> its pixel
@@ -30,10 +35,15 @@ static func picture(name: String) -> Texture2D:
 	return _found[name]
 
 
+## Where the pictures of this body are.
+static func folder(kind: String) -> String:
+	return "heroes/" if C.HEROES.has(kind) else "monsters/" if C.MONSTERS.has(kind) else "npc/"
+
+
 ## Frames in a row with a json beside them, {} when there are none: "picture", "frame" the size of one, "hit" the frame of the blow, "hand" and "head"
 ## a pixel of every frame (null when a head is not to be put there), "begins" the seconds each frame begins at and, last, the end of them all.
 static func strip(name: String) -> Dictionary:
-	if off:
+	if off or still.any(func(who: String) -> bool: return name.begins_with(who)):
 		return {}
 	if not _strips.has(name):
 		_strips[name] = _read(name)
@@ -116,6 +126,27 @@ static func tiles(name: String) -> Array[Image]:
 		if sheet != null:
 			out.append(_image(sheet))
 	return out
+
+
+## A thing that is seen from the front and from above: tiles over a place of so many pixels, one under the other, with an outline. slices: [tile, rows of it].
+## Null when one of the tiles is not there.
+static func built(width: int, slices: Array) -> Texture2D:
+	var tall := 0
+	for slice: Array in slices:
+		if picture("tiles/" + slice[0]) == null:
+			return null
+		tall += slice[1]
+	var image := Image.create_empty(width, tall, false, Image.FORMAT_RGBA8)
+	var y := 0
+	for slice: Array in slices:
+		var tile := _image(picture("tiles/" + slice[0]))
+		for down in range(0, slice[1], tile.get_height()):
+			for x in range(0, width, tile.get_width()):
+				image.blit_rect(tile, Rect2i(0, 0, tile.get_width(), mini(tile.get_height(), slice[1] - down)), Vector2i(x, y + down))
+		y += slice[1]
+	for edge: Rect2i in [Rect2i(0, 0, width, 1), Rect2i(0, tall - 1, width, 1), Rect2i(0, 0, 1, tall), Rect2i(width - 1, 0, 1, tall)]:
+		image.fill_rect(edge, INK)
+	return ImageTexture.create_from_image(image)
 
 
 ## Which pixel of this weapon is in the hand. A bow stands upright, its string to the left.

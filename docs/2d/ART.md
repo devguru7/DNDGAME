@@ -28,6 +28,7 @@
 | `monsters/` | `guard lookout` | 64×32 |
 | `monsters/` | `keeper` | 128×64 |
 | `weapons/` | `longsword greataxe handaxe shortsword scimitar mace staff shillelagh dagger shortbow longbow` | 16×16, 24×16 или 16×24 |
+| `npc/` | `mechanic` и его ленты | 64×32 |
 | `tiles/` | `planks stone stone_high ledge stairs water tower rail` | 16×16, `water` 32×16 |
 
 Позже, тем же порядком: спутники и облики (`hound familiar steed zombie skeleton wolf bear cat`), значки.
@@ -56,6 +57,7 @@
 - У плитки могут быть варианты `_2` и `_3`: игра кладёт их вперемешку, основную чаще. Края всех вариантов должны сходиться.
 - `water` — 32×16: два кадра 16×16. `stairs` рисуется с подъёмом вверх, игра поворачивает её на восток. `ledge` — бок пола над водой,
   верхние 6 строк (кромка) не видны. Галерею игра светлит сама. `rail` пока не используется: перила тоньше и круглые.
+- `wall_top` и `wall_side` — верх и лицо стены, `shutter` — закрытая калитка, `crate_top` и `crate_side` — верх и лицо укрытия и груза.
 - `decor/`: предмет стоит нижним краем рисунка на своём месте, поля вокруг не важны. `torch` — лента с json, остальные — одна картинка:
   `crate barrel rope column banner mirror gate gate_open boat rock lantern`. `chest chest_open anchor` ждут П9.2.
 

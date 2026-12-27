@@ -141,7 +141,7 @@ func _paint() -> void:
 	_fill(broken, WARNING)
 	_bars(_box(Blocks.DOOR)[0], PLANKS, 4) # the sill: the way through is there, open or not
 	for key: Array in _solids:
-		_raise(_solids[key], TOPS[key[0]], FACES[key[0]], key[1])
+		_raise(_solids[key], key[0], key[1])
 
 
 ## What stands in the way is gathered first and raised together, or every joint of two walls would have an outline across it.
@@ -154,21 +154,26 @@ func _stand(kind: int, height: float, rows: Array[Rect2i]) -> void:
 
 
 ## Light on top, a dark face to the south, an outline around: all of it within the place it really takes.
-func _raise(rows: Array[Rect2i], top: Color, face: Color, tall: int) -> void:
+func _raise(rows: Array[Rect2i], kind: int, tall: int) -> void:
 	var place := rows[0]
 	for row in rows:
 		place = place.merge(row)
 	var whole := Rect2i(Vector2i.ZERO, place.size)
 	var shape := Image.create_empty(place.size.x, place.size.y, false, Image.FORMAT_RGBA8)
 	for row in rows:
-		shape.fill_rect(Rect2i(row.position - place.position, row.size), top)
+		shape.fill_rect(Rect2i(row.position - place.position, row.size), TOPS[kind])
 	var painted: Image = shape.duplicate()
+	var sides: Image = null
+	if kind == Blocks.WALL and not _plain and Art.picture("tiles/wall_top") != null:
+		_lay(rows, Art.tiles("wall_top"), painted, place.position)
+		sides = Image.create_empty(place.size.x, place.size.y, false, Image.FORMAT_RGBA8)
+		_lay(rows, _tiles("wall_side", 0.0, _tile(SIDE, SIDE, [FACES[kind]], [])), sides, place.position)
 	var around := Image.create_empty(place.size.x, place.size.y, false, Image.FORMAT_RGBA8)
-	for shift: Array in [[Vector2i(0, -1 - tall), face], [Vector2i(0, -1), INK], [Vector2i(0, 1), INK], [Vector2i(-1, 0), INK], [Vector2i(1, 0), INK]]:
+	for shift: Array in [[Vector2i(0, -1 - tall), FACES[kind]], [Vector2i(0, -1), INK], [Vector2i(0, 1), INK], [Vector2i(-1, 0), INK], [Vector2i(1, 0), INK]]:
 		around.fill(shift[1]) # all but the same shape moved aside: what of the shape it covers is the border on that side
 		for row in rows:
 			around.fill_rect(Rect2i(row.position - place.position + shift[0], row.size), Color.TRANSPARENT)
-		painted.blit_rect_mask(around, around, whole, Vector2i.ZERO)
+		painted.blit_rect_mask(sides if sides != null and shift[1] == FACES[kind] else around, around, whole, Vector2i.ZERO)
 	_image.blit_rect_mask(painted, shape, whole, place.position)
 
 
@@ -224,14 +229,15 @@ func _bars(place: Rect2i, colors: Array, every: int) -> void:
 
 
 ## Covers the rows with tiles that start at a whole metre of the world, so the pattern goes on from floor to floor. All of them are of one size.
-func _lay(rows: Array[Rect2i], tiles: Array[Image]) -> void:
+## into: another picture instead of the whole one, whose corner is at this pixel of it.
+func _lay(rows: Array[Rect2i], tiles: Array[Image], into := _image, corner_at := Vector2i.ZERO) -> void:
 	var size := tiles[0].get_size()
 	for row in rows:
 		var at := row.position
 		while at.y < row.end.y:
 			var from := Vector2i(posmod(at.x + _corner.x, size.x), posmod(at.y + _corner.y, size.y))
 			var part := (size - from).min(row.end - at)
-			_image.blit_rect(tiles[variant((at + _corner - from) / size, tiles.size())], Rect2i(from, part), at)
+			into.blit_rect(tiles[variant((at + _corner - from) / size, tiles.size())], Rect2i(from, part), at - corner_at)
 			at.x += part.x
 			if at.x >= row.end.x:
 				at = Vector2i(row.position.x, at.y + part.y)

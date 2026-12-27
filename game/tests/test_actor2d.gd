@@ -269,6 +269,7 @@ func _pictures() -> void:
 		t.check(Token.LOOKS.has(kind) and C.HEROES.keys().filter(func(other: String) -> bool: return Token.LOOKS[other] == Token.LOOKS[kind]).size() <= 1, kind + " has a look of its own")
 	var sheet := func(size: Vector2i) -> Texture2D: return ImageTexture.create_from_image(Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8))
 	Art._found = {"heroes/fighter": sheet.call(Vector2i(64, 32)), "heroes/ranger": sheet.call(Vector2i(64, 32)), "monsters/keeper": sheet.call(Vector2i(128, 64)), "heroes/bard": null, "weapons/longbow": sheet.call(Vector2i(16, 16))}
+	Art.still = ["heroes/ranger_", "monsters/keeper_", "heroes/bard_"]
 	var one := _extra("ranger")
 	var boss := _extra("keeper")
 	var plain := _extra("bard")
@@ -307,6 +308,7 @@ func _pictures() -> void:
 		t.check(one.token.covers(at) and one.token.part(at).distance_to(part * one.radius) < 0.001, "on the picture at %s: %s" % [part, one.token.part(at)])
 	t.check(one.token.covers(one.token.feet()) and not one.token.covers(one.token.middle() + Vector2(14, -14)) and not one.token.covers(one.token.feet() - Vector2(0, 32)), "from the feet to the head, and not the empty corners of the file")
 	Art._found = was
+	Art.still = []
 	Art.off = bare
 	for extra: Node in [one, boss, plain]:
 		extra.free()

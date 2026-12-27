@@ -333,6 +333,7 @@ func _theirs() -> void:
 	t.check(plate.modulate.a < 0.5 and _view.figures[FOE].plate.modulate.a == 1.0, "the name of the friend lies over the guard and does not hide him")
 	t.check(sim.command(OTHER, "attack", {"target": FOE, "aim": sim.actors[FOE].position + Vector3(0, 1, 0), "stroke": "right"}) == "", "the friend strikes")
 	t.check(await _until(func() -> bool: return friend.swinging > 0.0, 30) and friend.stroke == "right" and friend.color == Gesture.STEEL and friend.length == C.REACH, "and is seen to, from the right: %s" % friend.stroke)
+	await _lands(OTHER) # the paladin has a strip: the mark waits for the frame of the blow
 	t.check(foe.mark == "hit" and foe.marked > 0.0, "the guard is hit: %s" % foe.mark)
 	for blocks: bool in [false, true]:
 		await _until(func() -> bool: return mine.marked <= 0.0 and mine.guarding <= 0.0 and foe.swinging <= 0.0)

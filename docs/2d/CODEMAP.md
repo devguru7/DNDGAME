@@ -29,6 +29,7 @@
 | Вид тела в 2D | `view2d/token2d.gd`: круг или картинка из `ART.md`, буквы и цвета (`LOOKS`), клин взгляда, тень, полоса здоровья; лежит в `world2d.bodies` |
 | Расы в 2D | `layers()` в `view2d/token2d.gd`: кадр, кожа, голова; цвета кожи `SKINS`, точки стоек `anchors()` в `art2d.gd` |
 | Предметы места в 2D | `view2d/props2d.gd`: что стоит (`_stand`, среди тел в `world2d.bodies`) и что на воде (`_wet`); места берёт из `Decor.things`, `Decor.lamps`, `core/map.gd`; плитки — `_tiles`, `variant` в `ground2d.gd`, вода — `sea2d.gdshader` |
+| Стены, штабели, решётка в 2D | `_raise` в `ground2d.gd`, `stack` и `_shut` в `props2d.gd`; тело из плиток — `Art.built`; папка героя, врага или жителя — `Art.folder`; тест «без ленты» — `Art.still` |
 | Картинки в 2D | `view2d/art2d.gd`: `picture("heroes/fighter")` или null, `grip()` — точка хвата; `off` — как без картинок (`only=test_x:bare`); файлы приносит `tools/art.sh`, проверяет `test_art2d` |
 | Движения по кадрам в 2D | `view2d/motion2d.gd` (`token.motion`): какая лента и кадр (`deed`, `frame`), след (`trail`), поворот оружия `TURNS`, что в руке у врага `HOLDS`; `contact()` — через сколько будет виден удар, его ждут `when_it_lands()` в `actor2d.gd`, `say()` в `floats2d.gd`, `shake()` в `impacts2d.gd`; предел — `Feel.LATE`; проверка — `test_motion2d` |
 | Середина тела в 2D | `token2d.gd`: `feet()` — место на полу, `middle()` — грудь картинки или центр круга, `half()`, `drawn()`; `chest()` — на сколько выше |

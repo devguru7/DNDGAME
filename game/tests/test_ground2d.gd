@@ -225,6 +225,8 @@ func _tiles() -> void:
 			may[color.to_html()] = colors.call("stairs", height).merged(may.get(color.to_html(), {}))
 	for color: Color in Ground.PLANKS:
 		may[color.to_html()] = colors.call("planks", 0.0).merged({Ground.PLANKS[0].to_html(): true, Ground.PLANKS[1].to_html(): true}) # the sill of the wicket is plain
+	may[Ground.TOPS[Blocks.WALL].to_html()] = colors.call("wall_top", 0.0)
+	may[Ground.FACES[Blocks.WALL].to_html()] = colors.call("wall_side", 0.0)
 	may[Ground.SLOPE.to_html()] = colors.call("ledge", 0.0).merged(colors.call("tower", 0.0))
 	var wrong: Array = []
 	var looked := {}
@@ -292,7 +294,8 @@ func _things() -> void:
 		t.check(props._wet.is_empty() == false and props.torches.is_empty() and _view.world2d.bodies.get_children().all(func(one: Node) -> bool: return one.get("body") != null), "without pictures nobody but the bodies stands there")
 		t.groups_done += 1
 		return
-	var crates := _of("crate")
+	var crates := [props.stack]
+	t.check(props.stack != null and props.stack.position.y == Flat.spot(C.CRATE_CENTER - C.CRATE_SIZE / 2.0).round().y, "a stack to hide behind, and whoever is beside it is seen whole")
 	var place := _covers(crates[0])
 	for crate: Sprite2D in crates:
 		place = place.merge(_covers(crate))
@@ -308,11 +311,11 @@ func _things() -> void:
 	t.check(props._wet.size() > 60 and props._wet.filter(func(thing: Array) -> bool: return thing[0] == "boat").size() == 1, "rocks around, and a boat: %d" % props._wet.size())
 	# What changes: the wicket, the rope, the cargo.
 	var door := Vector2(Map.WICKET_X, (Blocks.DOOR[2] + Blocks.DOOR[3]) / 2)
-	t.check(_of("gate").size() == 1 and _covers(_of("gate")[0]).has_point(door) and _of("rope").size() == 1, "the wicket is shut, the rope is whole")
+	t.check(props._gate.texture == props._shut and props._shut.get_width() == 32 and _covers(props._gate).grow(PIXEL).has_point(door) and _of("rope").size() == 1, "the wicket is shut, the rope is whole")
 	_main.server.sim.mission.gate_open = true
 	t.check(await _until(func() -> bool: return _view._arena._door_open, 60), "somebody opens it")
 	await _frames(2)
-	t.check(_of("gate").is_empty() and _of("gate_open").size() == 1, "and it is seen to be open")
+	t.check(props._gate.texture != props._shut and _of("gate_open").size() == 1, "and it is seen to be open")
 	_main.server.sim.cargo = "landed"
 	await _until(func() -> bool: return not _view._weak_rope.visible, 60)
 	await _frames(2)

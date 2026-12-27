@@ -51,7 +51,7 @@ var _known := false
 
 func _init(owner_body: Node3D) -> void:
 	body = owner_body
-	folder = "beasts/" if body.form != "" else ("heroes/" if C.HEROES.has(body.kind) else "monsters/") + body.kind + "_" # there are no beasts yet
+	folder = "beasts/" if body.form != "" else Art.folder(body.kind) + body.kind + "_" # there are no beasts yet
 
 
 # --- what has happened --------------------------------------------------------------------------

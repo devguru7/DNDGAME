@@ -98,7 +98,11 @@ func _choice() -> void:
 			["rogue", "sword", false, "", "left", true, "left", "shortsword_left", false], ["rogue", "bow", false, "", "", false, "shoot", "shortbow_shot", false],
 			["wizard", "", false, "", "", false, "cast", "", false], ["wizard", "", false, "", "right", true, "left", "staff_left", true], ["wizard", "", false, "", "over", true, "idle", "staff_over", false],
 			["guard", "", false, "", "right", true, "right", "mace_left", true], ["barbarian", "", false, "", "over", true, "", "greataxe_over", false],
-			["monk", "", false, "kick", "", true, "", "fist_kick", false], ["keeper", "", false, "", "over", true, "", "keeper_anchor_left", false], ["priest", "", false, "", "left", true, "", "mace_left", false]]:
+			["monk", "", false, "kick", "", true, "", "fist_kick", false], ["keeper", "", false, "", "over", true, "", "keeper_anchor_left", false], ["priest", "", false, "", "left", true, "", "mace_left", false],
+			["barbarian", "", false, "", "over", true, "over", "greataxe_over", false], ["monk", "", false, "kick", "", true, "kick", "fist_kick", false], ["monk", "", false, "palm", "", true, "palm", "fist_palm", false],
+			["priest", "", false, "", "left", true, "left", "mace_left", false], ["priest", "", false, "", "", false, "cast", "", false], ["paladin", "", true, "", "right", true, "left", "longsword_left", true],
+			["ranger", "bow", false, "", "", false, "shoot", "longbow_shot", false], ["warlock", "blade", false, "", "thrust", true, "thrust", "pact_thrust", false]]:
+		Art.still = [] if case[6] != "" else ["heroes/", "monsters/keeper_"] # some are looked at as they were before their strips
 		var motion := _dummy(case[0], case[1])
 		motion.step(0.01, case[2])
 		motion.swing(case[3], case[4], case[5], true)
@@ -106,8 +110,9 @@ func _choice() -> void:
 		t.check(motion.deed == case[6], "%s, %s: the strip is \"%s\"" % [case[0], case.slice(2, 5), motion.deed])
 		t.check(motion.trail == (Art.strip("swings/" + case[7]) if case[7] != "" else {}) and (case[7] == "" or not motion.trail.is_empty()) and motion.trail_back == case[8], "%s, %s: the trail is %s" % [case[0], case.slice(2, 5), case[7]])
 		motion.body.free()
+	Art.still = ["heroes/barbarian_"]
 	# The frame of the blow and that of the trail come together, one's own after the press, another's within Feel.LATE.
-	for kind: String in ["fighter", "rogue", "guard", "wizard", "barbarian"]:
+	for kind: String in ["fighter", "rogue", "guard", "wizard", "paladin", "priest", "ranger", "warlock", "barbarian"]:
 		for own: bool in [true, false]:
 			var motion := _dummy(kind, "sword")
 			motion.step(0.01, false)
@@ -127,6 +132,7 @@ func _choice() -> void:
 				met = trailed
 			t.check(absf(met - trailed) < 0.012 and (own or absf(met - late) < 0.012 and late <= Feel.LATE), "%s, own %s: the arm at %.3f s, the trail at %.3f s, what is told waits %.3f s" % [kind, own, met, trailed, late])
 			motion.body.free()
+	Art.still = []
 	# In a slow window too the arm is there when the blow is shown to land.
 	for own: bool in [true, false]:
 		var motion := _dummy("fighter")
@@ -320,6 +326,7 @@ func _leap() -> void:
 func _others() -> void:
 	var sim: Node = _server.sim
 	await _place(HERE, HERE + Vector3(1.4, 0, 0))
+	Art.still = ["heroes/barbarian_"]
 	for case: Array in [[21, "barbarian", ""], [22, "druid", "wolf"]]:
 		sim.add_hero(case[0], case[1], "Ася")
 		if case[2] != "":
@@ -340,6 +347,11 @@ func _others() -> void:
 		await _frames(2)
 		t.check(motion.deed == "" and (figure.token.art != null) == (case[2] == ""), "and nothing else is lost")
 		sim.remove_hero(case[0])
+	Art.still = []
+	# The mechanic stands in the picture of his own and breathes.
+	var mechanic: Node2D = _view._scenery.mechanic().token
+	mechanic.motion.step(0.01, false)
+	t.check(mechanic.art == Art.picture("npc/mechanic") and mechanic.motion.deed == "idle" and mechanic.motion.strip == Art.strip("npc/mechanic_idle") and not mechanic.motion.strip.is_empty(), "the mechanic: %s" % mechanic.motion.deed)
 	t.groups_done += 1
 
 

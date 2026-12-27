@@ -50,6 +50,7 @@ const LEAST := 5.0
 const RING := 2.0 # pixels from the disc to the ring around it
 const NOSE := 7.0 # pixels the wedge goes out
 const RAISE := 8.0 # pixels up for a metre above the floor: seen from above it is less than a metre aside
+const ALLY := 0.45 # how much is seen of the ring under a friend
 const FAINT := 0.65 # of whoever hides, as in 3D
 const BAR := Vector2(16, 2) # pixels of the hit points
 const STEP := 0.18 # seconds of a frame of the walk
@@ -86,7 +87,7 @@ func _init(owner_body: Node3D) -> void:
 	body = owner_body
 	process_priority = 1 # after the bodies have moved
 	visible = false # until it is known where
-	art = Art.picture(("heroes/" if C.HEROES.has(body.kind) else "monsters/") + body.kind) if body.form == "" else null
+	art = Art.picture(Art.folder(body.kind) + body.kind) if body.form == "" else null
 	motion = Motion.new(body)
 	for part: Array in [[_shade, _draw_shade], [_gaze, _draw_gaze], [_trail, Callable()], [_blade, Callable()], [_shape, _draw_shape], [_health, _draw_health]]:
 		add_child(part[0])
@@ -254,8 +255,11 @@ func _tinted(color: Color) -> Color:
 func _draw_shade() -> void:
 	var r := _radius()
 	_shade.draw_set_transform(MIDDLE + Vector2(0, r * 0.45 if art == null else 0.0), 0.0, Vector2(1, 0.7))
+	if art != null and not is_foe() and not body.own: # an ally: a thin ring, the floor is seen through it
+		_shade.draw_arc(Vector2.ZERO, r + 1, 0.0, TAU, 32, Color(PALE, ALLY), 1.0)
+		return
 	if art != null: # nothing else would tell whose it is
-		_shade.draw_circle(Vector2.ZERO, r + 2, _ring_color() if is_foe() or body.own else INK)
+		_shade.draw_circle(Vector2.ZERO, r + 2, _ring_color())
 	_shade.draw_circle(Vector2.ZERO, r + 1, Color(INK, 0.5))
 
 
@@ -308,7 +312,7 @@ func layers() -> Array[Array]:
 	var out: Array[Array] = [[sheet, place, part]]
 	if is_foe() or body.kin == "":
 		return out
-	var skin := Art.skin(motion.folder + motion.deed if moves else "heroes/" + body.kind, body.kin)
+	var skin := Art.skin(motion.folder + motion.deed if moves else Art.folder(body.kind) + body.kind, body.kin)
 	if skin != null:
 		out.append([skin, place, part])
 	var head := Art.picture("heads/%s_%s" % [body.kind, body.kin])
