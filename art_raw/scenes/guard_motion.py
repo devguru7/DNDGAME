@@ -77,13 +77,22 @@ def move_full(pose, dx, dy):
     return (canvas, None if head is None else (head[0]+dx,head[1]+dy), (hand[0]+dx,hand[1]+dy))
 
 
+def raised_hand(pose, dy):
+    base, head, (x,y) = pose
+    frame = base.copy()
+    glove = frame.crop((x-2,y-2,x+3,y+3))
+    frame.paste(EMPTY,(x-2,y-2,x+1,y+3))
+    frame.alpha_composite(glove,(x-2,y-2+dy))
+    return frame,head,(x,y+dy)
+
+
 def walk_and_attack():
     lead, passing, follow = key_row("step")
     pack("walk",[lead,shift_upper(lead,dy=1),passing,
                  follow,shift_upper(follow,dy=1),shift_upper(passing,dx=1)],
                 [80,60,70,80,60,70],0)
     low, up, ready = key_row("wind")
-    pack("windup",[low,up,shift_upper(ready,-1),shift_upper(ready,1,-1)],
+    pack("windup",[low,up,raised_hand(ready,-1),raised_hand(ready,1)],
                   [110,130,80,80],2)
     prep, left, finish = key_row("slash")
     pack("left",[low,prep,shift_upper(prep,1),shift_upper(left,-2,1,37),
@@ -95,7 +104,7 @@ def walk_and_attack():
 
 def leap_and_react():
     crouch, air, land = key_row("leap")
-    pack("leap",[crouch,move_full(air,-1,-3),move_full(air,2,-7),
+    pack("leap",[crouch,move_full(shift_upper(crouch,dx=1,dy=-1),0,-3),move_full(air,2,-7),
                  move_full(land,1,-3),land],[90,60,100,70,120],4)
     first, second, _ = key_row("recoil")
     pack("hit",[first,second],[90,130],0)

@@ -23,8 +23,12 @@ def gallery(folder, name, moves):
             background.alpha_composite(pose, (x, y))
             panel.alpha_composite(background, (i * width, row * height))
             sequence.append(background.resize((width * 3, height * 3), NEAREST))
+        durations = info["ms"]
+        if stem.endswith("_windup"):
+            sequence = sequence + sequence[-2:] * 3
+            durations = durations + durations[-2:] * 3
         sequence[0].save(PREVIEW / f"{stem}_body.gif", save_all=True,
-                         append_images=sequence[1:], loop=0, duration=info["ms"], disposal=2)
+                         append_images=sequence[1:], loop=0, duration=durations, disposal=2)
     panel.resize((panel.width * 2, panel.height * 2), NEAREST).save(PREVIEW / f"{name}_motions.png")
 
 
