@@ -315,7 +315,8 @@ def validate(frames, settings, metadata):
         if not settings.tile and (left == 0 or top == 0 or right == width or bottom == height):
             raise ValueError(f"кадр {index}: спрайт касается края")
         if settings.grounded:
-            soles = sprite.crop((0, height - 3, width, height - 1)).getbbox()
+            # Above-camera view can project the second planted sole three pixels higher.
+            soles = sprite.crop((0, height - 4, width, height - 1)).getbbox()
             if bottom != height - 1 or not soles or not (
                 soles[0] <= width * 0.65 and soles[2] >= width * 0.35
             ):

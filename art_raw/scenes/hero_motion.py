@@ -1,0 +1,138 @@
+"""Build sprite strips from drawn key poses, with controlled pixel in-betweens.
+
+The atlas rows and the small pose adjustments are declared beside each character's
+source art. This code moves parts of those images and never invents a replacement
+character.
+"""
+
+import argparse
+import json
+from pathlib import Path
+import sys
+
+from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tools.sprites import EMPTY, HEROES, NEAREST, PREVIEW, ROOT, fit, load_image, read_ready, stone, write_ready
+from fighter_motion import clamp_hand, in_canvas, lean
+from races import DETAILS, EXPOSED_REGIONS, SKINTONES, sample_head
+
+
+REACTIONS = {"hit", "fall", "roll"}
+
+
+def extract(hero, atlases):
+    source = ROOT / "art_raw" / "concepts"
+    key_folder = ROOT / "art_raw" / "frames" / (hero + "_motion")
+    key_folder.mkdir(parents=True, exist_ok=True)
+    for atlas in atlases:
+        names = list(atlas["rows"])
+        sheet = load_image(source / atlas["file"])
+        contact = stone((3*48, len(names)*48))
+        for row, move in enumerate(names):
+            for col in range(3):
+                crop = sheet.crop((col*sheet.width//3, row*sheet.height//len(names),
+                                   (col+1)*sheet.width//3,(row+1)*sheet.height//len(names)))
+                height = atlas["rows"][move][col]
+                frame = fit(crop, (48,48), (42,height), "feet")
+                frame.save(key_folder / f"key_{move}_{col+1}.png")
+                contact.alpha_composite(frame,(col*48,row*48))
+        contact.resize((contact.width*4,contact.height*4),NEAREST).save(
+            PREVIEW / (Path(atlas["file"]).stem.removesuffix("_grid") + "_keys.png"))
+    return key_folder
+
+
+def build(hero, atlas_folder, key_points):
+    standing, _ = read_ready(f"heroes/{hero}.png")
+    _, anchor, _ = DETAILS[hero]
+    original, _ = sample_head(hero, standing[0])
+    relaxed = (in_canvas(standing[0]), (anchor[0]+8,anchor[1]+16), (31,32))
+    second = (in_canvas(standing[1]), relaxed[1], relaxed[2])
+
+    def pose(move, index):
+        image = load_image(atlas_folder / f"key_{move}_{index+1}.png")
+        head, hand = key_points[move][index]
+        if head is not None:
+            x, y = head[0]-12, head[1]-12
+            # The mask limits the swap to the character's own headpiece.
+            bounds = original.getbbox()
+            for row in range(bounds[1],bounds[3]):
+                for col in range(bounds[0],bounds[2]):
+                    if original.getpixel((col,row))[3]:
+                        image.putpixel((x+col,y+row),EMPTY)
+            image.alpha_composite(original,(x,y))
+        return image, head, hand
+
+    def pose_row(move):
+        return [pose(move, index) for index in range(3)]
+
+    def shifted(pose, dx=0, dy=0, line=33):
+        image, head, hand = pose
+        head = None if head is None else [head[0]+dx,head[1]+dy]
+        moved_hand = (hand[0]+dx,hand[1]+dy) if hand[1] < line else hand
+        return lean(image,dx,dy,line),head,moved_hand
+
+    def pack(move, poses, ms, hit):
+        images = []
+        for i, (frame,_,_) in enumerate(poses):
+            frame.save(atlas_folder / f"{move}_{i+1}.png")
+            images.append(frame)
+        hands = [clamp_hand(frame, hand) for frame, _, hand in poses]
+        write_ready(f"heroes/{hero}_{move}.png", images, {
+            "frame": [48,48], "ms": ms, "hit": hit, "hand": hands,
+            "head": [list(head) if head is not None else None for _, head, _ in poses],
+        })
+        if hero in EXPOSED_REGIONS:
+            masks = []
+            gray = {tuple(bytes.fromhex(rgb.removeprefix("#"))): color for rgb,color in SKINTONES.items()}
+            for image, (x,y) in zip(images, hands):
+                mask = Image.new("RGBA", (48,48))
+                for row in range(max(1,y-2),min(47,y+3)):
+                    for col in range(max(1,x-2),min(47,x+3)):
+                        pixel = image.getpixel((col,row))
+                        if pixel[3] and pixel[:3] in gray:
+                            mask.putpixel((col,row),gray[pixel[:3]])
+                masks.append(mask)
+            if any(mask.getbbox() for mask in masks):
+                write_ready(f"heroes/{hero}_{move}_skin.png", masks)
+
+    pack("idle",[relaxed,shifted(relaxed,dy=-1),second,shifted(second,dy=1)],[180,130,160,150],0)
+
+    for move in key_points:
+        prep, peak, tail = pose_row(move)
+        if move == "walk":
+            pack(move,[prep,shifted(prep,dy=1),peak,tail,shifted(tail,dy=1),shifted(peak,dx=-1)],
+                 [70,50,70,70,50,70],0)
+        elif move == "guard":
+            pack(move,[prep,peak,tail],[70,120,120],1)
+        elif move == "hit":
+            pack(move,[prep,peak],[80,110],0)
+        elif move == "fall":
+            pack(move,[prep,shifted(prep,1,2,36),peak,shifted(tail,dy=-1,line=43),tail],
+                 [70,50,70,100,180],3)
+        elif move == "roll":
+            pack(move,[prep,shifted(prep,1,2,40),peak,shifted(peak,2,1,43),tail],
+                 [50,60,70,60,90],4)
+        elif move in ("cast","shoot","punch","palm","thrust"):
+            pack(move,[relaxed,prep,shifted(peak,-2,1,37),peak,shifted(tail,dy=1),tail],
+                 [20,50,30,90,60,50],3)
+        else:
+            pack(move,[relaxed,prep,shifted(prep,dx=1,dy=1),
+                       shifted(peak,-2,1,38),peak,tail,shifted(tail,dx=-1)],
+                 [20,50,20,30,90,60,60],4)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("hero", choices=HEROES)
+    parser.add_argument("configuration", type=Path)
+    parser.add_argument("--extract-only", action="store_true")
+    args = parser.parse_args()
+    data = json.loads(args.configuration.read_text())
+    folder = extract(args.hero, data["atlases"])
+    if not args.extract_only:
+        build(args.hero, folder, data["key_points"])
+
+
+if __name__ == "__main__":
+    main()

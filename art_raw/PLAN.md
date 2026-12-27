@@ -41,7 +41,7 @@
     - [x] right (7), over (7), thrust (6).
     - [x] Показ полного набора.
   - [x] Guard. [Восемь движений](preview/guard_motions.md).
-  - [ ] Wizard.
+  - [x] Wizard. [Восемь движений](preview/wizard_motions.md).
   - [ ] Rogue.
   - [ ] Barbarian.
   - [ ] Priest.
@@ -71,4 +71,4 @@
 
 ## Продолжить
 
-Этап 6: wizard целиком, затем rogue.
+Этап 6: rogue целиком, затем barbarian.
