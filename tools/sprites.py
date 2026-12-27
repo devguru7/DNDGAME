@@ -904,7 +904,7 @@ def aim_at_weapon(effect, body_size, hand, length, blade_angle, aim, mirror, mov
     return angle, (scale,scale)
 
 
-def render_pose(body, sword, effect, hand, sword_angle, aim, mirror, scale=(1, 1), trail_aim=None):
+def render_pose(body, sword, effect, hand, sword_angle, aim, mirror, scale=(1, 1), trail_aim=None, grip=(2, 7)):
     width, height = 76, 72
     origin = (37, 32)
     scene = stone((width, height))
@@ -912,12 +912,10 @@ def render_pose(body, sword, effect, hand, sword_angle, aim, mirror, scale=(1, 1
         body = body.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
         hand = (body.width - 1 - hand[0], hand[1])
         sword = sword.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
-        grip = (sword.width - 3, 7)
+        grip = (sword.width - 1 - grip[0], grip[1])
         sword_angle = -sword_angle
         if effect is not None:
             effect = effect.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
-    else:
-        grip = (2, 7)
     offset = (origin[0] - body.width // 2, origin[1] - body.height // 2)
     if effect is not None:
         pivot = ((effect.width - 1 if mirror else effect.width) - effect.width // 2, effect.height // 2)
@@ -938,6 +936,14 @@ def render_pose(body, sword, effect, hand, sword_angle, aim, mirror, scale=(1, 1
     return scene
 
 
+def preview_grip(relative, frame):
+    weapon = Path(relative).stem.removesuffix("_1")
+    if weapon in ("shortbow", "longbow"):
+        y = frame.height // 2
+        return max(x for x in range(frame.width) if frame.getpixel((x,y))[3]), y
+    return 2, 7
+
+
 def show(args):
     body, body_info = read_ready(args.body)
     sword, _ = read_ready(args.weapon)
@@ -952,6 +958,7 @@ def show(args):
     if body_info is None or fx_info is None:
         raise ValueError("телу и следу нужны данные по кадрам")
     body_times, fx_times = body_info["ms"], fx_info["ms"]
+    grip = preview_grip(args.weapon, sword[0])
     angles = args.angles
     if len(angles) != len(body_times):
         raise ValueError("нужен один угол меча на каждый кадр тела")
@@ -968,7 +975,7 @@ def show(args):
         ("right", 0, False), ("left", 0, True), ("up", -90, False), ("down", 90, False)
     ):
         radius = 42 if effect[0].width == 96 else 24
-        tip = sword[0].getbbox()[2] - 1 - 2
+        tip = sword[0].getbbox()[2] - 1 - grip[0]
         peak = body_info["hit"]
         scale = reach_scale(body[0].size, body_info["hand"][peak], tip, radius, aim)
         move = Path(args.effect).stem.rsplit("_",1)[-1]
@@ -982,7 +989,7 @@ def show(args):
             frame = position(body_times, start)
             trail = position(fx_times, start-delay) if start >= delay else None
             timeline.append(render_pose(body[frame], sword[0], effect[trail] if trail is not None else None,
-                                        body_info["hand"][frame], angles[frame], aim, mirror, scale, trail_aim))
+                                        body_info["hand"][frame], angles[frame], aim, mirror, scale, trail_aim, grip))
         durations = [end-start for start, end in zip(changes, changes[1:])]
         if direction == "right":
             right_frames = [timeline[changes.index(sum(body_times[:i]))] for i in range(len(body))]

@@ -42,7 +42,7 @@
     - [x] Показ полного набора.
   - [x] Guard. [Восемь движений](preview/guard_motions.md).
   - [x] Wizard. [Восемь движений](preview/wizard_motions.md).
-  - [ ] Rogue.
+  - [x] Rogue. [Одиннадцать движений](preview/rogue_motions.md).
   - [ ] Barbarian.
   - [ ] Priest.
   - [ ] Ranger.
@@ -71,4 +71,4 @@
 
 ## Продолжить
 
-Этап 6: rogue целиком, затем barbarian.
+Этап 6: barbarian целиком, затем priest.
