@@ -271,7 +271,7 @@ func _finale() -> void:
 		sim.away = [2]
 		_steps(sim, 1)
 		sim.game_master("countdown", {})
-		t.check(sim.mission.odds == Finale.odds(2 if new_way else 3), "%s: the odds: %s" % [combat, sim.mission.odds])
+		t.check(sim.mission.odds == Finale.odds(2 if new_way else 3, combat), "%s: the odds: %s" % [combat, sim.mission.odds])
 		for hero: Actor in sim._heroes():
 			hero.max_hp = 500
 			hero.hp = 500

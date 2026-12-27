@@ -18,6 +18,7 @@ const Flight := preload("res://sim/flight.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Will := preload("res://sim/will.gd")
 const Bard := preload("res://sim/bard.gd")
+const Way := preload("res://sim/way.gd")
 
 
 static func skill(m: Node, actor: Actor, number: int, alt: bool, target: Actor, aim: Vector3) -> String:
@@ -228,7 +229,7 @@ static func extra(m: Node, source: Actor, target: Actor, critical: bool, blade: 
 
 ## The left button. While beams are still to come, another press sends the next one there.
 static func attack(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String, aim: Vector3) -> String:
-	var goal := Shots.pointed(m, target, to_rope, brace, aim)
+	var goal := Shots.pointed(m, actor, target, to_rope, brace, aim)
 	match actor.weapon:
 		"blade":
 			return _slash(m, actor, target, to_rope, brace)
@@ -250,7 +251,7 @@ static func _rays(m: Node, actor: Actor, target: Actor, aim: Vector3) -> String:
 	var reason := _can_cast(m, actor)
 	if reason != "":
 		return reason
-	if m.combat == Combat.NEW:
+	if Way.by_hand(m, actor):
 		var shot := beam(actor, "rays")
 		var goal := Flight.aimed(m, actor, shot, aim)
 		reason = Flight.refuses(actor, goal, shot)
@@ -278,7 +279,7 @@ static func _volley(m: Node, actor: Actor, kind: String, goal: Dictionary) -> St
 
 ## Sends the next beam at somebody else, or at the same one without waiting.
 static func direct(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String, aim: Vector3) -> String:
-	var goal := Shots.pointed(m, target, to_rope, brace, aim)
+	var goal := Shots.pointed(m, actor, target, to_rope, brace, aim)
 	if Shots.distance(m, actor, goal) > Pact.VOLLEYS[actor.beams["kind"]]["far"]:
 		return "Слишком далеко"
 	actor.beams["goal"] = goal

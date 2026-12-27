@@ -385,7 +385,7 @@ func _begin_finale(match_node: Node) -> void:
 	for actor: Actor in match_node.actors.values():
 		if actor.is_hero() and not actor.dead and not Shelter.gone(match_node, actor):
 			party += 1
-	odds = Finale.odds(party)
+	odds = Finale.odds(party, match_node.combat)
 	match_node.spawn_keeper()
 	match_node.emit("finale", {"until": finale_start + C.FINALE_TICKS})
 	if not deeds.has("sailor"): # nobody came for him, and the sea is rising

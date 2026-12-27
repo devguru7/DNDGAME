@@ -13,20 +13,21 @@ const Ailments := preload("res://sim/ailments.gd")
 const Grimoire := preload("res://sim/grimoire.gd")
 const Past := preload("res://sim/past.gd")
 const Powers := preload("res://sim/powers.gd")
+const Way := preload("res://sim/way.gd")
 
 
 ## Whether this blow is the hand's to land. options "hand" is set by whoever swings where the
 ## player points, "follows" by the same swing going on into a second foe: how cleanly it has met the
 ## first, "flown" by a shot: how it has passed, see sim/flight.gd. What turns to its target by itself
-## still throws the d20.
-static func leads(m: Node, options: Dictionary) -> bool:
-	return m.combat == Combat.NEW and (options.get("hand", false) or options.get("follows", "") != "" or options.has("flown"))
+## still throws the d20, and so does a hero who has chosen the dice.
+static func leads(m: Node, actor: Actor, options: Dictionary) -> bool:
+	return m.combat == Combat.NEW and (options.get("hand", false) and Way.by_hand(m, actor) or options.get("follows", "") != "" or options.has("flown"))
 
 
 ## Whether a swing that has met the first foe so cleanly may go on into a second one: past the first it
-## is past everybody. In the old way the second blow is a throw of its own.
-static func goes_on(m: Node, clean: String) -> bool:
-	return m.combat != Combat.NEW or clean != ""
+## is past everybody. By the dice the second blow is a throw of its own.
+static func goes_on(m: Node, actor: Actor, clean: String) -> bool:
+	return not Way.by_hand(m, actor) or clean != ""
 
 
 ## Whether the client asks for a stroke there is; without the word it is a thrust. The old way does not look at it.
@@ -50,7 +51,7 @@ static func saw(m: Node, actor: Actor, data: Dictionary) -> void:
 
 ## What to tell of the swing itself, whether it lands or not; a shot has no side.
 static func tells(m: Node, actor: Actor, options: Dictionary) -> Dictionary:
-	return {"stroke": actor.stroke} if leads(m, options) and not options.has("flown") else {}
+	return {"stroke": actor.stroke} if leads(m, actor, options) and not options.has("flown") else {}
 
 
 ## In place of Blows.decide, for the same fields of the blow. bonus: all there is to hit without the dice.

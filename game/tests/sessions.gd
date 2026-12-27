@@ -23,6 +23,7 @@ const Charms := preload("res://sim/grimoire.gd")
 const Items := preload("res://core/items.gd")
 const Finale := preload("res://core/finale.gd")
 const Stocks := preload("res://core/stocks.gd")
+const Hands := preload("res://tests/hands.gd")
 
 const REACH := {"fighter": 1.5, "barbarian": 1.5, "monk": 1.5, "rogue": 14.0, "wizard": 14.0, "priest": 13.0, "bard": 13.0, "druid": 13.0, "paladin": 1.5, "ranger": 16.0, "sorcerer": 14.0, "warlock": 16.0}
 const HEALS := {"priest": 1, "bard": 4, "druid": 4, "paladin": 2, "ranger": 4} # the key of the healing word or touch; the ranger holds Shift
@@ -30,7 +31,7 @@ const FASTER := 20
 const LIMIT := 30 * 60 * 9 # nine minutes of play
 
 var sim: Match
-var options := {"party": "fighter,wizard", "seed": "1", "goal": "mirrors", "kin": "", "curious": "", "loot": "", "book": "", "odds": "party"} # goal: or keeper, alive, wait; kin: "any" or a list like elf-wood,dwarf; curious=1: they look into the situations on the way; loot=1: they gather things and use them; book=1: they prepare spells at random and cast them all; odds=before: the finale with its old numbers
+var options := {"party": "fighter,wizard", "seed": "1", "goal": "mirrors", "kin": "", "curious": "", "loot": "", "book": "", "odds": "party", "combat": "new", "level": "sure", "from": ""} # from=finale: the yard is already won and everybody is rested # goal: or keeper, alive, wait; kin: "any" or a list like elf-wood,dwarf; curious=1: they look into the situations on the way; loot=1: they gather things and use them; book=1: they prepare spells at random and cast them all; odds=before: the finale with its old numbers
 var failures := 0
 var checks := 0
 var paths: Dictionary = {}
@@ -47,6 +48,9 @@ var visits: Dictionary = {} # hero id -> places still to see at this stage
 var toured := ""
 var deeds: Dictionary = {} # situation -> [successes, failures]
 var dice := RandomNumberGenerator.new()
+var hands: Hands
+var swings := [0, 0, 0] # of the heroes, those that met, the sum of their shares
+var taken := 0 # damage of the foes' blows
 var fewest: Dictionary = {} # archer -> how few arrows there were, in the new way
 
 
@@ -77,6 +81,7 @@ func _run() -> void:
 	sim = Match.new()
 	world.add_child(sim)
 	dice.seed = int(options["seed"])
+	hands = Hands.new(options["level"], int(options["seed"]))
 	sim.dice._rng.seed = int(options["seed"])
 	var party: PackedStringArray = (options["party"] as String).split(",")
 	for i in party.size():
@@ -86,7 +91,15 @@ func _run() -> void:
 		await physics_frame
 		if not _route(C.SPAWN_GUARD, C.SPAWN_FIGHTER).is_empty():
 			break
+	_check(sim.game_master("combat", {"value": options["combat"]}) == "", "the way of fighting")
 	_check(sim.game_master("start", {"scene": "mission"}) == "", "the mission starts from the room")
+	if options["from"] == "finale":
+		for body: Actor in sim.actors.values():
+			if body.is_foe():
+				body.set_dead()
+			elif body.is_hero():
+				body.position = Map.ring_point(145.0 + body.id * 12.0, 9.8)
+		sim.mission.stage = "gallery"
 	if options["goal"] == "alive":
 		for hero: Actor in _heroes():
 			hero.mercy = true
@@ -122,6 +135,8 @@ func _run() -> void:
 			was[hero.id] = hero.position
 			if hero.flying:
 				was_flying[hero.id] = true
+			if sim.combat == Combat.NEW and hero.can_act():
+				hands.guard(sim, hero)
 			_play(hero)
 			if sim.combat == Combat.NEW and Quiver.archer(hero.kind):
 				fewest[hero.id] = mini(fewest.get(hero.id, hero.arrows), hero.arrows)
@@ -133,11 +148,12 @@ func _run() -> void:
 		for event: Dictionary in sim.take_events():
 			seen[event["kind"]] = seen.get(event["kind"], 0) + 1
 			names.append(event["kind"])
+			_count(event)
 			if event["kind"] == "deed":
 				deeds.get_or_add(event["data"]["id"], [0, 0])[0 if event["data"]["success"] else 1] += 1
 			thrown = thrown or event["kind"] in ["wave", "hauled", "fall", "recover", "misty", "deed", "grim_touch", "wild_shape", "saddle", "pet_gift"] or event["kind"] == "grimoire" and event["data"]["spell"] == "thunderwave" # hauled: by the harpoon; grim_touch: thrown by a gust; wild_shape: a larger body steps off the wall; recover: back up the stairs after a fall; misty: a leap through the air; saddle: onto the horse where it stands
 		for hero: Actor in _heroes():
-			if was.has(hero.id) and hero.can_act() and not thrown:
+			if was.has(hero.id) and hero.can_act() and not thrown and hero.dodge_until < sim.tick - 1: # a roll is a leap
 				var step := hero.flat_distance(was[hero.id])
 				var run := Hand.RUN if sim.combat == Combat.NEW else C.RUN_SPEED / C.WALK_SPEED
 				var pace := (1.5 if hero.dash_short else 2.0) if hero.dash_until >= sim.tick else run # a dash doubles the walk, that of a bonus action in the new way is shorter
@@ -173,6 +189,7 @@ func _run() -> void:
 			print("  ", body.id, " ", body.kind, " hp ", body.hp, " at ", body.position, " path ", paths.get(body.id, {}))
 	print("SESSION party=%s goal=%s seed=%s odds=%s result=%s time=%d:%02d standing=%d/%d finale=%ds over=%.2fm/s attacks=%d deaths=%d saves=%d checks=%d failures=%d" % [options["party"], options["goal"], options["seed"], options["odds"], result,
 		tick / 1800, tick / 30 % 60, up, party.size(), (tick - marks.get("finale", tick)) / 30, fastest, seen.get("attack", 0), seen.get("death", 0), seen.get("death_save", 0), checks, failures])
+	print("HANDS level=%s combat=%s swings=%d hits=%d share=%d came=%d left=%d taken=%d" % [options["level"], options["combat"], swings[0], swings[1], swings[2] / maxi(1, swings[1]), hands.came, hands.left, taken])
 	for id: int in fewest:
 		print("ARROWS %s fewest=%d" % [party[id - 1], fewest[id]])
 	if not given.is_empty():
@@ -323,6 +340,32 @@ func _origin(place: int) -> String:
 	return Kin.join(kin, Kin.ALL[kin]["lines"].keys()[draw.randi() % Kin.ALL[kin]["lines"].size()])
 
 
+## A command of this hero; what is pointed at a foe goes where the hand of this level puts it.
+func _order(hero: Actor, kind: String, data: Dictionary) -> String:
+	var foe: Actor = sim.actors.get(int(data.get("target", 0)))
+	if sim.combat == Combat.NEW and foe != null and foe.is_foe() and data.has("aim") and options["level"] != "sure":
+		data["aim"] = hands.point(sim, hero, foe, foe.position + Vector3(0, 0.9 if kind == "skill" else 1.0, 0))
+	return sim.command(hero.id, kind, data)
+
+
+## What the blows of the heroes came to, and what came through to them.
+func _count(event: Dictionary) -> void:
+	if event["kind"] != "attack":
+		return
+	var source: Actor = sim.actors.get(int(event["data"].get("actor", 0)))
+	if source != null and source.is_hero():
+		swings[0] += 1
+		swings[1] += int(event["data"]["hit"])
+		swings[2] += int(event["data"].get("share", 100)) if event["data"]["hit"] else 0
+	elif source != null and source.is_foe():
+		taken += int(event["data"].get("damage", 0))
+
+
+## Whether a ball of fire at this foe would find a friend as well: a player is asked about it before it flies.
+func _friends_by(hero: Actor, foe: Actor) -> bool:
+	return _standing().any(func(one: Actor) -> bool: return one != hero and one.flat_distance(foe.position) < C.FIREBALL_RADIUS + 1.0)
+
+
 func _heroes() -> Array:
 	return sim.actors.values().filter(func(one: Actor) -> bool: return one.is_hero())
 
@@ -377,19 +420,19 @@ func _play(hero: Actor) -> void:
 		if other.dying and (hero.kind in ["druid", "ranger"] and hero.slots.max() > 0 or hero.kind == "paladin" and hero.lay > 0) and hero.flat_distance(other.position) < 9.0: # a touch: come up, on two feet
 			if hero.form != "":
 				if now:
-					sim.command(hero.id, "skill", {"n": 1, "alt": false, "target": 0, "aim": Vector3.ZERO})
+					_order(hero, "skill", {"n": 1, "alt": false, "target": 0, "aim": Vector3.ZERO})
 			elif hero.flat_distance(other.position) > C.REACH - 0.2:
 				_go(hero, other.position)
 				return
 		if other.dying and now:
-			if HEALS.has(hero.kind) and sim.command(hero.id, "skill", {"n": HEALS[hero.kind], "alt": hero.kind == "ranger", "target": other.id, "aim": other.position}) == "":
+			if HEALS.has(hero.kind) and _order(hero, "skill", {"n": HEALS[hero.kind], "alt": hero.kind == "ranger", "target": other.id, "aim": other.position}) == "":
 				return
-			if hero.position.distance_to(other.position) < C.REACH and sim.command(hero.id, "skill", {"n": 5, "alt": false, "target": other.id, "aim": Vector3.ZERO}) == "":
+			if hero.position.distance_to(other.position) < C.REACH and _order(hero, "skill", {"n": 5, "alt": false, "target": other.id, "aim": Vector3.ZERO}) == "":
 				return
 	if now and hero.hp * 5 < hero.max_hp * 2:
-		if hero.kind == "fighter" and sim.command(hero.id, "skill", {"n": 2, "alt": false, "target": 0, "aim": Vector3.ZERO}) == "":
+		if hero.kind == "fighter" and _order(hero, "skill", {"n": 2, "alt": false, "target": 0, "aim": Vector3.ZERO}) == "":
 			return
-		sim.command(hero.id, "skill", {"n": 5, "alt": false, "target": 0, "aim": Vector3.ZERO})
+		_order(hero, "skill", {"n": 5, "alt": false, "target": 0, "aim": Vector3.ZERO})
 	if sim.mission.stage == "finale" and options["goal"] == "wait":
 		return # hands down: what happens without the heroes
 	if sim.mission.stage == "finale" and options["goal"] == "mirrors" and _mirror(hero, now):
@@ -417,9 +460,9 @@ func _play(hero: Actor) -> void:
 			_gift(hero, foe)
 		if hero.kind == "barbarian" and now and hero.flat_distance(foe.position) < 5.0:
 			if hero.rage_until <= sim.tick:
-				sim.command(hero.id, "skill", {"n": 2, "alt": false, "target": 0, "aim": Vector3.ZERO})
+				_order(hero, "skill", {"n": 2, "alt": false, "target": 0, "aim": Vector3.ZERO})
 			if not hero.reckless:
-				sim.command(hero.id, "skill", {"n": 3, "alt": false, "target": 0, "aim": Vector3.ZERO})
+				_order(hero, "skill", {"n": 3, "alt": false, "target": 0, "aim": Vector3.ZERO})
 		if hero.kind == "monk" and now:
 			_art(hero, foe)
 		if hero.kind == "paladin" and now:
@@ -429,8 +472,8 @@ func _play(hero: Actor) -> void:
 		if hero.flat_distance(foe.position) <= (REACH[hero.kind] if hero.form == "" and not dry else 1.5) + foe.radius * 0.5 and sim.line_clear(hero.eye(), foe.eye()):
 			_face(hero, foe.position)
 			var ready := Tempo.button_left(sim, hero) == 0
-			if ready and hero.kind == "wizard" and hero.flat_distance(foe.position) > 7.0:
-				sim.command(hero.id, "skill", {"n": 1, "alt": false, "target": foe.id, "aim": foe.position + Vector3(0, 0.9, 0)})
+			if ready and hero.kind == "wizard" and hero.flat_distance(foe.position) > 7.0 and not _friends_by(hero, foe):
+				_order(hero, "skill", {"n": 1, "alt": false, "target": foe.id, "aim": foe.position + Vector3(0, 0.9, 0)})
 			elif ready and hero.kind == "sorcerer":
 				_surge(hero, foe)
 			elif ready and hero.kind == "warlock":
@@ -440,9 +483,9 @@ func _play(hero: Actor) -> void:
 			elif ready and hero.kind == "druid":
 				_wild(hero, foe)
 			elif now and hero.kind == "fighter":
-				sim.command(hero.id, "skill", {"n": 3, "alt": false, "target": foe.id, "aim": foe.position})
+				_order(hero, "skill", {"n": 3, "alt": false, "target": foe.id, "aim": foe.position})
 			if ready or hero.kind not in C.CASTERS: # an attack asked for early waits in a queue and would always come before the spells
-				sim.command(hero.id, "attack", {"target": foe.id, "rope": false, "brace": "", "aim": foe.position + Vector3(0, 1, 0)})
+				_order(hero, "attack", {"target": foe.id, "rope": false, "brace": "", "aim": foe.position + Vector3(0, 1, 0)})
 		else:
 			_go(hero, foe.position)
 		return
@@ -528,7 +571,7 @@ func _gift(hero: Actor, foe: Actor) -> void:
 ## blow whenever it may be tried, patience when hurt, daggers and a wind step on the way.
 func _art(hero: Actor, foe: Actor) -> void:
 	var press := func(key: int, alt: bool) -> bool:
-		return sim.command(hero.id, "skill", {"n": key, "alt": alt, "target": foe.id, "aim": foe.position + Vector3(0, 1, 0)}) == ""
+		return _order(hero, "skill", {"n": key, "alt": alt, "target": foe.id, "aim": foe.position + Vector3(0, 1, 0)}) == ""
 	var away := hero.flat_distance(foe.position)
 	if hero.poise == 0 and not hero.renewed:
 		press.call(3, true)
@@ -549,7 +592,7 @@ func _art(hero: Actor, foe: Actor) -> void:
 ## whoever is hurt beside the paladin and the shield of faith for the first of the others.
 func _oath(hero: Actor, foe: Actor) -> void:
 	var press := func(key: int, alt: bool, target := 0) -> bool:
-		return sim.command(hero.id, "skill", {"n": key, "alt": alt, "target": target, "aim": foe.position}) == ""
+		return _order(hero, "skill", {"n": key, "alt": alt, "target": target, "aim": foe.position}) == ""
 	var away := hero.flat_distance(foe.position)
 	for other: Actor in _standing():
 		if other.hp * 2 < other.max_hp and hero.lay > 0 and other.flat_distance(hero.position) < C.REACH and press.call(2, false, other.id):
@@ -570,7 +613,7 @@ func _oath(hero: Actor, foe: Actor) -> void:
 ## else is held; thorns under a foe still far from everybody, a bandage for the hound.
 func _hunt(hero: Actor, foe: Actor) -> void:
 	var press := func(key: int, alt: bool, target := 0) -> bool:
-		return sim.command(hero.id, "skill", {"n": key, "alt": alt, "target": target, "aim": foe.position + Vector3(0, 0.05, 0)}) == ""
+		return _order(hero, "skill", {"n": key, "alt": alt, "target": target, "aim": foe.position + Vector3(0, 0.05, 0)}) == ""
 	var dog: Actor = sim.actors.get(C.HOUND_ID + hero.id)
 	if dog != null and dog.hp <= 0 and not dog.dead and hero.flat_distance(dog.position) < C.REACH and sim.command(hero.id, "use", {}) == "":
 		return
@@ -589,7 +632,7 @@ func _hunt(hero: Actor, foe: Actor) -> void:
 ## for everybody else's prey; two humans are held for friends, the second slot goes into rays.
 func _bargain(hero: Actor, foe: Actor) -> void:
 	var press := func(key: int, alt: bool) -> bool:
-		return sim.command(hero.id, "skill", {"n": key, "alt": alt, "target": foe.id, "aim": foe.eye()}) == ""
+		return _order(hero, "skill", {"n": key, "alt": alt, "target": foe.id, "aim": foe.eye()}) == ""
 	var near := hero.flat_distance(foe.position) <= C.REACH + foe.radius
 	sim.command(hero.id, "way", {"id": "blade" if near and "blade" in hero.gifts else "beam"})
 	var held: String = hero.conc.get("kind", "")
@@ -612,7 +655,7 @@ func _bargain(hero: Actor, foe: Actor) -> void:
 ## the element changes when it does nothing.
 func _surge(hero: Actor, foe: Actor) -> void:
 	var press := func(key: int, alt: bool, target := 0) -> bool:
-		return sim.command(hero.id, "skill", {"n": key, "alt": alt, "target": target, "aim": foe.eye()}) == "" # the line that was just found clear: over a crate, not into it
+		return _order(hero, "skill", {"n": key, "alt": alt, "target": target, "aim": foe.eye()}) == "" # the line that was just found clear: over a crate, not into it
 	var away := hero.flat_distance(foe.position)
 	var foes: Array = sim.actors.values().filter(func(one: Actor) -> bool: return one.is_foe() and one.can_act())
 	if hero.innate_until <= sim.tick and hero.innates > 0 and (foes.size() > 1 or foe.kind == "keeper"):
@@ -626,7 +669,7 @@ func _surge(hero: Actor, foe: Actor) -> void:
 	elif hero.slots[2] > 0 and away < C.DREAD_LENGTH - 1.0 and hero.conc.is_empty() and foes.filter(func(one: Actor) -> bool: return one.flat_distance(foe.position) < 4.0).size() > 1:
 		press.call(3, true)
 	elif hero.slots[2] > 0 and away > 3.0:
-		var near := _standing().any(func(one: Actor) -> bool: return one.flat_distance(foe.position) < C.FIREBALL_RADIUS + 1.0)
+		var near := _friends_by(hero, foe)
 		if near and hero.points > 0 and hero.craft.is_empty() and "careful" in hero.known:
 			press.call(4, false)
 		if not near or "careful" in hero.craft:
@@ -641,13 +684,13 @@ func _surge(hero: Actor, foe: Actor) -> void:
 ## to whoever comes near. Dreamers cannot act, so _play leaves them alone.
 func _sing(hero: Actor, foe: Actor) -> void:
 	for other: Actor in _standing():
-		if other != hero and other.bardic_until <= sim.tick and sim.command(hero.id, "skill", {"n": 1, "alt": false, "target": other.id, "aim": Vector3.ZERO}) == "":
+		if other != hero and other.bardic_until <= sim.tick and _order(hero, "skill", {"n": 1, "alt": false, "target": other.id, "aim": Vector3.ZERO}) == "":
 			break
 	var crowd: Array = sim.actors.values().filter(func(one: Actor) -> bool: return one.is_foe() and one.can_act() and one.flat_distance(foe.position) < 4.0)
 	if (crowd.size() > 1 or _standing().size() == 1) and foe.id not in hero.conc.get("targets", []) and _standing().all(func(one: Actor) -> bool: return one.flat_distance(foe.position) > 5.5):
-		sim.command(hero.id, "skill", {"n": 3, "alt": false, "target": 0, "aim": foe.position})
+		_order(hero, "skill", {"n": 3, "alt": false, "target": 0, "aim": foe.position})
 	elif hero.flat_distance(foe.position) < 5.0:
-		sim.command(hero.id, "skill", {"n": 2, "alt": false, "target": foe.id, "aim": foe.position})
+		_order(hero, "skill", {"n": 2, "alt": false, "target": foe.id, "aim": foe.position})
 
 
 ## Lightning while nobody of the party is near the spot, roots before the foe comes, and
@@ -656,17 +699,17 @@ func _wild(hero: Actor, foe: Actor) -> void:
 	var away := hero.flat_distance(foe.position)
 	var alone := _standing().all(func(one: Actor) -> bool: return one.flat_distance(foe.position) > 2.6)
 	if hero.conc.get("kind", "") == "storm" or hero.form == "" and hero.slots[2] > 0 and hero.conc.is_empty():
-		if alone and sim.command(hero.id, "skill", {"n": 3, "alt": false, "target": foe.id, "aim": foe.position + Vector3(0, 0.05, 0)}) == "":
+		if alone and _order(hero, "skill", {"n": 3, "alt": false, "target": foe.id, "aim": foe.position + Vector3(0, 0.05, 0)}) == "":
 			return
 	if hero.form != "":
 		return
 	if away < 3.5 and hero.shapes > 0:
-		if sim.command(hero.id, "skill", {"n": 1, "alt": false, "target": 0, "aim": Vector3.ZERO}) == "":
-			sim.command(hero.id, "skill", {"n": 1, "alt": true, "target": 0, "aim": Vector3.ZERO})
+		if _order(hero, "skill", {"n": 1, "alt": false, "target": 0, "aim": Vector3.ZERO}) == "":
+			_order(hero, "skill", {"n": 1, "alt": true, "target": 0, "aim": Vector3.ZERO})
 	elif hero.conc.is_empty() and _standing().all(func(one: Actor) -> bool: return one.flat_distance(foe.position) > 4.8):
-		sim.command(hero.id, "skill", {"n": 2, "alt": false, "target": foe.id, "aim": foe.position + Vector3(0, 0.05, 0)})
+		_order(hero, "skill", {"n": 2, "alt": false, "target": foe.id, "aim": foe.position + Vector3(0, 0.05, 0)})
 	elif hero.shapes > 0 and _heroes().any(func(one: Actor) -> bool: return one.hp > 0 and one.hp * 2 < one.max_hp and one.flat_distance(foe.position) < 3.0):
-		sim.command(hero.id, "skill", {"n": 2, "alt": true, "target": 0, "aim": foe.position + Vector3(0, 0.9, 0)})
+		_order(hero, "skill", {"n": 2, "alt": true, "target": 0, "aim": foe.position + Vector3(0, 0.9, 0)})
 
 
 ## The first two still standing work at the mirrors, one each; a lone hero does both.
@@ -685,14 +728,14 @@ func _mirror(hero: Actor, now: bool) -> bool:
 	_face(hero, point)
 	if hero.form != "": # paws turn no handles
 		if now:
-			sim.command(hero.id, "skill", {"n": 1, "alt": false, "target": 0, "aim": Vector3.ZERO})
+			_order(hero, "skill", {"n": 1, "alt": false, "target": 0, "aim": Vector3.ZERO})
 		return true
 	var gentle: bool = HEALS.has(hero.kind) and hero.kind != "paladin"
 	if sim.mission.braces[id] > 0:
 		if gentle and now: # neither light nor laughter breaks iron: work the lock
 			sim.command(hero.id, "use", {})
 		elif not gentle:
-			sim.command(hero.id, "attack", {"target": 0, "rope": false, "brace": id, "aim": point})
+			_order(hero, "attack", {"target": 0, "rope": false, "brace": id, "aim": point})
 	elif now:
 		sim.command(hero.id, "use", {})
 	return true

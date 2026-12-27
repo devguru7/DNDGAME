@@ -151,7 +151,7 @@ static func _slash(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: S
 		if Arms.masters("scimitar", "nick") and m.tick >= actor.nick_at:
 			actor.nick_at = m.tick + C.ROUND
 			actor.offhand = {"at": m.tick + C.NICK_GAP, "target": target.id, "curved": not curved}
-		if Hand.goes_on(m, clean):
+		if Hand.goes_on(m, actor, clean):
 			_horde(m, actor, target, func(other: Actor) -> void: _cut(m, actor, other, false, "", curved, false, false, clean), func(other: Actor) -> bool: return m.can_strike(actor, other))
 	actor.hidden = 0
 	return ""
@@ -169,7 +169,7 @@ static func _cut(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: Str
 static func _shoot(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String, aim: Vector3) -> String:
 	if to_rope:
 		return "Стрелой верёвку не перебить: подойдите и рубите"
-	var mark := Shots.pointed(m, target, false, brace, aim)
+	var mark := Shots.pointed(m, actor, target, false, brace, aim)
 	if Shots.distance(m, actor, mark) > Arms.ALL["longbow"]["far"]:
 		return "Слишком далеко"
 	Tempo.spend_blow(m, actor, int(Arms.ALL["longbow"]["every"]))
@@ -177,7 +177,7 @@ static func _shoot(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: S
 	var clean := _loose(m, actor, mark)
 	if mark.has("flies"): # the first foe is whom the arrow has met
 		target = m.actors.get(mark["target"])
-	if target != null and (brace == "" or mark.has("flies")) and Hand.goes_on(m, clean):
+	if target != null and (brace == "" or mark.has("flies")) and Hand.goes_on(m, actor, clean):
 		_horde(m, actor, target, func(other: Actor) -> void: _loose(m, actor, Shots.mark(other, false, "", other.eye()), clean),
 			func(other: Actor) -> bool: return actor.arrows > 0 and m.line_clear(actor.eye(), other.eye()))
 	actor.hidden = 0

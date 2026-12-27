@@ -212,7 +212,7 @@ static func throw_blade(m: Node, actor: Actor, target: Actor, aim: Vector3, key:
 		target = null
 	if target != null and Ailments.charmed_by(actor, target):
 		return CHARMED
-	var mark := Shots.pointed(m, target, false, "", aim)
+	var mark := Shots.pointed(m, actor, target, false, "", aim)
 	var distance := Shots.distance(m, actor, mark)
 	if distance > arm["far"]:
 		return "Слишком далеко: до %d м" % arm["far"]

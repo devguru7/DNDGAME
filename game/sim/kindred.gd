@@ -22,6 +22,7 @@ const Bard := preload("res://sim/bard.gd")
 const Ranger := preload("res://sim/ranger.gd")
 const Sorcerer := preload("res://sim/sorcerer.gd")
 const Warlock := preload("res://sim/warlock.gd")
+const Way := preload("res://sim/way.gd")
 
 ## These gifts are made without a word and do not give away whoever hides.
 const QUIET := ["hide", "toy", "stone_sense", "rush"]
@@ -160,7 +161,7 @@ static func _do(m: Node, actor: Actor, gift: String, target: Actor, aim: Vector3
 			m.emit("bolster", {"actor": actor.id, "amount": amount})
 			return ""
 		"fire_bolt", "spray", "sickness", "touch":
-			return _shoot(m, actor, target, aim, gift) if gift == "touch" or m.combat != Combat.NEW else _point(m, actor, aim, gift)
+			return _shoot(m, actor, target, aim, gift) if gift == "touch" or not Way.by_hand(m, actor) else _point(m, actor, aim, gift)
 		"enfeeble":
 			return _enfeeble(m, actor, target)
 		"cone", "line":

@@ -17,6 +17,7 @@ const Shots := preload("res://sim/shots.gd")
 const Ailments := preload("res://sim/ailments.gd")
 const Will := preload("res://sim/will.gd")
 const Bard := preload("res://sim/bard.gd")
+const Way := preload("res://sim/way.gd")
 
 
 static func skill(m: Node, actor: Actor, number: int, alt: bool, target: Actor, aim: Vector3) -> String:
@@ -260,7 +261,7 @@ static func _orb(m: Node, actor: Actor, target: Actor, aim: Vector3) -> String:
 	var plan := _plan(m, actor, "chromatic_orb")
 	if plan["reason"] != "":
 		return plan["reason"]
-	if m.combat == Combat.NEW:
+	if Way.by_hand(m, actor):
 		return _throw_orb(m, actor, plan, aim)
 	if target == null or not target.is_foe() or not target.in_fight():
 		return "Наведите на врага"

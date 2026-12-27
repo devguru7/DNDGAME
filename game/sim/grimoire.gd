@@ -27,6 +27,7 @@ const Warlock := preload("res://sim/warlock.gd")
 const Scrolls := preload("res://sim/scrolls.gd")
 const Wonders := preload("res://sim/wonders.gd")
 const Kindred := preload("res://sim/kindred.gd")
+const Way := preload("res://sim/way.gd")
 
 const ACTION := {"wizard": C.FIREBOLT_INTERVAL, "warlock": C.FIREBOLT_INTERVAL}
 const HUSHED := "Здесь тихо: слова заклинания не звучат"
@@ -225,7 +226,7 @@ static func _plan(m: Node, actor: Actor, id: String, circle: int, target: Actor,
 	var plan := {"reason": "", "targets": [], "at": Vector3.INF, "dir": actor.forward(), "rope": false, "braces": []}
 	match str(spell["shape"]):
 		"bolt":
-			if m.combat == Combat.NEW and not spell.get("touch", false):
+			if Way.by_hand(m, actor) and not spell.get("touch", false):
 				var shot := _missile(m, actor, id, circle)
 				var mark := Flight.aimed(m, actor, shot, aim)
 				plan["reason"] = Flight.refuses(actor, mark, shot)
@@ -946,7 +947,7 @@ static func _hammer(m: Node, actor: Actor, charm: Dictionary, victim: Actor) -> 
 
 
 static func _throw_flame(m: Node, actor: Actor, spell: Dictionary, target: Actor, aim: Vector3, data: Dictionary) -> String:
-	if m.combat == Combat.NEW:
+	if Way.by_hand(m, actor):
 		var shot := _flame(m, actor)
 		var mark := Flight.aimed(m, actor, shot, aim)
 		var why := Flight.refuses(actor, mark, shot)

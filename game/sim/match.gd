@@ -63,6 +63,7 @@ const Mail := preload("res://sim/mail.gd")
 const Charge := preload("res://sim/charge.gd")
 const Will := preload("res://sim/will.gd")
 const Scrolls := preload("res://sim/scrolls.gd")
+const Way := preload("res://sim/way.gd")
 
 ## The moment before the finale, the point worth keeping whatever happens next.
 signal before_finale
@@ -236,7 +237,8 @@ func add_hero(seat: int, hero_class: String, hero_name: String = "", look: Strin
 	guise = Guise.clean(guise, blood[0], blood[1])
 	bio = Guise.clean_bio(bio)
 	var studied: Array = _seats[seat].get("studied", []) if _seats.get(seat, {}).get("cls", "") == hero_class else []
-	_seats[seat] = {"cls": hero_class, "name": hero_name, "studied": studied, "look": look, "origin": Kin.join(blood[0], blood[1]), "guise": guise, "bio": bio}
+	var ways := Way.Ways.cleaned(_seats.get(seat, {}).get("ways")) # it is the player's, whatever the class
+	_seats[seat] = {"cls": hero_class, "name": hero_name, "studied": studied, "ways": ways, "look": look, "origin": Kin.join(blood[0], blood[1]), "guise": guise, "bio": bio}
 	var hero := Actor.new()
 	var data := Kin.fit(C.HEROES[hero_class], blood[0], blood[1])
 	data["title"] = data["name"]
@@ -247,6 +249,7 @@ func add_hero(seat: int, hero_class: String, hero_name: String = "", look: Strin
 	hero.look = look
 	hero.guise = guise
 	hero.bio = bio
+	hero.ways = ways.duplicate()
 	hero.face_towards(Map.GALLERY if mission.stage in ["gallery", "finale"] else C.CARGO_CENTER)
 	if not studied.is_empty():
 		hero.studied.assign(studied)
@@ -846,6 +849,11 @@ func _obey(actor_id: int, kind: String, data: Dictionary) -> String:
 		if refused == "" and _seats.has(actor_id):
 			_seats[actor_id]["studied"] = actor.studied.duplicate()
 		return refused
+	if kind == "ways" and actor.is_hero():
+		var chosen := Way.choose(actor, str(data.get("sort", "")), str(data.get("way", "")))
+		if chosen == "" and _seats.has(actor_id):
+			_seats[actor_id]["ways"] = actor.ways.duplicate()
+		return chosen
 	if kind == "insp" and actor.is_hero():
 		actor.use_inspiration = bool(data.get("value", true))
 		return ""
@@ -863,6 +871,7 @@ func _obey(actor_id: int, kind: String, data: Dictionary) -> String:
 		return "Ему внушили уйти: он ни на кого не нападает"
 	if kind in ["attack", "skill"] and actor.is_hero() and Grimoire.hushed(self, actor) and _speaks(actor, kind, data):
 		return Grimoire.HUSHED
+	Way.begins(actor, kind, data)
 	if kind in ["skill", "spell", "kin"]:
 		Hand.saw(self, actor, data)
 	match kind:
@@ -1499,6 +1508,7 @@ func step() -> void:
 			var pending := actor.buffered
 			actor.buffered = {}
 			looking = Past.waited(self, pending.get("looking", {}))
+			Way.begins(actor, "attack", pending)
 			Strikes.swing(self, actor, pending)
 			looking = {}
 		if not actor.flurry.is_empty():

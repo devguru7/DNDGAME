@@ -64,7 +64,7 @@ static func _attack(m: Node, actor: Actor, data: Dictionary) -> String:
 	var aim: Variant = data.get("aim", Vector3.ZERO)
 	var aim_point: Vector3 = aim if aim is Vector3 and (aim as Vector3).is_finite() else actor.eye() + actor.forward() * 5.0
 	Hand.takes(m, actor, aim_point, data)
-	var mark := Shots.pointed(m, target, to_rope, brace, aim_point)
+	var mark := Shots.pointed(m, actor, target, to_rope, brace, aim_point)
 	match actor.kind:
 		"fighter", "barbarian", "paladin":
 			return _melee(m, actor, target, to_rope, brace, Arms.left(actor.kind, actor.weapon))

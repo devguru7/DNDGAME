@@ -1,0 +1,78 @@
+extends RefCounted
+## The hands of a bot in the new way of fighting: how well a player of a certain skill points a blow and gets out of the way of one. It
+## only chooses the aim and the moment of a key, as a player would; the server judges both by its own rules.
+
+const C := preload("res://core/config.gd")
+const Hand := preload("res://core/hand.gd")
+const Actor := preload("res://sim/actor.gd")
+
+## hits: the part of the blows that meet; grades: how those are shared between perfect, clean and poor, so that a hit is worth 0.9, 1.0
+## and 1.1 of the plain damage; leaves: the part of the foes' blows they get out of the way of. From docs/redesign/REDESIGN_TASKS.md, 2.10.
+const LEVELS := {
+	"novice": {"hits": 0.65, "grades": [0.15, 0.37, 0.48], "leaves": 0.25},
+	"middle": {"hits": 0.78, "grades": [0.30, 0.40, 0.30], "leaves": 0.40},
+	"skilled": {"hits": 0.90, "grades": [0.50, 0.33, 0.17], "leaves": 0.60},
+	"sure": {"hits": 1.0, "grades": [1.0, 0.0, 0.0], "leaves": 0.0}, # the bots as they were before
+}
+const PLAIN_ODDS := [7.0, false, false] # of a shot the server tells nothing of
+const PRESS := 3 # ticks before the blow the key goes down
+
+var level := {}
+var dice := RandomNumberGenerator.new()
+var came := 0 # blows that would have found a hero
+var left := 0 # those the hero tried to get out of the way of
+var _seen := {} # "hero source tick" -> whether the hero reacts
+
+
+func _init(name: String, a_seed: int) -> void:
+	level = LEVELS[name]
+	dice.seed = a_seed
+
+
+## Where the hand points instead of the middle of this foe.
+func point(m: Node, hero: Actor, foe: Actor, at: Vector3) -> Vector3:
+	var flat := Vector3(foe.position.x - hero.position.x, 0, foe.position.z - hero.position.z)
+	if flat.length() < 0.05:
+		return at
+	var side := 1.0 if dice.randf() < 0.5 else -1.0
+	var near: Dictionary = m.Hand.foretells(m, hero)
+	var dex := int(foe.stats["dex_save"])
+	if near.has(foe.id):
+		var off := _off(Hand.zone(Hand.half(hero.position, foe.position, foe.radius), near[foe.id][0], hero.kind, dex), 8.0)
+		return hero.position + flat.rotated(Vector3.UP, deg_to_rad(off) * side) + Vector3(0, at.y - hero.position.y, 0)
+	var odds: Array = m.Flight.foretells(m, hero).get("odds", {}).get(foe.id, PLAIN_ODDS)
+	var aside := _off(Hand.zone(foe.radius, Hand.drift(odds[0], odds[1], odds[2]), hero.kind, dex), 0.5)
+	return at + flat.normalized().cross(Vector3.UP) * aside * side
+
+
+## The middle of the ring this hand has found, or so much beyond the last of them.
+func _off(borders: Array[float], beyond: float) -> float:
+	if dice.randf() >= level["hits"]:
+		return borders[2] + beyond
+	var luck := dice.randf()
+	if luck < level["grades"][0]:
+		return 0.0
+	return (borders[0] + borders[1]) / 2 if luck < level["grades"][0] + level["grades"][1] else (borders[1] + borders[2]) / 2
+
+
+## Once for each blow on its way: whether the hero does something about it, and then the block at its time, or a roll where no block helps.
+func guard(m: Node, hero: Actor) -> void:
+	var blows: Array = m.Block.foretells(m, hero).get("blows", []) + m.Roll.foretells(m, hero)
+	for blow: Array in blows:
+		if blow[1] - m.tick > PRESS:
+			continue
+		var key := "%d %d %d" % [hero.id, blow[0], blow[1]]
+		if not _seen.has(key):
+			came += 1
+			_seen[key] = dice.randf() < level["leaves"]
+			left += int(_seen[key])
+		elif not _seen[key]:
+			continue
+		if not _seen[key]:
+			continue
+		_seen[key] = false # pressed once
+		if blow.size() == 3 and blow[2] == "" and m.command(hero.id, "block", {}) == "":
+			continue
+		var source: Actor = m.actors.get(blow[0])
+		var way := Vector2(0, 1) if source == null else Vector2(hero.position.z - source.position.z, source.position.x - hero.position.x).normalized()
+		m.command(hero.id, "dodge", {"dir": way * (1.0 if dice.randf() < 0.5 else -1.0)})

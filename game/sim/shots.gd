@@ -13,6 +13,7 @@ const Combat := preload("res://core/combat.gd")
 const Map := preload("res://core/map.gd")
 const Actor := preload("res://sim/actor.gd")
 const Flight := preload("res://sim/flight.gd")
+const Way := preload("res://sim/way.gd")
 
 
 class Shot:
@@ -52,11 +53,11 @@ static func mark(target: Actor, to_rope: bool, brace: String, aim: Vector3) -> D
 	return {"target": target.id if target != null else 0, "rope": to_rope, "brace": brace, "aim": aim}
 
 
-## The mark of a shot the player points themselves. In the new way what stands there is found by the
+## The mark of a shot the player points themselves. By hand what stands there is found by the
 ## flight, and loose() writes it into the mark; what was named only says what the player meant.
-static func pointed(m: Node, target: Actor, to_rope: bool, brace: String, aim: Vector3) -> Dictionary:
+static func pointed(m: Node, actor: Actor, target: Actor, to_rope: bool, brace: String, aim: Vector3) -> Dictionary:
 	var at := mark(target, to_rope, brace, aim)
-	return at if m.combat != Combat.NEW else at.merged({"target": 0, "flies": true}, true)
+	return at if not Way.by_hand(m, actor) else at.merged({"target": 0, "flies": true}, true)
 
 
 static func point(m: Node, at: Dictionary) -> Vector3:

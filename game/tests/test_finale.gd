@@ -102,6 +102,9 @@ func _table() -> void:
 		t.check(odds["max_hp"] == wanted[0] and WHILE / int(odds["interval"]) == wanted[1], "%d heroes: %s" % [heroes, odds])
 		t.check(int(odds["interval"]) - windup >= C.TPS / 2, "%d heroes: the wind-up fits between two blows with half a second to spare" % heroes)
 		t.check([Finale.blow(odds, 11), Finale.blow(odds, 12)] == [wanted[2], wanted[3]], "%d heroes: the might, rounded down" % heroes)
+	for heroes: int in range(1, 6): # the new way, where nothing hinges on the d20, has a line of its own, never harder than the old one
+		var fresh := Finale.odds(heroes, "new")
+		t.check(fresh["max_hp"] < Finale.odds(heroes)["max_hp"] and fresh["might"] < Finale.odds(heroes)["might"] and (heroes == 1 or fresh["max_hp"] > Finale.odds(heroes - 1, "new")["max_hp"]), "%d heroes in the new way: %s" % [heroes, fresh])
 	t.check(Finale.odds(0) == Finale.odds(1) and Finale.odds(9) == Finale.odds(5), "nobody left and too many are still a party")
 	t.check(Finale.blow({}, 11) == 11, "everybody else strikes as the dice say")
 	t.groups_done += 1

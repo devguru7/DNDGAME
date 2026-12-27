@@ -93,11 +93,11 @@ static func strike(m: Node, source: Actor, target: Actor, weapon: String, count:
 		source.hidden = 0
 		return false
 	var blow := Blow.new(source, target, weapon, count, sides, bonus, ranged, options)
-	if not options.has("near") and Hand.leads(m, options):
+	if not options.has("near") and Hand.leads(m, source, options):
 		blow.near = Reach.within(source.position, Past.place(m, source, target), target.radius)
 	circumstances(m, blow)
 	blow.told.merge(Hand.tells(m, source, options))
-	if Hand.leads(m, options):
+	if Hand.leads(m, source, options):
 		Hand.decide(m, blow, bonus_of(m, blow))
 	elif Unaimed.leads(m, source, options):
 		Unaimed.decide(m, blow, bonus_of(m, blow))
@@ -395,7 +395,7 @@ static func hit_thing(m: Node, actor: Actor, what: Dictionary, at: Vector3, armo
 	var odds := thing_odds(m, actor, ranged)
 	var data := {"actor": actor.id, "weapon": weapon}
 	var how := {"hand": by_hand} if flown.is_empty() else {"flown": flown}
-	if Hand.leads(m, how):
+	if Hand.leads(m, actor, how):
 		data.merge(Hand.tells(m, actor, how))
 		data.merge(Hand.decide_thing(m, actor, at, armor, plus[0], odds, flown))
 	else:
