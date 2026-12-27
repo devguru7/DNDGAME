@@ -1,9 +1,14 @@
 extends "res://tests/test_view2d.gd"
-## The painted map against the real walls of the same window: a ray from the sky at every fourth pixel tells what is there.
+## The painted map against the real walls of the same window: a ray from the sky at every fourth pixel tells what is there. With tiles the colours no longer
+## say what a place is, so the plain painting is looked at, and then that the tiles lie on it pixel by pixel: walls and ways are the same. And the things
+## of the place (view2d/props2d.gd) stand where the game has them.
 
 const Ground := preload("res://view2d/ground2d.gd")
 const Blocks := preload("res://core/blocks.gd")
 const Torches := preload("res://view2d/torches2d.gd")
+
+const Props := preload("res://view2d/props2d.gd")
+const Art := preload("res://view2d/art2d.gd")
 
 const EVERY := 4 # pixels between the rays
 const PIXEL := 1.0 / Flat.METRE
@@ -29,11 +34,17 @@ func run(tree: SceneTree) -> void:
 	_ground = _view.world2d.ground.get_child(0)
 	_land = _ground.get_node("Land")
 	_painted = _land.texture.get_image()
+	if Art.picture("tiles/stone") != null:
+		var plain := Ground.new(true)
+		_painted = plain.land
+		plain.free()
 	_colors()
 	await _still()
 	await t.physics_frame
 	_shape()
 	_openings()
+	_tiles()
+	await _things()
 	_main.queue_free()
 	await _frames(3)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.path))
@@ -71,7 +82,7 @@ func _colors() -> void:
 func _still() -> void:
 	var land := _land.texture
 	await _frames(5)
-	t.check(_ground.get_child_count() == 2 and not _ground.is_processing() and _ground.get_script().get_script_method_list().all(func(one: Dictionary) -> bool: return one["name"] not in ["_draw", "_process", "_physics_process"]), "two pictures, and nobody draws them again")
+	t.check(_ground.get_child_count() == 3 and _ground.get_child(2) is Props and not _ground.is_processing() and _ground.get_script().get_script_method_list().all(func(one: Dictionary) -> bool: return one["name"] not in ["_draw", "_process", "_physics_process"]), "two pictures and what lies on the water, and nobody draws them again")
 	t.check(_land.texture == land and _view.world2d.ground.get_children() == [_ground, _view.world2d.ground.get_child(1) as Torches, _view.impacts, _view.dangers, _view.blow._floor, _view.aimed._floor, _view.flights._floor, _view.world2d.bodies, _view.flights], "the same picture five frames later; above it only the light of the lamps, the dust, what is about to strike, the arc of a blow, the way of a shot and what lies there, then the bodies and what flies")
 	var sea := _ground.get_child(0) as Sprite2D
 	var covers := Rect2(sea.position, sea.region_rect.size)
@@ -185,4 +196,125 @@ func _openings() -> void:
 	for i: int in Map.RAIL_GAPS:
 		var degree := 360.0 * (i + 0.5) / Blocks.PIECES
 		t.check(bare[int(degree)] and _color(Map.ring_point(degree, Map.GALLERY_OUTER - 0.1)) == Ground.WARNING.to_html(), "the hole at %d° is open and has a warning edge" % degree)
+	t.groups_done += 1
+
+
+# --- tiles ----------------------------------------------------------------------------------------
+
+func _tiles() -> void:
+	var seen: Image = _land.texture.get_image()
+	t.check(seen.get_size() == _painted.get_size(), "of the same size")
+	if Art.picture("tiles/stone") == null:
+		t.check(seen.get_data() == _painted.get_data(), "without tiles it is the plain one")
+		t.groups_done += 1
+		return
+	var colors := func(name: String, height: float) -> Dictionary:
+		var out := {}
+		for tile in Art.tiles(name):
+			for x in tile.get_width():
+				for y in tile.get_height():
+					out[Ground.paler(tile.get_pixel(x, y), height).to_html()] = true
+		return out
+	var may := {} # a plain colour -> the colours there may be instead
+	for tile: Array in [["stone", 0.0], ["stone_high", Map.GALLERY.y]]:
+		for color: Color in Ground.stone(tile[1]):
+			may[color.to_html()] = colors.call(tile[0], tile[1])
+	for i in Blocks.TREADS:
+		var height := Map.GALLERY.y * (i + 0.5) / Blocks.TREADS
+		for color: Color in Ground.step(height):
+			may[color.to_html()] = colors.call("stairs", height).merged(may.get(color.to_html(), {}))
+	for color: Color in Ground.PLANKS:
+		may[color.to_html()] = colors.call("planks", 0.0).merged({Ground.PLANKS[0].to_html(): true, Ground.PLANKS[1].to_html(): true}) # the sill of the wicket is plain
+	may[Ground.SLOPE.to_html()] = colors.call("ledge", 0.0).merged(colors.call("tower", 0.0))
+	var wrong: Array = []
+	var looked := {}
+	for x in range(0, seen.get_width()):
+		for y in range(0, seen.get_height(), 6):
+			var plain := _painted.get_pixel(x, y)
+			var now := seen.get_pixel(x, y)
+			var key := plain.to_html()
+			if plain.a == 0.0 or now.a == 0.0:
+				if plain.a != now.a:
+					wrong.append([x, y])
+			elif may.has(key):
+				looked[key] = looked.get(key, 0) + 1
+				if not may[key].keys().any(func(one: String) -> bool: return _near(Color(one), now)):
+					wrong.append([x, y, key, now.to_html()])
+			elif plain != now:
+				wrong.append([x, y, key, now.to_html()])
+	t.check(wrong.is_empty(), "every pixel is of the tile of its place, and what stands in the way is as it was; %d are not: %s" % [wrong.size(), wrong.slice(0, 5)])
+	t.check(looked.size() >= may.size() - 2, "all kinds of floors have been looked at: %d of %d" % [looked.size(), may.size()])
+	# The higher the brighter, as without tiles.
+	var bright := func(name: String, height: float) -> float:
+		var sum := 0.0
+		for color: String in colors.call(name, height):
+			sum += Color(color).get_luminance()
+		return sum / colors.call(name, height).size()
+	t.check(bright.call("stone_high", Map.GALLERY.y) > bright.call("stone", 0.0) + 0.08 and bright.call("stairs", 3.0) > bright.call("stairs", 1.0) + 0.03, "the gallery is told from the yard: %.2f and %.2f" % [bright.call("stone_high", Map.GALLERY.y), bright.call("stone", 0.0)])
+	# The variants lie in no order one sees, and the same for everybody.
+	var counts := [0, 0, 0]
+	var rows := {}
+	for y in range(-20, 20):
+		var row := ""
+		for x in range(-30, 50):
+			var one := Ground.variant(Vector2i(x, y), 3)
+			counts[one] += 1
+			row += str(one)
+		rows[row] = true
+	t.check(counts.min() > 3200 / 8 and counts[0] > counts[1] and counts[0] > counts[2] and rows.size() == 40, "all the variants lie about: %s, %d rows" % [counts, rows.size()])
+	var again := Ground.new()
+	t.check(again.land.get_data() == seen.get_data(), "another player has the same floor")
+	again.free()
+	var sea := _ground.get_child(0) as Sprite2D
+	t.check(sea.material != null and sea.texture.get_size() == Vector2(32, 16), "the water has its two frames")
+	t.groups_done += 1
+
+
+static func _near(a: Color, b: Color) -> bool:
+	return absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b) < 0.02
+
+
+# --- things ---------------------------------------------------------------------------------------
+
+func _of(name: String) -> Array:
+	return _view.world2d.bodies.get_children().filter(func(one: Node) -> bool: return one is Sprite2D and one.visible and one.texture == Art.picture("decor/" + name))
+
+
+## The part of the ground a sprite covers, in metres.
+func _covers(one: Sprite2D) -> Rect2:
+	var used := Rect2(Art.used(one.texture))
+	return Rect2((one.position + one.offset + used.position) * PIXEL, used.size * PIXEL)
+
+
+func _things() -> void:
+	var props: Props = _ground.get_child(2)
+	if Art.off:
+		t.check(props._wet.is_empty() == false and props.torches.is_empty() and _view.world2d.bodies.get_children().all(func(one: Node) -> bool: return one.get("body") != null), "without pictures nobody but the bodies stands there")
+		t.groups_done += 1
+		return
+	var crates := _of("crate")
+	var place := _covers(crates[0])
+	for crate: Sprite2D in crates:
+		place = place.merge(_covers(crate))
+	var solid := Rect2(C.CRATE_CENTER.x - C.CRATE_SIZE.x / 2, C.CRATE_CENTER.z - C.CRATE_SIZE.z / 2, C.CRATE_SIZE.x, C.CRATE_SIZE.z)
+	t.check(solid.grow(PIXEL).encloses(place) and place.grow(3 * PIXEL).encloses(solid), "the crates are as large as what one hides behind: %s, %s" % [place, solid])
+	var columns := _of("column")
+	t.check(columns.size() == 4 and Map.COLUMN_ANGLES.all(func(degrees: float) -> bool:
+		var at := Map.ring_point(degrees)
+		return columns.any(func(one: Sprite2D) -> bool: return _covers(one).get_center().distance_to(Vector2(at.x, at.z)) < 0.3)), "a column where a column is")
+	t.check(props.torches.size() == 4 and _of("lantern").size() == props.view.find_children("*", "OmniLight3D", true, false).filter(func(lamp: Node3D) -> bool: return lamp.global_position.x < -C.ARENA_HALF_X).size() and _of("banner").size() == 3 and _of("mirror").size() == 2, "torches, lanterns, banners, mirrors: as many as there are")
+	for thing: Array in props._wet:
+		t.check(not Map.walkable(thing[1].x * PIXEL, thing[1].y * PIXEL), "%s lies in the water: %s" % thing)
+	t.check(props._wet.size() > 60 and props._wet.filter(func(thing: Array) -> bool: return thing[0] == "boat").size() == 1, "rocks around, and a boat: %d" % props._wet.size())
+	# What changes: the wicket, the rope, the cargo.
+	var door := Vector2(Map.WICKET_X, (Blocks.DOOR[2] + Blocks.DOOR[3]) / 2)
+	t.check(_of("gate").size() == 1 and _covers(_of("gate")[0]).has_point(door) and _of("rope").size() == 1, "the wicket is shut, the rope is whole")
+	_main.server.sim.mission.gate_open = true
+	t.check(await _until(func() -> bool: return _view._arena._door_open, 60), "somebody opens it")
+	await _frames(2)
+	t.check(_of("gate").is_empty() and _of("gate_open").size() == 1, "and it is seen to be open")
+	_main.server.sim.cargo = "landed"
+	await _until(func() -> bool: return not _view._weak_rope.visible, 60)
+	await _frames(2)
+	t.check(_of("rope").is_empty() and _view._cargo.position.y < Props.LOW, "the cargo is down, there is no rope")
 	t.groups_done += 1

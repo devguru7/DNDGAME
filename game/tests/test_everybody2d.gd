@@ -377,5 +377,10 @@ func _leave_one_by_one() -> void:
 	await _until(func() -> bool: return _view.figures.size() == 2)
 	await _frames(2)
 	var left := tokens.keys().filter(func(id: int) -> bool: return tokens[id].any(func(one: Variant) -> bool: return is_instance_valid(one)))
-	t.check(tokens.size() == _bodies.size() - 2 and left.is_empty() and world.bodies.get_child_count() == 4 and world.words.get_child_count() == 4, "nothing is left of who has gone, but of %s: %d tokens" % [_names_of(left), world.bodies.get_child_count()])
+	t.check(tokens.size() == _bodies.size() - 2 and left.is_empty() and _tokens(world) == 4 and world.words.get_child_count() == 4, "nothing is left of who has gone, but of %s: %d tokens" % [_names_of(left), _tokens(world)])
 	t.groups_done += 1
+
+
+## How many bodies stand in the picture, without the things of the place.
+static func _tokens(world: Node) -> int:
+	return world.bodies.get_children().filter(func(one: Node) -> bool: return one is Token).size()

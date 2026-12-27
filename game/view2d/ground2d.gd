@@ -1,11 +1,13 @@
 extends Node2D
 ## The lighthouse seen from above: water, planks, stone brighter the higher it lies, steps, walls, rails with their holes. Painted once,
-## pixel by pixel, from core/blocks.gd, and from then on it is one still picture. For now plain fills: a tile of docs/2d/ART.md would
-## come in place of _slabs() or _boards(). What moves or changes during a game (the wicket itself, cargo, mirrors) is not painted here.
+## pixel by pixel, from core/blocks.gd, and from then on it is one still picture. With the tiles of docs/2d/ART.md where there are any, else with
+## plain fills. What moves or changes during a game (the wicket itself, cargo, mirrors) is not painted here, see props2d.gd.
 
 const Map := preload("res://core/map.gd")
 const Blocks := preload("res://core/blocks.gd")
+const Art := preload("res://view2d/art2d.gd")
 const World := preload("res://view2d/world2d.gd")
+const SEA := preload("res://view2d/sea2d.gdshader")
 
 const INK := Color("14121c") # the outline of whatever stands in the way
 const SLOPE := Color("26242e") # the side of the rock and of the piles, going down to the water
@@ -27,12 +29,20 @@ const DROP := 4 # pixels of the rock seen under a wall, and one more for every m
 const WALL_THICK := 0.5
 const EDGE := 0.15 # metres of the warning
 
+const SIDE := 16 # pixels of a tile
+const PALER := [Color("c3c7cf"), 0.3] # what a tile goes over to at the height of the gallery, and how far: the higher the brighter
+const FACE_FROM := 6 # the row of the tile "ledge" where its side begins
+
+var land: Image
+
+var _plain := false # as if there were no tiles
 var _corner := Vector2i(World.spot(Map.BOUNDS_MIN - Vector3.ONE * MARGIN)) # the pixel of the world in the corner of the picture
 var _image: Image
 var _solids := {} # [kind, pixels of the face] -> its rows
 
 
-func _init() -> void:
+func _init(plain := false) -> void:
+	_plain = plain
 	var size := Vector2i(World.spot(Map.BOUNDS_MAX + Vector3.ONE * MARGIN)) - _corner
 	_image = Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
 	_paint()
@@ -44,14 +54,25 @@ func _init() -> void:
 	sea.region_rect = Rect2(_corner - World.PICTURE, size + World.PICTURE * 2) # further than the camera sees from any place on the map
 	sea.centered = false
 	sea.position = sea.region_rect.position
+	var water := Art.picture("tiles/water") if not _plain else null
+	if water != null:
+		sea.texture = water
+		sea.material = ShaderMaterial.new()
+		sea.material.shader = SEA
 	add_child(sea)
-	var land := Sprite2D.new()
-	land.name = "Land"
-	land.texture = ImageTexture.create_from_image(_image)
-	land.centered = false
-	land.position = _corner
-	add_child(land)
+	var picture := Sprite2D.new()
+	picture.name = "Land"
+	picture.texture = ImageTexture.create_from_image(_image)
+	picture.centered = false
+	picture.position = _corner
+	add_child(picture)
+	land = _image
 	_image = null
+
+
+## The pixel of the world in the corner of land.
+func corner() -> Vector2i:
+	return _corner
 
 
 ## Stone and the joints in it at this height.
@@ -69,8 +90,9 @@ static func step(height: float) -> Array:
 func _paint() -> void:
 	var floors: Array = [] # [rows, height, tile]
 	var treads: Array = [] # [rows, height]
-	var slabs := {0.0: _slabs(0.0), Map.GALLERY.y: _slabs(Map.GALLERY.y)}
-	var boards := _boards()
+	var slabs := {0.0: _tiles("stone", 0.0, _slabs(0.0)), Map.GALLERY.y: _tiles("stone_high", Map.GALLERY.y, _slabs(Map.GALLERY.y))}
+	var boards := _tiles("planks", 0.0, _boards())
+	var side := _sides("ledge", FACE_FROM)
 	for b: Array in Blocks.ALL:
 		match b[6]:
 			Blocks.STONE:
@@ -98,15 +120,24 @@ func _paint() -> void:
 		_stand(Blocks.WALL, Map.COLUMN_HEIGHT, _rows(_circle(Map.ring_point(degrees), Map.COLUMN_RADIUS)))
 
 	for rows: Array in _solids.values():
-		_fill(rows, SLOPE, DROP)
+		_lay(_down(rows, DROP), side)
 	for one: Array in floors + treads:
-		_fill(one[0], SLOPE, DROP + int(one[1] + WALL_THICK * World.METRE))
+		_lay(_down(one[0], DROP + int(one[1] + WALL_THICK * World.METRE)), side)
 	for ring: Array in TOWER:
-		_fill(_rows(_circle(Map.GALLERY, ring[0])), ring[1])
+		var rows := _rows(_circle(Map.GALLERY, ring[0]))
+		if ring[1] == SLOPE:
+			_lay(rows, _sides("tower", 0))
+		else:
+			_fill(rows, ring[1])
 	for one: Array in floors:
 		_lay(one[0], one[2])
 	for one: Array in treads:
-		_bars(one[0][0], step(one[1]), one[0][0].size.x)
+		var tread := _tiles("stairs", one[1], null)
+		if tread.is_empty():
+			_bars(one[0][0], step(one[1]), one[0][0].size.x)
+		else:
+			tread[0].rotate_90(CLOCKWISE) # it climbs to the east
+			_lay(one[0], tread)
 	_fill(broken, WARNING)
 	_bars(_box(Blocks.DOOR)[0], PLANKS, 4) # the sill: the way through is there, open or not
 	for key: Array in _solids:
@@ -141,9 +172,48 @@ func _raise(rows: Array[Rect2i], top: Color, face: Color, tall: int) -> void:
 	_image.blit_rect_mask(painted, shape, whole, place.position)
 
 
-func _fill(rows: Array[Rect2i], color: Color, down := 0) -> void:
+func _fill(rows: Array[Rect2i], color: Color) -> void:
 	for row in rows:
-		_image.fill_rect(Rect2i(row.position, row.size + Vector2i(0, down)), color)
+		_image.fill_rect(row, color)
+
+
+## The same rows and so many pixels under each.
+static func _down(rows: Array, pixels: int) -> Array[Rect2i]:
+	var out: Array[Rect2i] = []
+	for row: Rect2i in rows:
+		out.append(Rect2i(row.position, row.size + Vector2i(0, pixels)))
+	return out
+
+
+## The variants of this tile for a floor of this height, or the plain one there is without them.
+func _tiles(name: String, height: float, otherwise: Image) -> Array[Image]:
+	var out: Array[Image] = []
+	if not _plain:
+		out = Art.tiles(name)
+	for tile in out:
+		for x in tile.get_width():
+			for y in tile.get_height():
+				tile.set_pixel(x, y, paler(tile.get_pixel(x, y), height))
+	if out.is_empty() and otherwise != null:
+		out.append(otherwise)
+	return out
+
+
+static func paler(color: Color, height: float) -> Color:
+	return Color.from_rgba8(color.r8, color.g8, color.b8).lerp(PALER[0], PALER[1] * height / Map.GALLERY.y)
+
+
+## What goes down to the water: the lower part of a tile, without the edge on top of it.
+func _sides(name: String, from: int) -> Array[Image]:
+	var out := _tiles(name, 0.0, _tile(SIDE, SIDE, [SLOPE], []))
+	for i in out.size():
+		out[i] = out[i].get_region(Rect2i(0, from if out[i].get_height() > from else 0, SIDE, SIDE - from))
+	return out
+
+
+## Which of so many variants lies in this cell: a tile twice as often as each of the others, and the same for every player, for it goes by the place alone.
+static func variant(cell: Vector2i, many: int) -> int:
+	return maxi(0, posmod((cell.x * 73856093) ^ (cell.y * 19349663) ^ ((cell.x + cell.y) * 83492791 >> 7), many + 1) - 1)
 
 
 ## A dark line down the left side of the place and again after every so many pixels.
@@ -153,15 +223,15 @@ func _bars(place: Rect2i, colors: Array, every: int) -> void:
 		_image.fill_rect(Rect2i(x, place.position.y, 1, place.size.y), colors[1])
 
 
-## Covers the rows with a tile that starts at a whole metre of the world, so the pattern goes on from floor to floor.
-func _lay(rows: Array[Rect2i], tile: Image) -> void:
-	var size := tile.get_size()
+## Covers the rows with tiles that start at a whole metre of the world, so the pattern goes on from floor to floor. All of them are of one size.
+func _lay(rows: Array[Rect2i], tiles: Array[Image]) -> void:
+	var size := tiles[0].get_size()
 	for row in rows:
 		var at := row.position
 		while at.y < row.end.y:
 			var from := Vector2i(posmod(at.x + _corner.x, size.x), posmod(at.y + _corner.y, size.y))
 			var part := (size - from).min(row.end - at)
-			_image.blit_rect(tile, Rect2i(from, part), at)
+			_image.blit_rect(tiles[variant((at + _corner - from) / size, tiles.size())], Rect2i(from, part), at)
 			at.x += part.x
 			if at.x >= row.end.x:
 				at = Vector2i(row.position.x, at.y + part.y)

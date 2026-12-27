@@ -76,6 +76,7 @@ const Blow := preload("res://view2d/blow2d.gd")
 const Dangers := preload("res://view2d/dangers2d.gd")
 const Impacts := preload("res://view2d/impacts2d.gd")
 const Torches := preload("res://view2d/torches2d.gd")
+const Props := preload("res://view2d/props2d.gd")
 
 const PAWS := "Лапами не справиться: %s — вернуть свой облик"
 ## Why a hero eludes without having been told to, see sim/shelter.gd.
@@ -289,6 +290,8 @@ func _build_world() -> void:
 		var torches := Torches.new(decor.lamps)
 		world2d.ground.add_child(torches)
 		world2d.ground.move_child(torches, 1)
+		var ground: Ground = world2d.ground.get_child(0)
+		ground.add_child(Props.new(self, decor.things, decor.lamps, ground.land, ground.corner(), torches))
 
 	for part: Array in [[Vector3(1.3, 0.8, 1.3), Vector3.ZERO, Arena.WOOD], [Vector3(1.36, 0.1, 1.36), Vector3(0, 0.2, 0), Arena.BRASS], [Vector3(0.9, 0.5, 0.9), Vector3(0, 0.6, 0), Arena.WOOD.darkened(0.2)]]:
 		_cargo.add_child(Arena.box_mesh(part[0], part[2], part[1]))

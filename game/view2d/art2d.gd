@@ -9,6 +9,7 @@ static var off := false # as if there were no files at all: the tests go through
 
 static var _found: Dictionary = {} # "heroes/fighter" -> its picture or null
 static var _grips: Dictionary = {} # a picture of a weapon -> its pixel
+static var _used: Dictionary = {} # a picture -> the part of it that is drawn
 static var _strips: Dictionary = {} # "heroes/fighter_left" -> see strip()
 
 
@@ -60,14 +61,38 @@ static func has_people() -> bool:
 	return picture("heroes/fighter") != null
 
 
+## The part of a picture that is not empty.
+static func used(sheet: Texture2D) -> Rect2i:
+	if not _used.has(sheet):
+		_used[sheet] = _image(sheet).get_used_rect()
+	return _used[sheet]
+
+
+## Its pixels, one's own to change.
+static func _image(sheet: Texture2D) -> Image:
+	var image: Image = sheet.get_image().duplicate() # without a window it is the very one of the picture
+	if image.is_compressed():
+		image.decompress()
+	image.convert(Image.FORMAT_RGBA8)
+	return image
+
+
+## The variants of a tile, as pixels: "stone", "stone_2", "stone_3". [] when there is no such tile.
+static func tiles(name: String) -> Array[Image]:
+	var out: Array[Image] = []
+	for end: String in ["", "_2", "_3"]:
+		var sheet := picture("tiles/" + name + end)
+		if sheet != null:
+			out.append(_image(sheet))
+	return out
+
+
 ## Which pixel of this weapon is in the hand. A bow stands upright, its string to the left.
 static func grip(weapon: Texture2D) -> Vector2:
 	if not _grips.has(weapon):
 		_grips[weapon] = GRIP
-		var image := weapon.get_image()
-		if image.is_compressed():
-			image.decompress()
-		if image.get_used_rect().size.y > image.get_used_rect().size.x:
+		var image := _image(weapon)
+		if used(weapon).size.y > used(weapon).size.x:
 			var y := image.get_height() / 2
 			for x in image.get_width():
 				if image.get_pixel(x, y).a > 0.0:

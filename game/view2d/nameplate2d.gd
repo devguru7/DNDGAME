@@ -72,6 +72,8 @@ func _hides() -> bool:
 	var middle := mine.get_center()
 	var half := mine.size / 2
 	for other: Node2D in _world.bodies.get_children():
+		if not other is Token: # a thing
+			continue
 		if absf(other.position.x - middle.x) > half.x + FARTHEST or absf(other.position.y - middle.y) > half.y + FARTHEST or other == _token or not other.visible or not is_instance_valid(other.body):
 			continue
 		var data: Dictionary = other.body.data

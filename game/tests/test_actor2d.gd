@@ -318,22 +318,27 @@ func _gone() -> void:
 	await _frames(2)
 	var world: Flat = _view.world2d
 	var known := func() -> int: return _view.figures.size() + 2 # and the mechanic, and the sailor
-	t.check(world.bodies.get_child_count() == known.call() and world.words.get_child_count() == known.call(), "one token and one name for a body: %d of %d" % [world.bodies.get_child_count(), known.call()])
+	t.check(_tokens(world) == known.call() and world.words.get_child_count() == known.call(), "one token and one name for a body: %d of %d" % [_tokens(world), known.call()])
 	var friend: Actor2d = _view.figures[FRIEND]
 	var token: Node = friend.token
 	var plate: Node = friend.plate
-	var before := world.bodies.get_child_count()
+	var before := _tokens(world)
 	_server.sim.actors[FRIEND].queue_free()
 	_server.sim.actors.erase(FRIEND)
 	await _until(func() -> bool: return not _view.figures.has(FRIEND))
 	await _frames(2)
-	t.check(not is_instance_valid(friend) and not is_instance_valid(token) and not is_instance_valid(plate) and world.bodies.get_child_count() == before - 1, "a body that is gone takes both along")
+	t.check(not is_instance_valid(friend) and not is_instance_valid(token) and not is_instance_valid(plate) and _tokens(world) == before - 1, "a body that is gone takes both along")
 	_view._epoch = -1 # as a loaded game
 	await _until(func() -> bool: return _view._epoch != -1)
 	await _frames(2)
-	t.check(world.bodies.get_child_count() == known.call() and world.words.get_child_count() == known.call(), "all are made anew, and nobody is there twice")
+	t.check(_tokens(world) == known.call() and world.words.get_child_count() == known.call(), "all are made anew, and nobody is there twice")
 	var mine: Node = _view.figures[_client.seat].token
 	_main.show_menu("")
 	await _frames(3)
 	t.check(not is_instance_valid(mine) and not is_instance_valid(world), "and all go with the game")
 	t.groups_done += 1
+
+
+## How many bodies stand in the picture: the things of the place (view2d/props2d.gd) are among them there, and are not bodies.
+static func _tokens(world: Flat) -> int:
+	return world.bodies.get_children().filter(func(one: Node) -> bool: return one is Token).size()

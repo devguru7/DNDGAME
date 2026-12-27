@@ -13,6 +13,8 @@ const CLOTH := Color(0.16, 0.34, 0.52)
 
 var lamps: Array[OmniLight3D] = [] # that shine: the flat picture has its light where these are, see view2d/torches2d.gd
 
+var things: Array[Array] = [] # [a picture of decor/ in docs/2d/ART.md, where it is]: what the flat picture shows of all this, see view2d/props2d.gd
+
 var _plain := SurfaceTool.new()
 var _glowing := SurfaceTool.new()
 var _random := RandomNumberGenerator.new()
@@ -76,6 +78,7 @@ func _ring(center: Vector3, low: float, high: float, height: float, color: Color
 
 
 func _rock(at: Vector3, size: float, color := ROCK) -> void:
+	things.append(["rock", at])
 	var rows: Array = []
 	for row in 4:
 		var ring: Array[Vector3] = []
@@ -130,6 +133,7 @@ func _yard() -> void:
 		_lamp(Vector3(hx - 0.16, 2.0, side * (Map.STAIRS_HALF + 0.9)), FLAME, 6.0, 0.9)
 	# Cloth and gear hanging flat on the north wall.
 	for x: float in [-9.0, -3.2, 9.4]:
+		things.append(["banner", Vector3(x, 0, -hz + 0.4)])
 		_box(Vector3(1.1, 1.5, 0.03), Vector3(x, 1.5, -hz + 0.03), CLOTH)
 		_box(Vector3(1.1, 0.1, 0.05), Vector3(x, 2.25, -hz + 0.04), Arena.BRASS)
 		_box(Vector3(0.42, 0.42, 0.04), Vector3(x, 1.75, -hz + 0.05), Color(0.90, 0.78, 0.45), Vector3(0, 0, PI / 4)) # a light over three waves
@@ -152,6 +156,7 @@ func _pier() -> void:
 				_lamp(at + Vector3(0, 2.35, 0), FLAME, 8.0, 1.2 if side < 0 or i == 2 else 0.0)
 	# Barrels and crates on rafts outside the rail.
 	for entry: Array in [[-24.0, 5.8], [-15.4, 5.9], [-20.5, -5.9]]:
+		things.append_array([["raft", Vector3(entry[0], 0, entry[1])], ["crate", Vector3(entry[0] - 0.5, 0, entry[1])], ["barrel", Vector3(entry[0] + 0.6, 0, entry[1])]])
 		_box(Vector3(2.4, 0.3, 1.6), Vector3(entry[0], -0.9, entry[1]), Arena.WOOD.darkened(0.25))
 		_box(Vector3(0.8, 0.8, 0.8), Vector3(entry[0] - 0.5, -0.35, entry[1]), Arena.WOOD, Vector3(0, 0.3, 0))
 		_ring(Vector3(entry[0] + 0.6, -0.75, entry[1]), 0.3, 0.38, 0.45, Arena.WOOD.lightened(0.06), 9)
@@ -160,6 +165,7 @@ func _pier() -> void:
 	# The boat the party came in, rocking at the end of the pier.
 	add_child(_boat)
 	_boat.position = Vector3(Map.PIER_WEST - 2.6, -1.1, 0.8)
+	things.append(["boat", _boat.position])
 	var hull := Arena.WOOD.darkened(0.12)
 	for side: float in [-1.0, 1.0]:
 		var plank := Arena.box_mesh(Vector3(0.12, 0.75, 3.4), hull, Vector3(side * 0.75, 0.25, 0))

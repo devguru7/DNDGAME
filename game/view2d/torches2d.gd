@@ -12,6 +12,7 @@ const BANDS := [[0.0, 1.0], [0.25, 0.65], [0.5, 0.35], [0.75, 0.15]] # from this
 const EVEN := 1.0 - Feel.FLICKER / 2.0
 
 var pools: Array[Sprite2D] = []
+var marked := {} # the number of a lamp -> whether it is shown by a picture of its own (props2d.gd)
 
 var _clock := 0.0
 
@@ -63,8 +64,15 @@ static func _ring(far: int) -> GradientTexture2D:
 
 ## The lamps themselves, drawn once.
 func _draw() -> void:
-	for pool in pools:
-		var at := pool.position
-		draw_rect(Rect2(at + Vector2(-2, -4), Vector2(5, 7)), Token.INK)
-		draw_rect(Rect2(at + Vector2(-1, -3), Vector2(3, 5)), Color(pool.modulate, 1.0))
-		draw_rect(Rect2(at + Vector2(0, -2), Vector2(1, 3)), Color(pool.modulate, 1.0).lightened(0.7))
+	for i in pools.size():
+		if not marked.get(i, false):
+			draw_texture(mark(Color(pools[i].modulate, 1.0)), pools[i].position - Vector2(2, 4))
+
+
+## A small lamp of this colour.
+static func mark(color: Color) -> Texture2D:
+	var image := Image.create_empty(5, 7, false, Image.FORMAT_RGBA8)
+	image.fill(Token.INK)
+	image.fill_rect(Rect2i(1, 1, 3, 5), color)
+	image.fill_rect(Rect2i(2, 2, 1, 3), color.lightened(0.7))
+	return ImageTexture.create_from_image(image)
