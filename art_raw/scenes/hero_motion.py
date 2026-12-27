@@ -168,7 +168,7 @@ def build(hero, atlas_folder, key_points, contacts):
                 regions = [(x-2,y-2,x+3,y+3)]
                 if hero in ("barbarian","monk") and head is not None:
                     cx, cy = head
-                    regions.append((cx-14,cy+3,cx+3,cy+10))
+                    regions.append((cx-14,cy+3,cx+(3 if hero=="monk" else 1),cy+10))
                 if hero == "monk":
                     regions.append((x-8,y-2,x+3,y+3))
                 for left,top,right,bottom in regions:
@@ -200,7 +200,7 @@ def build(hero, atlas_folder, key_points, contacts):
                  [50,60,70,60,90],4)
         elif move == "cast":
             poses = [relaxed,prep,peak,tail,shifted(tail,dy=1),shifted(peak,dx=-1)]
-            if hero == "paladin":
+            if hero in ("paladin","warlock"):
                 poses = [relaxed,prep,shifted(peak,dy=1),peak,tail,shifted(tail,dy=1)]
             pack(move,poses,[20,50,30,90,60,50],3)
         elif move in ("shoot","punch","palm","thrust"):
