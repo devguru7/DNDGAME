@@ -21,6 +21,9 @@ PALETTE = tuple(bytes.fromhex(color) for color in (
 ).split())
 RGB = {tuple(rgb) for rgb in PALETTE}
 EMPTY = (0, 0, 0, 0)
+RACES = "elf dwarf gnome goliath halfling orc tiefling dragonborn".split()
+HEAD_PIVOT = (12, 12)
+SKIN_SHADES = {(91, 96, 112), (138, 143, 156), (195, 199, 207)}
 HEROES = "fighter wizard rogue priest barbarian bard druid monk paladin ranger sorcerer warlock".split()
 MONSTERS = "guard lookout keeper".split()
 MELEE_WEAPONS = "longsword greataxe handaxe shortsword scimitar mace staff shillelagh dagger pact".split()
@@ -55,6 +58,7 @@ class SpriteSpec:
     grounded: bool = False
     tile: bool = False
     hero_attack: bool = False
+    skin: bool = False
 
 
 def hero_moves(name):
@@ -78,6 +82,11 @@ def spec(relative):
         raise ValueError(f"ожидается папка и имя PNG: {relative}")
     folder, name = relative.parts[0], relative.stem
     subject, _, move = name.rpartition("_")
+    if folder == "heads" and subject in HEROES and move in RACES:
+        return SpriteSpec((24, 24))
+    if folder == "heroes" and move == "skin":
+        base = spec(relative.with_name(f"{subject}.png"))
+        return SpriteSpec(base.size, base.count, skin=True)
     if folder in ("heroes", "monsters"):
         names = HEROES if folder == "heroes" else MONSTERS
         if name in names:
@@ -253,6 +262,11 @@ def split_frames(sheet, settings):
             for index in range(settings.count)]
 
 
+def valid_point(point, size):
+    return (isinstance(point, list) and len(point) == 2
+            and all(type(value) is int and 0 <= value < length for value, length in zip(point, size)))
+
+
 def validate(frames, settings, metadata):
     width, height = settings.size
     if settings.animated:
@@ -272,19 +286,29 @@ def validate(frames, settings, metadata):
             raise ValueError("hand: нужна одна точка внутри каждого кадра")
         if type(hit) is not int or not 0 <= hit < len(frames):
             raise ValueError("hit: номер кадра вне ленты")
+        heads = metadata.get("head")
+        if not isinstance(heads, list) or len(heads) != len(frames) or any(
+            point is not None and not valid_point(point, (width, height)) for point in heads
+        ):
+            raise ValueError("head: точка внутри кадра или null для каждого кадра")
         if settings.hero_attack and (sum(times[:hit]) > 120 or not 260 <= sum(times) <= 380):
             raise ValueError("удар героя: до попадания ≤120 мс, вся лента 260–380 мс")
     elif metadata is not None:
         raise ValueError("для этого спрайта отдельный JSON не применяется")
 
+    if settings.skin and not any(sprite.getbbox() for sprite in frames):
+        raise ValueError("маска кожи полностью пуста")
     for index, sprite in enumerate(frames):
         if sprite.size != settings.size:
             raise ValueError(f"кадр {index}: размер {sprite.size}, нужно {settings.size}")
         colors = sprite.getcolors(width * height)
-        if any(a not in (0, 255) or (a and (r, g, b) not in RGB)
+        palette = SKIN_SHADES if settings.skin else RGB
+        if any(a not in (0, 255) or (a and (r, g, b) not in palette)
                for _, (r, g, b, a) in colors):
             raise ValueError(f"кадр {index}: цвет вне палитры или полупрозрачность")
         bbox = sprite.getbbox()
+        if not bbox and settings.skin:
+            continue
         if not bbox:
             raise ValueError(f"кадр {index}: пустой")
         left, top, right, bottom = bbox
@@ -306,6 +330,8 @@ def write_ready(relative, frames, metadata=None):
     settings = spec(relative)
     if len(frames) != settings.count:
         raise ValueError(f"неверное число кадров: {len(frames)}, нужно {settings.count}")
+    if metadata is not None:
+        metadata.setdefault("head", [None] * len(frames))
     validate(frames, settings, metadata)
     destination = READY / relative
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -438,6 +464,9 @@ def enchant(args):
 def strip(args):
     metadata = dict(frame=list(spec(args.name).size), ms=args.ms, hit=args.hit,
                     hand=[list(point) for point in args.hand])
+    if args.head is not None:
+        metadata["head"] = [None if point == "null" else list(map(int, point.split(",")))
+                            for point in args.head]
     write_ready(args.name, [load_image(p) for p in args.frames], metadata)
 
 
@@ -454,6 +483,20 @@ def read_ready(relative):
     return frames, metadata
 
 
+def check_anchors(path):
+    data = json.loads(path.read_text())
+    if not isinstance(data, dict) or data.get("frame") != [24, 24] or tuple(data.get("pivot", ())) != HEAD_PIVOT:
+        raise ValueError("anchors.json: нужен холст 24×24 и центр [12, 12]")
+    anchors = data.get("heroes")
+    if not isinstance(anchors, dict) or set(anchors) != set(HEROES):
+        raise ValueError("anchors.json: нужны точки для всех 12 стоек")
+    for hero, points in anchors.items():
+        if not isinstance(points, list) or len(points) != 2 or any(
+            not valid_point(point, (32, 32)) for point in points
+        ):
+            raise ValueError(f"{hero}: неверны две точки привязки стойки")
+
+
 def check(_args):
     errors = []
     images = sorted(READY.rglob("*.png"))
@@ -464,7 +507,12 @@ def check(_args):
         except (OSError, ValueError) as error:
             errors.append(f"{relative}: {error}")
     for path in sorted(READY.rglob("*.json")):
-        if not path.with_suffix(".png").is_file():
+        if path.relative_to(READY).as_posix() == "heads/anchors.json":
+            try:
+                check_anchors(path)
+            except (OSError, ValueError, TypeError) as error:
+                errors.append(str(error))
+        elif not path.with_suffix(".png").is_file():
             errors.append(f"{path.relative_to(READY)}: JSON без PNG")
     if not images:
         errors.append("в art_ready нет PNG")
@@ -935,6 +983,7 @@ def main():
     packing.add_argument("--ms", type=int, nargs="+", required=True)
     packing.add_argument("--hit", type=int, required=True)
     packing.add_argument("--hand", type=int, nargs=2, action="append", required=True)
+    packing.add_argument("--head", nargs="+", help="по одной точке x,y или null на кадр")
     packing.set_defaults(action=strip)
     commands.add_parser("check", help="проверить art_ready").set_defaults(action=check)
     trails = commands.add_parser("trail", help="нарисовать один след меча или весь набор")
