@@ -90,7 +90,7 @@ def refine_colors(image, race):
                 pixels[x,y] = (133,92,56,255) if r < 164 else (185,138,84,255)
 
 
-def polish_pilot(head, hero, race):
+def polish_portrait(head, hero, race):
     """Finish distinct ears, noses, and curls where those pixels meet the gear."""
     d = ImageDraw.Draw(head)
     ink, skin, light = "#14121c", "#e8c08a", "#f4d7b0"
@@ -134,6 +134,21 @@ def polish_pilot(head, hero, race):
         d.point([(6,14),(7,13),(8,16),(11,15),(10,17)],fill="#b98a54")
         d.line((14,16,15,16),fill="#c4463e")
         d.point((16,17),fill=ink)
+    elif (hero,race) == ("barbarian","orc"):
+        d.polygon([(13,13),(17,13),(19,15),(17,18),(13,17)],
+                  fill="#2f5d3a",outline=ink)
+        d.line((14,16,18,16),fill="#5b6070")
+        d.point([(16,15),(18,15)],fill="#f0ece0")
+        d.point((16,14),fill=ink)
+    elif (hero,race) == ("ranger","orc"):
+        d.line([(13,16),(15,17),(17,17)],fill="#5b6070",width=2)
+        d.point((16,15),fill="#f0ece0")
+    elif (hero,race) == ("wizard","goliath"):
+        d.line([(12,14),(13,15),(12,16)],fill="#16324f")
+        d.point((14,15),fill="#3a3a4a")
+    elif (hero,race) == ("paladin","goliath"):
+        d.line([(13,15),(15,16),(13,18)],fill="#3a3a4a")
+        d.point((16,17),fill="#26242e")
 
 
 def import_portraits(hero):
@@ -155,7 +170,7 @@ def import_portraits(hero):
         region = palette.crop(palette.getbbox())
         overlay = base.copy()
         overlay.alpha_composite(region,(x,y))
-        polish_pilot(overlay,hero,race)
+        polish_portrait(overlay,hero,race)
         overlay.save(MASTER / f"{hero}_{race}.png")
 
 
