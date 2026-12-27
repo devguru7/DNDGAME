@@ -70,7 +70,7 @@
   - [x] Wizard. [Восемь движений](preview/wizard_motions.md).
   - [x] Rogue. [Одиннадцать движений](preview/rogue_motions.md).
   - [x] Barbarian. [Десять движений](preview/barbarian_motions.md).
-  - [ ] Priest.
+  - [x] Priest. [Движения](preview/priest_motions.md).
   - [ ] Ranger.
   - [ ] Paladin.
   - [ ] Monk.
@@ -101,4 +101,4 @@
 
 ## Продолжить
 
-Этап В: закончить priest, затем ranger, paladin, monk, warlock, sorcerer, bard, druid, lookout, keeper. После них вернуться к оставшимся пунктам этапа 7.
+Этап В: ranger по списку. После оставшихся движений вернуться к этапу 7.

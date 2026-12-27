@@ -1022,7 +1022,8 @@ def preview_grip(relative, frame):
 
 def show(args):
     body, body_info = read_ready(args.body)
-    sword, _ = read_ready(args.weapon)
+    empty_hand = args.weapon == "-"
+    sword = [Image.new("RGBA",(16,16))] if empty_hand else read_ready(args.weapon)[0]
     effect, fx_info = read_ready(args.effect)
     if args.reverse_sweep:
         reversed_frames = []
@@ -1051,19 +1052,20 @@ def show(args):
         ("right", 0, False), ("left", 0, True), ("up", -90, False), ("down", 90, False)
     ):
         radius = 42 if effect[0].width == 96 else 24
-        tip = sword[0].getbbox()[2] - 1 - grip[0]
+        tip = 0 if empty_hand else sword[0].getbbox()[2] - 1 - grip[0]
         peak = body_info["hit"]
         scale = reach_scale(body[0].size, body_info["hand"][peak], tip, radius, aim)
         move = Path(args.effect).stem.rsplit("_",1)[-1]
         trail_aim = None
         trail_offset = (0, 0)
-        if move == "shot":
+        if move == "shot" or empty_hand:
             px, py = body_info["hand"][peak]
             if mirror:
                 px = body[0].width - 1 - px
             angle = math.radians(aim + (180 if mirror else 0))
-            trail_offset = (round(px - body[0].width//2 - 12 * math.cos(angle)),
-                            round(py - body[0].height//2 - 12 * math.sin(angle)))
+            offset = 17 if empty_hand else 12
+            trail_offset = (round(px - body[0].width//2 - offset * math.cos(angle)),
+                            round(py - body[0].height//2 - offset * math.sin(angle)))
             scale = (1,1)
         if move in ("over", "thrust"):
             trail_aim, scale = aim_at_weapon(effect[fx_info["hit"]], body[0].size,
