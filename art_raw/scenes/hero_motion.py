@@ -111,9 +111,24 @@ def build(hero, atlas_folder, key_points):
         canvas.alpha_composite(body,(1,-2))
         return canvas,None,hand
 
+    def draw_priest_lantern(frame, head):
+        if hero != "priest" or head is None:
+            return
+        left,_,right,_ = frame.getbbox()
+        x = min(right-4, max(left+2,head[0]-8))
+        y = min(40,head[1]+10)
+        if not any(frame.getpixel((x+offset,y))[3] for offset in (-1,0,1)):
+            return
+        pen = ImageDraw.Draw(frame)
+        pen.rectangle((x-1,y-1,x+1,y+2),fill="#14121c")
+        pen.point((x,y-1),fill="#b98a54")
+        pen.line((x,y,x,y+1),fill="#f0c850")
+        pen.point((x,y+2),fill="#855c38")
+
     def pack(move, poses, ms, hit):
         images = []
-        for i, (frame,_,_) in enumerate(poses):
+        for i, (frame,head,_) in enumerate(poses):
+            draw_priest_lantern(frame,head)
             clean_islands(frame)
             frame.save(atlas_folder / f"{move}_{i+1}.png")
             images.append(frame)
