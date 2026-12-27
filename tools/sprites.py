@@ -23,7 +23,9 @@ RGB = {tuple(rgb) for rgb in PALETTE}
 EMPTY = (0, 0, 0, 0)
 HEROES = "fighter wizard rogue priest barbarian bard druid monk paladin ranger sorcerer warlock".split()
 MONSTERS = "guard lookout keeper".split()
-WEAPONS = "longsword greataxe handaxe shortsword scimitar mace staff shillelagh dagger shortbow longbow".split()
+MELEE_WEAPONS = "longsword greataxe handaxe shortsword scimitar mace staff shillelagh dagger pact".split()
+WEAPONS = MELEE_WEAPONS + ["shortbow", "longbow", "shield", "arrow"]
+ENCHANTED_WEAPONS = {"longsword", "greataxe", "mace", "shortsword", "dagger", "shortbow", "longbow", "shield"}
 LONG_WEAPONS = {"longsword", "greataxe", "staff", "shillelagh"}
 TILES = "planks stone stone_high ledge stairs water tower rail".split()
 BASIC = dict(idle=4, walk=6, guard=3, hit=2, fall=5, roll=5)
@@ -81,13 +83,19 @@ def spec(relative):
                     grounded=move not in ("roll", "leap", "fall", "wave"),
                     hero_attack=folder == "heroes" and move not in BASIC,
                 )
-    if folder == "weapons" and name in WEAPONS:
-        return SpriteSpec((24, 16) if name in LONG_WEAPONS else (16, 16))
+    if folder == "weapons":
+        base = name.removesuffix("_1")
+        if name in WEAPONS or (name.endswith("_1") and base in ENCHANTED_WEAPONS):
+            if base in LONG_WEAPONS:
+                return SpriteSpec((24, 16))
+            if base == "longbow":
+                return SpriteSpec((16, 24))
+            return SpriteSpec((16, 16))
     if folder == "tiles" and name in TILES:
         return SpriteSpec((16, 16), count=2 if name == "water" else 1, tile=True)
     if folder == "swings":
         effects = {
-            **{weapon: ("left", "over", "thrust") for weapon in WEAPONS[:-2] + ["pact"]},
+            **{weapon: ("left", "over", "thrust") for weapon in MELEE_WEAPONS},
             "fist": ("punch", "palm", "kick"),
             "shortbow": ("shot",), "longbow": ("shot",), "keeper_anchor": ("left",),
         }
@@ -295,6 +303,14 @@ def write_ready(relative, frames, metadata=None):
     print(destination.relative_to(ROOT))
 
 
+def alignment(name, settings):
+    if settings.grounded:
+        return "feet"
+    if Path(name).stem.removesuffix("_1") in ("shortbow", "longbow", "shield"):
+        return "center"
+    return "left"
+
+
 def prepare(args):
     settings = spec(args.name)
     if settings.animated:
@@ -304,7 +320,7 @@ def prepare(args):
         size = (settings.size[0] * settings.count, settings.size[1])
         frames = split_frames(reduce_colors(source, size), settings)
     else:
-        align = "feet" if settings.grounded else "left"
+        align = alignment(args.name, settings)
         first = fit(source, settings.size, tuple(args.content) if args.content else None, align)
         frames = [first, idle_step(first)] if settings.grounded else [first]
     write_ready(args.name, frames)
@@ -313,6 +329,30 @@ def prepare(args):
     sheet.resize((sheet.width * 8, sheet.height * 8), NEAREST).save(
         PREVIEW / (Path(args.name).stem + ".png")
     )
+
+
+def study_bands(sheet, count):
+    """Find empty gutters even when rows in a concept sheet are uneven."""
+    width = min(sheet.width, 192)
+    scan = sheet.resize((width, sheet.height), NEAREST)
+    pixels = scan.load()
+    density = []
+    for y in range(scan.height):
+        occupied = 0
+        for x in range(width):
+            red, green, blue, alpha = pixels[x, y]
+            if alpha >= 128 and not (red > 170 and blue > 145 and min(red, blue) - green > 105):
+                occupied += 1
+        density.append(occupied)
+    nominal = sheet.height / count
+    gutters = [0]
+    for i in range(1, count):
+        center = round(nominal * i)
+        reach = round(nominal * 0.32)
+        start = max(gutters[-1] + 1, center - reach)
+        stop = min(sheet.height, center + reach + 1)
+        gutters.append(min(range(start, stop), key=lambda y: (density[y], abs(y-center))))
+    return list(zip(gutters, gutters[1:] + [sheet.height]))
 
 
 def studies(args):
@@ -325,22 +365,56 @@ def studies(args):
     cell_width = max(setting.size[0] for setting in settings) + 7
     cell_height = max(setting.size[1] for setting in settings) + 7
     contact = stone((args.variants * cell_width, cell_height * len(settings)))
-    for row, (name, setting) in enumerate(zip(args.names, settings)):
-        y0 = sheet.height * row // len(settings)
-        y1 = sheet.height * (row + 1) // len(settings)
+    bands = study_bands(sheet, len(settings))
+    for row, (name, setting, (y0, y1)) in enumerate(zip(args.names, settings, bands)):
         for column in range(args.variants):
             x0 = sheet.width * column // args.variants
             x1 = sheet.width * (column + 1) // args.variants
             cropped = sheet.crop((x0, y0, x1, y1))
             side = setting.size[1]
             bounds = (side - 4, side - 3) if setting.grounded else None
-            align = "feet" if setting.grounded else "left"
+            align = alignment(name, setting)
             frame = fit(cropped, setting.size, bounds, align)
             frame.save(concepts / f"{Path(name).stem}_study_{column+1}.png")
             contact.alpha_composite(frame, (column * cell_width + 3,
                                             (row+1) * cell_height - frame.height - 3))
     name = "_".join(Path(name).stem for name in args.names)
     contact.resize((contact.width * 4, contact.height * 4), NEAREST).save(PREVIEW / f"{name}_studies.png")
+
+
+def enchant(args):
+    base, _ = read_ready(f"weapons/{args.name.removesuffix('_1')}.png")
+    destination = f"weapons/{args.name.removesuffix('_1')}_1.png"
+    spec(destination)
+    frame = base[0]
+    ice = (170, 220, 235, 255)
+    rune = (80, 160, 230, 255)
+    silver = (195, 199, 207)
+    left, top, right, bottom = frame.getbbox()
+    standing = frame.height > frame.width or Path(destination).stem.startswith(("shortbow", "shield"))
+    candidates = []
+    for variant in range(2):
+        result = frame.copy()
+        for y in range(top, bottom):
+            for x in range(left, right):
+                red, green, blue, alpha = frame.getpixel((x, y))
+                if not alpha or (red, green, blue) == (20, 18, 28):
+                    continue
+                if (red, green, blue) == silver and (x + variant * y) % 3 != 0:
+                    result.putpixel((x, y), ice)
+                elif red >= 133 and green >= 90 and blue < 150 and (
+                    (standing and x >= (left + right) // 2)
+                    or (not standing and x >= left + (right - left) // 3)
+                ):
+                    result.putpixel((x, y), rune if (x + y + variant) % 3 else ice)
+        axis = (top, bottom) if standing else (left, right)
+        for step in range(2 + variant, axis[1] - axis[0] - 2, 4):
+            pixel = (right - 2, top + step) if standing else (left + step, (top + bottom) // 2)
+            if frame.getpixel(pixel)[3] and frame.getpixel(pixel)[:3] != (20, 18, 28):
+                result.putpixel(pixel, rune)
+        candidates.append(result)
+        result.save(ROOT / "art_raw" / "concepts" / f"{Path(destination).stem}_study_{variant+1}.png")
+    write_ready(destination, [candidates[args.variant - 1]])
 
 
 def strip(args):
@@ -412,6 +486,151 @@ def sword_trail():
     write_ready("swings/longsword_left.png", frames, {
         "frame": [64, 64], "ms": [10, 20, 80, 40, 20],
         "hit": 2, "hand": [[32, 32] for _ in frames],
+    })
+
+
+# Dark interior, midtone, and bright edge in the ART.md palette.
+TRAIL_COLORS = {
+    "longsword": (6.0, "5b6070", "aadceb", "f0ece0"),
+    "greataxe": (9.0, "855c38", "e8823a", "f0ece0"),
+    "handaxe": (5.0, "855c38", "c3c7cf", "f0ece0"),
+    "shortsword": (2.6, "5b6070", "50a0e6", "f0ece0"),
+    "scimitar": (3.8, "5b6070", "aadceb", "f0ece0"),
+    "mace": (8.0, "4a2c22", "855c38", "e8c08a"),
+    "staff": (4.6, "855c38", "b98a54", "f0ece0"),
+    "shillelagh": (5.4, "2f5d3a", "5ac878", "f0ece0"),
+    "dagger": (2.0, "5a2f7a", "8a8f9c", "f0ece0"),
+    "pact": (6.2, "3a3a4a", "5a2f7a", "d278dc"),
+    "keeper_anchor": (11.0, "4a2c22", "855c38", "e8823a"),
+}
+LEFT_SWEEP = [(-61, -32), (-67, 4), (-55, 57), (-10, 64), (22, 67)]
+OVER_SWEEP = [(-127, -96), (-121, -49), (-108, 11), (-42, 34), (-3, 35)]
+
+
+def hex_pixel(color):
+    return tuple(bytes.fromhex(color)) + (255,)
+
+
+def arc_pixels(canvas, angles, radius, thickness, tones, phase, weapon, offset=(0, 0)):
+    start, end = angles
+    center = canvas.width // 2
+    margin = int(radius) + 2
+    shades = [hex_pixel(color) for color in tones]
+    for y in range(center - margin, center + margin + 1):
+        for x in range(center - margin, center + margin + 1):
+            dx, dy = x - center - offset[0], y - center - offset[1]
+            angle = math.degrees(math.atan2(dy, dx))
+            if start > angle or angle > end:
+                continue
+            progress = (angle - start) / (end - start)
+            taper = math.sin(math.pi * progress)**0.7
+            grit = (x * 7 + y * 11) % 13
+            if phase > 2 and grit < (phase - 2) * 3:
+                continue
+            edge = radius - 0.7 + 0.7 * taper
+            if weapon == "greataxe" and grit < 4:
+                edge -= 1
+            if weapon == "pact":
+                edge += 1.4 * math.sin(angle / 4.1)
+            distance = edge - math.hypot(dx, dy)
+            if 0 <= distance <= thickness * taper:
+                tone = 2 if distance < 1.1 else 1 if distance < 2.8 else 0
+                if weapon == "keeper_anchor" and distance > 4 and int(angle / 8) % 2 == 0:
+                    tone = 1
+                canvas.putpixel((x, y), shades[tone])
+
+
+def sweep_effect(weapon, move, phase, size):
+    canvas = Image.new("RGBA", (size, size))
+    radius = 42 if size == 96 else 24
+    center = size // 2
+    width, *tones = TRAIL_COLORS[weapon]
+    width *= (0.40, 0.70, 1.0, 0.62, 0.28)[phase]
+    if move == "thrust":
+        if phase < 3:
+            tip = center + (12, 19, 24)[phase]
+            base = center + (4, 6, 10)[phase]
+            reach = max(1, round(width / 2))
+            pen = ImageDraw.Draw(canvas)
+            pen.polygon([(base, center - reach), (tip, center), (base + 2, center + reach)],
+                        fill="#" + tones[0])
+            pen.line((base, center, tip, center), fill="#" + tones[1])
+            pen.line((tip - 2, center, tip, center), fill="#" + tones[2])
+        else:
+            for i in range(4 - phase + 1):
+                canvas.putpixel((center + radius - (i * 3), center + (i % 3) - 1),
+                                hex_pixel(tones[i % 2]))
+        return canvas
+    start, end = (OVER_SWEEP if move == "over" else LEFT_SWEEP)[phase]
+    if weapon in ("dagger", "handaxe"):
+        midpoint = (start + end) / 2
+        start, end = midpoint + (start - midpoint) * 0.55, midpoint + (end - midpoint) * 0.55
+    arc_pixels(canvas, (start, end), radius, width, tones, phase, weapon)
+    if weapon == "scimitar":
+        arc_pixels(canvas, (start - 16, end - 13), radius - 6, width * 0.7, tones,
+                   phase, weapon, (1, 1))
+    if weapon in ("staff", "shillelagh"):
+        arc_pixels(canvas, (start + 119, min(179, end + 119)), radius - 7, width,
+                   tones, phase, weapon, (-1, -1))
+    if phase >= 1 and weapon in ("greataxe", "mace", "shillelagh", "pact", "keeper_anchor"):
+        for i in range((2, 4, 5, 3, 2)[phase]):
+            phi = math.radians(end - (i * 13) + (3 if i % 2 else 0))
+            r = radius + (i % 3) + (1 if phase > 2 else 0)
+            x, y = round(center + r * math.cos(phi)), round(center + r * math.sin(phi))
+            canvas.putpixel((x, y), hex_pixel(tones[(i + phase) % 3]))
+            if weapon in ("mace", "shillelagh") and phase in (2, 3):
+                canvas.putpixel((x - 1, y + 1), hex_pixel(tones[1]))
+    return canvas
+
+
+def contact_effect(subject, move, phase):
+    canvas = Image.new("RGBA", (64, 64))
+    pen = ImageDraw.Draw(canvas)
+    middle = 32
+    if move == "shot":
+        high = 9 if subject == "longbow" else 6
+        x = middle + (0, 4, 8, 9, 10)[phase]
+        color = ("#855c38", "#8a8f9c", "#f0ece0", "#c3c7cf", "#8a8f9c")[phase]
+        if phase < 3:
+            pen.line([(middle+2, middle-high), (x, middle), (middle+2, middle+high)], fill=color)
+        pen.point((x + 3 * (phase + 1), middle), fill=color)
+    else:
+        radii = {"punch": (3, 4), "palm": (4, 7), "kick": (7, 5)}
+        rx, ry = radii[move]
+        x = middle + (10, 13, 17, 18, 20)[phase]
+        rx += max(0, phase - 1)
+        tone = ("#855c38", "#b98a54", "#f0ece0", "#c3c7cf", "#855c38")[phase]
+        if phase < 4:
+            pen.arc((x-rx, middle-ry, x+rx, middle+ry), -145, 130, fill=tone,
+                    width=2 if phase == 2 else 1)
+        if phase >= 2:
+            pen.point([(x + rx + 1, middle - 3), (x + 1, middle + ry + 2)], fill=tone)
+    return canvas
+
+
+def build_trails(args):
+    if not args.all:
+        sword_trail()
+        return
+    for weapon in TRAIL_COLORS:
+        moves = ("left",) if weapon == "keeper_anchor" else ("left", "over", "thrust")
+        for move in moves:
+            if weapon == "longsword" and move == "left":
+                sword_trail()
+                continue
+            size = 96 if weapon == "keeper_anchor" else 64
+            save_effect(f"{weapon}_{move}", [sweep_effect(weapon, move, i, size) for i in range(5)])
+    for subject, moves in (("fist", ("punch", "palm", "kick")), ("shortbow", ("shot",)),
+                           ("longbow", ("shot",))):
+        for move in moves:
+            save_effect(f"{subject}_{move}", [contact_effect(subject, move, i) for i in range(5)])
+
+
+def save_effect(name, frames):
+    width, height = frames[0].size
+    write_ready(f"swings/{name}.png", frames, {
+        "frame": [width, height], "ms": [10, 20, 90, 40, 20], "hit": 2,
+        "hand": [[width // 2, height // 2] for _ in frames],
     })
 
 
@@ -581,6 +800,10 @@ def main():
     draft.add_argument("names", nargs="+")
     draft.add_argument("--variants", type=int, choices=(2, 4), default=4)
     draft.set_defaults(action=studies)
+    magic = commands.add_parser("enchant", help="два варианта рун на форме обычного оружия")
+    magic.add_argument("name")
+    magic.add_argument("--variant", type=int, choices=(1, 2), default=1)
+    magic.set_defaults(action=enchant)
     packing = commands.add_parser("strip", help="собрать PNG и JSON из кадров")
     packing.add_argument("name")
     packing.add_argument("frames", type=Path, nargs="+")
@@ -589,8 +812,9 @@ def main():
     packing.add_argument("--hand", type=int, nargs=2, action="append", required=True)
     packing.set_defaults(action=strip)
     commands.add_parser("check", help="проверить art_ready").set_defaults(action=check)
-    commands.add_parser("trail", help="нарисовать след longsword left").set_defaults(
-        action=lambda _args: sword_trail())
+    trails = commands.add_parser("trail", help="нарисовать один след меча или весь набор")
+    trails.add_argument("--all", action="store_true")
+    trails.set_defaults(action=build_trails)
     preview = commands.add_parser("show", help="собрать GIF и лист кадров")
     preview.add_argument("body")
     preview.add_argument("weapon")
