@@ -13,8 +13,8 @@
   - [x] Barbarian.
   - [x] Priest.
   - [x] Ranger.
-  - [ ] Paladin.
-  - [ ] Monk.
+  - [x] Paladin.
+  - [x] Monk.
   - [x] Warlock.
   - [x] Sorcerer.
   - [x] Bard.
@@ -61,4 +61,4 @@
 
 ## Продолжить
 
-Этап 2: Paladin.
+Этап 2: Общий ряд на камне и досках.
