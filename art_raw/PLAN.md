@@ -17,8 +17,8 @@
   - [ ] Monk.
   - [x] Warlock.
   - [x] Sorcerer.
-  - [ ] Bard.
-  - [ ] Druid.
+  - [x] Bard.
+  - [x] Druid.
   - [ ] Lookout.
   - [ ] Keeper.
   - [ ] Общий ряд на камне и досках.
