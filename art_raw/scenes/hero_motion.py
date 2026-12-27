@@ -18,8 +18,6 @@ from fighter_motion import clamp_hand, in_canvas, lean
 from races import DETAILS, EXPOSED_REGIONS, SKINTONES, sample_head
 
 
-REACTIONS = {"hit", "fall", "roll"}
-
 
 def extract(hero, atlases):
     source = ROOT / "art_raw" / "concepts"
@@ -61,6 +59,16 @@ def build(hero, atlas_folder, key_points):
                     if original.getpixel((col,row))[3]:
                         image.putpixel((x+col,y+row),EMPTY)
             image.alpha_composite(original,(x,y))
+        if hero == "wizard":
+            # A short pale line separates the pages from the leather cover.
+            left,_,_,_ = image.getbbox()
+            brown = {(133,92,56), (185,138,84), (232,192,138)}
+            for row in range(33,40):
+                for col in range(left+1,min(left+6,24)):
+                    if all(image.getpixel((col+i,row))[:3] in brown for i in (0,1)):
+                        image.putpixel((col,row),(240,236,224,255))
+                        image.putpixel((col+1,row),(195,199,207,255))
+                        return image, head, hand
         return image, head, hand
 
     def pose_row(move):
@@ -113,7 +121,10 @@ def build(hero, atlas_folder, key_points):
         elif move == "roll":
             pack(move,[prep,shifted(prep,1,2,40),peak,shifted(peak,2,1,43),tail],
                  [50,60,70,60,90],4)
-        elif move in ("cast","shoot","punch","palm","thrust"):
+        elif move == "cast":
+            pack(move,[relaxed,prep,peak,tail,shifted(tail,dy=1),shifted(peak,dx=-1)],
+                 [20,50,30,90,60,50],3)
+        elif move in ("shoot","punch","palm","thrust"):
             pack(move,[relaxed,prep,shifted(peak,-2,1,37),peak,shifted(tail,dy=1),tail],
                  [20,50,30,90,60,50],3)
         else:
