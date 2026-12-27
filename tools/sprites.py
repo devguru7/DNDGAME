@@ -24,6 +24,7 @@ EMPTY = (0, 0, 0, 0)
 HEROES = "fighter wizard rogue priest barbarian bard druid monk paladin ranger sorcerer warlock".split()
 MONSTERS = "guard lookout keeper".split()
 WEAPONS = "longsword greataxe handaxe shortsword scimitar mace staff shillelagh dagger shortbow longbow".split()
+LONG_WEAPONS = {"longsword", "greataxe", "staff", "shillelagh"}
 TILES = "planks stone stone_high ledge stairs water tower rail".split()
 BASIC = dict(idle=4, walk=6, guard=3, hit=2, fall=5, roll=5)
 SWORD = dict(left=7, right=7, over=7, thrust=6)
@@ -81,7 +82,7 @@ def spec(relative):
                     hero_attack=folder == "heroes" and move not in BASIC,
                 )
     if folder == "weapons" and name in WEAPONS:
-        return SpriteSpec((16, 16))
+        return SpriteSpec((24, 16) if name in LONG_WEAPONS else (16, 16))
     if folder == "tiles" and name in TILES:
         return SpriteSpec((16, 16), count=2 if name == "water" else 1, tile=True)
     if folder == "swings":
@@ -354,7 +355,7 @@ def check(_args):
 
 def sword_trail():
     """A tapered screen-space crescent. Angles increase downward."""
-    arcs = [(-39, -6, 2.6), (-55, 15, 5), (-48, 55, 7.2),
+    arcs = [(-39, -6, 2.6), (-55, 15, 5), (-48, 55, 6.0),
             (-8, 62, 4.2), (26, 65, 1.8)]
     frames = []
     for index, (start, end, thickness) in enumerate(arcs):
@@ -373,12 +374,12 @@ def sword_trail():
                 if index >= 3 and (x * 13 + y * 7) % 11 < (3 if index == 3 else 6):
                     continue
                 if edge - radius < 1.25:
-                    color = "f0ece0" if index == 2 else "c3c7cf"
+                    color = "f0ece0" if index in (1, 2) else "aadceb"
                 else:
                     color = "aadceb" if edge - radius < 3 else "5b6070"
                 canvas.putpixel((x, y), tuple(bytes.fromhex(color)) + (255,))
         for xy in {1: [(55, 25)], 2: [(57, 29), (57, 35), (51, 17), (53, 16)], 3: [(55, 51)], 4: [(47, 56)]}.get(index, ()):
-            canvas.putpixel(xy, (138, 143, 156, 255))
+            canvas.putpixel(xy, (170, 220, 235, 255))
         frames.append(canvas)
     write_ready("swings/longsword_left.png", frames, {
         "frame": [64, 64], "ms": [10, 20, 80, 40, 20],
@@ -399,6 +400,39 @@ def stone(size):
     return image
 
 
+def planks(size):
+    image = Image.new("RGBA", size, "#4a2c22")
+    draw = ImageDraw.Draw(image)
+    for row, y in enumerate(range(0, size[1], 6)):
+        for column, x in enumerate(range(-9 * (row % 3), size[0], 23)):
+            fill = ("#74533c", "#664633", "#805d42")[(row + 2 * column) % 3]
+            draw.rectangle((x + 1, y + 1, x + 22, y + 5), fill=fill)
+            draw.line((x + 3, y + 2, x + 12, y + 2), fill="#937153")
+            draw.point((x + 3, y + 4), fill="#26242e")
+    return image
+
+
+def lineup(args):
+    frames = [read_ready(name)[0][0] for name in args.names]
+    cell_width = max(frame.width for frame in frames) + 9
+    row_height = max(frame.height for frame in frames) + 8
+    width = cell_width * len(frames)
+    size = width, row_height
+    scene = Image.new("RGBA", (width, row_height * 3), "#515565")
+    scene.alpha_composite(stone(size))
+    scene.alpha_composite(planks(size), (0, row_height))
+    for index, frame in enumerate(frames):
+        x = index * cell_width + (cell_width - frame.width) // 2
+        y = row_height - frame.height - 4
+        silhouette = Image.new("RGBA", frame.size, "#14121c")
+        silhouette.putalpha(frame.getchannel("A"))
+        for row, image in enumerate((frame, frame, silhouette)):
+            scene.alpha_composite(image, (x, y + row_height * row))
+    PREVIEW.mkdir(parents=True, exist_ok=True)
+    destination = PREVIEW / f"{args.name}.png"
+    scene.resize((scene.width * args.scale, scene.height * args.scale), NEAREST).save(destination)
+
+
 def position(times, elapsed):
     for index, duration in enumerate(times):
         if elapsed < duration:
@@ -414,15 +448,19 @@ def rotate_at(image, pivot, angle, point, size):
     return canvas.rotate(-angle, resample=NEAREST, center=(point[0] + .5, point[1] + .5))
 
 
-def vertical_reach(body_size, hit_hand, sword_tip, radius, aim):
-    """Foreshorten vertical motion on screen to match the blade at impact."""
+def reach_scale(body_size, hit_hand, sword_tip, radius, aim):
+    """Match the preview's trail to the sword's screen-space reach."""
     x = hit_hand[0] - body_size[0] // 2
     y = hit_hand[1] - body_size[1] // 2
-    span = math.sqrt(max(1, radius**2 - x**2))
-    return min(1, max(0.25, abs(y + math.sin(math.radians(aim)) * sword_tip) / span))
+    if aim:
+        span = math.sqrt(max(1, radius**2 - x**2))
+        reach = abs(y + math.sin(math.radians(aim)) * sword_tip)
+        return 1, max(0.25, reach / span)
+    span = math.sqrt(max(1, radius**2 - y**2))
+    return (x + sword_tip) / span, 1
 
 
-def render_pose(body, sword, effect, hand, sword_angle, aim, mirror, vertical_scale=1):
+def render_pose(body, sword, effect, hand, sword_angle, aim, mirror, scale=(1, 1)):
     width, height = 76, 72
     origin = (37, 32)
     scene = stone((width, height))
@@ -440,10 +478,10 @@ def render_pose(body, sword, effect, hand, sword_angle, aim, mirror, vertical_sc
     if effect is not None:
         pivot = ((effect.width - 1 if mirror else effect.width) - effect.width // 2, effect.height // 2)
         layer = rotate_at(effect, pivot, aim, origin, scene.size)
-        if vertical_scale != 1:
-            layer = layer.resize((width, round(height * vertical_scale)), NEAREST)
+        if scale != (1, 1):
+            layer = layer.resize((round(width * scale[0]), round(height * scale[1])), NEAREST)
             aligned = Image.new("RGBA", scene.size)
-            aligned.paste(layer, (0, origin[1] - round(origin[1] * vertical_scale)))
+            aligned.paste(layer, tuple(p - round(p * factor) for p, factor in zip(origin, scale)))
             layer = aligned
         occupied = Image.new("L", scene.size)
         occupied.paste(body.getchannel("A"), offset)
@@ -478,18 +516,15 @@ def show(args):
     for direction, aim, mirror in (
         ("right", 0, False), ("left", 0, True), ("up", -90, False), ("down", 90, False)
     ):
-        vertical_scale = 1
-        if aim:
-            radius = 42 if effect[0].width == 96 else 24
-            tip = sword[0].getbbox()[2] - 1 - 2
-            vertical_scale = vertical_reach(body[0].size, body_info["hand"][body_info["hit"]],
-                                            tip, radius, aim)
+        radius = 42 if effect[0].width == 96 else 24
+        tip = sword[0].getbbox()[2] - 1 - 2
+        scale = reach_scale(body[0].size, body_info["hand"][body_info["hit"]], tip, radius, aim)
         timeline = []
         for start in changes[:-1]:
             frame = position(body_times, start)
             trail = position(fx_times, start-delay) if start >= delay else None
             timeline.append(render_pose(body[frame], sword[0], effect[trail] if trail is not None else None,
-                                        body_info["hand"][frame], angles[frame], aim, mirror, vertical_scale))
+                                        body_info["hand"][frame], angles[frame], aim, mirror, scale))
         durations = [end-start for start, end in zip(changes, changes[1:])]
         if direction == "right":
             right_frames = [timeline[changes.index(sum(body_times[:i]))] for i in range(len(body))]
@@ -529,6 +564,11 @@ def main():
     preview.add_argument("effect")
     preview.add_argument("--angles", type=int, nargs="+", default=[-58, -126, -81, -37, 0, 47, 65])
     preview.set_defaults(action=show)
+    compare = commands.add_parser("lineup", help="ряд на камне, досках и в силуэте")
+    compare.add_argument("name", type=lambda value: Path(value).stem)
+    compare.add_argument("names", nargs="+")
+    compare.add_argument("--scale", type=int, default=3, choices=range(1, 9))
+    compare.set_defaults(action=lineup)
     args = parser.parse_args()
     try:
         args.action(args)
