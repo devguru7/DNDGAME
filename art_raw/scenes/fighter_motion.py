@@ -55,6 +55,9 @@ def idle():
 
 # These centers were picked on the reduced key poses, after checking helmet and fist pixels.
 KEY_POINTS = {
+    "step": [((27,24),(34,32)), ((26,25),(33,34)), ((28,24),(33,32))],
+    "block": [((26,24),(32,29)), ((27,25),(31,27)), ((27,26),(33,30))],
+
     "rise": [((29,26),(34,35)), ((25,24),(35,26)), ((25,22),(36,21))],
     "chop": [((25,22),(20,15)), ((31,28),(32,37)), ((31,28),(32,35))],
     "thrust": [((26,26),(32,32)), ((29,27),(38,30)), ((25,25),(33,32))],
@@ -152,6 +155,14 @@ def reactions():
 
 
 
+def footwork():
+    first, cross, second = [key("step", index) for index in range(1, 4)]
+    finish_poses("walk",[first,pivot_pose(first,0,1),cross,
+                         second,pivot_pose(second,0,1),pivot_pose(cross,1,-1)], [90,70,70,90,70,70],0)
+    block = [key("block", index) for index in range(1, 4)]
+    finish_poses("guard",block,[70,110,130],1)
+
+
 if __name__ == "__main__":
     action = sys.argv[1] if len(sys.argv) > 1 else "idle"
-    {"idle": idle, "attacks": alternate_attacks, "reactions": reactions}[action]()
+    {"idle": idle, "attacks": alternate_attacks, "reactions": reactions, "footwork": footwork}[action]()
