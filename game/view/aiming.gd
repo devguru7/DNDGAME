@@ -73,7 +73,7 @@ func look() -> Dictionary:
 				goal = point
 	var pointed: bool = aim["rope"] or aim["brace"] != "" # else found below, by itself
 	if pointed and aim.has("led"):
-		aim["led"].y = goal.y
+		aim["led"] = Vector3(view.pointer.found["level"].x, goal.y, view.pointer.found["level"].z)
 	# A blade also finds by itself what it reaches in front of the hero.
 	var directs: bool = new_way() and me.data.get("pact", {}).get("beams", 0) > 0 # the button points the next ray, whatever is in the hand
 	var blade: bool = not directs and (beast != "" or picks or not Arms.ALL[arm].has("far"))

@@ -17,7 +17,7 @@ const DOT := 4.0 # of the will of a boss
 const APART := 14.0
 const BEHIND := 0.3 # how much is seen of it, and of the hit points, while it lies over the body of somebody else
 const FADES := 6.0 # shares a second it goes there and back with
-const FARTHEST := 60.0 # pixels from the place of a body to anything of it, in the air or in the saddle
+const FARTHEST := 70.0 # pixels from the place of a body to anything of it, in the air or in the saddle
 const SLACK := 1.0 # pixels of the picture a body has to go off from under it before it is back: on its very edge it would flicker
 
 var body: Node3D # actor2d.gd
@@ -76,7 +76,8 @@ func _hides() -> bool:
 			continue
 		var data: Dictionary = other.body.data
 		var off: Vector2 = (other.middle() - middle).abs() - half
-		if maxf(off.x, off.y) < other.wide() and not data["dead"] and data.get("id", -1) not in [body.data.get("mount", 0), body.data.get("rider", 0)]:
+		var wide: Vector2 = other.wide()
+		if off.x < wide.x and off.y < wide.y and not data["dead"] and data.get("id", -1) not in [body.data.get("mount", 0), body.data.get("rider", 0)]:
 			return true
 	return false
 

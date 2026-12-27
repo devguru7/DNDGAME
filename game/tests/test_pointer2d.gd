@@ -87,11 +87,16 @@ func _follow(where: Callable) -> void:
 
 
 func _on_body(id: int, part := Vector2.ZERO) -> void:
-	await _follow(func() -> Vector2: return _view.figures[id].token.middle() + part * _view.figures[id].token._radius())
+	await _follow(func() -> Vector2: return _view.figures[id].token.middle() + part * _view.figures[id].token.half())
 
 
 func _on_floor(at: Vector3) -> void:
 	await _follow(func() -> Vector2: return Flat.spot(at))
+
+
+## At the height of the chest over this place, where a blow and a shot go: with discs that is the place itself.
+func _over_floor(at: Vector3) -> void:
+	await _follow(func() -> Vector2: return Flat.spot(at) - Vector2(0, Token.chest()))
 
 
 func _hero() -> Node:
@@ -138,9 +143,10 @@ func _is_sent(name: String, struck: Dictionary, target: int, at: Vector3, slack 
 
 # --- the look ------------------------------------------------------------------------------------
 
-func _yaw_to(at: Vector3) -> float:
-	var me: Vector3 = _view.figures[_view._my_id()].position
-	return atan2(-(at.x - me.x), -(at.z - me.z))
+## From where the hero is drawn to the mouse.
+func _yaw_to_mouse() -> float:
+	var way: Vector2 = _view.world2d.on_ground(_was) - _view.figures[_view._my_id()].token.middle()
+	return atan2(-way.x, -way.y)
 
 
 ## The hero looks at the pointer, wherever the camera has gone after it, as he stands and as he walks with a still mouse.
@@ -155,7 +161,7 @@ func _turns(window: Vector2i) -> void:
 		await t.process_frame
 		var at: Vector3 = _view.world2d.to_world(_was)
 		var name := "%s, the mouse at %s, the camera aside by %s" % [window, share, _view._follower._aside.round()]
-		t.check(absf(angle_difference(_view._yaw, _yaw_to(at))) < 0.04 and absf(angle_difference(_view.figures[_client.seat].rotation.y, _view._yaw)) < 0.001, "%s: the hero looks there: %.3f, not %.3f" % [name, _view._yaw, _yaw_to(at)])
+		t.check(absf(angle_difference(_view._yaw, _yaw_to_mouse())) < 0.04 and absf(angle_difference(_view.figures[_client.seat].rotation.y, _view._yaw)) < 0.001, "%s: the hero looks there: %.3f, not %.3f" % [name, _view._yaw, _yaw_to_mouse()])
 		t.check(Vector2(_view._aim["aim"].x - at.x, _view._aim["aim"].z - at.z).length() < 0.07 and absf(_view._aim["aim"].y - _view._aim["floor"].y - Pointer.CHEST) < 0.001 and _view._aim["target"] == 0, "%s: at the floor there: %s" % [name, _view._aim])
 		t.check(await _until(func() -> bool: return absf(angle_difference(_hero().yaw, _view._yaw)) < 0.001, 30), name + ": and so does the one on the server")
 	if window != SIZES[0]:
@@ -231,7 +237,8 @@ func _blows(window: Vector2i) -> void:
 		var aside := way.normalized().orthogonal()
 		for part: float in [0.0, 0.7, -0.9, 1.15, 2.6]:
 			var off := aside * part
-			off /= maxf(absf(aside.x), absf(aside.y)) # a foe is square
+			if not _view.figures[FOE].token._upright():
+				off /= maxf(absf(aside.x), absf(aside.y)) # the disc of a foe is square
 			await _on_body(FOE, off)
 			var name := "%s, a blow to %s, %.2f of the body aside" % [window, way, part]
 			var struck := await _strike()
@@ -261,9 +268,9 @@ func _flights(window: Vector2i) -> void:
 		await _on_body(FOE)
 		var struck := await _strike()
 		_is_sent(name, struck, FOE, foe)
-		t.check(struck["sent"]["aim"].y > foe.y + 0.3 and struck["sent"]["aim"].y < foe.y + 2.2 and absf(_view._aim["floor"].y - Map.height_at(foe.x, foe.z)) < 0.01, "%s: at the height of his body: %s over %s" % [name, struck["sent"]["aim"], foe])
+		t.check(struck["sent"]["aim"].y > foe.y + 0.3 and struck["sent"]["aim"].y < foe.y + 2.2 and Vector2(_view._aim["floor"].x - foe.x, _view._aim["floor"].z - foe.z + Token.chest() / Flat.METRE).length() < 0.1 and absf(_view._aim["floor"].y - Map.height_at(_view._aim["floor"].x, _view._aim["floor"].z)) < 0.01, "%s: at the height of his body: %s over %s" % [name, struck["sent"]["aim"], foe])
 		t.check(struck["who"] == FOE and struck["clean"] == struck["hint"] and struck["clean"] in ["perfect", "clean"], "%s: the server finds him struck: %s" % [name, struck])
-		await _follow(func() -> Vector2: return Flat.spot(foe) + way.orthogonal() * 26.0)
+		await _follow(func() -> Vector2: return _view.figures[FOE].token.middle() + way.orthogonal() * 26.0)
 		struck = await _strike()
 		_is_sent(name + ", beside", struck, 0, foe + Vector3(way.orthogonal().x, 0, way.orthogonal().y) * 26.0 / Flat.METRE, 0.15)
 		t.check(struck["who"] == 0 and struck["hint"] == "", "%s: beside him it goes past: %s" % [name, struck])
@@ -352,13 +359,14 @@ func _bodies() -> void:
 	_put(second, NEAR + Vector3(1.1, 0, 0.45), YARD)
 	await _until(func() -> bool: return _still(second))
 	await _frames(1)
-	for case: Array in [[Vector3(1.05, 0, 0.2), second], [Vector3(1, 0, -0.35), FOE], [Vector3(1.1, 0, 0.8), second]]:
-		await _on_floor(NEAR + case[0])
-		t.check(_view._aim["target"] == case[1], "of two the one drawn over the other: %d at %s" % [_view._aim["target"], case[0]])
+	for case: Array in [[second, Vector2(-0.1, -0.47)], [FOE, Vector2(0, -0.8)], [second, Vector2(0, 0.66)]]: # the first of them lies on both
+		await _on_body(case[0], case[1])
+		t.check(_view._aim["target"] == case[0], "of two the one drawn over the other: %d at %s" % [_view._aim["target"], case])
+	t.check(_view.figures[FOE].token.covers(_view.figures[second].token.middle() + Vector2(-0.1, -0.47) * _view.figures[second].token.half()), "there was one to choose from")
 	_put(second, Vector3(9, 0, 7), YARD)
 	_put(FRIEND, NEAR + Vector3(1.1, 0, 0.3), YARD)
 	await _until(func() -> bool: return _still(second) and _still(FRIEND))
-	await _on_floor(NEAR + Vector3(1.05, 0, 0.1))
+	await _on_body(FOE, Vector2(0.1, 0.19))
 	t.check(_view._aim["target"] == FOE and _view._aim["ally"] == FRIEND, "a friend before a foe: a blow is for one, help for the other: %s" % _view._aim)
 	_put(FOE, Vector3(9, 0, 6), YARD)
 	sim.charms.append({"id": "fly", "by": FRIEND, "n": 1, "until": sim.tick + 9999, "targets": [FRIEND], "keep": false, "next": 0, "at": Vector3.INF, "dir": Vector3.ZERO, "radius": 0.0, "pick": "", "left": 0, "felt": {}})
@@ -366,7 +374,7 @@ func _bodies() -> void:
 	t.check(await _until(func() -> bool: return roundf(friend.above() * Token.RAISE) >= 3.0), "the friend is in the air: %.2f" % friend.above())
 	await _frames(20)
 	var up := roundf(friend.above() * Token.RAISE)
-	await _follow(func() -> Vector2: return Flat.spot(friend.position) - Vector2(0, up + friend.token._radius() - 1))
+	await _follow(func() -> Vector2: return Flat.spot(friend.position) - Vector2(0, up + friend.token.lift() + friend.token.half().y - 1))
 	t.check(_view._aim["ally"] == FRIEND, "whoever flies is where he is drawn")
 	await _follow(func() -> Vector2: return Flat.spot(friend.position) + Vector2(0, friend.token._radius() + Token.RING))
 	t.check(_view._aim["ally"] == 0, "and not where his shadow is")
@@ -453,7 +461,7 @@ func _places() -> void:
 	for thing: String in ["rope", "wicket"]:
 		var point: Vector3 = C.ROPE_POINT if thing == "rope" else Map.BRACES[thing]["point"]
 		await _place(Vector3(point.x - 5, 0, point.z + 3), Vector3(-9, 0, -7))
-		await _on_floor(point)
+		await _over_floor(point)
 		var before: int = sim.rope_hp if thing == "rope" else sim.mission.braces[thing]
 		var hint: Dictionary = _view._aim.get("shot", {})
 		var struck := await _strike()

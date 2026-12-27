@@ -70,6 +70,7 @@
 ```bash
 tools/t.sh                                              # все тесты тихо: только итог и ошибки
 tools/t.sh test_turns                                   # один набор или несколько через запятую
+tools/art.sh                                            # новые картинки ChatGPT: art_ready/ из gpt/a1-sprites → game/assets/sprites/
 python3 tools/thirdbell/cloud.py check --install        # все тесты; нужен PASS game checks=N и код 0
 python3 tools/thirdbell/cloud.py both --install         # тесты и ZIP: клиент Windows, сервер Linux → dist/
 python3 tools/voice/build.py kit                        # собрать папку голоса → dist/voice/

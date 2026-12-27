@@ -54,17 +54,12 @@ func _circle(shot: Dictionary, eye: Vector3) -> void:
 	var id: int = shot["by"] if shot["by"] is int else 0
 	if id != 0 and not (view.figures.has(id) and view.figures[id].token.visible):
 		return
-	var token: Node2D = view.figures[id].token if id != 0 else null
-	var drawn := func(metres: float) -> float: return token.drawn(metres) if token != null else metres * World.METRE
 	var body: Dictionary = shot["body"]
-	var rings: Array[float] = []
-	for border: float in shot["zone"]:
-		rings.append(drawn.call(border))
 	# Beside the body is beside it in the picture, over it is further on: so the mark is in a circle exactly when the shot is.
 	var off: Vector3 = shot["at"] - Geometry3D.get_closest_point_to_segment(shot["at"], body["low"], body["high"])
 	var way := Vector2(shot["at"].x - eye.x, shot["at"].z - eye.z).normalized()
 	var aside := way.orthogonal() * Vector2(off.x, off.z).dot(way.orthogonal()) + way * off.y
-	circles.append({"id": id, "at": body["low"].lerp(body["high"], 0.5), "rings": rings, "off": aside.normalized() * float(drawn.call(shot["gap"])), "clean": shot["clean"]})
+	_add_circle(id, body["low"].lerp(body["high"], 0.5), shot["zone"], aside.normalized() * float(shot["gap"]), shot["clean"])
 
 
 func color() -> Color:
@@ -83,7 +78,8 @@ func _draw_floor() -> void:
 		var way := World.spot(path["point"] - from)
 		for side: float in [-1.0, 1.0]:
 			var edge := way.normalized().rotated(deg_to_rad(Hand.TREMBLE.x) * side) * World.spot(to - from).length()
-			_floor.draw_line(World.spot(from) + Token.MIDDLE, World.spot(from) + Token.MIDDLE + edge, Color(AWAY, 0.3), 1.0)
+			var start := Flights.seen(from, to, near, 0.0)
+			_floor.draw_line(start, start + edge, Color(AWAY, 0.3), 1.0)
 	var whole := maxf(1.0, World.spot(to - from).length())
 	var step := 0.0
 	while step < whole:

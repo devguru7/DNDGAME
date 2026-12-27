@@ -8,6 +8,7 @@ const Body := preload("res://view/body.gd")
 const Figure := preload("res://view/figure.gd")
 const Actor2d := preload("res://view2d/actor2d.gd")
 const Token := preload("res://view2d/token2d.gd")
+const Art := preload("res://view2d/art2d.gd")
 const LeapView := preload("res://view/leap_view.gd")
 
 const FRIEND := 2
@@ -257,16 +258,17 @@ func _in_the_air() -> void:
 
 ## With files named as docs/2d/ART.md says the picture is there instead of the disc.
 func _pictures() -> void:
-	t.check(Token.picture("heroes", "nobody") == null and Token._found.has("heroes/nobody"), "without a file there is no picture, and it is looked for once")
+	var was := Art._found
+	var bare := Art.off
+	Art.off = false
+	Art._found = {}
+	t.check(Art.picture("heroes/nobody") == null and Art._found.has("heroes/nobody"), "without a file there is no picture, and it is looked for once")
 	for kind: String in Token.LOOKS:
 		t.check((Token.LOOKS[kind][0] as String).split("").size() > 0 and Array((Token.LOOKS[kind][0] as String).split("")).all(func(letter: String) -> bool: return Token.GLYPHS.has(letter) and Token.GLYPHS[letter].size() == 7 and Token.GLYPHS[letter].all(func(row: String) -> bool: return row.length() == 5)), kind + ": its letters can be drawn")
 	for kind: String in C.HEROES.keys() + C.MONSTERS.keys():
 		t.check(Token.LOOKS.has(kind) and C.HEROES.keys().filter(func(other: String) -> bool: return Token.LOOKS[other] == Token.LOOKS[kind]).size() <= 1, kind + " has a look of its own")
-	var was := Token._found.duplicate()
 	var sheet := func(size: Vector2i) -> Texture2D: return ImageTexture.create_from_image(Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8))
-	Token._found["heroes/ranger"] = sheet.call(Vector2i(64, 32))
-	Token._found["monsters/keeper"] = sheet.call(Vector2i(128, 64))
-	Token._found["weapons/longbow"] = sheet.call(Vector2i(16, 16))
+	Art._found = {"heroes/fighter": sheet.call(Vector2i(64, 32)), "heroes/ranger": sheet.call(Vector2i(64, 32)), "monsters/keeper": sheet.call(Vector2i(128, 64)), "heroes/bard": null, "weapons/longbow": sheet.call(Vector2i(16, 16))}
 	var one := _extra("ranger")
 	var boss := _extra("keeper")
 	var plain := _extra("bard")
@@ -282,7 +284,30 @@ func _pictures() -> void:
 		frames[one.token._was[6]] = true
 		return one.token._left and frames.size() == 2)
 	t.check(one.token._left and one.token._blade.flip_v and frames.size() == 2, "it turns to the left with the weapon and walks in two frames")
-	Token._found = was
+	# Whatever the size of a weapon, its handle is in the same place and its point goes where the hero looks; to the left it is upside down.
+	for case: Array in [[Vector2i(16, 16), Rect2i(1, 6, 14, 3), Vector2(2, 7)], [Vector2i(24, 16), Rect2i(1, 6, 22, 3), Vector2(2, 7)], [Vector2i(16, 24), Rect2i(3, 1, 6, 22), Vector2(8, 12)]]:
+		var image := Image.create_empty(case[0].x, case[0].y, false, Image.FORMAT_RGBA8)
+		image.fill_rect(case[1], Color.WHITE)
+		Art._found["weapons/longbow"] = ImageTexture.create_from_image(image)
+		for yaw: float in [-PI / 2, PI / 2]:
+			turned["yaw"] = yaw
+			one.apply(turned)
+			await _until(func() -> bool: return absf(angle_difference(one.rotation.y, yaw)) < 0.001 and one.token._blade.texture == Art._found["weapons/longbow"])
+			await _frames(1)
+			var blade: Sprite2D = one.token._blade
+			var held: Vector2 = case[2] + Vector2.ONE * 0.5
+			if yaw > 0.0:
+				held.y = case[0].y - held.y
+			var hand: Vector2 = blade.transform * (blade.offset + held) - one.token.middle() + one.token.position
+			t.check(hand.distance_to(Vector2(-signf(yaw) * (Token.HAND + 0.5), -0.5)) < 1.1, "a weapon of %s is held by its handle, looking %.1f: %s" % [case[0], yaw, hand])
+	# What is aimed at in a picture is its chest, and its edges are the edges of the body; a disc has its middle on its place.
+	t.check(one.token.lift() == 14.0 and boss.token.lift() == 29.0 and Token.chest() == 14.0 and one.token.middle() == one.token.feet() - Vector2(0, 14), "the middle is the chest: %s, %s" % [one.token.lift(), boss.token.lift()])
+	for part: Vector2 in [Vector2.ZERO, Vector2(1, 0), Vector2(0, -1), Vector2(-0.6, 0.8)]:
+		var at: Vector2 = one.token.middle() + part * one.token.half()
+		t.check(one.token.covers(at) and one.token.part(at).distance_to(part * one.radius) < 0.001, "on the picture at %s: %s" % [part, one.token.part(at)])
+	t.check(one.token.covers(one.token.feet()) and not one.token.covers(one.token.middle() + Vector2(14, -14)) and not one.token.covers(one.token.feet() - Vector2(0, 32)), "from the feet to the head, and not the empty corners of the file")
+	Art._found = was
+	Art.off = bare
 	for extra: Node in [one, boss, plain]:
 		extra.free()
 	t.groups_done += 1

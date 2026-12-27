@@ -95,7 +95,7 @@ func _reach(name: String) -> void:
 		for inside: bool in [true, false]:
 			var to := Vector3(1, 0, 0).rotated(Vector3.UP, deg_to_rad((arc + (-3.0 if inside else 3.0)) * side))
 			await _place(HERE, HERE + to * 1.3)
-			await _on_floor(HERE + Vector3(4, 0, 0))
+			await _over_floor(HERE + Vector3(4, 0, 0))
 			await _frames(1)
 			var struck := await _shows("%s, %s the %s side of the arc" % [name, "within" if inside else "past", "right" if side < 0.0 else "left"], inside)
 			t.check(struck["who"] == 0 and struck["sent"]["target"] == (FOE if inside else 0), "%s: a blow at nobody hurts nobody: %s" % [name, struck])
@@ -170,9 +170,11 @@ func _circles() -> void:
 					expected = ""
 				# The mouse stands where the line comes nearest to the middle of the foe.
 				var past: float = rings[i] + off
-				var metres: float = past / token._radius() * _server.sim.actors[FOE].radius if token.covers(token.middle() + Vector2(past, 0)) else past / Flat.METRE
+				var on: bool = token.covers(token.middle() + Vector2(past, 0))
+				var metres: float = past / token.half().x * _server.sim.actors[FOE].radius if on else past / Flat.METRE
+				var stretch: float = token.half().y / token.half().x if on else 1.0
 				var turn := asin(metres / (_view.figures[FOE].position.z - _view.figures[_client.seat].position.z))
-				await _follow(func() -> Vector2: return token.middle() + Vector2(cos(turn) * side, -sin(turn)) * past)
+				await _follow(func() -> Vector2: return token.middle() + Vector2(cos(turn) * side, -sin(turn) * stretch) * past)
 				await _frames(1)
 				_hero().sapped_until = sim.tick + 99999 if tilt == -1 else 0
 				sim.actors[FOE].shaken_until = sim.tick + 99999 if tilt == 1 else 0
@@ -200,7 +202,7 @@ func _circles() -> void:
 		var away: float = _hero().position.distance_to(_server.sim.actors[FOE].position)
 		var metres := away * sin(asin(_server.sim.actors[FOE].radius / away) + deg_to_rad(bonus * Hand.GRACE))
 		var ring: float = _view.blow.circles[0]["rings"][2]
-		t.check(absf(ring - _view.figures[FOE].token.drawn(metres)) < 0.2, "+%d: %.1f px for %.2f m" % [bonus, ring, metres])
+		t.check(absf(ring - _view.figures[FOE].token.drawn(metres, Vector2.RIGHT).x) < 0.2, "+%d: %.1f px for %.2f m" % [bonus, ring, metres])
 		wholes.append(ring)
 	_hero().stats = was
 	t.check(wholes[3] < wholes[0] and wholes[4] > wholes[0] + 2.0, "a better hand, a wider circle: %s" % [wholes])
@@ -212,11 +214,11 @@ func _rope() -> void:
 	_put(FOE, Vector3(9, 0, 7), Vector3.ZERO)
 	_put(_client.seat, Vector3(C.ROPE_POINT.x, 0, C.ROPE_POINT.z + 1.2), C.ROPE_POINT)
 	await _until(func() -> bool: return _still(FOE) and _view.figures[_client.seat].position.distance_to(_hero().position) < 0.01)
-	await _on_floor(C.ROPE_POINT)
+	await _over_floor(C.ROPE_POINT)
 	await _until(func() -> bool: return _client.snap.get("hand", {}).has("rope"), 60)
 	await _frames(1)
 	t.check(_view.blow.ground.get("gets", false) and _view.blow.circles.size() == 1 and _view.blow.circles[0]["id"] == 0 and _view.blow.circles[0]["clean"] == "perfect", "the rope: %s" % [_view.blow.circles])
-	t.check(_view.blow.middle(_view.blow.circles[0]).distance_to(Flat.spot(C.ROPE_POINT)) < 1.5 and absf(_view.blow.circles[0]["rings"][1] - Hand.THING * Flat.METRE) < 0.1, "around it: %s" % [_view.blow.circles])
+	t.check(_view.blow.middle(_view.blow.circles[0]).distance_to(Flat.spot(C.ROPE_POINT) - Vector2(0, Token.chest())) < 1.5 and absf(_view.blow.circles[0]["rings"][1] - Hand.THING * Flat.METRE) < 0.1, "around it: %s" % [_view.blow.circles])
 	t.groups_done += 1
 
 
@@ -344,7 +346,7 @@ func _theirs() -> void:
 		else:
 			t.check(await _until(func() -> bool: return foe.swinging > 0.0, 60) and foe.raised <= 0.0 and foe.tip().angle_to(ready) < 0.6, "and goes down from there")
 			t.check(await _until(func() -> bool: return mine.marked > 0.0, 10) and mine.mark == "hit" and mine.guarding <= 0.0 and _hero().hp < _hero().max_hp and mine._from.x > 0.9, "the hero is hit: %s" % mine.mark)
-	await _on_floor(HERE + Vector3(-6, 0, 0))
+	await _over_floor(HERE + Vector3(-6, 0, 0))
 	await _frames(1)
 	await _until(func() -> bool: return is_equal_approx(plate.modulate.a, Nameplate.BEHIND), 30)
 	t.check(_view.blow.circles.is_empty() and is_equal_approx(plate.modulate.a, Nameplate.BEHIND), "it stays pale without the circles too, for it still lies over the guard: %.2f" % plate.modulate.a)

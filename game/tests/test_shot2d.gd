@@ -69,7 +69,7 @@ func _ends_as_promised() -> void:
 		if case[3].is_finite():
 			await _follow(func() -> Vector2: return _view.figures[FOE].token.middle() + case[3])
 		else:
-			await _on_floor(Vector3(9, 0, 0))
+			await _over_floor(Vector3(9, 0, 0))
 		await _frames(1)
 		var shot: Dictionary = _view.shot_now()
 		t.check(_view.aimed.path["end"] == case[4] and _view.aimed.path["to"] == shot["to"], "%s: the line ends in: %s" % [case[0], _view.aimed.path])
@@ -132,8 +132,10 @@ func _circles() -> void:
 	await _frames(1)
 	var token: Node2D = _view.figures[FOE].token
 	t.check(_view.aimed.circles.size() == 1 and _view.blow.circles.is_empty() and _view.blow.ground.is_empty(), "the circles of a shot and no arc: %s" % [_view.aimed.circles])
-	var rings: Array = _view.aimed.circles[0]["rings"].duplicate()
-	t.check(rings[0] < rings[1] and rings[1] < rings[2] and absf(rings[1] - token._radius()) < 0.6, "the second one is the body itself, %.1f: %s" % [token._radius(), rings])
+	var wide: Array = _view.aimed.circles[0]["rings"]
+	t.check(wide[0] < wide[1] and wide[1] < wide[2] and absf(wide[1] - token.half().x) < 0.6, "the second one is the body itself, %.1f: %s" % [token.half().x, wide])
+	var rings: Array = _view.aimed.circles[0]["tall"].duplicate() # he shoots to the right: aside is up and down in the picture
+	t.check(rings[0] < rings[1] and rings[1] < rings[2] and absf(rings[1] - token.half().y) < 0.6, "and as tall as it is, %.1f: %s" % [token.half().y, rings])
 	for i in 3:
 		for off: float in [-1.0, 1.0]:
 			_hero().vex_until = 0 # a hit gives a rogue the better throw of two
@@ -148,7 +150,7 @@ func _circles() -> void:
 			var circle: Dictionary = _view.aimed.circles[0]
 			var name := "%.1f px aside, the circles are %s" % [(rings[i] + off) * side, rings]
 			t.check(circle["id"] == FOE and circle["clean"] == expected and _view.aimed.path["clean"] == expected, "%s: shown as '%s', not '%s'" % [name, circle["clean"], expected])
-			t.check((circle["off"].length() <= circle["rings"][2] + 0.01) == (expected != "") and circle["off"].y * side > 0.0 and absf(circle["off"].length() - rings[i] - off) < 1.6, "%s: the mark is where it passes: %s" % [name, circle["off"]])
+			t.check((circle["off"].length() <= circle["tall"][2] + 0.01) == (expected != "") and circle["off"].y * side > 0.0 and absf(circle["off"].length() - rings[i] - off) < 1.6, "%s: the mark is where it passes: %s" % [name, circle["off"]])
 			_hero().sneak_ready_at = 9999999
 			var made := await _loose()
 			t.check(made["clean"] == expected, "%s: the server says '%s', not '%s'" % [name, made["clean"], expected])

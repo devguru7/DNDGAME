@@ -6,6 +6,7 @@ extends Node2D
 const Body := preload("res://view/body.gd")
 const C := preload("res://core/config.gd")
 const Arms := preload("res://core/arms.gd")
+const Art := preload("res://view2d/art2d.gd")
 const World := preload("res://view2d/world2d.gd")
 const Gesture := preload("res://view2d/gesture2d.gd")
 const Struck := preload("res://view2d/struck2d.gd")
@@ -52,11 +53,11 @@ const FAINT := 0.65 # of whoever hides, as in 3D
 const BAR := Vector2(16, 2) # pixels of the hit points
 const STEP := 0.18 # seconds of a frame of the walk
 const HAND := 5.0 # pixels from the middle to the handle of a weapon
-const CHEST := 10.0 # pixels from the feet to the hands in a picture
+const CHEST := 0.45 # of the height of a picture from the feet to the middle of whoever stands in it: that is what one points at
+const TALL := 32 # pixels of the picture of a hero
 const MIDDLE := Vector2(0.5, 0.5) # of the pixel the body stands at: everything is drawn around it
 
 static var _white: ShaderMaterial # one for all
-static var _found: Dictionary = {} # "heroes/fighter" -> its picture or null
 
 var body: Node3D # actor2d.gd
 var art: Texture2D
@@ -80,7 +81,7 @@ func _init(owner_body: Node3D) -> void:
 	body = owner_body
 	process_priority = 1 # after the bodies have moved
 	visible = false # until it is known where
-	art = picture("heroes" if C.HEROES.has(body.kind) else "monsters", body.kind) if body.form == "" else null
+	art = Art.picture(("heroes/" if C.HEROES.has(body.kind) else "monsters/") + body.kind) if body.form == "" else null
 	for part: Array in [[_shade, _draw_shade], [_gaze, _draw_gaze], [_shape, _draw_shape], [_blade, Callable()], [_health, _draw_health]]:
 		add_child(part[0])
 		if part[1].is_valid():
@@ -93,57 +94,70 @@ func _init(owner_body: Node3D) -> void:
 	add_child(gesture)
 
 
-## A picture that docs/2d/ART.md names, or null: the game does without.
-static func picture(folder: String, what: String) -> Texture2D:
-	var name := folder + "/" + what
-	if not _found.has(name):
-		var path := "res://assets/sprites/%s.png" % name
-		_found[name] = load(path) if ResourceLoader.exists(path) else null
-	return _found[name]
+## How far over their places on the floor the middles of those who stand are drawn: whatever is aimed or flies goes there. 0 for discs, for
+## the middle of a disc is its place.
+static func chest() -> float:
+	return roundf(TALL * CHEST) if Art.has_people() else 0.0
 
 
 func is_foe() -> bool:
 	return C.MONSTERS.has(body.kind)
 
 
-## The middle of the body as it is drawn, on the ground of the picture: whoever is in the air is drawn higher than his place on the floor.
-func middle() -> Vector2:
+## The place of the body on the ground of the picture: whoever is in the air is drawn higher than his place on the floor.
+func feet() -> Vector2:
 	return World.whole(World.spot(body.seen_at())) - Vector2(0, roundf(body.above() * RAISE)) + MIDDLE
+
+
+## The middle of the body as it is drawn: that of the disc, or the chest of a picture that stands on its feet.
+func middle() -> Vector2:
+	return feet() - Vector2(0, lift())
+
+
+## From the feet up to the middle. A hero who has become a beast has no picture yet: his disc is as high as he was, or what is under the
+## pointer would lie elsewhere from him than from everybody else.
+func lift() -> float:
+	if body.is_down():
+		return 0.0
+	return roundf(art.get_height() * CHEST * _size()) if art != null else chest() if is_foe() or C.HEROES.has(body.kind) else 0.0
+
+
+## From the middle to the edge of the body as it is drawn, aside and up: a picture is taller than it is wide.
+func half() -> Vector2:
+	return Vector2(_radius(), lift() / _size() if _upright() else _radius()) * _size()
 
 
 ## Whether this place on the ground of the picture is on the body as it is drawn, its ring included.
 func covers(at: Vector2) -> bool:
-	if _upright():
-		var size: Vector2 = Vector2(art.get_width() / 2.0, art.get_height()) * _size()
-		return Rect2(middle() - Vector2(size.x / 2, size.y), size).has_point(at)
-	return _share(at) <= (_radius() + RING) / _radius()
+	return _share(at, wide()) <= 1.0
 
 
-## Which part of the body this place is on: metres to the right and down from its middle. The disc is drawn wider than the body, so its
-## edge is the edge of the body. Of a picture that stands on its feet only the way aside is known: up in it is higher, not further.
+## Which part of the body this place is on: metres to the right and down from its middle. It is drawn wider than it is, so its edge in the
+## picture is its edge in the world; and whoever stands is as easy to miss over the head as beside the shoulder.
 func part(at: Vector2) -> Vector2:
-	if _upright():
-		return Vector2(clampf((at.x - middle().x) / World.METRE, -body.radius, body.radius), 0)
-	return (at - middle()).normalized() * _share(at) * body.radius
+	return ((at - middle()) / half()).normalized() * _share(at, half()) * body.radius
 
 
-## How far from the middle, in pixels of the picture, a place is drawn that is so many metres aside of it: the other way about. Within the
-## body as part() has it, past its ring as the floor is.
-func drawn(metres: float) -> float:
-	var on_body: float = metres / body.radius * _radius() * _size()
-	var rim := (_radius() + RING) * _size()
-	return metres * World.METRE if _upright() else on_body if on_body <= rim else maxf(rim, metres * World.METRE)
+## Where a place that is so many metres aside of the middle, that way over the floor, is drawn from it, in pixels of the picture: part() the
+## other way about. Within the body as part() has it, past its ring as the floor is.
+func drawn(metres: float, way: Vector2) -> Vector2:
+	var share: float = metres / body.radius
+	return way * half() * share if share <= _rim() else way * maxf(1.0 / (way / wide()).length(), metres * World.METRE)
 
 
-## From the middle to the edge, 1.0 at the edge of the disc or the square.
-func _share(at: Vector2) -> float:
-	var off := (at - middle()).abs() / (_radius() * _size())
-	return maxf(off.x, off.y) if is_foe() else off.length()
+## From the middle to the edge that lies so far aside and up from it, 1.0 at that edge.
+func _share(at: Vector2, edge: Vector2) -> float:
+	var off := ((at - middle()) / edge).abs()
+	return maxf(off.x, off.y) if is_foe() and not _upright() else off.length()
 
 
-## From its middle to the edge of its ring.
-func wide() -> float:
-	return (_radius() + RING) * _size()
+## From its middle to the edge of its ring, which belongs to it too.
+func wide() -> Vector2:
+	return half() * _rim()
+
+
+func _rim() -> float:
+	return 1.0 + RING / _radius()
 
 
 ## The bar of the hit points goes pale with the name.
@@ -186,7 +200,9 @@ func _process(delta: float) -> void:
 		part.modulate.a = 1.0 - maxf(body.ghostly, FAINT if body.is_faint() else 0.0)
 	_shape.rotation = -PI / 2 if down else 0.0
 	_gaze.position += MIDDLE
-	gesture.position = _gaze.position
+	gesture.position = _gaze.position - Vector2(0, lift())
+	if art == null:
+		_shape.position.y -= lift()
 	gesture.modulate.a = _gaze.modulate.a
 	_gaze.visible = not down
 	_gaze.rotation = -yaw - PI / 2
@@ -198,7 +214,7 @@ func _process(delta: float) -> void:
 	_walked = _walked + delta if body.data.get("moving", false) and not down else 0.0
 	var share := clampf(float(body.data["hp"]) / maxf(1.0, body.data["max_hp"]), 0.0, 1.0)
 	_health.visible = not body.nameless and not body.only_name and not body.data["dead"] and not body.data.get("captured", false)
-	top = (_radius() + RING if art == null or down else float(art.get_height())) * size + up + 2
+	top = (_radius() + RING if art == null or down else float(art.get_height())) * size + up + 2 + (lift() if art == null else 0.0)
 	_health.position = Vector2(0, -top - BAR.y)
 	if _health.visible:
 		top += BAR.y + 3
@@ -283,12 +299,13 @@ func _draw_health() -> void:
 
 ## The picture of what is in the hand, if there is one, points where the body looks.
 func _arm(yaw: float, down: bool) -> void:
-	_weapon = picture("weapons", Arms.left(body.kind, body.data.get("weapon", ""))) if body.form == "" and C.HEROES.has(body.kind) else null
+	_weapon = Art.picture("weapons/" + Arms.left(body.kind, body.data.get("weapon", ""))) if body.form == "" and C.HEROES.has(body.kind) else null
 	_blade.visible = _weapon != null and not down
 	if not _blade.visible:
 		return
 	_blade.texture = _weapon
 	_blade.rotation = -yaw - PI / 2
-	_blade.offset = Vector2(HAND, -_weapon.get_height() / 2.0)
 	_blade.flip_v = _left
-	_blade.position.y -= CHEST if art != null else 0.0
+	var grip := Art.grip(_weapon)
+	_blade.offset = Vector2(HAND - grip.x, -(_weapon.get_height() - 1.0 - grip.y if _left else grip.y) - 0.5)
+	_blade.position.y -= lift()

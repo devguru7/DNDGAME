@@ -163,13 +163,13 @@ func _paint(part: PackedVector2Array, color: Color) -> void:
 func _draw_edge(one: Dictionary) -> void:
 	var color: Color = LOOKS[one["kind"]][1] if LOOKS.has(one["kind"]) else SPREAD[one["kind"]][1]
 	var seen := AWAY if one["elsewhere"] and not view.master else 1.0
-	var owner_at: Variant = view.figures[one["owner"]].token.middle() if view.figures.has(one["owner"]) else null
+	var owner_at: Variant = view.figures[one["owner"]].token.feet() if view.figures.has(one["owner"]) else null
 	if one["kind"] == "leap" and owner_at != null: # who will come down there
 		draw_dashed_line(owner_at, _pixels(PackedVector2Array([Shape.flat(one["zone"]["from"])]))[0], Color(color, 0.8), 1.0, 4.0)
 	if one["zone"]["shape"] == "flight" and owner_at != null: # over the heads too, where it harms nobody
 		draw_dashed_line(owner_at, _pixels(PackedVector2Array([Shape.end(one["zone"])]))[0], Color(color, 0.7), 1.0, 3.0)
 	if one["elsewhere"] and view.figures.has(one["for"]) and owner_at != null: # and whom it is for
-		draw_dashed_line(owner_at, view.figures[one["for"]].token.middle(), Color(color, 0.7), 1.0, 3.0)
+		draw_dashed_line(owner_at, view.figures[one["for"]].token.feet(), Color(color, 0.7), 1.0, 3.0)
 	for part: PackedVector2Array in one["area"]:
 		var line := _pixels(part + PackedVector2Array([part[0]]))
 		if one["locked"]:

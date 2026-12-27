@@ -426,7 +426,7 @@ func _names_apart() -> void:
 	var guard: int = _foes["guard"]
 	for case: Array in [[FRIEND, guard], [guard, FRIEND]]:
 		_put(case[1], LANE, LANE + Vector3(3, 0, 0))
-		_put(case[0], LANE + Vector3(0, 0, 3.4), LANE)
+		_put(case[0], LANE + Vector3(0, 0, 3.4 + Token.chest() / Flat.METRE), LANE) # a picture is taller than a disc
 		await _until(func() -> bool: return _still(case[0]) and _still(case[1]))
 		var below: Node3D = _view.figures[case[0]]
 		var above: Node3D = _view.figures[case[1]]

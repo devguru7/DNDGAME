@@ -17,7 +17,7 @@
 | — пинг | `_send_ping()`, `_ping()`; в 2D место — `spot()` в `view2d/pointer2d.gd`, метка — `view2d/pings2d.gd` (`view.pings`): `marks`, `shown()`; проверка — `test_panels2d` |
 | Чья мышь в 2D | `_has_mouse()`, `_page_open()`, `_hand_over()` в `game_view.gd`: новая страница с мышью — строка в `wants_mouse()` в `view/hud.gd` |
 | — ввод и камера | `_unhandled_input()` (1424), `_update_camera()` (2090) |
-| Что под курсором в 2D | `view2d/pointer2d.gd` (`view.pointer`): `look()` раз в кадр ставит `found` (`target`, `ally`, `floor`, `aim`, `led`) и `view._yaw`; `sweep()` — росчерк; дальше решает `view/aiming.gd`; проверка — `test_pointer2d` |
+| Что под курсором в 2D | `view2d/pointer2d.gd` (`view.pointer`): `look()` раз в кадр ставит `found` (`target`, `ally`, `floor` — пол, `level` и `led` — высота груди, `aim`) и `view._yaw`; `sweep()` — росчерк; дальше решает `view/aiming.gd`; проверка — `test_pointer2d` |
 | Стрелки на дальних | `view2d/far2d.gd` (`view.far`): `marks`, `under()`; стрелку и слова рисуют общие `edge()`, `arrow()`, `words()` |
 | Ходьба | `view/controls.gd`, `move_vector()`: в 3D от взгляда, в 2D от сторон картинки; взгляд `view._yaw` в 3D крутит `_mouse()`, в 2D — `pointer2d.gd`; проверка — `test_walk2d` |
 | Берут точку через 3D-камеру | остались `floats.gd`, `hand_zone.gd` (в 2D вместо него `blow2d.gd`), `shot_zone.gd` (в 2D не виден, П4.2), `wardrobe.gd` (своё окно); место в окне для обоих показов — `to_screen()` в `game_view.gd` |
@@ -27,6 +27,8 @@
 | Общее у 3D-фигурки и 2D | `view/body.gd`: поля, ход за снимками (`trail`), препятствие для своего шага, имя и состояние словами (`title`, `senses`), пустые жесты; от него `view/figure.gd` и `view2d/actor2d.gd`, создаёт `new_figure()` в `game_view.gd` |
 | Тело в 2D | `view2d/actor2d.gd`: `seen_at`, `seen_yaw`, `above`, `token`, `plate`; сам невидим |
 | Вид тела в 2D | `view2d/token2d.gd`: круг или картинка из `ART.md`, буквы и цвета (`LOOKS`), клин взгляда, тень, полоса здоровья; лежит в `world2d.bodies` |
+| Картинки в 2D | `view2d/art2d.gd`: `picture("heroes/fighter")` или null, `grip()` — точка хвата; `off` — как без картинок (`only=test_x:bare`); файлы приносит `tools/art.sh`, проверяет `test_art2d` |
+| Середина тела в 2D | `token2d.gd`: `feet()` — место на полу, `middle()` — грудь картинки или центр круга, `half()`, `drawn()`; `chest()` — на сколько выше |
 | Удар ближним в 2D | `view2d/blow2d.gd` (`view.blow`): `ground` — сектор на полу и линия удара, `circles` — круги у цели; числа из `look()` и `arm()` в `view/aiming.gd`; проверка — `test_blow2d` |
 | Прицел выстрела в 2D | `view2d/shot2d.gd` (`view.aimed`): `path` — линия и чем кончится, `circles`; числа из `shot_now()`; круги, общие с ударом, — `view2d/rings2d.gd` |
 | Полёты в 2D | `view2d/flights2d.gd` (`view.flights`): таблица `LOOKS` «событие → вид, скорость, цвет», `tell()`, `flying`, `ends`; цепь гарпуна; `along()`, `seen()` — путь; здесь же стрелы на полу; проверка — `test_shot2d` |

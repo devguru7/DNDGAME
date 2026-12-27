@@ -80,7 +80,7 @@ func _keys(codes: Array, down: bool) -> void:
 func _turn(yaw: float) -> void:
 	var world: Flat = _view.world2d
 	var event := InputEventMouseMotion.new()
-	event.position = world._sheet.position + (Vector2(Flat.PICTURE) / 2 + Token.MIDDLE + Vector2(-sin(yaw), -cos(yaw)) * 2.4 * Flat.METRE) * world._zoom()
+	event.position = world._sheet.position + (Vector2(Flat.PICTURE) / 2 + Token.MIDDLE - Vector2(0, Token.chest()) + Vector2(-sin(yaw), -cos(yaw)) * 2.4 * Flat.METRE) * world._zoom()
 	event.relative = event.position - _mouse
 	_mouse = event.position
 	t.root.push_input(event, true)

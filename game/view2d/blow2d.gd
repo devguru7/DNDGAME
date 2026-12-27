@@ -48,17 +48,12 @@ func _circle(me: Node3D, aim: Dictionary, id: int) -> void:
 	if not aim.has("zone") or id != 0 and not (view.figures.has(id) and view.figures[id].token.visible):
 		return
 	var body: Vector3 = aim["body"]
-	var token: Node2D = view.figures[id].token if id != 0 else null
-	var drawn := func(metres: float) -> float: return token.drawn(metres) if token != null else metres * World.METRE
 	var away := Reach.flat(me.position, body)
-	var rings: Array[float] = []
-	for border: float in aim["zone"]: # degrees seen from the hero, as wide there as a circle that the line only touches
-		rings.append(drawn.call(away * sin(deg_to_rad(minf(border, 90.0)))))
+	var borders: Array = aim["zone"].map(func(border: float) -> float: return away * sin(deg_to_rad(minf(border, 90.0)))) # degrees seen from the hero, as wide there as a circle that the line only touches
 	var blow := Hand.line(me.position, view._aiming.way(), aim["at"])
 	var way := Vector2(blow.x, blow.z).normalized()
 	var to := Vector2(body.x - me.position.x, body.z - me.position.z)
-	var past := way * to.dot(way) - to # from the middle of the body to the nearest place of the line
-	circles.append({"id": id, "at": body, "rings": rings, "off": past.normalized() * float(drawn.call(past.length())), "clean": aim["clean"]})
+	_add_circle(id, body, borders, way * to.dot(way) - to, aim["clean"]) # from the middle of the body to the nearest place of the line
 
 
 func _draw_floor() -> void:

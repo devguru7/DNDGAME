@@ -1,7 +1,7 @@
 extends Node2D
 ## Whatever is sent flying in the flat picture: arrows, bolts, thrown blades, rays, vials; and the arrows left on the floor. The server has
 ## already decided it all and tells from where and to where it went: it goes that very way here, as fast as in the 3D window, with the fall
-## of core/flight.gd. The higher above the floor, the further it is from its shadow. A body shows by itself what has come of a hit
+## of core/flight.gd. It goes from chest to chest (Token.chest); the higher above the floor, the further it is from its shadow. A body shows by itself what has come of a hit
 ## (gesture2d.gd); what ends in a wall, in the floor or in the air is shown here. All of it is in the picture, above the bodies; the shadows
 ## and what lies are under them.
 
@@ -38,8 +38,8 @@ const TIME := Vector2(0.06, 0.5) # seconds in the air, at the least and at the m
 const RAY := 0.3 # seconds a ray is seen
 const LEAP := 0.34 # from one leap of an orb to the next
 const END := 0.5 # seconds the end of a flight is seen
-const CHEST := 1.2 # what flies at this height over the floor is drawn right over its place, as the middle of a body is
-const SHADE := 5.0 # pixels its shadow is below then
+const CHEST := 1.2 # what flies at this height over the floor is drawn where the middle of a body is that stands there
+const SHADE := 5.0 # pixels its shadow is below then, at the least
 const TOSS := 0.6 # metres a vial goes up on the way
 const LENGTH := 11.0 # pixels of an arrow
 const TAIL := 1.6 # metres seen behind what flies
@@ -77,7 +77,7 @@ static func along(from: Vector3, to: Vector3, near: float, share: float) -> Vect
 static func seen(from: Vector3, to: Vector3, near: float, share: float) -> Vector2:
 	var at := along(from, to, near, share)
 	var height := at.y - lerpf(Map.height_at(from.x, from.z), Map.height_at(to.x, to.z), share)
-	return World.spot(at) - Vector2(0, maxf(0.0, height - CHEST) * Token.RAISE) + Token.MIDDLE
+	return World.spot(at) - Vector2(0, maxf(0.0, height - CHEST) * Token.RAISE + Token.chest() * clampf(height / CHEST, 0.0, 1.0)) + Token.MIDDLE
 
 
 ## What a shot that has met something solid there has met.
@@ -292,7 +292,7 @@ func _draw_floor() -> void:
 		var at := along(one["from"], one["to"], one["near"], one["gone"] / one["time"])
 		if Map.walkable(at.x, at.z): # there is no shadow over the water
 			var high := clampf((at.y - Map.height_at(at.x, at.z)) / CHEST, 0.0, 1.0)
-			_floor.draw_set_transform(World.spot(at) + Token.MIDDLE + Vector2(0, SHADE * high), 0.0, Vector2(1.0, 0.6))
+			_floor.draw_set_transform(World.spot(at) + Token.MIDDLE + Vector2(0, maxf(0.0, SHADE - Token.chest()) * high), 0.0, Vector2(1.0, 0.6))
 			_floor.draw_circle(Vector2.ZERO, 3.0, Color(Token.INK, 0.45))
 	_floor.draw_set_transform(Vector2.ZERO)
 	var snap: Dictionary = view.client.snap

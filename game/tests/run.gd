@@ -3,7 +3,8 @@ extends SceneTree
 ##
 ## Without arguments every suite runs in a process of its own, a few at a time: most of
 ## them wait for the clock or the network. "-- only=test_sim,test_view" runs a part of the
-## suites here, "-- serial" all of them one after another in this process.
+## suites here, "-- serial" all of them one after another in this process. "test_view2d:bare" is the same suite without the
+## pictures of game/assets/sprites: the flat picture has to do without them as well as with them.
 
 ## Loaded at run time: a script that does not compile must fail the run, not hang it.
 ## Each line is a process: starting the engine and reading the game takes two seconds of a core, as long as many a suite
@@ -23,6 +24,8 @@ const SUITES := [
 	"test_processes,test_view_gear",
 	"test_view_charms_more,test_inputs,test_wonders",
 	"test_dangers2d,test_walk2d,test_blows",
+	"test_actor2d:bare,test_feel2d:bare,test_pointer2d:bare",
+	"test_blow2d:bare,test_shot2d:bare,test_art2d",
 	"test_regressions,test_camera2d,test_lag,test_tempo",
 	"test_view_charms,test_turns,test_roll",
 	"test_view_beast,test_druid,test_stocks,test_foes",
@@ -39,6 +42,7 @@ const SUITES := [
 
 ## Said to such a process: the game itself is compiled by the one that started it.
 const PART := "part"
+const BARE := ":bare"
 const NO_CODE := " does not compile"
 
 ## A script error anywhere fails the run, even inside a signal handler.
@@ -54,7 +58,7 @@ var checks := 0
 var failures := 0
 # A script error silently aborts a test group, so every group has to report its end.
 var groups_done := 0
-const GROUPS := 803
+const GROUPS := 860
 
 
 func check(condition: bool, label: String) -> void:
@@ -93,9 +97,12 @@ func _run() -> void:
 		paths.assign(["res://main.gd", "res://sim/match.gd", "res://net/server.gd", "res://view/game_view.gd"])
 	var suites := ",".join(SUITES).split(",")
 	var apart := only.is_empty() and "serial" not in OS.get_cmdline_user_args()
+	for name in only:
+		if name not in suites:
+			suites.append(name) # any suite may be asked for bare
 	for suite in suites:
 		if not apart and (only.is_empty() or suite in only):
-			paths.append("res://tests/%s.gd" % suite)
+			paths.append(_path(suite))
 	if not apart:
 		for path in paths:
 			if not _compiles(path):
@@ -112,13 +119,19 @@ func _run() -> void:
 			continue
 		var was := [checks, failures, watch.script_errors, groups_done]
 		var begun := Time.get_ticks_msec()
-		await (load("res://tests/%s.gd" % suite) as GDScript).new().run(self)
+		var tests: Object = (load(_path(suite)) as GDScript).new()
+		(load("res://view2d/art2d.gd") as GDScript).off = suite.ends_with(BARE)
+		await tests.run(self)
 		if not only.is_empty():
 			print("PART %s checks=%d failures=%d script_errors=%d groups=%d seconds=%.1f" % [suite, checks - was[0], failures - was[1], watch.script_errors - was[2], groups_done - was[3], (Time.get_ticks_msec() - begun) / 1000.0])
 	if not only.is_empty():
 		quit(1 if failures > 0 or watch.script_errors > 0 else 0)
 		return
 	_verdict()
+
+
+func _path(suite: String) -> String:
+	return "res://tests/%s.gd" % suite.trim_suffix(BARE)
 
 
 func _compiles(path: String) -> bool:
@@ -143,7 +156,7 @@ func _apart(paths: Array[String]) -> bool:
 	while not waiting.is_empty() or not running.is_empty() or not paths.is_empty():
 		while running.size() < seats and not waiting.is_empty():
 			var suites: PackedStringArray = waiting.pop_front()
-			var log_file := OS.get_user_data_dir().path_join("run-%d-%s.log" % [OS.get_process_id(), suites[0]])
+			var log_file := OS.get_user_data_dir().path_join("run-%d-%s.log" % [OS.get_process_id(), suites[0].replace(":", "-")])
 			var id := OS.create_process(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"),
 				"--log-file", log_file, "--script", "res://tests/run.gd", "--", "only=" + ",".join(suites), PART])
 			running[id] = [suites, log_file]
