@@ -125,10 +125,21 @@ def build(hero, atlas_folder, key_points):
         pen.line((x,y,x,y+1),fill="#f0c850")
         pen.point((x,y+2),fill="#855c38")
 
+    def draw_ranger_glove(frame, head):
+        x,y = head[0]-1,head[1]+4
+        pen = ImageDraw.Draw(frame)
+        pen.line((x-6,y+3,x-1,y+1),fill="#2f5d3a",width=2)
+        pen.line((x-3,y+2,x-1,y+1),fill="#5ac878")
+        pen.point((x,y),fill="#e8c08a")
+        pen.point((x+1,y),fill="#b98a54")
+        pen.point((x+1,y+1),fill="#855c38")
+
     def pack(move, poses, ms, hit):
         images = []
         for i, (frame,head,_) in enumerate(poses):
             draw_priest_lantern(frame,head)
+            if hero == "ranger" and move == "shoot" and i in (1,2):
+                draw_ranger_glove(frame,head)
             clean_islands(frame)
             frame.save(atlas_folder / f"{move}_{i+1}.png")
             images.append(frame)

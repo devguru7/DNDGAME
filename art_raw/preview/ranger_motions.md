@@ -12,4 +12,4 @@
 | Выпад | [1×](ranger_thrust_right.gif) / [¼×](ranger_thrust_right_slow.gif) | [1×](ranger_thrust_left.gif) / [¼×](ranger_thrust_left_slow.gif) | [1×](ranger_thrust_up.gif) / [¼×](ranger_thrust_up_slow.gif) | [1×](ranger_thrust_down.gif) / [¼×](ranger_thrust_down_slow.gif) |
 | Выстрел | [1×](ranger_shoot_right.gif) / [¼×](ranger_shoot_right_slow.gif) | [1×](ranger_shoot_left.gif) / [¼×](ranger_shoot_left_slow.gif) | [1×](ranger_shoot_up.gif) / [¼×](ranger_shoot_up_slow.gif) | [1×](ranger_shoot_down.gif) / [¼×](ranger_shoot_down_slow.gif) |
 
-Сабля на махе догоняет руку. В выпаде передняя стопа держит вес, а рука выпрямляется на пике. В выстреле свободная рука уходит к щеке, передняя держит вертикальный длинный лук.
+Удар сверху идёт по диагонали, выпад вытягивает руку и корпус по горизонтали. Перед спуском светлеет перчатка у щеки, выстрел отмечен короткой голубой чертой. Колчан читается по светлому оперению.
