@@ -5,7 +5,7 @@
 ```bash
 python3 tools/sprites.py prepare art_raw/concepts/fighter_study_1.png heroes/fighter.png --content 28 29
 python3 tools/sprites.py prepare art_raw/concepts/wizard_study_2.png heroes/wizard.png --content 28 29
-python3 tools/sprites.py prepare art_raw/frames/guard_clean.png monsters/guard.png --content 28 29
+python3 tools/sprites.py prepare art_raw/frames/guard_brass.png monsters/guard.png --content 28 29
 python3 tools/sprites.py prepare art_raw/frames/longsword_clean.png weapons/longsword.png
 python3 tools/sprites.py strip heroes/fighter_left.png art_raw/frames/fighter_left_{0,1,2,3,4,5,6}.png \
   --ms 30 40 20 30 80 60 60 --hit 4 \
