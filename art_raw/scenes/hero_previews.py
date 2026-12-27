@@ -1,11 +1,12 @@
 """Build the ordinary and quarter-speed previews for each finished hero."""
 
 import argparse
+import json
 from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tools.sprites import HEROES, PREVIEW, hero_moves, show
+from tools.sprites import HEROES, PREVIEW, ROOT, hero_moves, show
 from motion_gallery import gallery
 
 
@@ -43,6 +44,8 @@ def row(hero,move):
 def previews(hero, note):
     label, weapon=GEAR[hero]
     moves=hero_moves(hero)
+    configuration = ROOT / "art_raw" / "frames" / f"{hero}_motion.json"
+    contacts = json.loads(configuration.read_text()).get("contacts",{}) if configuration.exists() else {}
     gallery("heroes",hero,moves)
     ordinary=[f"[{NAMES[move]}]({hero}_{move}_body.gif)"
               for move in moves if move not in ANGLES]
@@ -62,6 +65,7 @@ def previews(hero, note):
             weapon="-" if item=="-" else f"weapons/{item}.png",
             effect=f"swings/{effect_name}_{effect_part}.png",
             reverse_sweep=move=="right", angles=ANGLES[move],
+            contact=contacts[move][-1] if move in contacts else None,
         ))
         text.append(row(hero,move))
     if note:

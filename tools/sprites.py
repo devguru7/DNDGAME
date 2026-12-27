@@ -1059,7 +1059,7 @@ def show(args):
         trail_aim = None
         trail_offset = (0, 0)
         if move == "shot" or empty_hand:
-            px, py = body_info["hand"][peak]
+            px, py = getattr(args,"contact",None) or body_info["hand"][peak]
             if mirror:
                 px = body[0].width - 1 - px
             angle = math.radians(aim + (180 if mirror else 0))

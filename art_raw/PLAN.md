@@ -73,7 +73,7 @@
   - [x] Priest. [Движения](preview/priest_motions.md).
   - [x] Ranger. [Движения](preview/ranger_motions.md).
   - [x] Paladin. [Движения](preview/paladin_motions.md).
-  - [ ] Monk.
+  - [x] Monk. [Движения](preview/monk_motions.md).
   - [ ] Warlock.
   - [ ] Sorcerer.
   - [ ] Bard.
@@ -108,4 +108,4 @@
 
 ## Продолжить
 
-Этап В: monk по списку. После оставшихся движений вернуться к этапу 7.
+Этап В: warlock по списку. После оставшихся движений вернуться к этапу 7.

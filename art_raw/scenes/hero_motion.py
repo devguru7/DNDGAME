@@ -41,7 +41,7 @@ def extract(hero, atlases):
     return key_folder
 
 
-def build(hero, atlas_folder, key_points):
+def build(hero, atlas_folder, key_points, contacts):
     standing, _ = read_ready(f"heroes/{hero}.png")
     _, anchor, _ = DETAILS[hero]
     original, _ = sample_head(hero, standing[0])
@@ -81,9 +81,10 @@ def build(hero, atlas_folder, key_points):
         moved_hand = (hand[0]+dx,hand[1]+dy) if hand[1] < line else hand
         return lean(image,dx,dy,line),head,moved_hand
 
-    def sweep_between(prep, peak):
-        before, h0, first = prep
-        strike, h1, last = peak
+    def sweep_between(prep, peak, contact=None):
+        before, h0, hand0 = prep
+        strike, h1, hand1 = peak
+        first,last = (hand0,hand1) if contact is None else contact
         if h0 is not None and h1 is not None:
             dx,dy = (round((b-a)/2) for a,b in zip(h0,h1))
             head = h0[0]+dx,h0[1]+dy
@@ -102,7 +103,8 @@ def build(hero, atlas_folder, key_points):
                 if path.getpixel((x,y)) and not frame.getpixel((x,y))[3]:
                     frame.putpixel((x,y),skin if (x+y)%3 else (20,18,28,255))
         frame.alpha_composite(source,(stop[0]-2,stop[1]-2))
-        return frame,head,stop
+        hand = stop if contact is None else tuple(round((a+b)/2) for a,b in zip(hand0,hand1))
+        return frame,head,hand
 
     def turn_roll(pose):
         image,_,hand = pose
@@ -164,10 +166,11 @@ def build(hero, atlas_folder, key_points):
             for image, (x,y), (_,head,_) in zip(images, hands, poses):
                 mask = Image.new("RGBA", (48,48))
                 regions = [(x-2,y-2,x+3,y+3)]
-                if hero == "barbarian" and head is not None:
+                if hero in ("barbarian","monk") and head is not None:
                     cx, cy = head
-                    # Shoulders sit just below and behind the mane. Orange fur is excluded.
-                    regions.append((cx-14,cy+3,cx+1,cy+10))
+                    regions.append((cx-14,cy+3,cx+3,cy+10))
+                if hero == "monk":
+                    regions.append((x-8,y-2,x+3,y+3))
                 for left,top,right,bottom in regions:
                     for row in range(max(1,top), min(47,bottom)):
                         for col in range(max(1,left), min(47,right)):
@@ -204,6 +207,9 @@ def build(hero, atlas_folder, key_points):
             middle = shifted(peak,-2,1,37) if move=="shoot" else sweep_between(prep,peak)
             pack(move,[relaxed,prep,middle,peak,shifted(tail,dy=1),tail],
                  [20,50,30,90,60,50],3)
+        elif move == "kick":
+            pack(move,[relaxed,prep,shifted(prep,dy=1),sweep_between(prep,peak,contacts["kick"]),
+                       peak,tail,shifted(tail,dx=-1)],[20,50,20,30,90,60,60],4)
         else:
             timing = [10,60,20,30,110,70,60] if hero in ("barbarian","paladin") else [20,50,20,30,90,60,60]
             pack(move,[relaxed,prep,shifted(prep,dx=1,dy=1),
@@ -220,7 +226,7 @@ def main():
     data = json.loads(args.configuration.read_text())
     folder = extract(args.hero, data["atlases"])
     if not args.extract_only:
-        build(args.hero, folder, data["key_points"])
+        build(args.hero, folder, data["key_points"], data.get("contacts",{}))
 
 
 if __name__ == "__main__":
