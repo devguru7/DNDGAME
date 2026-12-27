@@ -19,6 +19,7 @@ LIGHTS = (
     (167, 79, 43, 39),
     (290, 50, 38, 33),
     (383, 103, 57, 52),
+    (397, 43, 40, 34),
     (214, 143, 34, 35),
     (123, 185, 29, 31),
 )
@@ -102,11 +103,15 @@ def masonry(scene):
     draw.line([(375, 26), (385, 13), (394, 9), (403, 13), (413, 26)],
               fill="#5b6070", width=2)
     draw.line((373, 28, 416, 28), fill="#8a8f9c")
-    draw.rectangle((384, 46, 406, 56), fill="#14121c")
-    draw.rectangle((386, 48, 404, 53), fill="#e8823a")
-    draw.line((387, 49, 403, 49), fill="#e8c08a")
-    for x in (391, 398):
-        draw.line((x, 47, x, 55), fill="#4a2c22")
+    draw.polygon([(372, 30), (417, 30), (421, 46), (417, 55), (372, 55),
+                  (368, 47)], fill="#14121c")
+    draw.rectangle((375, 33, 414, 51), fill="#855c38")
+    draw.rectangle((378, 35, 411, 46), fill="#e8823a")
+    draw.line((379, 38, 411, 38), fill="#f0c850", width=2)
+    draw.line((381, 35, 408, 35), fill="#e8c08a")
+    for x in (379, 389, 401, 411):
+        draw.line((x, 31, x, 52), fill="#4a2c22", width=2)
+    draw.line((372, 53, 417, 53), fill="#c3c7cf")
 
 
 def light(scene):
@@ -134,7 +139,7 @@ def main():
         for col in range(0, SIZE[0], 16):
             phase = (col//16 + 3 * row//16 + (col * row)//256) % 5
             tile = asset("tiles/water", phase % 2)
-            if phase < 2:
+            if phase < 3:
                 tile = Image.new("RGBA", (16, 16), "#16324f")
             scene.alpha_composite(tile, (col, row))
     surf(scene)
@@ -142,21 +147,29 @@ def main():
     field(scene, "planks", (16, 132, 187, 195), variant=True)
     field(scene, "planks", (45, 192, 108, 243), variant=True)
     field(scene, "rail", (15, 125, 146, 141))
-    field(scene, "rail", (110, 187, 150, 203))
+    field(scene, "rail", (110, 187, 147, 203))
+    dock = ImageDraw.Draw(scene)
+    dock.line((187, 132, 187, 195), fill="#26242e", width=2)
+    dock.line((188, 133, 188, 194), fill="#5b6070")
+    dock.line((45, 243, 107, 243), fill="#14121c", width=2)
+    dock.line((47, 242, 105, 242), fill="#855c38")
+    for x in (48, 102):
+        dock.rectangle((x, 243, x+2, 249), fill="#26242e")
+    dock.line((30, 195, 43, 195), fill="#26242e", width=2)
     vertical_rail = asset("tiles/rail").transpose(Image.Transpose.ROTATE_270)
     for y in range(62, 218, 16):
         scene.alpha_composite(vertical_rail, (431, y))
     props(scene, [
-        ("decor/boat", 72, 119), ("decor/rope", 51, 184), ("decor/anchor", 103, 180),
+        ("decor/boat", 72, 119), ("decor/rope", 51, 184), ("decor/anchor", 64, 151),
         ("decor/barrel", 123, 154), ("decor/crate", 141, 155), ("decor/lantern", 124, 190),
         ("decor/rock", 142, 109), ("decor/rock", 452, 210),
         ("decor/column", 174, 97), ("decor/column", 276, 105), ("decor/banner", 292, 53),
         ("decor/torch", 167, 86), ("decor/torch", 291, 57), ("decor/torch", 382, 110),
-        ("decor/gate_open", 172, 184), ("decor/chest", 214, 150), ("decor/lantern", 216, 145),
-        ("decor/crate", 256, 185), ("decor/barrel", 420, 155), ("decor/chest_open", 401, 223),
+        ("decor/gate_open", 176, 123), ("decor/chest", 214, 150), ("decor/lantern", 216, 145),
+        ("decor/crate", 256, 185), ("decor/barrel", 420, 155), ("decor/chest_open", 424, 203),
         ("heroes/wizard", 110, 173), ("heroes/priest", 191, 184),
         ("heroes/fighter", 252, 156), ("heroes/ranger", 324, 197),
-        ("monsters/guard", 298, 159), ("monsters/lookout", 245, 89), ("monsters/keeper", 385, 180),
+        ("monsters/guard", 298, 159), ("monsters/lookout", 245, 89), ("monsters/keeper", 381, 199),
     ])
     light(scene)
     scene.save(PREVIEW / "lighthouse.png")
