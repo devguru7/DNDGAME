@@ -72,7 +72,7 @@
   - [x] Barbarian. [Десять движений](preview/barbarian_motions.md).
   - [x] Priest. [Движения](preview/priest_motions.md).
   - [x] Ranger. [Движения](preview/ranger_motions.md).
-  - [ ] Paladin.
+  - [x] Paladin. [Движения](preview/paladin_motions.md).
   - [ ] Monk.
   - [ ] Warlock.
   - [ ] Sorcerer.
@@ -106,4 +106,4 @@
 
 ## Продолжить
 
-Этап В: paladin по списку. После оставшихся движений вернуться к этапу 7.
+Этап В: monk по списку. После оставшихся движений вернуться к этапу 7.

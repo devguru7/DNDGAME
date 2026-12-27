@@ -186,14 +186,16 @@ def build(hero, atlas_folder, key_points):
             pack(move,[prep,shifted(prep,1,2,40),peak,turn_roll(peak),tail],
                  [50,60,70,60,90],4)
         elif move == "cast":
-            pack(move,[relaxed,prep,peak,tail,shifted(tail,dy=1),shifted(peak,dx=-1)],
-                 [20,50,30,90,60,50],3)
+            poses = [relaxed,prep,peak,tail,shifted(tail,dy=1),shifted(peak,dx=-1)]
+            if hero == "paladin":
+                poses = [relaxed,prep,shifted(peak,dy=1),peak,tail,shifted(tail,dy=1)]
+            pack(move,poses,[20,50,30,90,60,50],3)
         elif move in ("shoot","punch","palm","thrust"):
             middle = shifted(peak,-2,1,37) if move=="shoot" else sweep_between(prep,peak)
             pack(move,[relaxed,prep,middle,peak,shifted(tail,dy=1),tail],
                  [20,50,30,90,60,50],3)
         else:
-            timing = [10,60,20,30,110,70,60] if hero == "barbarian" else [20,50,20,30,90,60,60]
+            timing = [10,60,20,30,110,70,60] if hero in ("barbarian","paladin") else [20,50,20,30,90,60,60]
             pack(move,[relaxed,prep,shifted(prep,dx=1,dy=1),
                        sweep_between(prep,peak),peak,tail,shifted(tail,dx=-1)],
                  timing,4)
