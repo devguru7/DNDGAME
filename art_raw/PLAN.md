@@ -51,7 +51,7 @@
   - [x] Следы pact, fist и thrust. [Кадры](preview/vfx_repair.png).
 - [ ] Этап Б. Недостающие изображения в игре.
   - [x] `wall_top` и `wall_side`, по три бесшовных варианта. [Поле 6×6](preview/structure_walls.png).
-  - [ ] `shutter`, проверка повторения по двум осям.
+  - [x] `shutter`, повторение по двум осям. [Поле 6×6](preview/structure_shutter.png).
   - [ ] `crate_top` и `crate_side`, стройный штабель.
   - [ ] Механик: стойка, idle, walk, hit, fall.
 - [ ] Этап В. Продолжение движений и прочих картинок.
