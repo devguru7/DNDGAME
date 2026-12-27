@@ -315,6 +315,34 @@ def prepare(args):
     )
 
 
+def studies(args):
+    """Reduce each draft in a regular row-per-asset concept sheet."""
+    sheet = load_image(args.sheet)
+    concepts = ROOT / "art_raw" / "concepts"
+    concepts.mkdir(parents=True, exist_ok=True)
+    PREVIEW.mkdir(parents=True, exist_ok=True)
+    settings = [spec(name) for name in args.names]
+    cell_width = max(setting.size[0] for setting in settings) + 7
+    cell_height = max(setting.size[1] for setting in settings) + 7
+    contact = stone((args.variants * cell_width, cell_height * len(settings)))
+    for row, (name, setting) in enumerate(zip(args.names, settings)):
+        y0 = sheet.height * row // len(settings)
+        y1 = sheet.height * (row + 1) // len(settings)
+        for column in range(args.variants):
+            x0 = sheet.width * column // args.variants
+            x1 = sheet.width * (column + 1) // args.variants
+            cropped = sheet.crop((x0, y0, x1, y1))
+            side = setting.size[1]
+            bounds = (side - 4, side - 3) if setting.grounded else None
+            align = "feet" if setting.grounded else "left"
+            frame = fit(cropped, setting.size, bounds, align)
+            frame.save(concepts / f"{Path(name).stem}_study_{column+1}.png")
+            contact.alpha_composite(frame, (column * cell_width + 3,
+                                            (row+1) * cell_height - frame.height - 3))
+    name = "_".join(Path(name).stem for name in args.names)
+    contact.resize((contact.width * 4, contact.height * 4), NEAREST).save(PREVIEW / f"{name}_studies.png")
+
+
 def strip(args):
     metadata = dict(frame=list(spec(args.name).size), ms=args.ms, hit=args.hit,
                     hand=[list(point) for point in args.hand])
@@ -414,20 +442,20 @@ def planks(size):
 
 def lineup(args):
     frames = [read_ready(name)[0][0] for name in args.names]
-    cell_width = max(frame.width for frame in frames) + 9
     row_height = max(frame.height for frame in frames) + 8
-    width = cell_width * len(frames)
+    width = sum(frame.width + 9 for frame in frames)
     size = width, row_height
     scene = Image.new("RGBA", (width, row_height * 3), "#515565")
     scene.alpha_composite(stone(size))
     scene.alpha_composite(planks(size), (0, row_height))
-    for index, frame in enumerate(frames):
-        x = index * cell_width + (cell_width - frame.width) // 2
+    x = 4
+    for frame in frames:
         y = row_height - frame.height - 4
         silhouette = Image.new("RGBA", frame.size, "#14121c")
         silhouette.putalpha(frame.getchannel("A"))
         for row, image in enumerate((frame, frame, silhouette)):
             scene.alpha_composite(image, (x, y + row_height * row))
+        x += frame.width + 9
     PREVIEW.mkdir(parents=True, exist_ok=True)
     destination = PREVIEW / f"{args.name}.png"
     scene.resize((scene.width * args.scale, scene.height * args.scale), NEAREST).save(destination)
@@ -548,6 +576,11 @@ def main():
     prep.add_argument("name", help="путь внутри art_ready, например heroes/fighter.png")
     prep.add_argument("--content", type=int, nargs=2, metavar=("WIDTH", "HEIGHT"))
     prep.set_defaults(action=prepare)
+    draft = commands.add_parser("studies", help="разобрать лист с вариантами на маленькие эскизы")
+    draft.add_argument("sheet", type=Path)
+    draft.add_argument("names", nargs="+")
+    draft.add_argument("--variants", type=int, choices=(2, 4), default=4)
+    draft.set_defaults(action=studies)
     packing = commands.add_parser("strip", help="собрать PNG и JSON из кадров")
     packing.add_argument("name")
     packing.add_argument("frames", type=Path, nargs="+")

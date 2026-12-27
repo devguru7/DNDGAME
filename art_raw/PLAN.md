@@ -9,8 +9,8 @@
   - [x] Fighter: более светлые латы в стойке и пробном ударе.
   - [x] След longsword_left, обновлённые fighter_left и показ.
 - [ ] Этап 2. Стойки.
-  - [ ] Rogue.
-  - [ ] Barbarian.
+  - [x] Rogue.
+  - [x] Barbarian.
   - [ ] Priest.
   - [ ] Ranger.
   - [ ] Paladin.
@@ -61,4 +61,4 @@
 
 ## Продолжить
 
-Этап 2: стойка rogue, затем остальные по списку.
+Этап 2: Priest.
