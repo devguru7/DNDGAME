@@ -103,8 +103,8 @@ func _scene_yard() -> void:
 ## A sword that has just met a guard.
 func _scene_blow() -> void:
 	await _yard("fighter")
-	_put(main.client.seat, Vector3(-2, 0, 0.6), Vector3(9, 0, 0.6))
-	_put(FOE, Vector3(-0.55, 0, 0.6), Vector3(-9, 0, 0.6))
+	_put(main.client.seat, Vector3(-2, 0, 4.6), Vector3(9, 0, 4.6))
+	_put(FOE, Vector3(-0.55, 0, 4.6), Vector3(-9, 0, 4.6))
 	await _wait(1.0)
 	await _point(Vector2(1.3, 0))
 	var struck := [false]
@@ -127,12 +127,12 @@ func _scene_kin() -> void:
 		var column := 0
 		for blood: String in ["", "elf:wood", "dwarf", "gnome:forest", "goliath:hill", "halfling", "orc", "tiefling:infernal", "dragonborn:red"]:
 			server.sim.add_hero(number, kind, "", "", blood)
-			_put(number, Vector3(-10.5 + column * 1.9, 0, [-7.0, -4.6, -2.2, 3.6][(number - 20) / 9]), Vector3(20, 0, 0)) # the crates are between
+			_put(number, Vector3(-9.4 + column * 1.9, 0, [-7.0, -4.6, -2.2, 3.6][(number - 20) / 9]), Vector3(20, 0, 0)) # the crates are between
 			column += 1
 			number += 1
-	_put(main.client.seat, Vector3(8.5, 0, -1.4), Vector3(-9, 0, -1.4))
+	_put(main.client.seat, Vector3(4.4, 0, -0.1), Vector3(-9, 0, -0.1))
 	await _wait(1.0)
-	await _point(Vector2(-8, 0))
+	await _point(Vector2(-7, -4))
 	await _wait(0.6)
 	await _snap("kin")
 
