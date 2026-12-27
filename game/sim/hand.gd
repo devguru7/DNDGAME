@@ -67,11 +67,13 @@ static func decide(m: Node, blow: RefCounted, bonus: int) -> void:
 		clean = met["clean"]
 		blow.told["off"] = met["off"]
 	var armor := Powers.armor(m, target)
+	if clean != "" and source.grade != "": # the small game says how well, the aim has only said whether
+		clean = source.grade
 	blow.options["clean"] = clean
 	blow.hit = clean != ""
 	blow.critical = blow.hit and (clean == "perfect" and target.open_until > Past.clock(m, source) or blow.near and target.under("felled"))
 	if blow.hit:
-		blow.share = Hand.SHARES[clean]
+		blow.share = Hand.share(clean)
 		blow.hide = Hand.hide(armor)
 	# Cover is what it looks like: a wall between, and Reach.strikes or the flight has seen to that.
 	blow.told.merge({"clean": clean, "ac": armor, "cover": 0, "hit": blow.hit, "crit": blow.critical, "share": blow.share, "hide": blow.hide}, true)
@@ -83,7 +85,9 @@ static func decide(m: Node, blow: RefCounted, bonus: int) -> void:
 static func decide_thing(m: Node, actor: Actor, at: Vector3, armor: int, bonus: int, odds: Array[bool], flown := {}) -> Dictionary:
 	var out: Dictionary = _meets(actor, at, Hand.THING, 0, _spare(m, actor, bonus, odds)) if flown.is_empty() else flown.duplicate()
 	var hit: bool = out["clean"] != ""
-	return out.merged({"ac": armor, "hit": hit, "crit": false, "share": Hand.SHARES[out["clean"]] if hit else 100, "hide": Hand.hide(armor) if hit else 100})
+	if hit and actor.grade != "":
+		out["clean"] = actor.grade
+	return out.merged({"ac": armor, "hit": hit, "crit": false, "share": Hand.share(out["clean"]) if hit else 100, "hide": Hand.hide(armor) if hit else 100})
 
 
 ## How the blow the player has pointed passes what stands there: {"clean", "off": degrees from its middle}.

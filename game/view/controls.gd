@@ -75,6 +75,9 @@ func setup(game_view: Node) -> void:
 # --- events -------------------------------------------------------------------
 
 func take(event: InputEvent) -> void:
+	if view._games.take(event):
+		view.get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey:
 		if event.pressed and not event.echo:
 			_press(event)
@@ -307,6 +310,35 @@ func attack(aim: Dictionary) -> void:
 	var stroke: String = view._aiming.stroke(aim)
 	if stroke != "":
 		data["stroke"] = stroke
+	if not _plays(aim, data):
+		_strike(aim, data)
+
+
+## A blow at a foe by hand is played first, when there is a card for it. True: the game is open and the command waits for it.
+func _plays(aim: Dictionary, data: Dictionary) -> bool:
+	var id := int(data["target"])
+	if id == 0 or not view.figures.has(id) or not view.figures.has(view._my_id()) or not _hand_free() or aim.get("clean", aim.get("shot", {}).get("clean", "")) == "" \
+			or view._my_state().get("pact", {}).get("beams", 0) != 0:
+		return false
+	var slot := "strike.melee"
+	if aim.has("shot"):
+		slot = "strike.ranged" if view.client.snap.get("next", {}).has("strike.ranged") else "strike.spell"
+	var me: Node3D = view.figures[view._my_id()]
+	var foe: Node3D = view.figures[id]
+	var was := foe.position - me.position
+	var off: Vector3 = data["aim"] - foe.position
+	if view.pointer != null:
+		view.pointer.keeps = id
+	return view._games.begin(slot, view._place_of_game(foe), func(game: Dictionary) -> void:
+		var now := foe.position - me.position # both have gone on meanwhile, the hand is where it was beside the foe
+		data["aim"] = foe.position + off.rotated(Vector3.UP, Vector2(now.x, -now.z).angle() - Vector2(was.x, -was.z).angle())
+		data["game"] = game
+		_strike(aim, data),
+		func() -> bool: return is_instance_valid(foe) and view.figures.get(id) == foe and foe.data["hp"] > 0 and view._my_state().get("hp", 0) > 0)
+
+
+func _strike(aim: Dictionary, data: Dictionary) -> void:
+	var stroke: String = data.get("stroke", "")
 	view.client.send_command("attack", data)
 	if view._predictor.active() and _hand_free() and view._my_state().get("pact", {}).get("beams", 0) == 0:
 		view.figures[view._my_id()].swing("beam" if _beaming() else view._aiming.blade_now(aim), stroke)

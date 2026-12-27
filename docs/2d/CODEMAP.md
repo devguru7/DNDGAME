@@ -113,3 +113,4 @@ save, senses, shots, sorcerer, stance, tempo, unaimed, warlock, zone. `net/` —
 | Свой огонь по герою | `caught`, `missed`, `still_leaving` в `sim/zone.gd`; слова журнала — `HandView.thrown` |
 | Вырваться (E держать) | `sim/wrest.gd`, срок `HandRules.wrest`, снимок `wrest`, полоска `view/wrest_bar.gd` |
 | Кубик или руки | `core/ways.gd`, `sim/way.gd`, список мест `WAYS.md`, команда `ways` |
+| Мини-игры | `core/games/` (колода, движки, карточки), `sim/games.gd`, `view/games/host.gd`, `panel.gd`, `<движок>_panel.gd`; открывает `Controls._plays` |

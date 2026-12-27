@@ -27,6 +27,7 @@ static func chosen(m: Node, actor: Actor, sort: String) -> bool:
 static func begins(actor: Actor, kind: String, data: Dictionary) -> void:
 	if DEEDS.has(kind) and actor.is_hero():
 		var named: Variant = data.get("way", "")
+		actor.grade = str(data.get("graded", ""))
 		actor.deed = named if named is String and Ways.NAMES.has(named) else actor.ways[DEEDS[kind]]
 
 

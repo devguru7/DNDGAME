@@ -20,7 +20,9 @@ const MIDDLE_OF := {"fighter": 0.5}
 ## How clean the blow is -> percent of the damage. Only the hand makes it perfect: whoever is
 ## struck thanks to the grace is struck poorly.
 const SHARES := {"perfect": 130, "clean": 100, "poor": 70}
-const WORDS := {"perfect": "идеально", "clean": "чисто", "poor": "вскользь"}
+const FUMBLED := 50 # of a blow that meets when the small game went wrong, docs/2d/DIFFICULTY.md
+const WORDS := {"perfect": "идеально", "clean": "чисто", "poor": "вскользь", "fumble": "срыв"}
+
 ## Armour no longer turns a blow aside, it takes a part of the damage: [up to this AC, percent, the
 ## word]. Before a blow the player is told only the word and the part, the number after it.
 const HIDES := [[13, 100, "лёгкая"], [16, 80, "средняя"], [99, 65, "тяжёлая"]]
@@ -349,6 +351,11 @@ static func judge(off: float, wide: float, spare: float, kind: String, dex: int)
 ## Percent of the damage that comes through this armour.
 static func hide(armor: int) -> int:
 	return _hide(armor)[1]
+
+
+## Percent of the damage of a blow that has met so well.
+static func share(clean: String) -> int:
+	return SHARES.get(clean, FUMBLED)
 
 
 static func hide_word(armor: int) -> String:

@@ -15,12 +15,12 @@ const SUITES := [
 	"test_view_past",
 	"test_gear,test_footing,test_paladin,test_reactions,test_monk,test_conditions,test_combat,test_quiver,test_ground2d,test_their_arrows,test_moves",
 	"test_view_pets,test_breath,test_situations,test_keyed,test_answers,test_view_stance",
-	"test_heroes,test_flight,test_rest,test_save,test_zone,test_own_fire,test_wrest,test_way,test_past,test_backing,test_will,test_targets,test_warlock,test_unaimed,test_round,test_controls,test_quick,test_block,test_senses,test_arms,test_ranger,test_sorcerer",
+	"test_heroes,test_flight,test_rest,test_save,test_zone,test_own_fire,test_wrest,test_way,test_games,test_past,test_backing,test_will,test_targets,test_warlock,test_unaimed,test_round,test_controls,test_quick,test_block,test_senses,test_arms,test_ranger,test_sorcerer",
 	"test_view,test_everybody2d,test_view_grimoire",
 	"test_view_lists,test_mission",
 	"test_shelter,test_reach,test_grimoire,test_guise,test_view_answers,test_bard,test_view2d,test_finale",
 	"test_view_chase,test_feel2d,test_window,test_view_shelter,test_mail",
-	"test_view_lag,test_view_keyed,test_shots",
+	"test_view_lag,test_view_keyed,test_shots,test_view_games",
 	"test_processes,test_view_gear",
 	"test_view_charms_more,test_inputs,test_wonders",
 	"test_dangers2d,test_walk2d,test_blows,test_motion2d",
@@ -58,7 +58,7 @@ var checks := 0
 var failures := 0
 # A script error silently aborts a test group, so every group has to report its end.
 var groups_done := 0
-const GROUPS := 895
+const GROUPS := 906
 
 
 func check(condition: bool, label: String) -> void:
@@ -121,6 +121,7 @@ func _run() -> void:
 		var begun := Time.get_ticks_msec()
 		var tests: Object = (load(_path(suite)) as GDScript).new()
 		(load("res://view2d/art2d.gd") as GDScript).off = suite.ends_with(BARE)
+		(load("res://core/games/deck.gd") as GDScript).on = false # the suites of the small games turn them on
 		await tests.run(self)
 		if not only.is_empty():
 			print("PART %s checks=%d failures=%d script_errors=%d groups=%d seconds=%.1f" % [suite, checks - was[0], failures - was[1], watch.script_errors - was[2], groups_done - was[3], (Time.get_ticks_msec() - begun) / 1000.0])

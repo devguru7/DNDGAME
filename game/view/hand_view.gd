@@ -24,16 +24,17 @@ static func opened(foe: Dictionary, tick: float) -> bool:
 	return foe.get("open", 0) > tick and not foe["dead"] and not foe["captured"]
 
 
-## Under the name of the foe: what the left button would do right now. aim: as Aiming.look() gives it.
-static func promise(aim: Dictionary, foe: Dictionary, tick: float) -> String:
+## Under the name of the foe: what the left button would do right now. aim: as Aiming.look() gives it. card: the name of the small game
+## that will say how well it went, "" when the aim alone does.
+static func promise(aim: Dictionary, foe: Dictionary, tick: float, card := "") -> String:
 	if not aim.has("clean"):
 		return "не видно: удар вслепую"
 	var clean: String = aim["clean"]
-	var text := landing(clean)
+	var text := landing(clean) if clean == "" or card == "" else "удар попадёт · дальше «%s»" % card
 	if clean != "" and Conditions.under(foe, "felled"):
 		text += " · беспомощен: крит"
 	elif opened(foe, tick):
-		text += " · враг открыт: " + ("крит" if clean == "perfect" else "в середину будет крит")
+		text += " · враг открыт: " + ("идеально будет критом" if card != "" else "крит" if clean == "perfect" else "в середину будет крит")
 	return text + "\n" + armor(foe["ac"]) + TILTS[int(aim["tilt"])]
 
 
@@ -50,7 +51,7 @@ static func landing(clean: String) -> String:
 
 ## What the left button, or the key held down, would send flying right now. foe: whom it meets or misses closely as in the
 ## snapshot, {} for a rope, a brace or nobody; ac: the armor of that. shot: see Aiming.
-static func promise_shot(shot: Dictionary, foe: Dictionary, ac: int, tick: float) -> String:
+static func promise_shot(shot: Dictionary, foe: Dictionary, ac: int, tick: float, card := "") -> String:
 	if shot["far"]:
 		return "слишком далеко: не долетит"
 	var more := PackedStringArray()
@@ -66,11 +67,11 @@ static func promise_shot(shot: Dictionary, foe: Dictionary, ac: int, tick: float
 	if not shot.has("zone"):
 		return "не видно: выстрел вслепую" + hands
 	var clean: String = shot["clean"]
-	var text := "мимо: на %d см в стороне" % roundi(shot["gap"] * 100.0) if clean == "" else "выстрел: " + share(clean)
+	var text := "мимо: на %d см в стороне" % roundi(shot["gap"] * 100.0) if clean == "" else "выстрел: " + share(clean) if card == "" else "попадёт · дальше «%s»" % card
 	if shot["sought"]:
 		text += " · довернёт сам"
 	if not foe.is_empty() and opened(foe, tick):
-		text += " · враг открыт: " + ("крит" if clean == "perfect" else "в середину будет крит")
+		text += " · враг открыт: " + ("идеально будет критом" if card != "" else "крит" if clean == "perfect" else "в середину будет крит")
 	return text + "\n" + armor(ac) + (" · далеко: только по самому телу" if shot["long"] and shot["tilt"] < 0 else TILTS[int(shot["tilt"])]) + hands
 
 
@@ -82,7 +83,7 @@ const TILTS := {1: " · преимущество: зона шире", 0: "", -1:
 
 
 static func share(clean: String) -> String:
-	return Hand.WORDS[clean] + ("" if Hand.SHARES[clean] == 100 else " " + Hand.times(Hand.SHARES[clean]))
+	return Hand.WORDS[clean] + ("" if Hand.share(clean) == 100 else " " + Hand.times(Hand.share(clean)))
 
 
 ## Before the blow only the word: the number is told after it, in the journal.
@@ -198,4 +199,6 @@ static func verdict(data: Dictionary) -> Array:
 			return ["идеально -%d" % data["damage"], Color(1.0, 0.62, 0.2), 84]
 		"poor":
 			return ["вскользь -%d" % data["damage"], Color(0.9, 0.6, 0.55), 60]
+		"fumble":
+			return ["срыв -%d" % data["damage"], Color(0.7, 0.55, 0.55), 56]
 	return ["-%d" % data["damage"], Color(1.0, 0.35, 0.3), 72]

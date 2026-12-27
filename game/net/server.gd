@@ -32,16 +32,16 @@ const MASTER_KINDS := ["start", "pause", "take", "release", "order", "release_ca
 	"rest", "inspire", "roll", "adjust", "afflict", "cure", "spawn", "clear", "friendly", "combat", "hands_off", "grant", "save", "load"]
 const STEPS := ["dodge", "dash"] # what the player's own picture begins with a certain step, see view/predictor.gd
 const SCHEMA := {
-	"attack": {"target": TYPE_INT, "rope": TYPE_BOOL, "brace": TYPE_STRING, "aim": TYPE_VECTOR3, "stroke": TYPE_STRING, "moment": TYPE_INT, "way": TYPE_STRING},
-	"skill": {"n": TYPE_INT, "alt": TYPE_BOOL, "target": TYPE_INT, "aim": TYPE_VECTOR3, "yaw": TYPE_FLOAT, "moment": TYPE_INT, "way": TYPE_STRING},
-	"spell": {"id": TYPE_STRING, "alt": TYPE_BOOL, "target": TYPE_INT, "aim": TYPE_VECTOR3, "yaw": TYPE_FLOAT, "pick": TYPE_STRING, "rope": TYPE_BOOL, "brace": TYPE_STRING, "moment": TYPE_INT, "way": TYPE_STRING},
+	"attack": {"target": TYPE_INT, "rope": TYPE_BOOL, "brace": TYPE_STRING, "aim": TYPE_VECTOR3, "stroke": TYPE_STRING, "moment": TYPE_INT, "way": TYPE_STRING, "game": TYPE_DICTIONARY},
+	"skill": {"n": TYPE_INT, "alt": TYPE_BOOL, "target": TYPE_INT, "aim": TYPE_VECTOR3, "yaw": TYPE_FLOAT, "moment": TYPE_INT, "way": TYPE_STRING, "game": TYPE_DICTIONARY},
+	"spell": {"id": TYPE_STRING, "alt": TYPE_BOOL, "target": TYPE_INT, "aim": TYPE_VECTOR3, "yaw": TYPE_FLOAT, "pick": TYPE_STRING, "rope": TYPE_BOOL, "brace": TYPE_STRING, "moment": TYPE_INT, "way": TYPE_STRING, "game": TYPE_DICTIONARY},
 	"study": {"list": TYPE_ARRAY},
-	"react": {"mode": TYPE_STRING}, "ways": {"sort": TYPE_STRING, "way": TYPE_STRING}, "answer": {"id": TYPE_INT, "aim": TYPE_VECTOR3, "stroke": TYPE_STRING}, "insp": {"value": TYPE_BOOL}, "drop": {},
+	"react": {"mode": TYPE_STRING}, "ways": {"sort": TYPE_STRING, "way": TYPE_STRING}, "setup": {"slot": TYPE_STRING, "card": TYPE_STRING}, "answer": {"id": TYPE_INT, "aim": TYPE_VECTOR3, "stroke": TYPE_STRING}, "insp": {"value": TYPE_BOOL}, "drop": {},
 	"inspire": {"seat": TYPE_INT}, "roll": {"seat": TYPE_INT}, "friendly": {"value": TYPE_BOOL}, "combat": {"value": TYPE_STRING},
 	"adjust": {"id": TYPE_INT, "delta": TYPE_INT, "reason": TYPE_STRING},
 	"afflict": {"id": TYPE_INT, "kind": TYPE_STRING, "source": TYPE_INT, "seconds": TYPE_INT}, "cure": {"id": TYPE_INT, "kind": TYPE_STRING}, "spawn": {"what": TYPE_STRING, "place": TYPE_INT, "at": TYPE_VECTOR3},
 	"clear": {}, "rest": {}, "try": {"id": TYPE_STRING}, "hands_off": {"value": TYPE_BOOL}, "chat": {"text": TYPE_STRING}, "ping": {"at": TYPE_VECTOR3},
-	"save": {}, "load": {"slot": TYPE_STRING}, "kin": {"id": TYPE_STRING, "target": TYPE_INT, "aim": TYPE_VECTOR3, "yaw": TYPE_FLOAT, "moment": TYPE_INT, "way": TYPE_STRING},
+	"save": {}, "load": {"slot": TYPE_STRING}, "kin": {"id": TYPE_STRING, "target": TYPE_INT, "aim": TYPE_VECTOR3, "yaw": TYPE_FLOAT, "moment": TYPE_INT, "way": TYPE_STRING, "game": TYPE_DICTIONARY},
 	"item": {"do": TYPE_STRING, "id": TYPE_INT, "n": TYPE_INT, "to": TYPE_INT, "target": TYPE_INT, "aim": TYPE_VECTOR3, "rope": TYPE_BOOL, "alt": TYPE_BOOL},
 	"grant": {"what": TYPE_STRING, "seat": TYPE_INT, "at": TYPE_VECTOR3},
 	"use": {"off": TYPE_BOOL}, "wave": {}, "leap": {}, "harpoon": {}, "smite": {"kind": TYPE_STRING}, "pet": {"spell": TYPE_STRING, "order": TYPE_STRING, "target": TYPE_INT, "at": TYPE_VECTOR3}, "font": {"circle": TYPE_INT, "undo": TYPE_BOOL}, "learn": {"craft": TYPE_STRING}, "gift": {"id": TYPE_STRING}, "way": {"id": TYPE_STRING}, "mercy": {"value": TYPE_BOOL}, "focus": {"value": TYPE_BOOL},

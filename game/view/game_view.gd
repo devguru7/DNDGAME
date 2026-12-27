@@ -29,6 +29,7 @@ const Reach := preload("res://core/reach.gd")
 const Abilities := preload("res://core/abilities.gd")
 const Aiming := preload("res://view/aiming.gd")
 const Controls := preload("res://view/controls.gd")
+const GamesHost := preload("res://view/games/host.gd")
 const Spoken := preload("res://view/spoken.gd")
 const Footing := preload("res://core/footing.gd")
 const Boss := preload("res://core/boss.gd")
@@ -115,6 +116,7 @@ var _predictor := Predictor.new()
 var _aiming := Aiming.new()
 var _shots := KeyedShots.new()
 var _controls := Controls.new()
+var _games := GamesHost.new() # the small games, see docs/2d/GAMES.md
 var _magic := SorcererView.new()
 var _abyss := WarlockView.new()
 var _blood := KinView.new()
@@ -214,6 +216,8 @@ func setup(main_node: Node, client_node: Node, host_info: Dictionary) -> void:
 	_aiming.setup(self)
 	_shots.setup(self)
 	_controls.setup(self)
+	_games.view = self
+	_hud.add_child(_games)
 	add_child(_spoken)
 	_spoken.setup(self)
 	add_child(_magic)
@@ -352,6 +356,13 @@ func _page_open() -> bool:
 
 
 ## Where a place of the world is in the window, INF when it is behind the camera.
+## Where a small game about this body opens: beside it, over it when there is room, and never on top of it.
+func _place_of_game(figure: Node3D) -> Vector2:
+	var at := to_screen(figure.position)
+	var window := get_viewport().get_visible_rect().size
+	return Vector2(clampf(at.x, 0, window.x), at.y + (-190.0 if at.y > window.y * 0.45 else 150.0)) if at.is_finite() else window / 2 + Vector2(0, -170)
+
+
 func to_screen(at: Vector3) -> Vector2:
 	if world2d != null:
 		return world2d.to_screen(at)
@@ -2529,7 +2540,7 @@ func _about_blow(tick: float) -> String:
 		return _about_shot(_aim["shot"], _aim["target"] if _aim["target"] != 0 else "rope" if _aim["rope"] else _aim["brace"], tick)
 	if _aim.has("struck"):
 		var foe: Dictionary = figures[_aim["struck"]].data
-		return ("" if _aim["struck"] == _aim["target"] else str(foe["name"]) + ": ") + HandView.promise(_aim, foe, tick)
+		return ("" if _aim["struck"] == _aim["target"] else str(foe["name"]) + ": ") + HandView.promise(_aim, foe, tick, _games.coming(false))
 	return HandView.promise_thing(_aim, C.ROPE_AC if _aim["rope"] else C.BRACE_AC)
 
 
@@ -2538,7 +2549,7 @@ func _about_shot(shot: Dictionary, here: Variant, tick: float) -> String:
 	var by: Variant = shot["by"]
 	var foe: Dictionary = figures[by].data if by is int else {}
 	var name: String = "" if by == null or is_same(by, here) else str(foe["name"]) + ": " if by is int else ("Верёвка" if by == "rope" else str(Map.BRACES[by]["name"]).capitalize()) + ": "
-	return name + HandView.promise_shot(shot, foe, foe["ac"] if by is int else C.ROPE_AC if by == "rope" else C.BRACE_AC, tick)
+	return name + HandView.promise_shot(shot, foe, foe["ac"] if by is int else C.ROPE_AC if by == "rope" else C.BRACE_AC, tick, _games.coming(true))
 
 
 ## What the hero could do to this foe and may not now, each on a line of its own: why there is no shove, or neither Shift with

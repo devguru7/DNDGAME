@@ -64,6 +64,7 @@ const Charge := preload("res://sim/charge.gd")
 const Will := preload("res://sim/will.gd")
 const Scrolls := preload("res://sim/scrolls.gd")
 const Way := preload("res://sim/way.gd")
+const Games := preload("res://sim/games.gd")
 
 ## The moment before the finale, the point worth keeping whatever happens next.
 signal before_finale
@@ -237,8 +238,9 @@ func add_hero(seat: int, hero_class: String, hero_name: String = "", look: Strin
 	guise = Guise.clean(guise, blood[0], blood[1])
 	bio = Guise.clean_bio(bio)
 	var studied: Array = _seats[seat].get("studied", []) if _seats.get(seat, {}).get("cls", "") == hero_class else []
+	var games: Array = [_seats.get(seat, {}).get("favourites", {}), _seats.get(seat, {}).get("met", {})] # so are the favourite cards and those already known
 	var ways := Way.Ways.cleaned(_seats.get(seat, {}).get("ways")) # it is the player's, whatever the class
-	_seats[seat] = {"cls": hero_class, "name": hero_name, "studied": studied, "ways": ways, "look": look, "origin": Kin.join(blood[0], blood[1]), "guise": guise, "bio": bio}
+	_seats[seat] = {"cls": hero_class, "name": hero_name, "studied": studied, "ways": ways, "favourites": games[0], "met": games[1], "look": look, "origin": Kin.join(blood[0], blood[1]), "guise": guise, "bio": bio}
 	var hero := Actor.new()
 	var data := Kin.fit(C.HEROES[hero_class], blood[0], blood[1])
 	data["title"] = data["name"]
@@ -250,6 +252,8 @@ func add_hero(seat: int, hero_class: String, hero_name: String = "", look: Strin
 	hero.guise = guise
 	hero.bio = bio
 	hero.ways = ways.duplicate()
+	hero.favourites = games[0] # shared with the seat
+	hero.met = games[1]
 	hero.face_towards(Map.GALLERY if mission.stage in ["gallery", "finale"] else C.CARGO_CENTER)
 	if not studied.is_empty():
 		hero.studied.assign(studied)
@@ -854,6 +858,8 @@ func _obey(actor_id: int, kind: String, data: Dictionary) -> String:
 		if chosen == "" and _seats.has(actor_id):
 			_seats[actor_id]["ways"] = actor.ways.duplicate()
 		return chosen
+	if kind == "setup" and actor.is_hero():
+		return Games.choose(actor, str(data.get("slot", "")), str(data.get("card", "")))
 	if kind == "insp" and actor.is_hero():
 		actor.use_inspiration = bool(data.get("value", true))
 		return ""
@@ -872,6 +878,19 @@ func _obey(actor_id: int, kind: String, data: Dictionary) -> String:
 	if kind in ["attack", "skill"] and actor.is_hero() and Grimoire.hushed(self, actor) and _speaks(actor, kind, data):
 		return Grimoire.HUSHED
 	Way.begins(actor, kind, data)
+	if data.has("game"):
+		var slot := str(data["game"].get("slot", "")) if data["game"] is Dictionary else ""
+		var stopped := Games.takes(self, actor, data)
+		if stopped == "":
+			stopped = _obey_deed(actor, kind, data)
+			if stopped == "":
+				Games.played(self, actor, slot)
+		return stopped
+	return _obey_deed(actor, kind, data)
+
+
+## A deed of a body that may act, once it is known how it is done.
+func _obey_deed(actor: Actor, kind: String, data: Dictionary) -> String:
 	if kind in ["skill", "spell", "kin"]:
 		Hand.saw(self, actor, data)
 	match kind:
@@ -1744,6 +1763,7 @@ func snapshot(for_master: bool, seat: int = -1, list: Array[Dictionary] = bodies
 				snap["block"] = Block.foretells(self, actors[seat])
 				snap["roll"] = Roll.foretells(self, actors[seat])
 				snap["ask"] = Answers.foretells(self, actors[seat])
+				snap["next"] = Games.offers(self, actors[seat])
 				snap["wrest"] = Wrest.needs(self, actors[seat])
 				snap["mail"] = Mail.rattles(self, actors[seat])
 				if Powers.may_hide(actors[seat]):

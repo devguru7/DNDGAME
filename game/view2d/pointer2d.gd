@@ -27,6 +27,7 @@ var at := Vector2.INF # where it is in the window, once it has moved
 ## sends, on the body or over the floor; "led": where a blow or a shot is to pass, never behind the hero; "level": that place, whoever stands beside it.
 var found: Dictionary = {}
 
+var keeps := 0 # a small game is on about this foe: the hero goes on looking at him, wherever the pointer is
 var _busy := false # a panel is under it, and what the mouse did there was for the panel
 
 
@@ -80,7 +81,12 @@ func look() -> void:
 		_figures(me)
 		on_me = found["target"] == 0 and me.token.covers(view.world2d.on_ground(at))
 	var way := Vector2(found["led"].x - me.position.x, found["led"].z - me.position.z)
-	if not on_me and way.length() > LEAST:
+	if keeps != 0:
+		if view._games.busy() and view.figures.has(keeps):
+			way = Vector2(view.figures[keeps].position.x - me.position.x, view.figures[keeps].position.z - me.position.z)
+		else:
+			keeps = 0
+	if (not on_me or keeps != 0) and way.length() > LEAST:
 		view._yaw = atan2(-way.x, -way.y)
 	else:
 		found["led"] = _before(me) + Vector3(0, CHEST, 0)
