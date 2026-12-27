@@ -663,15 +663,17 @@ def contact_effect(subject, move, phase):
     middle = 32
     if move == "shot":
         high = 9 if subject == "longbow" else 6
-        x = middle + (0, 4, 8, 9, 10)[phase]
+        x = middle + (8, 11, 13, 15, 17)[phase]
         color = ("#855c38", "#8a8f9c", "#f0ece0", "#c3c7cf", "#8a8f9c")[phase]
         if phase < 3:
-            pen.line([(middle+2, middle-high), (x, middle), (middle+2, middle+high)], fill=color)
-        pen.point((x + 3 * (phase + 1), middle), fill=color)
+            pen.line([(x-4, middle-high), (x, middle), (x-4, middle+high)], fill=color)
+        pen.point((min(62, x + 2 * (phase + 1)), middle), fill=color)
+        if phase == 2:
+            pen.line((x+4,middle,x+8,middle),fill="#f0ece0")
+            pen.point((x+7,middle-2),fill="#aadceb")
         if subject == "longbow" and phase in (1, 2, 3):
-            pen.line([(middle+4, middle-high+2), (x+3, middle), (middle+4, middle+high-2)],
+            pen.line([(x-3, middle-high+2), (x+3, middle), (x-3, middle+high-2)],
                      fill="#50a0e6")
-            pen.point((x + 7, middle - 2), fill="#aadceb")
     else:
         radii = {"punch": (3, 4), "palm": (4, 7), "kick": (7, 5)}
         rx, ry = radii[move]
@@ -904,7 +906,7 @@ def aim_at_weapon(effect, body_size, hand, length, blade_angle, aim, mirror, mov
     return angle, (scale,scale)
 
 
-def render_pose(body, sword, effect, hand, sword_angle, aim, mirror, scale=(1, 1), trail_aim=None, grip=(2, 7)):
+def render_pose(body, sword, effect, hand, sword_angle, aim, mirror, scale=(1, 1), trail_aim=None, grip=(2, 7), trail_offset=(0, 0)):
     width, height = 76, 72
     origin = (37, 32)
     scene = stone((width, height))
@@ -919,7 +921,8 @@ def render_pose(body, sword, effect, hand, sword_angle, aim, mirror, scale=(1, 1
     offset = (origin[0] - body.width // 2, origin[1] - body.height // 2)
     if effect is not None:
         pivot = ((effect.width - 1 if mirror else effect.width) - effect.width // 2, effect.height // 2)
-        layer = rotate_at(effect, pivot, aim if trail_aim is None else trail_aim, origin, scene.size)
+        trail_origin = tuple(point + delta for point, delta in zip(origin, trail_offset))
+        layer = rotate_at(effect, pivot, aim if trail_aim is None else trail_aim, trail_origin, scene.size)
         if scale != (1, 1):
             layer = layer.resize((round(width * scale[0]), round(height * scale[1])), NEAREST)
             aligned = Image.new("RGBA", scene.size)
@@ -980,6 +983,15 @@ def show(args):
         scale = reach_scale(body[0].size, body_info["hand"][peak], tip, radius, aim)
         move = Path(args.effect).stem.rsplit("_",1)[-1]
         trail_aim = None
+        trail_offset = (0, 0)
+        if move == "shot":
+            px, py = body_info["hand"][peak]
+            if mirror:
+                px = body[0].width - 1 - px
+            angle = math.radians(aim + (180 if mirror else 0))
+            trail_offset = (round(px - body[0].width//2 - 12 * math.cos(angle)),
+                            round(py - body[0].height//2 - 12 * math.sin(angle)))
+            scale = (1,1)
         if move in ("over", "thrust"):
             trail_aim, scale = aim_at_weapon(effect[fx_info["hit"]], body[0].size,
                                               body_info["hand"][peak], tip, angles[peak],
@@ -989,7 +1001,7 @@ def show(args):
             frame = position(body_times, start)
             trail = position(fx_times, start-delay) if start >= delay else None
             timeline.append(render_pose(body[frame], sword[0], effect[trail] if trail is not None else None,
-                                        body_info["hand"][frame], angles[frame], aim, mirror, scale, trail_aim, grip))
+                                        body_info["hand"][frame], angles[frame], aim, mirror, scale, trail_aim, grip, trail_offset))
         durations = [end-start for start, end in zip(changes, changes[1:])]
         if direction == "right":
             right_frames = [timeline[changes.index(sum(body_times[:i]))] for i in range(len(body))]
