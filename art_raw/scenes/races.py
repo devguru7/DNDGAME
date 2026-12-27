@@ -7,7 +7,7 @@ import sys
 from PIL import Image, ImageChops, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tools.sprites import HEAD_PIVOT, HEROES, NEAREST, PREVIEW, RACES, READY, read_ready, write_ready
+from tools.sprites import HEAD_PIVOT, HEROES, NEAREST, PREVIEW, RACES, READY, ROOT, load_image, read_ready, write_ready
 
 
 # x0, y0, x1, y1 of the hat/face, followed by the anchor and the eye on the right side.
@@ -166,10 +166,8 @@ def migrate_head_points():
         if sidecar.parent.name == "heads":
             continue
         data = json.loads(sidecar.read_text())
-        if sidecar.stem == "fighter_left":
-            data["head"] = BODY_ATTACK_ANCHORS
-        else:
-            data.setdefault("head", [None] * len(data["ms"]))
+        default = BODY_ATTACK_ANCHORS if sidecar.stem == "fighter_left" else [None] * len(data["ms"])
+        data.setdefault("head", default)
         sidecar.write_text(json.dumps(data, indent=2) + "\n")
 
 
@@ -186,7 +184,8 @@ def main():
         head, eye = sample_head(name, stand)
         board.alpha_composite(stand, (5, row*40+5))
         for col, race in enumerate(RACES, 1):
-            overlay = race_head(name, race, head, eye)
+            master = ROOT / "art_raw" / "frames" / "race_heads" / f"{name}_{race}.png"
+            overlay = load_image(master) if master.is_file() else race_head(name, race, head, eye)
             lost = ImageChops.subtract(head.getchannel("A"), overlay.getchannel("A"))
             assert lost.getbbox() is None, (name, race)
             write_ready(f"heads/{name}_{race}.png", [overlay])
