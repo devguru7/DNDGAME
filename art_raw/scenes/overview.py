@@ -30,7 +30,8 @@ def overview():
                          ("rogue","Плут"),("barbarian","Варвар"),("priest","Жрец"),
                          ("ranger","Следопыт"),("paladin","Паладин"),("monk","Монах"),
                          ("warlock","Колдун"),("sorcerer","Чародей"),("bard","Бард"),
-                         ("druid","Друид"),("lookout","Дозорный"),("keeper","Хранитель")):
+                         ("druid","Друид"),("lookout","Дозорный"),("keeper","Хранитель"),
+                         ("mechanic","Механик")):
         filename = f"{actor}_motions.png"
         if (PREVIEW / filename).exists():
             body_sections.append(make(label,filename,(width-24)//3))
@@ -39,6 +40,8 @@ def overview():
         sections.append(make("Предметы маяка", "decor.png", width,
                              lambda image: (0,0,image.width,image.height//3)))
 
+    if (PREVIEW/"structures.png").exists():
+        sections.append(make("Стены, ворота и груз", "structures.png", width))
     section_height = sum(image.height+48 for _,image in sections)
     panels_height = max(image.height for _,image in panels)+52
     animation_height = sum(max(image.height for _,image in body_sections[i:i+3])+48

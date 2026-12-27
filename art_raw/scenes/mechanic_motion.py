@@ -51,9 +51,28 @@ def extract():
     panel.resize((576,576),NEAREST).save(PREVIEW/"mechanic_motion_keys.png")
 
 
+def movements():
+    points={
+        "walk":[((25,24),(29,34)),((25,25),(27,35)),((25,24),(27,35))],
+        "hit":[(None,(29,26)),((25,26),(29,34)),((24,24),(29,32))],
+        "fall":[((28,29),(31,36)),(None,(31,43)),(None,(36,45))],
+    }
+    def row(move):
+        return [(load_image(FRAMES/f"key_{move}_{i}.png"),head,hand)
+                for i,(head,hand) in enumerate(points[move],1)]
+    first,middle,last=row("walk")
+    pack("walk",[first,shifted(first,dy=1),middle,last,shifted(last,dy=1),
+                 shifted(middle,dx=-1)], [80,50,80,80,50,80],0)
+    recoil,settle,_=row("hit")
+    pack("hit",[recoil,settle],[80,150],0)
+    knee,brace,down=row("fall")
+    pack("fall",[knee,shifted(knee,dx=1,dy=1,line=39),brace,
+                 shifted(down,dy=-1,line=43),down], [80,50,80,100,170],3)
+
+
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("part",choices=("idle","keys"))
+    parser.add_argument("part",choices=("idle","keys","moves"))
     args=parser.parse_args()
     FRAMES.mkdir(parents=True,exist_ok=True)
-    {"idle":idle,"keys":extract}[args.part]()
+    {"idle":idle,"keys":extract,"moves":movements}[args.part]()
