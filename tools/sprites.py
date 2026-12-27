@@ -743,9 +743,11 @@ def contact_effect(subject, move, phase):
             pen.line([(x-3, middle-high+2), (x+3, middle), (x-3, middle+high-2)],
                      fill="#50a0e6")
     else:
-        radii = {"punch": (3, 4), "palm": (4, 7), "kick": (7, 5)}
+        radii = {"punch": (3, 4), "palm": (3, 7), "kick": (7, 5)}
         rx, ry = radii[move]
         x = middle + (10, 13, 17, 18, 19)[phase]
+        if move == "palm":
+            x += 4
         rx += max(0, phase - 1)
         tone = ("#855c38", "#b98a54", "#f0ece0", "#c3c7cf", "#855c38")[phase]
         if phase < 3:
@@ -753,7 +755,7 @@ def contact_effect(subject, move, phase):
                         width=3 if phase == 2 else 1)
             if phase == 2:
                 pen.arc((x-rx-1,middle-ry-1,x+rx+1,middle+ry+1),-80,40,
-                        fill="#e8c08a",width=1)
+                        fill="#aadceb" if move == "palm" else "#e8c08a",width=1)
         elif phase == 3:
             pen.arc((x-rx,middle-ry,x+rx,middle+ry),-140,120,fill=tone,width=2)
         if phase >= 2:
