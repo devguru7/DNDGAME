@@ -93,13 +93,19 @@ def build(hero, atlas_folder, key_points):
         if hero in EXPOSED_REGIONS:
             masks = []
             gray = {tuple(bytes.fromhex(rgb.removeprefix("#"))): color for rgb,color in SKINTONES.items()}
-            for image, (x,y) in zip(images, hands):
+            for image, (x,y), (_,head,_) in zip(images, hands, poses):
                 mask = Image.new("RGBA", (48,48))
-                for row in range(max(1,y-2),min(47,y+3)):
-                    for col in range(max(1,x-2),min(47,x+3)):
-                        pixel = image.getpixel((col,row))
-                        if pixel[3] and pixel[:3] in gray:
-                            mask.putpixel((col,row),gray[pixel[:3]])
+                regions = [(x-2,y-2,x+3,y+3)]
+                if hero == "barbarian" and head is not None:
+                    cx, cy = head
+                    # Shoulders sit just below and behind the mane. Orange fur is excluded.
+                    regions.append((cx-14,cy+3,cx+1,cy+10))
+                for left,top,right,bottom in regions:
+                    for row in range(max(1,top), min(47,bottom)):
+                        for col in range(max(1,left), min(47,right)):
+                            pixel = image.getpixel((col,row))
+                            if pixel[3] and pixel[:3] in gray:
+                                mask.putpixel((col,row),gray[pixel[:3]])
                 masks.append(mask)
             if any(mask.getbbox() for mask in masks):
                 write_ready(f"heroes/{hero}_{move}_skin.png", masks)
@@ -128,9 +134,10 @@ def build(hero, atlas_folder, key_points):
             pack(move,[relaxed,prep,shifted(peak,-2,1,37),peak,shifted(tail,dy=1),tail],
                  [20,50,30,90,60,50],3)
         else:
+            timing = [10,60,20,30,110,70,60] if hero == "barbarian" else [20,50,20,30,90,60,60]
             pack(move,[relaxed,prep,shifted(prep,dx=1,dy=1),
                        shifted(peak,-2,1,38),peak,tail,shifted(tail,dx=-1)],
-                 [20,50,20,30,90,60,60],4)
+                 timing,4)
 
 
 def main():
