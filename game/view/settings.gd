@@ -33,7 +33,7 @@ const ACTIONS := {
 const HOLDS := {"dash": ["Рывок", "dodge"], "elude": ["Уклонение", "withdraw"], "swap": ["Другое плечо", "eyes"], "rule": ["Реакция: следующая настройка", "react"],
 	"fall_back": ["Мастер: враг отходит", "release"]}
 ## These need the going down and the letting go of their key for themselves: nothing else can be held on it.
-const WHOLE := ["forward", "back", "left", "right", "run", "skill1", "skill2", "skill3", "skill4", "book1", "book2", "book3", "book4", "gift", "item", "magic", "quick"]
+const WHOLE := ["forward", "back", "left", "right", "run", "skill1", "skill2", "skill3", "skill4", "book1", "book2", "book3", "book4", "gift", "item", "magic", "quick", "use"]
 const OLD_ONLY := ["shoulder"] # in the new way it is held on another key
 const NEW_ONLY := ["withdraw", "quick"] # and all of HOLDS
 ## The master has no hero and a hero has no master's panel, so one of each may lie on one key: nobody has both. The other

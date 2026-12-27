@@ -59,11 +59,9 @@ static func begin(m: Node, actor: Actor) -> String:
 	var reason: String = Tempo.main_refusal(m, actor)
 	if reason != "":
 		return reason
-	actor.channel_kind = WORK
-	actor.channel_until = m.tick + needs(m, actor)
 	actor.wrest_off = 0
 	actor.wrest_spurred = false
-	m.emit("working", {"actor": actor.id, "what": WORK, "until": actor.channel_until})
+	m.mission._channel(m, actor, "wrest", needs(m, actor))
 	return ""
 
 

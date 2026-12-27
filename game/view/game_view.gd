@@ -1159,7 +1159,7 @@ func _on_event(event: Dictionary) -> void:
 			_float_text(actor, "свободен" if data["success"] else "держат", Color(0.8, 0.95, 0.5))
 			_sfx.play("snap" if data["success"] else "roots")
 		"wrested":
-			_hud.add_log("%s вырывается: %s" % [_who(actor), "из хватки, держал %s" % _who(data["target"]) if data["what"] == "grip" else {"entangle": "корни порваны", "ensnare": "лозы порваны", "web": "паутина порвана"}[data["what"]]])
+			_hud.add_log("%s вырывается: %s" % [_who(actor), "из хватки, держал %s" % _who(data["target"]) if data["what"] == "grip" else {"entangle": "корни порваны", "ensnare": "лозы порваны", "web": "паутина порвана"}.get(data["what"], "путы порваны")])
 			_float_text(actor, "свободен", Color(0.8, 0.95, 0.5))
 			_sfx.play("snap")
 		"spurred":
