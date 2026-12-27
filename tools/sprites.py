@@ -27,7 +27,16 @@ MELEE_WEAPONS = "longsword greataxe handaxe shortsword scimitar mace staff shill
 WEAPONS = MELEE_WEAPONS + ["shortbow", "longbow", "shield", "arrow"]
 ENCHANTED_WEAPONS = {"longsword", "greataxe", "mace", "shortsword", "dagger", "shortbow", "longbow", "shield"}
 LONG_WEAPONS = {"longsword", "greataxe", "staff", "shillelagh"}
-TILES = "planks stone stone_high ledge stairs water tower rail".split()
+TILE_VARIANTS = ("planks", "stone", "stone_high")
+TILES = ("planks stone stone_high ledge stairs water tower rail".split()
+         + [f"{base}_{i}" for base in TILE_VARIANTS for i in (2, 3)])
+DECOR_SIZES = {
+    "torch": (16, 24), "crate": (16, 16), "barrel": (16, 16),
+    "chest": (24, 16), "chest_open": (24, 16), "rope": (16, 16),
+    "anchor": (24, 24), "column": (16, 32), "banner": (16, 32),
+    "mirror": (16, 24), "gate": (32, 32), "gate_open": (32, 32),
+    "boat": (32, 24), "rock": (16, 16), "lantern": (16, 16),
+}
 BASIC = dict(idle=4, walk=6, guard=3, hit=2, fall=5, roll=5)
 SWORD = dict(left=7, right=7, over=7, thrust=6)
 MONSTER_MOVES = {
@@ -93,6 +102,9 @@ def spec(relative):
             return SpriteSpec((16, 16))
     if folder == "tiles" and name in TILES:
         return SpriteSpec((16, 16), count=2 if name == "water" else 1, tile=True)
+    if folder == "decor" and name in DECOR_SIZES:
+        return SpriteSpec(DECOR_SIZES[name], count=4 if name == "torch" else 1,
+                          animated=name == "torch")
     if folder == "swings":
         effects = {
             **{weapon: ("left", "over", "thrust") for weapon in MELEE_WEAPONS},
@@ -306,7 +318,7 @@ def write_ready(relative, frames, metadata=None):
 def alignment(name, settings):
     if settings.grounded:
         return "feet"
-    if Path(name).stem.removesuffix("_1") in ("shortbow", "longbow", "shield"):
+    if Path(name).parent.name == "decor" or Path(name).stem.removesuffix("_1") in ("shortbow", "longbow", "shield"):
         return "center"
     return "left"
 
@@ -412,6 +424,12 @@ def enchant(args):
             pixel = (right - 2, top + step) if standing else (left + step, (top + bottom) // 2)
             if frame.getpixel(pixel)[3] and frame.getpixel(pixel)[:3] != (20, 18, 28):
                 result.putpixel(pixel, rune)
+        if Path(destination).stem in ("shortsword_1", "dagger_1"):
+            x = left + (right - left) // 2 + variant
+            y = (top + bottom) // 2
+            for point, color in (((x, y), ice), ((x-1, y+1), rune), ((x+1, y+1), rune)):
+                if frame.getpixel(point)[3] and frame.getpixel(point)[:3] != (20, 18, 28):
+                    result.putpixel(point, color)
         candidates.append(result)
         result.save(ROOT / "art_raw" / "concepts" / f"{Path(destination).stem}_study_{variant+1}.png")
     write_ready(destination, [candidates[args.variant - 1]])
@@ -523,7 +541,7 @@ def arc_pixels(canvas, angles, radius, thickness, tones, phase, weapon, offset=(
             if start > angle or angle > end:
                 continue
             progress = (angle - start) / (end - start)
-            taper = math.sin(math.pi * progress)**0.7
+            taper = math.sin(math.pi * progress)**(0.32 if weapon == "mace" else 0.7)
             grit = (x * 7 + y * 11) % 13
             if phase > 2 and grit < (phase - 2) * 3:
                 continue
@@ -556,6 +574,12 @@ def sweep_effect(weapon, move, phase, size):
                         fill="#" + tones[0])
             pen.line((base, center, tip, center), fill="#" + tones[1])
             pen.line((tip - 2, center, tip, center), fill="#" + tones[2])
+            if weapon == "scimitar" and phase >= 1:
+                pen.line((base + 2, center + 3, tip - 1, center - 3), fill="#" + tones[1])
+            elif weapon == "mace":
+                for offset in (-3, 3):
+                    pen.ellipse((tip - 5, center + offset - 1, tip - 2, center + offset + 1),
+                                fill="#" + tones[0])
         else:
             for i in range(4 - phase + 1):
                 canvas.putpixel((center + radius - (i * 3), center + (i % 3) - 1),
@@ -567,8 +591,9 @@ def sweep_effect(weapon, move, phase, size):
         start, end = midpoint + (start - midpoint) * 0.55, midpoint + (end - midpoint) * 0.55
     arc_pixels(canvas, (start, end), radius, width, tones, phase, weapon)
     if weapon == "scimitar":
-        arc_pixels(canvas, (start - 16, end - 13), radius - 6, width * 0.7, tones,
-                   phase, weapon, (1, 1))
+        cross = (5, -2) if move == "over" else (3, 5)
+        arc_pixels(canvas, (start - 16, end + 8), radius - 5, width * 0.7, tones,
+                   phase, weapon, cross)
     if weapon in ("staff", "shillelagh"):
         arc_pixels(canvas, (start + 119, min(179, end + 119)), radius - 7, width,
                    tones, phase, weapon, (-1, -1))
@@ -594,6 +619,10 @@ def contact_effect(subject, move, phase):
         if phase < 3:
             pen.line([(middle+2, middle-high), (x, middle), (middle+2, middle+high)], fill=color)
         pen.point((x + 3 * (phase + 1), middle), fill=color)
+        if subject == "longbow" and phase in (1, 2, 3):
+            pen.line([(middle+4, middle-high+2), (x+3, middle), (middle+4, middle+high-2)],
+                     fill="#50a0e6")
+            pen.point((x + 7, middle - 2), fill="#aadceb")
     else:
         radii = {"punch": (3, 4), "palm": (4, 7), "kick": (7, 5)}
         rx, ry = radii[move]
@@ -632,6 +661,102 @@ def save_effect(name, frames):
         "frame": [width, height], "ms": [10, 20, 90, 40, 20], "hit": 2,
         "hand": [[width // 2, height // 2] for _ in frames],
     })
+
+
+def floor_tile(name, variant):
+    """A periodically aligned 16px tile, with details confined off its uniform edges."""
+    width = height = 16
+    base = name[:-2] if name.endswith(("_2", "_3")) else name
+    if base == "water":
+        water = Image.new("RGBA", (width, height), "#16324f")
+        pen = ImageDraw.Draw(water)
+        for x, y, length in ((1, 2, 4), (11, 4, 3), (6, 8, 4), (3, 13, 4), (13, 11, 2)):
+            phase = variant % 2
+            for step in range(length):
+                pen.point(((x + step + 2 * phase) % width, y), fill="#2c5f8a")
+        return water
+
+    if base == "rail":
+        rail = Image.new("RGBA", (width, height))
+        pen = ImageDraw.Draw(rail)
+        pen.rectangle((0, 4, 15, 7), fill="#14121c")
+        pen.line((0, 5, 15, 5), fill="#855c38")
+        pen.rectangle((3, 2, 5, 13), fill="#14121c")
+        pen.line((4, 3, 4, 12), fill="#b98a54" if variant % 2 else "#855c38")
+        pen.rectangle((10, 5, 12, 11), fill="#4a2c22")
+        return rail
+
+    tile = Image.new("RGBA", (width, height), "#3a3a4a")
+    pen = ImageDraw.Draw(tile)
+    if base == "planks":
+        pen.rectangle((0, 0, 15, 15), fill="#4a2c22")
+        for y in (1, 9):
+            pen.line((0, y, 15, y), fill="#26242e")
+            for x in range(16):
+                pen.point((x, y + 1), fill="#855c38" if y == 1 else "#5b6070")
+            joint = 4 if y == 1 else 11
+            pen.line((joint, y + 2, joint, y + 6), fill="#26242e")
+            pen.point((joint - 1, y + 5), fill="#855c38")
+            pen.point((joint + 1, y + 5), fill="#855c38")
+        x = 2 + (variant * 3) % 7
+        pen.line((x, 5, min(x + 4, 13), 5), fill="#855c38")
+        pen.line((max(2, 13 - x), 13, 13 - x + 3, 13), fill="#26242e")
+    elif base in ("stone", "stone_high", "tower"):
+        for row in (0, 8):
+            pen.line((0, row, 15, row), fill="#26242e")
+            pen.line((0, row + 1, 15, row + 1), fill="#5b6070")
+            x = 5 if row == 0 else 12
+            pen.line((x, row + 1, x, row + 7), fill="#26242e")
+            pen.line((x + 1, row + 2, x + 1, row + 6), fill="#5b6070")
+        if base != "stone":
+            pen.line((1, 2, 4, 2), fill="#5b6070")
+            pen.line((6, 10, 10, 10), fill="#5b6070")
+        if base == "tower":
+            pen.line((2, 5, 2, 7), fill="#5b6070")
+            pen.line((14, 10, 14, 13), fill="#26242e")
+        if variant % 3 == 0:
+            pen.point([(2, 5), (9, 11), (8, 11)], fill="#5b6070")
+        elif variant % 3 == 1:
+            pen.line([(8, 3), (10, 4), (10, 6), (12, 6)], fill="#26242e")
+            pen.point((11, 5), fill="#5b6070")
+        else:
+            pen.point([(2, 4), (3, 5), (13, 13), (14, 13), (14, 14)], fill="#2f5d3a")
+            pen.point((8, 11), fill="#8a8f9c")
+    elif base == "ledge":
+        pen.rectangle((0, 0, 15, 4), fill="#5b6070")
+        pen.line((0, 1, 15, 1), fill="#8a8f9c")
+        pen.line((0, 5, 15, 5), fill="#26242e")
+        pen.rectangle((0, 10, 15, 15), fill="#26242e")
+        pen.line((6, 7, 6, 14), fill="#14121c")
+        pen.line((12, 6, 12, 9), fill="#26242e")
+        pen.point((3 if variant else 12, 3), fill="#3a3a4a")
+    elif base == "stairs":
+        for y in (0, 5, 10, 15):
+            pen.line((0, y, 15, y), fill="#26242e")
+            if y + 1 < height:
+                pen.line((0, y + 1, 15, y + 1), fill="#8a8f9c" if y == 0 else "#5b6070")
+        pen.point((6 if variant else 11, 7), fill="#26242e")
+    return tile
+
+
+def tileset(_args):
+    for name in TILES:
+        variant = int(name[-1])-1 if name.endswith(("_2", "_3")) else 0
+        chosen = floor_tile(name, variant)
+        alternative = floor_tile(name, variant + 1)
+        concepts = ROOT / "art_raw" / "concepts"
+        chosen.save(concepts / f"{name}_tile_study_1.png")
+        alternative.save(concepts / f"{name}_tile_study_2.png")
+        write_ready(f"tiles/{name}.png", [chosen, alternative] if name == "water" else [chosen])
+
+    panel = Image.new("RGBA", (96 * 3, 96))
+    for panel_index, base in enumerate(TILE_VARIANTS):
+        tiles = [read_ready(f"tiles/{base}{suffix}.png")[0][0] for suffix in ("", "_2", "_3")]
+        for x in range(6):
+            for y in range(6):
+                variant = (x * 7 + y * 13 + (x*y) % 5) % 3
+                panel.alpha_composite(tiles[variant], (panel_index * 96 + x * 16, y * 16))
+    panel.resize((panel.width * 4, panel.height * 4), NEAREST).save(PREVIEW / "tile_field.png")
 
 
 def stone(size):
@@ -821,6 +946,7 @@ def main():
     preview.add_argument("effect")
     preview.add_argument("--angles", type=int, nargs="+", default=[-58, -126, -81, -37, 0, 47, 65])
     preview.set_defaults(action=show)
+    commands.add_parser("tileset", help="плитки и три поля 6×6").set_defaults(action=tileset)
     compare = commands.add_parser("lineup", help="ряд на камне, досках и в силуэте")
     compare.add_argument("name", type=lambda value: Path(value).stem)
     compare.add_argument("names", nargs="+")
