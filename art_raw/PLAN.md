@@ -41,6 +41,8 @@
     - [x] right (7), over (7), thrust (6).
     - [x] Показ полного набора.
   - [ ] Guard.
+    - [x] idle (4).
+    - [ ] walk (6), windup (4), left (7), right (7), leap (5), hit (2), fall (5).
   - [ ] Wizard.
   - [ ] Rogue.
   - [ ] Barbarian.
