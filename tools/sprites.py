@@ -498,6 +498,52 @@ def check_anchors(path):
             raise ValueError(f"{hero}: неверны две точки привязки стойки")
 
 
+def native_crown(standing, box, tilt=0):
+    crown = standing.crop(tuple(box))
+    if tilt:
+        crown = crown.rotate(tilt, resample=NEAREST, expand=True)
+    return crown.crop(crown.getbbox())
+
+
+def validate_crown(frame, crown, position):
+    x, y = position
+    if not (1 <= x < frame.width-crown.width and 1 <= y < frame.height-crown.height):
+        raise ValueError("голова выходит за границу кадра")
+    pixels, fragment = frame.load(), crown.load()
+    for row in range(crown.height):
+        for col in range(crown.width):
+            wanted = fragment[col,row]
+            if wanted[3] and pixels[x+col,y+row] != wanted:
+                raise ValueError(f"головной убор отличается от родного размера у ({x+col}, {y+row})")
+
+
+def check_head_sizes():
+    """Compare the measured native head pieces, including rotated falls and rolls."""
+    manifest = ROOT / "art_raw" / "frames" / "head_sizes.json"
+    if not manifest.is_file():
+        return []
+    data = json.loads(manifest.read_text())
+    errors = []
+    for hero, profile in data.items():
+        standing, _ = read_ready(f"heroes/{hero}.png")
+        for move, samples in profile["motions"].items():
+            relative = f"heroes/{hero}_{move}.png"
+            frames, _ = read_ready(relative)
+            if len(samples) != len(frames):
+                errors.append(f"{relative}: замеры головы не покрывают все кадры")
+                continue
+            for i, (frame, sample) in enumerate(zip(frames,samples)):
+                if sample is None:
+                    continue
+                try:
+                    x, y, degrees = sample
+                    crown = native_crown(standing[0],profile["crop"],degrees)
+                    validate_crown(frame,crown,(x,y))
+                except (TypeError, ValueError) as error:
+                    errors.append(f"{relative}, кадр {i}: {error}")
+    return errors
+
+
 def check(_args):
     errors = []
     images = sorted(READY.rglob("*.png"))
@@ -517,6 +563,11 @@ def check(_args):
             errors.append(f"{path.relative_to(READY)}: JSON без PNG")
     if not images:
         errors.append("в art_ready нет PNG")
+    if not errors:
+        try:
+            errors.extend(check_head_sizes())
+        except (KeyError, OSError, ValueError, TypeError) as error:
+            errors.append(f"замеры головы: {error}")
     if errors:
         raise ValueError("\n".join(errors))
     print(f"check: {len(images)} файлов без ошибок")
