@@ -41,8 +41,10 @@
 | 3, остальное | E12 | `arrange` | 7 | |
 | 3 | E13 | `voice` | 5 | слова проверяй через готовый `voice/` |
 | потом | E14 | `fate` | 4 | только когда Claude сделал П11.1 |
-| любая | A1 | спрайты | | `tools/sprites.py`, `game/assets/sprites/`, `art_raw/`, см. `ART.md` |
+| любая | A1 | спрайты | | ветка `gpt/a1-sprites`: `tools/sprites.py`, `art_raw/`, `art_ready/`; форматы в `ART.md` |
 | любая | A2 | рамки панелей | | `game/assets/ui/<движок>.png`, см. `ART.md` |
+
+Готовые картинки клади в `art_ready/` ветки `gpt/a1-sprites`. В `game/assets/sprites/` не клади: в игру их переносит Claude через `tools/art.sh`.
 
 Отсылки: бери приём, а не чужое. Никаких чужих персонажей, картинок, музыки, названий и цитат.
 

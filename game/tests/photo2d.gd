@@ -85,17 +85,17 @@ func _scene_yard() -> void:
 	for kind: String in C.HEROES:
 		if kind != "fighter":
 			server.sim.add_hero(number, kind, "")
-			_put(number, Vector3(-9.5 + (number - 20) % 6 * 2.2, 0, 0.5 + (number - 20) / 6 * 3.4), Vector3(9, 0, 1))
+			_put(number, Vector3(-9.0 + (number - 20) % 6 * 2.4, 0, -5.8 + (number - 20) / 6 * 2.8), Vector3(9, 0, 1))
 			number += 1
-	server.sim._spawn_monster(101, "lookout", Vector3(6.5, 0, 4), Vector3.ZERO)
-	server.sim._spawn_monster(102, "keeper", Vector3(6.5, 0, 0.5), Vector3.ZERO)
+	server.sim._spawn_monster(101, "lookout", Vector3(6.5, 0, -5.2), Vector3.ZERO)
+	server.sim._spawn_monster(102, "keeper", Vector3(6.5, 0, -1.2), Vector3.ZERO)
 	server.sim.brains.clear()
-	_put(main.client.seat, Vector3(-1.5, 0, -2.4), Vector3(9, 0, -2.4))
-	_put(FOE, Vector3(2.8, 0, -2.4), Vector3(-9, 0, -2.4))
+	_put(main.client.seat, Vector3(0.6, 0, -0.2), Vector3(9, 0, -0.2))
+	_put(FOE, Vector3(3.4, 0, -0.2), Vector3(-9, 0, -0.2))
 	for id: int in [101, 102]:
 		server.sim.actors[id].face_towards(Vector3(-9, 0, 2))
 	await _wait(1.0)
-	await _point(Vector2(2.5, 0))
+	await _point(Vector2(2.5, -0.5))
 	await _wait(0.6)
 	await _snap("yard")
 
@@ -118,7 +118,7 @@ func _scene_blow() -> void:
 		await process_frame
 
 
-## The nine kinds of people side by side, in three classes.
+## The nine kinds of people side by side, in four classes.
 func _scene_kin() -> void:
 	await _yard("fighter")
 	_put(FOE, Vector3(20, 0, -12), Vector3.ZERO)
@@ -127,12 +127,12 @@ func _scene_kin() -> void:
 		var column := 0
 		for blood: String in ["", "elf:wood", "dwarf", "gnome:forest", "goliath:hill", "halfling", "orc", "tiefling:infernal", "dragonborn:red"]:
 			server.sim.add_hero(number, kind, "", "", blood)
-			_put(number, Vector3(-10.5 + column * 1.9, 0, -2.5 + (number - 20) / 9 * 2.6), Vector3(20, 0, 0))
+			_put(number, Vector3(-10.5 + column * 1.9, 0, [-7.0, -4.6, -2.2, 3.6][(number - 20) / 9]), Vector3(20, 0, 0)) # the crates are between
 			column += 1
 			number += 1
-	_put(main.client.seat, Vector3(-3, 0, 8), Vector3(20, 0, 8))
+	_put(main.client.seat, Vector3(8.5, 0, -1.4), Vector3(-9, 0, -1.4))
 	await _wait(1.0)
-	await _point(Vector2(0.5, -4.5))
+	await _point(Vector2(-8, 0))
 	await _wait(0.6)
 	await _snap("kin")
 

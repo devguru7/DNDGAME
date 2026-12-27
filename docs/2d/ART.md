@@ -1,6 +1,7 @@
 # Картинки: договор между игрой и художником
 
 Картинки делает владелец в ChatGPT. Игра работает и без них: нет файла, рисуется заглушка.
+Готовое ChatGPT кладёт в `art_ready/` ветки `gpt/a1-sprites`; в игру (`game/assets/sprites/`) его переносит Claude командой `tools/art.sh`.
 К такому виду стремиться: `pixel-mock.png`.
 
 ## Размеры и вид
@@ -26,17 +27,50 @@
 | `heroes/` | `fighter wizard rogue priest barbarian bard druid monk paladin ranger sorcerer warlock` | 64×32 (два кадра в ряд) |
 | `monsters/` | `guard lookout` | 64×32 |
 | `monsters/` | `keeper` | 128×64 |
-| `weapons/` | `longsword greataxe handaxe shortsword scimitar mace staff shillelagh dagger shortbow longbow` | 16×16 |
+| `weapons/` | `longsword greataxe handaxe shortsword scimitar mace staff shillelagh dagger shortbow longbow` | 16×16, 24×16 или 16×24 |
 | `tiles/` | `planks stone stone_high ledge stairs water tower rail` | 16×16, `water` 32×16 |
 
-Позже, тем же порядком: головы девяти видов (`human elf dwarf gnome goliath halfling orc tiefling
-dragonborn`), спутники и облики (`hound familiar steed zombie skeleton wolf bear cat`), значки.
+Позже, тем же порядком: спутники и облики (`hound familiar steed zombie skeleton wolf bear cat`), значки.
+
+## Ленты движений
+
+Кадры одного размера в ряд, рядом файл с тем же именем и `.json`:
+
+| Поле | Что значит |
+| --- | --- |
+| `frame` | размер кадра: `[48, 48]` |
+| `ms` | сколько миллисекунд держится каждый кадр |
+| `hit` | номер кадра удара, с нуля: в него игра ставит вспышку, стоп-кадр и число |
+| `hand` | точка хвата оружия в каждом кадре |
+| `head` | центр головы в каждом кадре или `null`, если голова скрыта или повёрнута |
+
+- **Тело:** `heroes/<класс>_<движение>.png`, `monsters/<враг>_<движение>.png`. Кадр 48×48, у `keeper` 96×96; опора внизу посередине, смотрит
+  вправо. Движения: `idle walk guard hit fall roll left right over thrust punch palm kick cast shoot windup leap harpoon wave`.
+  `windup` тянется на весь замах, последние два кадра идут по кругу. Тело рисуется без оружия: игра кладёт его в точку `hand`.
+- **След:** `swings/<оружие>_<left|over|thrust>.png`, 64×64, у `keeper` 96×96. Центр кадра — середина кадра тела; удар вправо, игра крутит
+  след за курсором, `right` — отражённый `left`. Ещё `fist_punch fist_palm fist_kick shortbow_shot longbow_shot keeper_anchor_left`.
+- Нет ленты — игра показывает стойку. Нет одной стороны удара — берёт другую. Угол оружия в json не записан, он в `view2d/motion2d.gd`.
+
+## Плитки и предметы
+
+- У плитки могут быть варианты `_2` и `_3`: игра кладёт их вперемешку, основную чаще. Края всех вариантов должны сходиться.
+- `water` — 32×16: два кадра 16×16. `stairs` рисуется с подъёмом вверх, игра поворачивает её на восток. `ledge` — бок пола над водой,
+  верхние 6 строк (кромка) не видны. Галерею игра светлит сама. `rail` пока не используется: перила тоньше и круглые.
+- `decor/`: предмет стоит нижним краем рисунка на своём месте, поля вокруг не важны. `torch` — лента с json, остальные — одна картинка:
+  `crate barrel rope column banner mirror gate gate_open boat rock lantern`. `chest chest_open anchor` ждут П9.2.
+
+## Расы
+
+- `heads/<класс>_<раса>.png`, 24×24. Точка (12, 12) ложится на `head` кадра; для стоек точки в `heads/anchors.json`: по две на класс.
+  Расы: `elf dwarf gnome goliath halfling orc tiefling dragonborn`. Человеку голова не нужна, она часть стойки.
+- `<файл>_skin.png` — маска открытой кожи, размером с картинку: тень `#5b6070`, полутон `#8a8f9c`, свет `#c3c7cf`, остальное прозрачно.
+  Игра красит её голиафу, орку, тифлингу и драконорождённому (`SKINS` в `view2d/art2d.gd`); у остальных кожа как нарисована.
 
 ## Скрипт `tools/sprites.py` (делает ChatGPT, пакет A1)
 
 Берёт большую картинку из `art_raw/`, убирает фон, обрезает по краям, уменьшает до нужного размера
 (цвет клетки по большинству пикселей, а не усреднением), приводит к палитре, делает прозрачность
-строгой (0 или 255) и кладёт в `game/assets/sprites/`. Показывает увеличенный результат для проверки.
+строгой (0 или 255) и кладёт в `art_ready/`. Показывает увеличенный результат для проверки.
 
 ## Рамки панелей (пакет A2)
 
@@ -81,8 +115,7 @@ dragonborn`), спутники и облики (`hound familiar steed zombie ske
 
 ## Как отдать картинки Claude
 
-Приложи файлы к сообщению и напиши: «Положи в `art_raw/`, прогони `tools/sprites.py`, покажи, как
-вышло». Не получается приложить — загрузи их в папку `art_raw/` на GitHub (кнопка «Add file»).
+Напиши: «Появились новые картинки». Claude запустит `tools/art.sh`: он берёт `art_ready/` из `origin/gpt/a1-sprites`, саму ветку не трогает.
 
 ## Что Claude рисует кодом (картинки не нужны)
 

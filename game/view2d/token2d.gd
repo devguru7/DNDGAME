@@ -266,16 +266,11 @@ func _draw_gaze() -> void:
 
 
 func _draw_shape() -> void:
-	if art != null and not motion.strip.is_empty():
-		var strip := motion.strip
-		var one: Vector2 = strip["frame"]
-		_shape.draw_set_transform(Vector2(0, _settled()), 0.0, Vector2(-1 if _left else 1, 1))
-		_shape.draw_texture_rect_region(strip["picture"], Rect2(Vector2(-one.x / 2, -one.y), one), Rect2(Vector2(one.x * motion.frame, 0), one), _tinted(Color.WHITE))
-		return
 	if art != null:
-		var frame := Vector2(art.get_width() / 2.0, art.get_height())
-		_shape.draw_set_transform(Vector2(0, frame.x / 2.0 - 4 if body.is_down() else 0.0), 0.0, Vector2(-1 if _left else 1, 1))
-		_shape.draw_texture_rect_region(art, Rect2(Vector2(-frame.x / 2, -frame.y), frame), Rect2(Vector2(frame.x * (int(_walked / STEP) % 2), 0), frame), _tinted(Color.WHITE))
+		var moves := not motion.strip.is_empty()
+		_shape.draw_set_transform(Vector2(0, _settled() if moves else art.get_width() / 4.0 - 4 if body.is_down() else 0.0), 0.0, Vector2(-1 if _left else 1, 1))
+		for layer in layers():
+			_shape.draw_texture_rect_region(layer[0], layer[1], layer[2], _tinted(Color.WHITE))
 		return
 	var r := _radius()
 	if is_foe() or body.own:
@@ -298,6 +293,29 @@ func _draw_shape() -> void:
 	if body.data["dead"]:
 		for way: float in [-1.0, 1.0]:
 			_shape.draw_line(MIDDLE + Vector2(-r, -r * way) * 0.8, MIDDLE + Vector2(r, r * way) * 0.8, INK, 2.0)
+
+
+## What the body is drawn of, one over the other, looking to the right: [a picture, where it goes from the feet, which part of it]. The frame itself, its skin
+## in the colour of its people, and the head of that people where the frame has one; the human one is in the frame.
+func layers() -> Array[Array]:
+	var strip := motion.strip
+	var moves := not strip.is_empty()
+	var sheet: Texture2D = strip["picture"] if moves else art
+	var one: Vector2 = strip["frame"] if moves else Vector2(art.get_width() / 2.0, art.get_height())
+	var number: int = motion.frame if moves else int(_walked / STEP) % 2
+	var place := Rect2(Vector2(-one.x / 2, -one.y), one)
+	var part := Rect2(Vector2(one.x * number, 0), one)
+	var out: Array[Array] = [[sheet, place, part]]
+	if is_foe() or body.kin == "":
+		return out
+	var skin := Art.skin(motion.folder + motion.deed if moves else "heroes/" + body.kind, body.kin)
+	if skin != null:
+		out.append([skin, place, part])
+	var head := Art.picture("heads/%s_%s" % [body.kind, body.kin])
+	var spots: Array = strip["head"] if moves else Art.anchors(body.kind)
+	if head != null and number < spots.size() and spots[number] != null:
+		out.append([head, Rect2(place.position + spots[number] - Art.HEAD, head.get_size()), Rect2(Vector2.ZERO, head.get_size())])
+	return out
 
 
 ## Round for the friends, square for the foes: the colour alone would not do.

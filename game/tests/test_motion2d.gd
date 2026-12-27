@@ -29,6 +29,7 @@ func run(tree: SceneTree) -> void:
 	await _of_the_body()
 	await _leap()
 	await _others()
+	await _peoples()
 	await _close()
 	t.root.size = size
 
@@ -338,5 +339,40 @@ func _others() -> void:
 		figure.cast()
 		await _frames(2)
 		t.check(motion.deed == "" and (figure.token.art != null) == (case[2] == ""), "and nothing else is lost")
+		sim.remove_hero(case[0])
+	t.groups_done += 1
+
+
+## The head of a people over the body, in every frame that has a place for it, wherever the body looks; nobody else has one.
+func _peoples() -> void:
+	var sim: Node = _server.sim
+	for case: Array in [[31, "fighter", "orc", 2], [32, "wizard", "tiefling:infernal", 3], [33, "monk", "dragonborn:red", 3], [34, "wizard", "elf:wood", 2], [35, "wizard", "human", 1], [36, "wizard", "", 1]]:
+		sim.add_hero(case[0], case[1], "Ася", "", case[2])
+		_put(case[0], HERE + Vector3(-3, 0, 1.4), HERE + Vector3(9, 0, 1.4))
+		await _until(func() -> bool: return _view.figures.has(case[0]) and _still(case[0]))
+		await _frames(2)
+		var token: Node2D = _view.figures[case[0]].token
+		var layers: Array = token.layers()
+		t.check(layers.size() == case[3], "%s, %s: %d pictures one over the other" % [case[1], case[2], layers.size()])
+		if case[2] in ["", "human"]:
+			sim.remove_hero(case[0])
+			continue
+		var kin: String = case[2].get_slice(":", 0)
+		var head: Array = layers[-1]
+		t.check(head[0] == Art.picture("heads/%s_%s" % [case[1], kin]) and head[1].size == Vector2(24, 24), "%s: the head of his people" % [case])
+		var middle: Vector2 = head[1].position + Art.HEAD
+		t.check(middle.y < -15 and middle.y > -32 and absf(middle.x) < 8, "%s: on his shoulders: %s" % [case, middle])
+		if case[1] == "fighter":
+			var motion := _motion(case[0])
+			var with := 0
+			for name: String in ["left", "fall"]:
+				motion._begin(name)
+				for frame in motion.strip["begins"].size() - 1:
+					motion.frame = frame
+					var spot: Variant = motion.strip["head"][frame]
+					var now: Array = token.layers()
+					with += int(now.size() == 2)
+					t.check(now.size() == (1 if spot == null else 2) and (spot == null or now[-1][1].position == spot - Vector2(24, 48) - Art.HEAD), "%s, frame %d: a head where there is a place for it" % [name, frame])
+			t.check(with == 8, "in %d frames" % with)
 		sim.remove_hero(case[0])
 	t.groups_done += 1

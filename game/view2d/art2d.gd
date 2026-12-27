@@ -5,11 +5,18 @@ extends RefCounted
 const FOLDER := "res://assets/sprites/"
 const GRIP := Vector2(2, 7) # the pixel of a weapon the hand is on; a bow is held by its wood instead, in the middle
 
+const MASK := [Color("5b6070"), Color("8a8f9c"), Color("c3c7cf")] # the three greys of a mask of the skin: shade, half light, light
+## What they become for a people whose skin is not that of the picture itself: the colours of its heads.
+const SKINS := {"goliath": [Color("5b6070"), Color("8a8f9c"), Color("c3c7cf")], "orc": [Color("1e3f27"), Color("2f5d3a"), Color("5a8a5e")],
+	"tiefling": [Color("4a1420"), Color("7a1f2b"), Color("c4463e")], "dragonborn": [Color("855c38"), Color("b98a54"), Color("e8c08a")]}
+const HEAD := Vector2(12, 12) # the pixel of a head that comes to the place the frame has for it
+
 static var off := false # as if there were no files at all: the tests go through both
 
 static var _found: Dictionary = {} # "heroes/fighter" -> its picture or null
 static var _grips: Dictionary = {} # a picture of a weapon -> its pixel
 static var _used: Dictionary = {} # a picture -> the part of it that is drawn
+static var _skins: Dictionary = {} # [name, a key of SKINS] -> what is laid over the picture
 static var _strips: Dictionary = {} # "heroes/fighter_left" -> see strip()
 
 
@@ -75,6 +82,30 @@ static func _image(sheet: Texture2D) -> Image:
 		image.decompress()
 	image.convert(Image.FORMAT_RGBA8)
 	return image
+
+
+## What is laid over a picture where skin is seen, in the colours of this people; null when nothing is to be changed.
+static func skin(name: String, kin: String) -> Texture2D:
+	var mask := picture(name + "_skin")
+	if mask == null or not SKINS.has(kin):
+		return null
+	var key := [name, kin]
+	if not _skins.has(key):
+		var image := _image(mask)
+		for x in image.get_width():
+			for y in image.get_height():
+				var tone := MASK.find(Color(image.get_pixel(x, y).to_html(false)))
+				image.set_pixel(x, y, SKINS[kin][tone] if image.get_pixel(x, y).a > 0.0 and tone >= 0 else Color.TRANSPARENT)
+		_skins[key] = ImageTexture.create_from_image(image)
+	return _skins[key]
+
+
+## Where the head is in the two frames of the standing picture of this class.
+static func anchors(kind: String) -> Array:
+	var path := FOLDER + "heads/anchors.json"
+	if off or not ResourceLoader.exists(path):
+		return []
+	return (load(path) as JSON).data["heroes"].get(kind, []).map(func(spot: Array) -> Vector2: return Vector2(spot[0], spot[1]))
 
 
 ## The variants of a tile, as pixels: "stone", "stone_2", "stone_3". [] when there is no such tile.
