@@ -115,6 +115,12 @@ def spec(relative):
             return SpriteSpec((16, 16))
     if folder == "tiles" and name in TILES + ARCHITECTURE_TILES:
         return SpriteSpec((16, 16), count=2 if name == "water" else 1, tile=True)
+    if folder == "npc":
+        if name == "mechanic":
+            return SpriteSpec((32, 32), count=2, grounded=True)
+        civilian = {"idle": 4, "walk": 6, "hit": 2, "fall": 5}
+        if subject == "mechanic" and move in civilian:
+            return SpriteSpec((48, 48), civilian[move], animated=True, grounded=move != "fall")
     if folder == "decor" and name in DECOR_SIZES:
         return SpriteSpec(DECOR_SIZES[name], count=4 if name == "torch" else 1,
                           animated=name == "torch")

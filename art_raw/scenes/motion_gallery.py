@@ -34,7 +34,7 @@ def gallery(folder, name, moves):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("folder", choices=("heroes", "monsters"))
+    parser.add_argument("folder", choices=("heroes", "monsters", "npc"))
     parser.add_argument("name")
     parser.add_argument("moves", nargs="+")
     args = parser.parse_args()
