@@ -11,8 +11,8 @@
 - [ ] Этап 2. Стойки.
   - [x] Rogue.
   - [x] Barbarian.
-  - [ ] Priest.
-  - [ ] Ranger.
+  - [x] Priest.
+  - [x] Ranger.
   - [ ] Paladin.
   - [ ] Monk.
   - [ ] Warlock.
@@ -61,4 +61,4 @@
 
 ## Продолжить
 
-Этап 2: Priest.
+Этап 2: Paladin.
