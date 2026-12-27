@@ -618,7 +618,7 @@ TRAIL_COLORS = {
     "staff": (4.6, "855c38", "b98a54", "f0ece0"),
     "shillelagh": (5.4, "2f5d3a", "5ac878", "f0ece0"),
     "dagger": (2.0, "5a2f7a", "8a8f9c", "f0ece0"),
-    "pact": (6.2, "3a3a4a", "5a2f7a", "d278dc"),
+    "pact": (4.8, "3a3a4a", "5a2f7a", "d278dc"),
     "keeper_anchor": (11.0, "4a2c22", "855c38", "e8823a"),
 }
 LEFT_SWEEP = [(-61, -32), (-67, 4), (-55, 57), (-10, 64), (22, 67)]
@@ -649,7 +649,8 @@ def arc_pixels(canvas, angles, radius, thickness, tones, phase, weapon, offset=(
             if weapon == "greataxe" and grit < 4:
                 edge -= 1
             if weapon == "pact":
-                edge += 1.4 * math.sin(angle / 4.1)
+                # Narrow flame tongues grow out of the rim and travel along it.
+                edge += 2.0 * max(0, math.sin((angle - 8 * phase) / 4.8))**2
             distance = edge - math.hypot(dx, dy)
             if 0 <= distance <= thickness * taper:
                 tone = 2 if distance < 1.1 else 1 if distance < 2.8 else 0
@@ -668,12 +669,18 @@ def sweep_effect(weapon, move, phase, size):
         if phase < 3:
             tip = center + (12, 19, 24)[phase]
             base = center + (4, 6, 10)[phase]
-            reach = max(1, round(width / 2))
+            reach = max(2 if phase == 2 else 1, round(width / 2))
             pen = ImageDraw.Draw(canvas)
-            pen.polygon([(base, center - reach), (tip, center), (base + 2, center + reach)],
+            pen.polygon([(base,center), (tip-7,center-1), (tip-4,center-reach),
+                         (tip-2,center-reach), (tip,center-1), (tip,center+1),
+                         (tip-2,center+reach), (tip-4,center+reach), (tip-7,center+1)],
                         fill="#" + tones[0])
-            pen.line((base, center, tip, center), fill="#" + tones[1])
-            pen.line((tip - 2, center, tip, center), fill="#" + tones[2])
+            pen.polygon([(base+3,center),(tip-3,center-1),(tip,center),
+                         (tip-3,center+1)],fill="#" + tones[1])
+            pen.line((tip-2,center,tip,center),fill="#" + tones[2])
+            if phase == 2:
+                pen.point([(tip+2,center-2),(tip+3,center-3),(tip+2,center+2)],
+                          fill="#" + tones[2])
             if weapon == "scimitar" and phase >= 1:
                 pen.line((base + 2, center + 3, tip - 1, center - 3), fill="#" + tones[1])
             elif weapon == "mace":
@@ -731,9 +738,14 @@ def contact_effect(subject, move, phase):
         x = middle + (10, 13, 17, 18, 19)[phase]
         rx += max(0, phase - 1)
         tone = ("#855c38", "#b98a54", "#f0ece0", "#c3c7cf", "#855c38")[phase]
-        if phase < 4:
-            pen.arc((x-rx, middle-ry, x+rx, middle+ry), -145, 130, fill=tone,
-                    width=2 if phase == 2 else 1)
+        if phase < 3:
+            pen.ellipse((x-rx,middle-ry,x+rx,middle+ry),outline=tone,
+                        width=3 if phase == 2 else 1)
+            if phase == 2:
+                pen.arc((x-rx-1,middle-ry-1,x+rx+1,middle+ry+1),-80,40,
+                        fill="#e8c08a",width=1)
+        elif phase == 3:
+            pen.arc((x-rx,middle-ry,x+rx,middle+ry),-140,120,fill=tone,width=2)
         if phase >= 2:
             pen.point([(x + rx + 1, middle - 3), (x + 1, middle + ry + 2)], fill=tone)
     return canvas
