@@ -90,20 +90,24 @@ def race_head(class_name, race, base, eyes):
     if race == "elf":
         face.polygon([(x-1,brow),(x+2,brow),(x+2,y+2),(x,y+3),(x-1,y+2)],
                      fill="#e8c08a",outline=INK)
-        face.polygon([(x-9,y-1),(x-6,y),(x-4,y+2),(x-6,y+3)],
+        face.polygon([(x-11,y-4),(x-7,y-2),(x-4,y+2),(x-6,y+3)],
                      fill="#e8c08a",outline=INK)
-        face.line((x-8,y,x-5,y+2),fill="#f4d7b0")
+        face.line((x-10,y-3,x-5,y+2),fill="#f4d7b0")
         face.point((x+1,y+1),fill="#f4d7b0")
     elif race == "dwarf":
         face.polygon([(x-3,y+2),(x+2,y+1),(x+3,y+4),(x+1,y+7),
                       (x-1,y+4),(x-3,y+7),(x-4,y+4)],fill="#855c38",outline=INK)
         face.line([(x-3,y+3),(x-2,y+4),(x-3,y+5)],fill="#e8c08a")
         face.line([(x+1,y+3),(x,y+4),(x+1,y+5)],fill="#b98a54")
+        if class_name in ("barbarian", "bard"):
+            face.point((x-3,y+6),fill="#f4d7b0")
+            face.point((x+1,y+6),fill="#f4d7b0")
         face.line((x,y+1,x+2,y+1),fill="#e8c08a")
     elif race == "gnome":
         face.polygon([(x,brow),(x+3,y),(x+3,y+2),(x+1,y+3),(x-1,y+2)],
                      fill="#e8c08a",outline=INK)
         face.point((x+2,y+1),fill="#f4d7b0")
+        face.line([(x-8,y-4),(x-7,y-6),(x-6,y-4)],fill="#b98a54")
     elif race == "goliath":
         face.polygon([(x-3,brow),(x+1,brow),(x+3,y+1),(x+3,y+4),
                       (x,y+5),(x-3,y+4)],fill="#8a8f9c",outline=INK)
@@ -113,6 +117,8 @@ def race_head(class_name, race, base, eyes):
         face.ellipse((x-3,brow,x+3,y+5),fill="#e8c08a",outline=INK)
         face.point((x+1,y+3),fill="#c4463e")
         face.point((x,y+1),fill="#f4d7b0")
+        face.arc((x-7,y-3,x-2,y+2),-160,100,fill="#855c38",width=2)
+        face.point((x-5,y-2),fill="#b98a54")
     elif race == "orc":
         face.polygon([(x-3,brow),(x+1,brow),(x+3,y+2),(x+3,y+4),
                       (x+1,y+5),(x-3,y+4)],fill="#2f5d3a",outline=INK)
