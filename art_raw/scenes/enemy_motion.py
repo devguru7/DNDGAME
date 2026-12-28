@@ -8,7 +8,8 @@ import sys
 from PIL import Image, ImageDraw
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
-from tools.sprites import EMPTY, MONSTER_MOVES, NEAREST, PREVIEW, ROOT, load_image, read_ready, show, spec, write_ready
+from tools.sprites import (EMPTY, MONSTER_MOVES, NEAREST, PREVIEW, ROOT, gif_durations,
+                           load_image, read_ready, show, spec, stone, write_ready)
 from fighter_motion import clamp_hand, in_canvas
 from guard_motion import raised_hand, shift_upper
 from hero_motion import extract
@@ -104,6 +105,31 @@ def make_anchor():
     write_ready("weapons/keeper_anchor.png",[drafts[1]])
 
 
+def harpoon_preview():
+    frames,meta = read_ready("monsters/keeper_harpoon.png")
+    anchor = read_ready("weapons/keeper_anchor.png")[0][0]
+    sequence = []
+    for i,(frame,(x,y)) in enumerate(zip(frames,meta["hand"])):
+        scene = stone((166,104))
+        origin = (5,2)
+        scene.alpha_composite(frame,origin)
+        x,y = x+origin[0],y+origin[1]
+        if i >= meta["hit"]:
+            tip = x+(14,35,52)[i-meta["hit"]]
+            pen = ImageDraw.Draw(scene)
+            pen.line((x,y,tip,y),fill="#14121c",width=3)
+            for link in range(x+1,tip,4):
+                pen.line((link,y,link+2,y),fill="#8a8f9c")
+                pen.point((link+1,y+1),fill="#855c38")
+            scene.alpha_composite(anchor,(tip-2,y-7))
+        sequence.append(scene)
+    for rate,factor,name in ((1,1,"size"),(4,4,"slow")):
+        show = [frame.resize((frame.width*factor,frame.height*factor),NEAREST) for frame in sequence]
+        show[0].save(PREVIEW/f"keeper_harpoon_{name}.gif",save_all=True,
+                     append_images=show[1:],loop=0,disposal=2,
+                     duration=gif_durations(meta["ms"],rate))
+
+
 def previews(actor):
     gallery("monsters",actor,MONSTER_MOVES[actor])
     if actor == "keeper":
@@ -111,9 +137,10 @@ def previews(actor):
             show(argparse.Namespace(body=f"monsters/keeper_{move}.png",
                  weapon="weapons/keeper_anchor.png",effect="swings/keeper_anchor_left.png",
                  reverse_sweep=move=="right",angles=ANGLES[move]))
+        harpoon_preview()
         (PREVIEW/"keeper_motions.md").write_text(
             "# Хранитель\n\n[Кадры](keeper_motions.png) · [Якорь, обычная скорость](keeper_left_size.gif) · "
-            "[Гарпун](keeper_harpoon_body.gif) · [Волна](keeper_wave_body.gif)\n\n"
+            "[Запуск гарпуна и цепь](keeper_harpoon_size.gif) · [Волна](keeper_wave_body.gif)\n\n"
             "Оранжевая линза сохраняет форму. Удар якорем тяжёлый, звенья цепи видны на дуге, "
             "гарпун идёт по прямой, а для волны обе руки опускаются к полу.\n",
             encoding="utf-8")

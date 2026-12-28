@@ -1,5 +1,5 @@
 # Хранитель
 
-[Кадры](keeper_motions.png) · [Якорь, обычная скорость](keeper_left_size.gif) · [Гарпун](keeper_harpoon_body.gif) · [Волна](keeper_wave_body.gif)
+[Кадры](keeper_motions.png) · [Якорь, обычная скорость](keeper_left_size.gif) · [Запуск гарпуна и цепь](keeper_harpoon_size.gif) · [Волна](keeper_wave_body.gif)
 
 Оранжевая линза сохраняет форму. Удар якорем тяжёлый, звенья цепи видны на дуге, гарпун идёт по прямой, а для волны обе руки опускаются к полу.
