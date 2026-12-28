@@ -414,9 +414,46 @@ def ground():
         floor_comparison(name,variants,intervals)
 
 
+WORLD = {
+    "world_a": ("summon","teleport","death"),
+    "world_b": ("dust","step","sea_foam"),
+}
+
+
+def world(group):
+    names=WORLD[group]
+    atlas=Image.open(SOURCES/f"{group}.png")
+    for row,name in enumerate(names):
+        side=48 if group=="world_a" else 32
+        keys=[cel(atlas,3,3,row*3+i,5,key="green",keep_green=name=="sea_foam")
+              for i in range(3)]
+        if side==48:
+            recipe=((0,21),(0,30),(1,44),(1,42),(2,39),(2,40),(2,41),(2,40))
+            times=[37,45,60,64,66,74,82,96]
+        else:
+            recipe=((0,16),(0,23),(1,29),(2,28),(2,27),(2,26))
+            times=[40,48,60,64,68,76]
+        frames=[]
+        for step,(phase,reach) in enumerate(recipe):
+            art=keys[phase].crop(keys[phase].getbbox())
+            w=round(reach*art.width/max(art.size))
+            h=round(reach*art.height/max(art.size))
+            offset=(0, min((side-h-2)//2, 7 if side==32 else (3 if name!="death" else 5)))
+            frame=compose(art,(side,side),(w,h),offset,trim=False,alpha_cut=88)
+            if name!="step" and step==len(recipe)-1:
+                alpha=frame.getchannel("A").load()
+                for y in range(1,side-1):
+                    for x in range(1,side-1):
+                        if alpha[x,y] and (x*3+y*5)%13<4:
+                            frame.putpixel((x,y),CLEAR)
+            frames.append(frame)
+        write_ready(f"fx/{name}.png",frames,{"frame":[side,side],"ms":times})
+        comparison(name,frames,times,actors=("wizard",),steps=(1,2,len(recipe)-2))
+
+
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument("stage",nargs="?",default="fireball",choices=("fireball",*ELEMENTS,*STRIKES,*BODY,"ground"))
+    parser.add_argument("stage",nargs="?",default="fireball",choices=("fireball",*ELEMENTS,*STRIKES,*BODY,"ground",*WORLD))
     stage=parser.parse_args().stage
     if stage=="fireball":
         fireball()
@@ -426,8 +463,10 @@ def main():
         strikes(stage)
     elif stage in BODY:
         body(stage)
-    else:
+    elif stage=="ground":
         ground()
+    else:
+        world(stage)
 
 
 if __name__ == "__main__":
