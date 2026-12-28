@@ -13,6 +13,23 @@ GROUPS={
 }
 
 
+def cool_mask(portrait):
+    """Put the cool bone tones back after quantizing the warm lantern source."""
+    shades = {
+        "e8c08a":"c3c7cf", "f4d7b0":"f0ece0", "b98a54":"8a8f9c",
+        "855c38":"5b6070", "4a2c22":"3a3a4a",
+    }
+    # The hand-touched spans trace the half-mask and stop before the exposed cheek.
+    for y,left,right in ((1,19,19),(2,19,20),(3,19,21),(4,20,22),(5,20,23),
+                         (6,20,23),(7,21,24),(8,21,24),(9,22,24),(10,22,24),
+                         (11,22,23),(12,22,22)):
+        for x in range(left,right+1):
+            pixel=portrait.getpixel((x,y))
+            color=shades.get(bytes(pixel[:3]).hex())
+            if pixel[3] and color:
+                portrait.putpixel((x,y),(*bytes.fromhex(color),255))
+
+
 def main():
     preview=Image.new("RGBA",(604,385),"#14121c")
     d=ImageDraw.Draw(preview)
@@ -25,6 +42,8 @@ def main():
             ratio=min(30/image.width,30/image.height)
             icon=compose(image,(32,32),(round(image.width*ratio),round(image.height*ratio)),
                          trim=False,alpha_cut=138)
+            if name=="warlock":
+                cool_mask(icon)
             path=f"interface/portraits/{name}.png"
             write_ready(path,[icon])
             earlier=original(path)[0]
