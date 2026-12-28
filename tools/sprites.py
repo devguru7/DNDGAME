@@ -554,19 +554,57 @@ def check_head_sizes():
     return errors
 
 
+def validate_stance_scale(frames, metadata, stance, anchors, move):
+    """Measure standing reach separately from the outline of an upraised arm."""
+    boxes = [frame.getbbox() for frame in stance]
+    standing_height = max(bottom - top for _, top, _, bottom in boxes)
+    reach = max((box[3] - 1 - point[1] for box, point in zip(boxes, anchors)), default=None)
+    for index, (frame, head, hand) in enumerate(zip(frames, metadata["head"], metadata["hand"])):
+        _, top, _, bottom = frame.getbbox()
+        if head is not None and reach is not None:
+            # One pixel of pitch is allowed in the overhead anticipation. Raised hands
+            # can extend past the head, while the distance down to the soles stays fixed.
+            extra = 1 if move == "over" else 2
+            if bottom - 1 - head[1] > reach + extra:
+                raise ValueError(f"кадр {index}: корпус и ноги выше стойки")
+            hand_raised = hand[1] <= head[1] - 2 or move == "over"
+            if not hand_raised and bottom - top > standing_height + 2:
+                raise ValueError(f"кадр {index}: силуэт выше стойки без поднятой руки")
+        elif bottom - top > standing_height + 3:
+            raise ValueError(f"кадр {index}: силуэт выше стойки без точки головы")
+
+
+def check_stance_scales(sprites, anchors):
+    for path, (frames, metadata) in sprites.items():
+        if path.parent.name not in ("heroes", "monsters", "npc", "pets", "forms") or metadata is None:
+            continue
+        actor, _, move = path.stem.rpartition("_")
+        stance = sprites.get(path.with_name(f"{actor}.png"))
+        if stance is None:
+            yield f"{path}: нет стойки для проверки роста"
+            continue
+        try:
+            validate_stance_scale(frames, metadata, stance[0], anchors.get(actor, ()), move)
+        except ValueError as error:
+            yield f"{path}: {error}"
+
+
 def check(_args):
     errors = []
+    sprites = {}
+    anchors = {}
     images = sorted(READY.rglob("*.png"))
     for path in images:
         relative = path.relative_to(READY)
         try:
-            read_ready(relative)
+            sprites[relative] = read_ready(relative)
         except (OSError, ValueError) as error:
             errors.append(f"{relative}: {error}")
     for path in sorted(READY.rglob("*.json")):
         if path.relative_to(READY).as_posix() == "heads/anchors.json":
             try:
                 check_anchors(path)
+                anchors = json.loads(path.read_text())["heroes"]
             except (OSError, ValueError, TypeError) as error:
                 errors.append(str(error))
         elif not path.with_suffix(".png").is_file():
@@ -574,6 +612,7 @@ def check(_args):
     if not images:
         errors.append("в art_ready нет PNG")
     if not errors:
+        errors.extend(check_stance_scales(sprites, anchors))
         try:
             errors.extend(check_head_sizes())
         except (KeyError, OSError, ValueError, TypeError) as error:
