@@ -169,6 +169,9 @@ def elemental_group(group):
                 if element=="cold" and mode=="hit":
                     width=round(width*.70)
                 frame=compose(art,(size,size),(width,height),trim=False)
+                if mode=="burst" and index==2:
+                    # Keep the last opaque tips of the painted blast on all four edges.
+                    frame=frame.crop(frame.getbbox()).resize((size,size),NEAREST)
                 if index>=len(recipe)-2:
                     alpha=frame.getchannel("A")
                     cutoff=2 if index==len(recipe)-2 else 5
