@@ -163,7 +163,7 @@ def spec(relative):
             size, count = {"bolt": ((32, 16), 4), "hit": ((32, 32), 6), "burst": ((96, 96), 8)}[move]
             return SpriteSpec(size, count, animated=True, timing_only=True)
         if name == "fireball":
-            return SpriteSpec((192, 192), 10, animated=True, timing_only=True)
+            return SpriteSpec((192, 192), 10, animated=True, timing_only=True, allow_edge=True)
         if name in FX_BODY:
             return SpriteSpec((48, 48), 6, animated=True, timing_only=True)
         if name in FX_GROUND:
@@ -825,6 +825,18 @@ def check(_args):
             errors.append(f"{path.relative_to(READY)}: JSON без PNG")
     if not images:
         errors.append("в art_ready нет PNG")
+    fireball = sprites.get(Path("fx/fireball.png"))
+    if fireball:
+        frames, metadata = fireball
+        peak = max(frames, key=lambda frame: frame.getchannel("A").histogram()[255])
+        if peak.getbbox() != (0, 0, 192, 192):
+            errors.append("fx/fireball.png: пик должен достигать всех четырёх краёв")
+        elapsed = 0
+        for frame, ms in zip(frames, metadata["ms"]):
+            if elapsed + ms > 200 and frame.crop((74, 76, 119, 117)).getbbox():
+                errors.append("fx/fireball.png: центр должен освободиться к 200 мс")
+                break
+            elapsed += ms
     if not errors:
         errors.extend(check_stance_scales(sprites, anchors))
         errors.extend(check_height_strips(sprites))
