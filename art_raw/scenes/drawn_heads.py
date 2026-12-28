@@ -95,11 +95,7 @@ def polish_portrait(head, hero, race):
     """Finish distinct ears, noses, and curls where those pixels meet the gear."""
     d = ImageDraw.Draw(head)
     ink, skin, light = "#14121c", "#e8c08a", "#f4d7b0"
-    if (hero,race) == ("fighter","elf"):
-        d.polygon([(4,12),(8,13),(11,15),(10,17),(7,15)],fill=skin,outline=ink)
-        d.line([(5,12),(7,14),(9,15)],fill=light)
-        d.point((10,15),fill="#855c38")
-    elif (hero,race) == ("fighter","gnome"):
+    if (hero,race) == ("fighter","gnome"):
         d.ellipse((15,14,21,18),fill=skin,outline=ink)
         d.line((18,15,19,15),fill=light)
         d.point((15,14),fill=ink)
@@ -152,13 +148,15 @@ def polish_portrait(head, hero, race):
         d.point((16,17),fill="#26242e")
 
 
-def import_portraits(hero):
+def import_portraits(hero, only=RACES):
     sheet = load_image(SOURCE / f"{hero}_race_heads.png")
     stand = read_ready(f"heroes/{hero}.png")[0][0]
     base, _ = sample_head(hero, stand)
     bands = study_bands(sheet, 2)
     default = [(14, 16, 5, 5)] * 8
     for index, race in enumerate(RACES):
+        if race not in only:
+            continue
         row, col = divmod(index,4)
         top, bottom = bands[row]
         source = sheet.crop((col*sheet.width//4,top,(col+1)*sheet.width//4,bottom))
@@ -196,10 +194,11 @@ def blind_sheet():
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("classes", nargs="*")
+    cli.add_argument("--races", nargs="+", choices=RACES, default=RACES)
     cli.add_argument("--blind", action="store_true")
     args = cli.parse_args()
     MASTER.mkdir(parents=True,exist_ok=True)
     for name in args.classes:
-        import_portraits(name)
+        import_portraits(name,args.races)
     if args.blind:
         print(json.dumps(blind_sheet()))
