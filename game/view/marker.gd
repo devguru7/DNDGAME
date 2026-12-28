@@ -9,10 +9,13 @@ const BAD := Color(1.0, 0.3, 0.2)
 
 var _parts: Array[MeshInstance3D] = []
 var _used := 0
+## The same shapes for the flat picture, view2d/places2d.gd: {"shape": "ring", "cone" or "strip", "at", "color", "filled", "radius" or "dir", "length", "width"}.
+var marks: Array[Dictionary] = []
 
 
 func begin() -> void:
 	_used = 0
+	marks.clear()
 
 
 func finish() -> void:
@@ -50,6 +53,7 @@ func ring(at: Vector3, radius: float, color: Color) -> void:
 		torus.outer_radius = radius
 		torus.inner_radius = radius - 0.07
 	part.position = at + Vector3(0, 0.07, 0)
+	marks.append({"shape": "ring", "at": at, "radius": radius, "color": color, "filled": radius > 1.0})
 
 
 func ball(at: Vector3, radius: float, color: Color) -> void:
@@ -57,6 +61,7 @@ func ball(at: Vector3, radius: float, color: Color) -> void:
 	(part.mesh as SphereMesh).radius = radius
 	(part.mesh as SphereMesh).height = radius * 2.0
 	part.position = at
+	marks.append({"shape": "ring", "at": at, "radius": radius, "color": color, "filled": true})
 
 
 ## A breath from the mouth outward: as wide at the end as it is long.
@@ -65,6 +70,7 @@ func cone(tip: Vector3, dir: Vector3, length: float, color: Color) -> void:
 	(part.mesh as PrismMesh).size = Vector3(length, length, 0.03)
 	part.basis = Basis((-dir).cross(Vector3.UP), -dir, Vector3.UP)
 	part.position = tip + dir * length / 2.0 + Vector3(0, 0.09, 0)
+	marks.append({"shape": "cone", "at": tip, "dir": dir, "length": length, "width": length, "color": color, "filled": true})
 
 
 func strip(from: Vector3, dir: Vector3, length: float, width: float, color: Color) -> void:
@@ -72,3 +78,4 @@ func strip(from: Vector3, dir: Vector3, length: float, width: float, color: Colo
 	(part.mesh as BoxMesh).size = Vector3(length, 0.03, width)
 	part.position = from + dir * length / 2.0 + Vector3(0, 0.09, 0)
 	part.rotation = Vector3(0, atan2(-dir.z, dir.x), 0)
+	marks.append({"shape": "strip", "at": from, "dir": dir, "length": length, "width": width, "color": color, "filled": true})

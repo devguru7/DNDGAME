@@ -24,6 +24,7 @@ var stage := "" # "", listen, wait, choose, confirm
 var page := false # the book is open: the key is down or something is being decided
 var ability := "" # the guess while listening, the spell to confirm
 var ids: Array = [] # to choose from
+var said := "" # which phrase of the spell it was, see Phrases.said
 var note := "" # one line for the player
 
 var _request := 0
@@ -83,6 +84,15 @@ func press() -> void:
 	var between := ids if stage == "choose" else []
 	_begin(state)
 	_request = voice.listen(between)
+	stage = "listen" if _request != 0 else ""
+
+
+## The leaf was turned: from now on it listens for the spells of the new one.
+func turned() -> void:
+	if stage != "listen":
+		return
+	voice.prepare(view.hero()["kind"], view.quick_spells())
+	_request = voice.listen([])
 	stage = "listen" if _request != 0 else ""
 
 
@@ -213,10 +223,12 @@ func _on_decided(id: int, verdict: Dictionary) -> void:
 		return
 	match str(verdict["verdict"]):
 		"cast":
+			said = verdict.get("said", "name")
 			_consider(verdict["id"])
 		"choose":
 			stage = "choose"
 			ids = verdict["ids"]
+			said = "name" # half a phrase and a digit
 			ability = ""
 			_left = DECIDE
 			page = true
@@ -232,6 +244,11 @@ func _on_decided(id: int, verdict: Dictionary) -> void:
 
 ## A spell that would burn friends waits for one more word from the player.
 func _consider(id: String) -> void:
+	if view._living.reads() and view._living.Table.has(id) and id not in view._living.Table.UNLEAVED:
+		_end()
+		view._living.hears(id, said)
+		ended.emit("cast")
+		return
 	if not view.on_a_key(id):
 		cancel(_off(id))
 		return

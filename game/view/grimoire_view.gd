@@ -26,6 +26,7 @@ const Rules := preload("res://sim/grimoire.gd") # only for shapes and how far a 
 const Druid := preload("res://sim/druid.gd") # only for where the floor is
 
 const FIRST := 11 # the numbers of the four keys among the abilities of controls.gd
+const LEAVED := 100 # and of the spells of the living book, by their place in the table
 const REACH := 14.0 # the badges over the heads are read from this far
 
 ## What lies on the keys until the player has chosen otherwise.
@@ -213,12 +214,16 @@ func on(who: int, id: String) -> Dictionary:
 
 ## The spell a number stands for, or "".
 func at_key(state: Dictionary, number: int) -> String:
+	if number >= LEAVED:
+		return G.ALL.keys()[number - LEAVED]
 	return keys(state)[number - FIRST] if reads(state) and number >= FIRST and number < FIRST + G.KEYS else ""
 
 
 ## The other way round; 0 for a spell that lies on none.
 func number_of(id: String) -> int:
 	var place := keys(view.hero()).find(id)
+	if place == -1 and view._living.reads() and view._living.Table.leaf_of(view._living.leaves(), id) != -1:
+		return LEAVED + G.ALL.keys().find(id)
 	return FIRST + place if place != -1 else 0
 
 
@@ -241,7 +246,7 @@ func press(state: Dictionary, number: int) -> bool:
 func send(number: int, alt: bool, aim: Dictionary, shown: Dictionary) -> void:
 	var state: Dictionary = view.hero()
 	var id := at_key(state, number)
-	view.client.send_command("spell", {"id": id, "alt": alt, "target": int(shown.get("target", 0)), "aim": shown["aim"], "yaw": float(shown["yaw"]), "pick": pick(state, id), "rope": aim["rope"], "brace": aim["brace"]}.merged(view._controls.seen(shown)))
+	view.client.send_command("spell", {"id": id, "alt": alt, "target": int(shown.get("target", 0)), "aim": shown["aim"], "yaw": float(shown["yaw"]), "pick": pick(state, id), "rope": aim["rope"], "brace": aim["brace"]}.merged(view._controls.seen(shown)).merged(view._living.sends))
 
 
 ## The circle the server will spend, 0 when there is none left.

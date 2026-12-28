@@ -5,6 +5,7 @@ extends RefCounted
 
 const Abilities := preload("res://core/abilities.gd")
 const Grimoire := preload("res://core/grimoire.gd")
+const Stocks := preload("res://core/stocks.gd")
 
 const CLASS := "wizard"
 const LEAVES := 9

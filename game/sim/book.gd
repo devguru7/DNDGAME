@@ -40,7 +40,7 @@ static func opens(m: Node, hero: Actor, kind: String, data: Dictionary) -> Strin
 		var leaf: Variant = game.get("leaf")
 		if not leaf is int or leaf < 0 or leaf >= laid.size() or id not in laid[leaf]:
 			return ELSEWHERE
-		if Way.chosen(m, hero, "spell"): # by the dice it is always clean
+		if Way.chosen(m, hero, "spell") and Table.prepared(id, hero.studied, hero.shut): # by the dice it is always clean, and so is a ritual read from the leaf
 			grade = str(Table.SAID.get(game.get("said"), "")) if game.has("said") else Table.grade(id, game.get("runes"), wits(hero), Games.felt(m, hero))
 			if grade == "":
 				return UNSAID
@@ -124,5 +124,5 @@ static func lay(m: Node, hero: Actor, laid: Variant) -> String:
 
 ## For this player's screen.
 static func foretells(m: Node, hero: Actor) -> Dictionary:
-	return {"shut": hero.shut, "leaves": Table.leaves(hero.leaves, hero.studied), "laid": not hero.leaves.is_empty(), "recall": hero.recall, "times": Table.times(wits(hero), Games.felt(m, hero))} \
+	return {"shut": hero.shut, "leaves": Table.leaves(hero.leaves, hero.studied), "laid": not hero.leaves.is_empty(), "recall": hero.recall, "hands": Way.chosen(m, hero, "spell"), "times": Table.times(wits(hero), Games.felt(m, hero))} \
 		if reads(m, hero) else {}

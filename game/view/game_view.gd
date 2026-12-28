@@ -70,6 +70,8 @@ const Sorcerer := preload("res://sim/sorcerer.gd") # only for the names of two s
 const WEAVE := preload("res://view/weave.gdshader")
 const Flat := preload("res://view2d/world2d.gd")
 const Shot2d := preload("res://view2d/shot2d.gd")
+const Places2d := preload("res://view2d/places2d.gd")
+const LivingBook := preload("res://view/living_book.gd")
 const Flights := preload("res://view2d/flights2d.gd")
 const Floats2d := preload("res://view2d/floats2d.gd")
 const FlatCamera := preload("res://view2d/camera2d.gd")
@@ -125,6 +127,7 @@ var _controls := Controls.new()
 var _die := Die.new()
 var _ways: WaysView # dice or hands, as the player likes
 var _thread := ThreadAsk.new(self) # one concentration at a time
+var _living := LivingBook.new() # the wizard's book, see docs/2d/BOOK.md
 var _games := GamesHost.new() # the small games, see docs/2d/GAMES.md
 var _magic := SorcererView.new()
 var _abyss := WarlockView.new()
@@ -211,6 +214,7 @@ func setup(main_node: Node, client_node: Node, host_info: Dictionary) -> void:
 		blow = Blow.new(self)
 		world2d.add_child(blow)
 		aimed = Shot2d.new(self)
+		Places2d.new(self)
 		world2d.add_child(aimed)
 		stances = Stances.new(self)
 		world2d.add_child(stances)
@@ -234,6 +238,8 @@ func setup(main_node: Node, client_node: Node, host_info: Dictionary) -> void:
 	_hud.add_child(_die)
 	add_child(_spoken)
 	_spoken.setup(self)
+	add_child(_living)
+	_living.setup(self)
 	add_child(_magic)
 	_magic.setup(self, _hud)
 	add_child(_blood)
@@ -1684,7 +1690,7 @@ func quick_spells() -> Array:
 	var state := hero()
 	if not GrimoireView.reads(state):
 		return []
-	return _tome.keys(state).filter(func(id: String) -> bool: return id != "") + Abilities.of("pet").filter(func(id: String) -> bool:
+	return (_living.here().filter(func(id: String) -> bool: return Grimoire.ALL.has(id)) if _living.reads() else _tome.keys(state).filter(func(id: String) -> bool: return id != "")) + Abilities.of("pet").filter(func(id: String) -> bool:
 		return not _pets.mine(Abilities.ALL[id]["spell"]).is_empty()) # a companion hears its master
 
 
@@ -1764,7 +1770,7 @@ func _show_focus(delta: float) -> void:
 	var state := hero()
 	if state.is_empty() or not figures.has(_my_id()):
 		return
-	var on: bool = state["hp"] > 0 and (_controls.precise or _controls.held != 0 or _spoken.page or _spoken.busy())
+	var on: bool = state["hp"] > 0 and (_controls.precise or _controls.held != 0 or _living.shown() or _spoken.page or _spoken.busy())
 	figures[_my_id()].focus = on
 	_focus_wait -= delta
 	if on != state.get("focus", false) and _focus_wait <= 0.0 and client.snap["phase"] == "running":
@@ -1784,6 +1790,8 @@ func _show_held(delta: float) -> void:
 		return
 	if _controls.held != 0:
 		_shown = _place(_controls.held, _controls.held_alt, _aim, _yaw)
+	elif _living.stage == "aim":
+		_show_spoken(_living.chosen, _aim, _yaw, _living.higher)
 	elif _spoken.ability != "":
 		_show_spoken(_spoken.ability, _spoken.aim(), _spoken.yaw())
 	else:
@@ -1793,9 +1801,9 @@ func _show_held(delta: float) -> void:
 
 
 ## The place or the target of the spell the recogniser takes the words for.
-func _show_spoken(id: String, aim: Dictionary, yaw: float) -> void:
+func _show_spoken(id: String, aim: Dictionary, yaw: float, alt := false) -> void:
 	if Grimoire.ALL.has(id):
-		_shown = _place(_tome.number_of(id), false, aim, yaw) if _my_state().get("form", "") == "" and on_a_key(id) else {}
+		_shown = _place(_tome.number_of(id), alt, aim, yaw) if _my_state().get("form", "") == "" and on_a_key(id) else {}
 		return
 	var entry: Dictionary = Abilities.ALL[id]
 	if _placed_ability(entry["class"], entry["key"], entry.has("alt")):
@@ -2016,7 +2024,8 @@ func _caught(shown: Dictionary, inside: Callable) -> void:
 		shown["ids"].append(id)
 		if not foe:
 			shown["friends"].append("вас" if id == _my_id() else str(other.data["name"]))
-		_marker.ring(other.position, 0.55, Color(1.0, 0.7, 0.2) if foe else Marker.BAD)
+		if foe or world2d == null: # the flat picture has a circle of its own for a friend
+			_marker.ring(other.position, 0.55, Color(1.0, 0.7, 0.2) if foe else Marker.BAD)
 	shown["note"] = "Заденет: " + (", ".join(names) if not names.is_empty() else "никого")
 
 
@@ -2523,7 +2532,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 	if proposal.get("state", "") == "open":
 		status = "Мастер рассматривает: «%s»" % proposal["text"]
 	_hud.set_status(status)
-	_hud.show_page(state if not master and phase == "running" else {}, _spoken)
+	_hud.show_page(state if not master and phase == "running" and not (_living.reads() and (_living.shown() or _spoken.stage != "choose" and _spoken.note == "")) else {}, _spoken)
 	_hud.set_texts(top, "\n".join(group), mine, abilities, prompt)
 	var shot := shot_now()
 	var marked: bool = shot["clean"] != "" and not shot["far"] and _shown.get("reason", "") == "" if not shot.is_empty() else false if _aim.has("dry") else _aim["ally"] != 0 and state.get("kind", "") in MENDERS and state.get("form", "") == "" or _aim["target"] != 0 and _aim.get("clean", "" if _aim.has("struck") else "clean") != "" or (_aim["rope"] or _aim["brace"] != "") and _aim.get("clean", "" if _aim.has("thing") or _aim.has("struck") else "clean") != ""
@@ -2840,6 +2849,8 @@ func _abilities(state: Dictionary, tick: float) -> String:
 		"warlock":
 			return _abyss.abilities(state, main, bonus, dodge)
 		"wizard":
+			if _living.reads():
+				return "ЛКМ Снаряд%s    %s Книга: свой лист на клавише    %s Книга: держать    %s Туманный шаг%s    %s" % [main, "%s–%s" % [Settings.key_name("skill1"), Settings.key_name("skill4")], Settings.key_name("magic"), Settings.key_name("quick"), bonus, dodge]
 			return "ЛКМ Снаряд%s    %s Огненный шар    %s Туманный шаг%s    %s Лёд    %s Волшебная стрела    %s" % [main, k.call(1), k.call(2), bonus, k.call(3), k.call(4), dodge]
 		"rogue":
 			var weapon := "%s, стрел %d" % [Arms.ALL["shortbow"]["name"], state["arrows"]] if state["weapon"] == "bow" else str(Arms.ALL["shortsword"]["name"]) + (", стрел %d" % state["arrows"] if _aiming.new_way() else "")

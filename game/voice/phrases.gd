@@ -103,6 +103,12 @@ static func exact(kind: String, text: String, book: Array = []) -> String:
 	return ""
 
 
+## Which of its two phrases it was, "name" or "formula": what is misheard belongs to the nearer one.
+static func said(id: String, text: String) -> String:
+	var both: Array = entry(id)["voice"].map(Abilities.normal)
+	return "formula" if both.size() > 1 and distance(text, both[1]) < distance(text, both[0]) else "name"
+
+
 static var _plain := {} # ability -> its phrases as they are compared: asked for every piece of sound
 
 
@@ -170,7 +176,7 @@ static func judge(kind: String, heard: Dictionary, between: Array = [], book: Ar
 		return {"verdict": "none", "why": "unsure", "text": shown}
 	if id == "":
 		return {"verdict": "choose", "ids": ids, "text": text}
-	return {"verdict": "cast", "id": id, "text": text}
+	return {"verdict": "cast", "id": id, "text": text, "said": said(id, text)}
 
 
 static func _joined(parts: Array, key: String) -> String:

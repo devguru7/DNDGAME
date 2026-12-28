@@ -78,6 +78,9 @@ func take(event: InputEvent) -> void:
 	if view._games.take(event):
 		view.get_viewport().set_input_as_handled()
 		return
+	if view._living.take(event):
+		view.get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey:
 		if event.pressed and not event.echo:
 			_press(event)
@@ -223,11 +226,11 @@ func move_vector() -> Vector2:
 	var ahead := _down("forward") - _down("back")
 	var yaw: float = 0.0 if view.world2d != null else view._yaw if view._controls_body() else view._gm_yaw
 	var move := Vector2(cos(yaw), -sin(yaw)) * side + Vector2(-sin(yaw), -cos(yaw)) * ahead
-	return move.limit_length(1.0)
+	return move.limit_length(1.0) * (view._living.SLOWER if view._living.reading() else 1.0)
 
 
 func running() -> bool:
-	return not precise and _down("run") > 0.0
+	return not precise and not view._living.reading() and _down("run") > 0.0
 
 
 # --- what is shown while its key is down ----------------------------------------
@@ -293,6 +296,7 @@ func forget() -> void:
 	drop_held()
 	hand_up()
 	magic_down = false
+	view._living.close()
 
 
 # --- the hero's blows and abilities -----------------------------------------------
@@ -387,6 +391,9 @@ func ability(number: int, alt: bool) -> void:
 		return
 	if state.is_empty() or view._spoken.pick(number):
 		return
+	if view._living.reads():
+		view._living.bookmark(number)
+		return
 	view._spoken.by_hand()
 	if view._just_said(number):
 		return
@@ -408,6 +415,9 @@ func ability(number: int, alt: bool) -> void:
 ## Shift too. Only it is no digit, so it chooses nothing among the spells offered.
 func quick(other: bool) -> void:
 	view._spoken.by_hand()
+	if view._living.reads():
+		view._living.straight(Abilities.quick(view._my_state()["kind"]))
+		return
 	var entry: Dictionary = Abilities.ALL[Abilities.quick(view._my_state()["kind"])]
 	ability(entry["key"], other or entry.has("alt"))
 
@@ -430,7 +440,7 @@ func _lets_go_of(number: int, alt: bool) -> bool:
 func use(number: int, alt: bool, aim: Dictionary) -> void:
 	var kind: String = view._my_state()["kind"]
 	var target: int = view._aiming.meant(Abilities.pressed(kind, number, alt), aim)
-	view.client.send_command("skill", {"n": number, "alt": alt, "target": target, "aim": aim["aim"]})
+	view.client.send_command("skill", {"n": number, "alt": alt, "target": target, "aim": aim["aim"]}.merged(view._living.sends))
 
 
 ## An ability whose place was shown. Says why nothing happens when the place is wrong.
@@ -450,7 +460,7 @@ func use_place(number: int, alt: bool, aim: Dictionary, shown: Dictionary) -> vo
 		return
 	var kind: String = view._my_state()["kind"]
 	view.client.send_command("skill", {"n": number, "alt": alt or (kind == "wizard" and number == 2),
-		"target": shown["target"] if shown.has("shot") else view._aiming.meant(Abilities.pressed(kind, number, alt), aim), "aim": shown["aim"], "yaw": float(shown["yaw"])}.merged(seen(shown)))
+		"target": shown["target"] if shown.has("shot") else view._aiming.meant(Abilities.pressed(kind, number, alt), aim), "aim": shown["aim"], "yaw": float(shown["yaw"])}.merged(seen(shown)).merged(view._living.sends))
 
 
 ## In the new way a shot also says when it was seen so: the hands tremble by it.
@@ -463,6 +473,9 @@ func from_book(number: int, alt: bool) -> void:
 	if view._my_state()["hp"] <= 0:
 		return
 	view._spoken.by_hand()
+	if view._living.reads() and view._tome.at_key(view._my_state(), number) != "":
+		view._living.straight(view._tome.at_key(view._my_state(), number))
+		return
 	if view._tome.press(view._my_state(), number):
 		hold(number, alt)
 
@@ -493,6 +506,10 @@ func grip() -> void:
 func speak() -> void:
 	magic_down = true
 	if _may("play"):
+		if view._living.reads():
+			view._living.open(view._living.leaf, true)
+			if view._spoken.voice == null or view._spoken.voice.state != "ready": # the runes do without it
+				return
 		view._spoken.press()
 
 
@@ -500,6 +517,7 @@ func fall_silent() -> void:
 	if magic_down:
 		magic_down = false
 		view._spoken.release()
+		view._living.let_go()
 
 
 # --- the hero's other deeds -------------------------------------------------------
@@ -507,6 +525,7 @@ func fall_silent() -> void:
 func dodge() -> void:
 	if not view._controls_body():
 		return
+	view._living.close()
 	if view._my_state().get("prone", false):
 		view.client.send_command("stand")
 		return
