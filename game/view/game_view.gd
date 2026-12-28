@@ -2,6 +2,8 @@ extends Node3D
 ## One participant's window: camera, input and presentation of server state.
 
 const Offer2d := preload("res://view2d/offer2d.gd")
+const Ring := preload("res://view/ring.gd")
+const School := preload("res://view/school.gd")
 const AtHand := preload("res://view/at_hand.gd")
 const C := preload("res://core/config.gd")
 const Turns := preload("res://core/turns.gd")
@@ -189,6 +191,7 @@ var places: Places2d
 var flights: Flights
 var dangers: Dangers
 var at_hand := AtHand.new(self)
+var ring := Ring.new(self) # of all actions
 var stances: Stances
 var impacts: Impacts
 var _follower: FlatCamera
@@ -244,6 +247,7 @@ func setup(main_node: Node, client_node: Node, host_info: Dictionary) -> void:
 	add_child(_spoken)
 	_spoken.setup(self)
 	add_child(_living)
+	_hud.add_child(ring)
 	_living.setup(self)
 	add_child(_magic)
 	_magic.setup(self, _hud)
@@ -2410,6 +2414,7 @@ func _epilogue(snap: Dictionary) -> String:
 func _update_hud(snap: Dictionary, tick: float) -> void:
 	var phase: String = snap["phase"]
 	var mission: Dictionary = snap.get("mission", {})
+	var novice: bool = practice != null and practice.novice() # only the first keys
 	var place: String = {"": "Двор маяка · свободный бой", "pier": "Причал", "yard": "Двор маяка",
 		"gallery": "Галерея маяка", "finale": "Галерея маяка · финал"}[mission.get("stage", "")]
 	var top := {"lobby": "Комната ожидания", "running": place, "ended": "Сцена завершена"}[phase] as String
@@ -2490,7 +2495,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 		_sfx.deaf = "deafened" in ailing
 		var helpless := Conditions.helpless(state)
 		_hud.set_health(state["hp"], state["max_hp"])
-		abilities = _abilities(state, tick)
+		abilities = _abilities(state, tick) if not novice else School.keys(state["kind"])
 		if phase == "lobby":
 			prompt = ("Enter — отменить готовность" if _mine_in_roster().get("ready", false) else "Enter — я готов") + "    %s — облик    %s — чат" % [Settings.key_name("outfit"), Settings.key_name("chat")]
 		elif state["dying"]:
@@ -2514,7 +2519,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 		elif state["channel"] > tick:
 			prompt = _working(str(state["channel_kind"]), 1)
 		elif _controls.held != 0 and not _shown.is_empty():
-			prompt = (str(_shown["reason"]) if _shown["reason"] != "" else str(_shown["note"])) + "\nОтпустите — применить, правая кнопка — отмена"
+			prompt = (str(_shown["reason"]) if _shown["reason"] != "" else str(_shown["note"])) + ("\nЛевая кнопка" if _controls.by_click else "\nОтпустите") + " — применить, правая — отмена"
 		elif not _shown.is_empty():
 			prompt = str(_shown["reason"]) if _shown.get("reason", "") != "" else str(_shown.get("note", ""))
 		elif _abyss.fading(state) != "":
@@ -2555,10 +2560,10 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 		if state["kind"] == "warlock" and phase == "running" and _controls.held == 0 and _abyss.beams_line(state) != "":
 			prompt += ("" if prompt == "" else "\n") + _abyss.beams_line(state)
 		if phase == "running":
-			abilities += "\n" + _blood.key_line(state, tick) + _gear.key_line(state) + "%s %s    %s Действие    %s Зелье ×%d    %s Живым: %s    %s Своё действие    %s Чат" % [Settings.key_name("react"), _reaction_name(state),
+			abilities += "" if novice else "\n" + _blood.key_line(state, tick) + _gear.key_line(state) + "%s %s    %s Действие    %s Зелье ×%d    %s Живым: %s    %s Своё действие    %s Чат" % [Settings.key_name("react"), _reaction_name(state),
 				Settings.key_name("use") + (" Следы," if state["kind"] == "ranger" else ""), Settings.key_name("potion"), state["potions"], Settings.key_name("mercy"), "ДА" if state["mercy"] else "нет", Settings.key_name("propose"), Settings.key_name("chat")]
 			var book: String = _tome.key_line(state)
-			if book != "":
+			if book != "" and not novice:
 				abilities += "\n" + book
 		if _gear.panel.visible or _tome.open(): # the bag or the book covers the middle
 			prompt = ""

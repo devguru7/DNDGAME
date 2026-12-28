@@ -30,6 +30,8 @@ var laid: Array = [] # the runes, as the server reads them
 var grade := "" # what they were worth, "" by the dice
 var _swapped := "" # what goes out when one is changed for another
 var ritual := "" # what is being read with the button down
+signal thrown
+
 var sends: Dictionary = {} # the field "game" of the command that is being sent
 var clock := Callable() # a test holds the time itself
 var _by_key := false # the key of magic holds it open
@@ -344,6 +346,7 @@ func cast() -> void:
 	view.perform(chosen, higher, view._aim, view._yaw)
 	sends = {}
 	close()
+	thrown.emit()
 
 
 ## The number of controls.gd it goes by.

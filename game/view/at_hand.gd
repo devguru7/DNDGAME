@@ -103,7 +103,7 @@ func words() -> PackedStringArray:
 				out.append(("уже отвлечён" if foe else "уже помогли") if been else "%s — %s: %s удар с преимуществом%s" % [key, "отвлечь" if foe else "помочь", "друга" if foe else "его", _wait(Turns.left(me, Turns.ACTION, tick))])
 	if shoves():
 		var spent := Turns.shoved(me, tick)
-		out.append("Колесо: ↑ толкнуть, ↓ сбить" + _wait(Turns.left(me, Turns.BLOW, tick)) if spent == "" else spent)
+		out.append("Колесо: от себя — толкнуть, к себе — сбить" + _wait(Turns.left(me, Turns.BLOW, tick)) if spent == "" else spent)
 	return out
 
 

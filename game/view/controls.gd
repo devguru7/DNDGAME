@@ -26,7 +26,7 @@ const SHOWN_FIRST := 0.15 # seconds a place is shown before a quick tap spends a
 ## whether Shift is held}. The keys that are asked every frame instead are in STEERING.
 ## A key with something held on it (Settings.HOLDS) waits to be let go before its short press acts, unless "first", asked
 ## as it goes down, has already found what to do; with "at_once" the short press acts as it goes down whatever comes of it
-## later: a step aside that waits for the key to be let go comes too late. "after": how long the key is held, "again": it goes on every so long.
+## later: a step aside that waits for the key to be let go comes too late. "after": how long the key is held, "again": it goes on every so long, "let": what is called when a key held long enough goes up.
 const DEEDS := {
 	"skill1": {"when": "free", "down": "ability", "up": "let_go", "n": 1, "shift": true},
 	"skill2": {"when": "free", "down": "ability", "up": "let_go", "n": 2, "shift": true},
@@ -48,7 +48,7 @@ const DEEDS := {
 	"drop": {"when": "hero", "down": "let_spell_go"}, "propose": {"when": "fight", "down": "propose"},
 	"book": {"when": "play", "down": "book"}, "bag": {"when": "play", "down": "bag"},
 	"eyes": {"when": "any", "down": "eyes"}, "shoulder": {"when": "any", "down": "shoulder"}, "swap": {"when": "any", "down": "shoulder"},
-	"sheet": {"when": "any", "down": "sheet"}, "outfit": {"when": "any", "down": "outfit"}, "chat": {"when": "free", "down": "chat"},
+	"sheet": {"when": "any", "down": "sheet"}, "ring": {"when": "fight", "down": "open_ring", "let": "shut_ring"}, "outfit": {"when": "any", "down": "outfit"}, "chat": {"when": "free", "down": "chat"},
 	"release": {"when": "master", "down": "release"}, "director": {"when": "master", "down": "director"}, "tools": {"when": "master", "down": "tools"},
 	"fall_back": {"when": "master", "down": "fall_back"},
 }
@@ -63,6 +63,7 @@ var waiting: Dictionary = {} # key -> {"tap", "hold": actions, "for": seconds it
 var held := 0 # the ability whose place is being shown
 var held_alt := false
 var held_for := 0.0
+var by_click := false # chosen on the ring: no key of it is down, and the left button lets it go
 var held_gone := false # the key is already up, the cast follows
 var magic_down := false
 var wresting := false # the key of deeds is down against what holds the hero
@@ -75,6 +76,9 @@ func setup(game_view: Node) -> void:
 # --- events -------------------------------------------------------------------
 
 func take(event: InputEvent) -> void:
+	if view.ring.take(event):
+		view.get_viewport().set_input_as_handled()
+		return
 	if view._games.take(event):
 		view.get_viewport().set_input_as_handled()
 		return
@@ -132,6 +136,8 @@ func _release(event: InputEventKey) -> void:
 		var pressed: Dictionary = waiting[event.physical_keycode]
 		waiting.erase(event.physical_keycode)
 		_act(pressed["tap"], pressed["shift"])
+		if pressed["tap"] == "" and DEEDS[pressed["hold"]].has("let") and pressed["for"] < 0.0:
+			call(DEEDS[pressed["hold"]]["let"])
 		return
 	var deed: Dictionary = DEEDS.get(Settings.action_of(event.physical_keycode, view._aiming.new_way(), view.master), {})
 	if deed.has("up"):
@@ -201,6 +207,8 @@ func _mouse(event: InputEvent) -> void:
 					return
 				if not captured:
 					view._capture(true) # the first click only takes the mouse
+				elif held != 0 and by_click:
+					let_go(held)
 				else:
 					if view.pointer != null: # at what is under it now, not a frame ago
 						view.pointer.look()
@@ -243,6 +251,7 @@ func hold(number: int, alt: bool) -> void:
 	held_alt = alt
 	held_for = 0.0
 	held_gone = false
+	by_click = false
 
 
 func let_go(number: int) -> void:
@@ -297,6 +306,7 @@ func forget() -> void:
 	waiting.clear()
 	drop_held()
 	hand_up()
+	view.ring.close()
 	magic_down = false
 	view._living.close()
 
@@ -696,6 +706,9 @@ func meter() -> void:
 
 
 func ready() -> void:
+	if view.practice != null and _may("play"):
+		view.practice.skip()
+		return
 	if _may("play") and view.client.snap.get("phase", "") == "lobby":
 		view.client.send_command("ready", {"value": not view._mine_in_roster().get("ready", false)})
 
@@ -722,6 +735,16 @@ func shoulder() -> void:
 
 func sheet() -> void:
 	view._hud.toggle_sheet(view._sheet(), view._party())
+
+
+## Everything the hero can do, for as long as the key is down.
+func open_ring() -> void:
+	drop_held()
+	view.ring.open()
+
+
+func shut_ring() -> void:
+	view.ring.close(true)
 
 
 func outfit() -> void:

@@ -18,6 +18,7 @@ const SLIPS := 2
 ## How strict the games are: the player's choice, or the master's for all; "each" is a word of the master only.
 const FEELS := {"soft": 1.25, "plain": 1.0, "hard": 0.85}
 const FEEL_NAMES := {"soft": "мягко", "plain": "обычно", "hard": "жёстко"}
+const ADVICE := [["hard", 57.0], ["plain", 90.0], ["soft", INF]] # who misses the middle by no more than so many ms on the average: half way between the three players of docs/2d/DIFFICULTY.md
 const EACH := "each"
 const LIMITS := [0.35, 1.8]
 const FIRST_TIME := 1.5 # a card this hero has never played
@@ -83,7 +84,15 @@ static func mark(ease: float, tries := 1) -> String:
 	return "легко" if worth >= 108.0 else "обычно" if worth >= 98.0 else "трудно" if worth >= 88.0 else "очень трудно"
 
 
-## Which of two grades is the better one; "" is none at all.
+## How strict the games should be, a key of FEELS, for whoever misses by so many ms on the average.
+static func advised(mean: float) -> String:
+	for row: Array in ADVICE:
+		if mean <= row[1]:
+			return row[0]
+	return "soft"
+
+
+## The better of two grades.
 static func better(one: String, other: String) -> String:
 	const ORDER := ["", "fumble", "poor", "clean", "perfect"]
 	return one if ORDER.find(one) >= ORDER.find(other) else other

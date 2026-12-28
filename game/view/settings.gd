@@ -8,7 +8,7 @@ static var path := "user://settings.cfg"
 
 const DEFAULTS := {"fov": 70.0, "mouse": 1.0, "invert": false, "volume": 0.8, "text": 1.0, "flashes": true, "shake": true,
 	"shadows": true, "quality": 1, "fullscreen": false,
-	"ways": {}, "ways_told": false, "feel": "plain", "tap_late": 0, "mic": false, "mic_device": "Default", "mic_gain": 1.0, "mic_auto": false}
+	"ways": {}, "ways_told": false, "schooled": false, "feel": "plain", "tap_late": 0, "mic": false, "mic_device": "Default", "mic_gain": 1.0, "mic_auto": false}
 const LIMITS := {"fov": [55.0, 100.0, 1.0], "mouse": [0.2, 3.0, 0.05], "volume": [0.0, 1.0, 0.05], "text": [0.8, 1.3, 0.05], "mic_gain": [0.5, 4.0, 0.1]}
 
 ## Physical keys, so they stay in place with a Russian layout. Esc, Enter, F3 and the
@@ -30,7 +30,7 @@ const ACTIONS := {
 ## What the same keys do in the new way of fighting (core/combat.gd) when they are held down: [the name, the action
 ## whose key it lies on until the player moves it]. A short press of that key is still its action. One key has
 ## at most one of each for one person, see bind().
-const HOLDS := {"dash": ["Рывок", "dodge"], "elude": ["Уклонение", "withdraw"], "swap": ["Другое плечо", "eyes"], "rule": ["Реакция: следующая настройка", "react"],
+const HOLDS := {"dash": ["Рывок", "dodge"], "elude": ["Уклонение", "withdraw"], "swap": ["Другое плечо", "eyes"], "rule": ["Реакция: следующая настройка", "react"], "ring": ["Круг всех действий", "sheet"],
 	"fall_back": ["Мастер: враг отходит", "release"]}
 ## These need the going down and the letting go of their key for themselves: nothing else can be held on it.
 const WHOLE := ["forward", "back", "left", "right", "run", "skill1", "skill2", "skill3", "skill4", "book1", "book2", "book3", "book4", "gift", "item", "magic", "quick", "use"]
@@ -39,7 +39,7 @@ const NEW_ONLY := ["withdraw", "quick"] # and all of HOLDS
 ## The master has no hero and a hero has no master's panel, so one of each may lie on one key: nobody has both. The other
 ## keys of a hero do not share theirs.
 const MASTERS := ["release", "director", "tools", "fall_back"]
-const HEROS := ["withdraw", "elude"]
+const HEROS := ["withdraw", "elude", "ring"]
 const FLAT := {"eyes": "Один раз иначе: кубиком или руками"} # what the key of one of those does there instead
 const ONLY_3D := ["eyes", "shoulder", "swap"] # the flat picture has no camera behind the hero: there they do nothing
 const SPARE := [KEY_U, KEY_Y, KEY_J, KEY_L, KEY_P, KEY_K, KEY_7, KEY_8, KEY_9, KEY_0, KEY_F6, KEY_F7, KEY_F8, KEY_F9, KEY_F10]

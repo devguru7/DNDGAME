@@ -36,7 +36,7 @@ const PRESSES := [
 ]
 ## What is held down in the new way of fighting: [the action, as above, the key it is on, how long it takes,
 ## what the short press of that key has sent by then, without waiting, what it sends when it is let go sooner].
-const HOLDS := [["rule", ["react", {}], KEY_R, Hand.RULE_AFTER, [], []], ["swap", "shoulder", KEY_V, Hand.HOLD_AFTER, [], []], ["dash", ["dash", {}], KEY_SPACE, Hand.DASH_AFTER, ["dodge"], []], ["elude", ["elude", {}], KEY_X, Hand.HOLD_AFTER, [], ["withdraw"]]]
+const HOLDS := [["rule", ["react", {}], KEY_R, Hand.RULE_AFTER, [], []], ["swap", "shoulder", KEY_V, Hand.HOLD_AFTER, [], []], ["dash", ["dash", {}], KEY_SPACE, Hand.DASH_AFTER, ["dodge"], []], ["elude", ["elude", {}], KEY_X, Hand.HOLD_AFTER, [], ["withdraw"]], ["ring", "ring", KEY_TAB, Hand.HOLD_AFTER, [], []]]
 ## The same of the master with a foe in his hands.
 const HIS_HOLDS := [["fall_back", ["withdraw", {}], KEY_X, Hand.HOLD_AFTER, [], ["release"]]]
 ## What waits until the menu is closed, and what waits for the start.
@@ -391,7 +391,7 @@ func _tap(code: int, shift := false) -> Array:
 
 
 func _screen() -> Dictionary:
-	return {"bag": _view._gear.panel.visible, "book": _view._tome.panel.visible, "eyes": _view._first, "shoulder": _view._shoulder, "sheet": _view._hud._sheet.visible,
+	return {"ring": not _view.ring.rows.is_empty(), "bag": _view._gear.panel.visible, "book": _view._tome.panel.visible, "eyes": _view._first, "shoulder": _view._shoulder, "sheet": _view._hud._sheet.visible,
 		"ask": _view._hud.asking(), "outfit": _view._hud.dressing(), "note": _view._spoken.note, "director": _view._hud._director.visible, "tools": _view._hud._tools.visible}
 
 
@@ -400,6 +400,8 @@ func _tidy() -> void:
 	_view._hud.close_ask()
 	if _view._hud.dressing():
 		_view._hud.close_wardrobe()
+	_view.ring.close()
+	_view.ring.rows = []
 	if _view._hud._sheet.visible:
 		_view._hud._sheet.visible = false
 	_view._gear.close()
@@ -463,7 +465,7 @@ func _held(rows: Array) -> void:
 			if own:
 				Settings.bind(row[0], KEY_F9)
 				var old := _screen()
-				t.check(_names(_hold(row[2], 1.0)) == row[4] + row[5] and (_screen() == old) == (row[0] != "swap") and _view._shoulder == old["shoulder"], "%s: nothing is held on the old key, it acts at once: %s" % [row[0], _screen()])
+				t.check(_names(_hold(row[2], 1.0)) == row[4] + row[5] and (_screen() == old) == (row[0] not in ["swap", "ring"]) and _view._shoulder == old["shoulder"], "%s: nothing is held on the old key, it acts at once: %s" % [row[0], _screen()])
 				_tidy()
 			var code := Settings.key(row[0])
 			for enough: bool in [false, true]:
@@ -474,7 +476,7 @@ func _held(rows: Array) -> void:
 				var what := "%s, own key %s, %s: sent %s, changed %s" % [row[0], own, "held" if enough else "let go early", said, changed]
 				var at_once: Array = [] if own else row[4]
 				if not enough: # its short neighbour, if there is one
-					t.check(_names(said) == at_once + ([] if own else row[5]) and changed == (["eyes"] if row[0] == "swap" and not own else []), what)
+					t.check(_names(said) == at_once + ([] if own else row[5]) and changed == ({"swap": ["eyes"], "ring": ["sheet"]}.get(row[0], []) if not own else []), what)
 				elif row[1] is String:
 					t.check(said.is_empty() and changed == [row[1]], what)
 				else:

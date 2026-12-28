@@ -112,7 +112,7 @@ func _foe_at_hand(kind: String) -> void:
 			foe.prone = false
 			foe.steady_until = 0
 			_told.clear()
-			t.check("Колесо: ↑ толкнуть, ↓ сбить" in _written(), "%s: %s" % [kind, _written()])
+			t.check("Колесо: от себя — толкнуть, к себе — сбить" in _written(), "%s: %s" % [kind, _written()])
 			sent = _notch(down)
 			var key := _keyed(down)
 			t.check(sent == key and not sent.is_empty() and _view._distance == far, "%s: the same as Shift %s and 1: %s, %s" % [kind, down, sent, key])

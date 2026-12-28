@@ -9,12 +9,17 @@ const Map := preload("res://core/map.gd")
 const Settings := preload("res://view/settings.gd")
 const SpellPage := preload("res://view/spell_page.gd")
 const Phrases := preload("res://voice/phrases.gd")
+const Combat := preload("res://core/combat.gd")
+const Reach := preload("res://core/reach.gd")
+const School := preload("res://view/school.gd")
 
 const FRIEND := 4
 const HERE := Vector3(-3.0, 0, 3.2) # the dummy, the rope and the friend are all in sight
 const PLACES := {100: Vector3(4.6, 0, 3.4), FRIEND: Vector3(1.0, 0, 7.0)}
 const DUMMY := 200 # HP of the dummy: the luckiest fireball must not end the scene in the middle of a lesson
 const REHANG := 5.0 # seconds the fallen load stays on the floor
+const AGAIN := 100 # ticks between the blows of the dummy
+const WALK := 3.0 # metres that are enough for the first lesson
 const AWAY := 9.0 # and the dummy may stay where it was chased
 
 ## [what to do, the event that proves it, a condition on its data]. "%s" is the spoken way.
@@ -103,6 +108,15 @@ var server: Node
 var view: Node
 var client: Node
 var step := 0
+var school := School.new()
+
+var _new := false # the new way: in the flat picture
+var _rows: Array = []
+var _first := false # the basics have not been gone through yet
+var _walked := 0.0
+var _was := Vector3.INF
+var _bonus := 0
+var _blow_at := 0
 
 var _kind := ""
 var _lying := 0.0
@@ -118,6 +132,13 @@ func setup(game_server: Node, game_view: Node, game_client: Node, kind: String) 
 	view = game_view
 	client = game_client
 	_kind = kind
+	_new = view.world2d != null
+	_first = _new and not Settings.read("schooled")
+	view._games.graded.connect(func(engine: String, game: Dictionary, inputs: Array) -> void:
+		school.saw(engine, game, inputs)
+		if school.played >= School.GAMES:
+			_did("graded", {}))
+	view._living.thrown.connect(func() -> void: _did("thrown", {}))
 	client.event_received.connect(_on_event)
 	view._abyss.opened.connect(func() -> void: _did("pact", {}))
 	view._spoken.ended.connect(func(how: String) -> void:
@@ -126,12 +147,41 @@ func setup(game_server: Node, game_view: Node, game_client: Node, kind: String) 
 
 
 func lessons() -> Array:
-	return LESSONS[_kind]
+	if not _new:
+		return LESSONS[_kind]
+	if _rows.is_empty():
+		_rows = School.lessons(_kind, _first, _kind not in ["priest", "bard", "druid"], LESSONS[_kind])
+	return _rows
+
+
+## Whether only the first keys are shown.
+func novice() -> bool:
+	return _first and step < School.BASICS.size()
+
+
+## The key of readiness: the next lesson, whether this one has come off or not.
+func skip() -> void:
+	if _new and step < lessons().size():
+		_next()
+
+
+func _next() -> void:
+	step += 1
+	_walked = 0.0
+	school.played = 0
+	if _first and step == School.BASICS.size():
+		Settings.put("schooled", true)
+		Settings.store()
+
+
+## The word of the lesson there is now, see view/school.gd.
+func _word() -> String:
+	return lessons()[step][4] if step < lessons().size() and lessons()[step].size() > 4 else ""
 
 
 func text() -> String:
 	if step >= lessons().size():
-		return "Готово! Пробуйте что угодно: силы, груз и цель восстанавливаются. Esc — меню"
+		return "Готово! Пробуйте что угодно: силы, груз и цель восстанавливаются. Esc — меню" + ("" if not _new else "\nВплотную страж бьёт в ответ" + ("" if school.advice() == "" else "\n" + school.advice()))
 	var lesson: Array = lessons()[step]
 	var line: String = lesson[0]
 	line = line.replace("%m", Settings.key_name("magic")).replace("%1", Settings.key_name("skill1")).replace("%2", Settings.key_name("skill2")).replace("%3", Settings.key_name("skill3")).replace("%4", Settings.key_name("skill4")).replace("%e", Settings.key_name("use")).replace("%r", Settings.key_name("run"))
@@ -141,6 +191,8 @@ func text() -> String:
 		var phrases: Array = Phrases.entry(lesson[1])["voice"]
 		line = line.replace("%s", ("Зажмите %s, скажите «%s» или «%s» и отпустите. Без голоса: %s" % [Settings.key_name("magic"), phrases[0], phrases[1], by_key]) if ready
 			else "Нажмите %s. Чтобы произносить формулы, включите микрофон: Esc, «Настройки», «Голос»" % by_key)
+	if _new:
+		line = School.spelled(line, _kind) + "\n%s — дальше" % "Enter" + ("" if school.advice() == "" else "\n" + school.advice())
 	return "Тренировка %d из %d. %s" % [step + 1, lessons().size(), line]
 
 
@@ -152,15 +204,20 @@ func _did(what: String, data: Dictionary) -> void:
 		return
 	var goal: Variant = data.get("target", 0)
 	if (lesson[3] == "guard" and not (goal is int and goal == 100)) or (lesson[3] == "rope" and not (goal is String and goal == "rope")) or (lesson[3] == "friend" and not (goal is int and goal == FRIEND)) \
-			or (lesson[3] == "smite" and not data.has("smite")) or (lesson[3] == "up" and data["what"] != "up"):
+			or (lesson[3] == "smite" and not data.has("smite")) or (lesson[3] == "up" and data["what"] != "up") \
+			or lesson[3] in ["kept", "counter"] and not data.get(lesson[3], false):
 		return
-	step += 1
+	_next()
 
 
 func _on_event(event: Dictionary) -> void:
 	var data: Dictionary = event["data"]
 	if data.get("actor", client.seat) == client.seat:
 		_did(event["kind"], data)
+		if _new and event["kind"] in School.STRIKES:
+			_did("strike", {"target": data.get("target", 100)})
+			if data.get("crit", false):
+				_did("open", {})
 
 
 func _physics_process(delta: float) -> void:
@@ -171,6 +228,8 @@ func _physics_process(delta: float) -> void:
 	if hero == null:
 		return
 	if sim.phase == "lobby":
+		if _new:
+			sim.game_master("combat", {"value": Combat.NEW})
 		sim.game_master("start", {"scene": "yard"})
 		_set = false
 	elif sim.phase == "ended":
@@ -196,6 +255,8 @@ func _physics_process(delta: float) -> void:
 		var lesson: Array = lessons()[step]
 		if lesson[2] == "pet_come" and not sim.Pets.owned(sim, hero.id, lesson[1]).is_empty() or lesson[2] == "saddle" and hero.mount != 0:
 			step += 1
+	if _new:
+		_watch(sim, hero)
 	hero.refill(sim.combat)
 	hero.blade_until = 0 if hero.blade_until > 0 and hero.blade_until < sim.tick + C.BLADE_TICKS - int(REHANG * C.TPS) else hero.blade_until # so that it can be hallowed again
 	_grown = _grown + delta if hero.conc.get("kind", "") == "spikes" else 0.0
@@ -225,3 +286,37 @@ func _physics_process(delta: float) -> void:
 		sim.cargo = "intact"
 		sim.rope_hp = C.ROPE_HP
 		sim.cargo_hit_at = 0
+
+
+## The new way: what is not an event of the server, and the blows of the dummy.
+func _watch(sim: Node, hero: Node) -> void:
+	if _was.is_finite():
+		_walked += hero.flat_distance(_was)
+	_was = hero.position
+	if _walked >= WALK:
+		_did("walked", {})
+	if hero.bonus_ready_at > sim.tick and hero.bonus_ready_at != _bonus:
+		_did("quick", {})
+	_bonus = hero.bonus_ready_at
+	match view._living.stage:
+		"runes":
+			_did("leaf", {})
+		"leaf":
+			_did("leaf", {})
+		"aim":
+			_did("laid", {})
+	if view._living.halt.visible:
+		_did("halt", {})
+	if _word() == "hurt" and hero.hp == hero.max_hp:
+		hero.hp = hero.max_hp - 10
+	if hero.form != "" and step < lessons().size() and lessons()[step][2] == "graded":
+		sim.Druid.leave(sim, hero, true)
+	var guard: Node = sim.actors.get(100)
+	if guard == null:
+		return
+	var strikes := _word() == "blows" or step >= lessons().size()
+	sim.guard_attacks = strikes or guard.windup_until > 0
+	if strikes and sim.tick >= _blow_at and guard.windup_until == 0 and guard.can_act() and hero.in_fight() and Reach.near(guard.position, hero.position, hero.radius):
+		_blow_at = sim.tick + AGAIN
+		guard.attack_ready_at = 0
+		sim.Threats.start_swing(sim, guard, hero)

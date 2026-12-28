@@ -40,6 +40,9 @@
 | Клинок, блок и след удара в 2D | `view2d/gesture2d.gd` (`token.gesture`): `swing`, `rise`, `guard`, `met`; зовёт `actor2d.gd`; `met("hit"/"miss"/"armor"/"block", откуда)` объявлен в `view/body.gd` |
 | Имя над телом в 2D | `view2d/nameplate2d.gd`: буквы в точках окна, лежит в `world2d.words`; бледнеет вместе с полоской здоровья, пока лежит на чужом теле (`_hides`) |
 | Опасности на полу в 2D | `view2d/dangers2d.gd` (`view.dangers`): `LOOKS` «слово `warns` из `C.MONSTERS` → форма, цвет, имя» (новый удар врага — строка здесь), `SPREAD` — что расстелили герои (только контур, П7), `zones`, `finds()`, `called` — кто бьёт героя (для `far2d.gd`); проверка — `test_dangers2d` |
+| E и колесо у цели вплотную | `view/at_hand.gd` (`view.at_hand`): `whom`, `deed`, `notch`, `words`; надпись в 2D — `view2d/offer2d.gd`; что первее — `former_deed()` в `game_view.gd`; помощь на сервере — `sim/help.gd` |
+| Круг всех действий (Tab) | `view/ring.gd` (`view.ring`): `entries()` — что на нём; новое умение класса появляется само; клавиша — `HOLDS["ring"]` в `view/settings.gd` |
+| Учебный двор | `view/practice.gd` — двор и ход уроков, `view/school.gd` — уроки нового боя, первые клавиши, обычная ошибка; совет — `Ease.ADVICE` |
 | Стойки воина и сторона замаха в 2D | `view2d/stances2d.gd` (`view.stances`); стороны — `SIDES`, `COUNTERS` в `core/hand.gd`, решает `sim/block.gd` |
 | Форма опасности | `view2d/danger_shape2d.gd`: `of()` — многоугольники пола с вырезанными стенами и этажами, `filled()` — заполнение |
 | Сила удара в 2D, все числа | `view2d/feel2d.gd`: тряска, стоп-кадр, вспышка, отлёт, пыль, свет ламп; выключатели — `shake` и `flashes` в `view/settings.gd` |

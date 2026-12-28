@@ -27,6 +27,7 @@ var at := Vector2.INF # where it is in the window, once it has moved
 ## sends, on the body or over the floor; "led": where a blow or a shot is to pass, never behind the hero; "level": that place, whoever stands beside it.
 var found: Dictionary = {}
 
+var frozen := false # the mouse chooses something else, and he goes on looking there
 var keeps := 0 # a small game is on about this foe: the hero goes on looking at him, wherever the pointer is
 var _busy := false # a panel is under it, and what the mouse did there was for the panel
 
@@ -37,7 +38,7 @@ func _init(game_view: Node) -> void:
 
 ## Before the panels take it: the pointer is somewhere even when it is over one of them.
 func _input(event: InputEvent) -> void:
-	if event is InputEventMouse:
+	if event is InputEventMouse and not frozen:
 		at = event.position
 		_busy = true # until no panel has kept it, see passed()
 

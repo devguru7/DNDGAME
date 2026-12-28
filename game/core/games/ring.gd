@@ -101,12 +101,20 @@ static func grade(game: Dictionary, inputs: Array) -> String:
 	return "poor" if missed == 1 or mean < CLEAN else "perfect" if mean >= PERFECT else "clean"
 
 
+## How far every press was from the middle of its zone, in ms: early below nought.
+static func offs(game: Dictionary, inputs: Array) -> Array[float]:
+	var out: Array[float] = []
+	var presses := _presses(inputs)
+	for i in mini(presses.size(), game["steps"].size()):
+		out.append(presses[i] - game["steps"][i]["at"])
+	return out
+
+
 ## In words, how it was missed: of the press that was the furthest off. "" when there is nothing to say.
 static func after(game: Dictionary, inputs: Array) -> String:
 	var presses := _presses(inputs)
 	var worst := 0.0
-	for i in mini(presses.size(), game["steps"].size()):
-		var off: float = presses[i] - game["steps"][i]["at"]
+	for off: float in offs(game, inputs):
 		if absf(off) > absf(worst):
 			worst = off
 	if presses.is_empty() or absf(worst) < 10.0:

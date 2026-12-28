@@ -355,7 +355,7 @@ func _sensing() -> void:
 	sim.take_events()
 	t.check(_skill(sim, HERO, 3, 0, Vector3.ZERO, true) == "" and hero.sparks == 1, "the sense opens for a use of the channel")
 	var told := _of(sim.take_events(), "sense")
-	t.check(told.size() == 1 and told[0]["only"] == 1 and told[0]["data"]["found"] == [], "only he is told, and here there is nothing unholy")
+	t.check(told.size() == 1 and told[0]["only"] == [1] and told[0]["data"]["found"] == [], "only he is told, and here there is nothing unholy")
 	guard.stats = guard.stats.duplicate()
 	guard.stats["type"] = "undead"
 	t.check(Paladin.sensed(sim, hero) == [[GUARD, "undead"]], "the undead would be felt")

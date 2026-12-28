@@ -13,6 +13,8 @@ const HINTS := {"ring": "ЛКМ в зоне", "balance": "мышью держи 
 const OFF := " · отмена: ПКМ"
 const DIE := " · кубик: ПКМ" # a check that is called off is thrown
 
+signal graded(engine: String, game: Dictionary, inputs: Array) # the player has played one
+
 var view: Node
 var panel: Control
 var _send := Callable() # takes the field "game" and sends the command
@@ -126,6 +128,8 @@ func drop() -> void:
 
 func _done(inputs: Array) -> void:
 	_plays.append(inputs)
+	if not inputs.is_empty():
+		graded.emit(panel.game["engine"], panel.game, inputs)
 	if _plays.size() < _row[1] and panel.over != "perfect" and not inputs.is_empty():
 		_again()
 	elif not (_plays[0] as Array).is_empty():

@@ -236,7 +236,7 @@ static func _sense(m: Node, actor: Actor) -> String:
 	actor.sparks -= 1
 	Tempo.spend_bonus(m, actor)
 	actor.sense_until = m.tick + C.BLADE_TICKS
-	m.emit("sense", {"actor": actor.id, "found": sensed(m, actor)}, actor.seat)
+	m.emit("sense", {"actor": actor.id, "found": sensed(m, actor)}, [actor.seat])
 	return ""
 
 
