@@ -50,6 +50,7 @@ const LEAST := 5.0
 const RING := 2.0 # pixels from the disc to the ring around it
 const NOSE := 7.0 # pixels the wedge goes out
 const RAISE := 8.0 # pixels up for a metre above the floor: seen from above it is less than a metre aside
+const SEAT := 6.0 # and so many more up on the back of a steed that has a picture: it is higher in it than for the rules
 const ALLY := 0.45 # how much is seen of the ring under a friend
 const FAINT := 0.65 # of whoever hides, as in 3D
 const BAR := Vector2(16, 2) # pixels of the hit points
@@ -70,6 +71,9 @@ var top := 0.0 # pixels from the spot up to where the name begins
 var gesture := Gesture.new()
 var struck := Struck.new() # it is drawn aside of its place for a moment: nothing below goes by that
 var motion: Motion
+var _name := "" # of its standing picture
+var _tall := 0 # pixels of it from the feet up: a beast does not fill its picture
+var _beast := false
 var _weapon: Texture2D
 var _was: Array = [] # what is drawn now
 var _left := false # a picture looks right by itself
@@ -87,8 +91,12 @@ func _init(owner_body: Node3D) -> void:
 	body = owner_body
 	process_priority = 1 # after the bodies have moved
 	visible = false # until it is known where
-	art = Art.picture(Art.folder(body.kind) + body.kind) if body.form == "" else null
 	motion = Motion.new(body)
+	_name = motion.who + motion.tall if Art.picture(motion.who + motion.tall) != null else motion.who
+	art = Art.picture(_name)
+	_beast = body.form != ""
+	if art != null:
+		_tall = art.get_height() - (Art.used(art).position.y if _beast else 0)
 	for part: Array in [[_shade, _draw_shade], [_gaze, _draw_gaze], [_trail, Callable()], [_blade, Callable()], [_shape, _draw_shape], [_health, _draw_health]]:
 		add_child(part[0])
 		if part[1].is_valid():
@@ -114,7 +122,12 @@ func is_foe() -> bool:
 
 ## The place of the body on the ground of the picture: whoever is in the air is drawn higher than his place on the floor.
 func feet() -> Vector2:
-	return World.whole(World.spot(body.seen_at())) - Vector2(0, roundf(body.above() * RAISE)) + MIDDLE
+	return World.whole(World.spot(body.seen_at())) - Vector2(0, _up()) + MIDDLE
+
+
+## Pixels from the floor up to the feet.
+func _up() -> float:
+	return roundf(body.above() * RAISE) + (SEAT if body.saddle > 0.0 and body.steed != null and body.steed.token.art != null else 0.0)
 
 
 ## The middle of the body as it is drawn: that of the disc, or the chest of a picture that stands on its feet.
@@ -122,12 +135,12 @@ func middle() -> Vector2:
 	return feet() - Vector2(0, lift())
 
 
-## From the feet up to the middle. A hero who has become a beast has no picture yet: his disc is as high as he was, or what is under the
-## pointer would lie elsewhere from him than from everybody else.
+## From the feet up to the middle. Whoever has no picture among those who have is a disc as high as they are, or what is under the pointer would lie
+## elsewhere from him than from everybody else.
 func lift() -> float:
 	if body.is_down():
 		return 0.0
-	return roundf(art.get_height() * CHEST * _size()) if art != null else chest() if is_foe() or C.HEROES.has(body.kind) else 0.0
+	return roundf(_tall * CHEST * _size()) if art != null else chest() if is_foe() or C.HEROES.has(body.kind) else 0.0
 
 
 ## From the middle to the edge of the body as it is drawn, aside and up: a picture is taller than it is wide.
@@ -192,7 +205,7 @@ func _process(delta: float) -> void:
 		struck.clear()
 		return
 	var down: bool = body.is_down()
-	var up: float = roundf(body.above() * RAISE)
+	var up := _up()
 	var place := World.whole(World.spot(body.seen_at()))
 	position = place + Vector2(0, 1 if body.saddle > 0.0 else 0) # the rider is in front of the steed
 	struck.step(delta, place, not body.own and body.saddle <= 0.0 and body.data.get("rider", 0) == 0) # the two of a pair keep together
@@ -225,7 +238,7 @@ func _process(delta: float) -> void:
 	_walked = _walked + delta if body.data.get("moving", false) and not down else 0.0
 	var share := clampf(float(body.data["hp"]) / maxf(1.0, body.data["max_hp"]), 0.0, 1.0)
 	_health.visible = not body.nameless and not body.only_name and not body.data["dead"] and not body.data.get("captured", false)
-	top = (_radius() + RING if art == null or down else float(art.get_height())) * size + up + 2 + (lift() if art == null else 0.0)
+	top = (_radius() + RING if art == null or down else float(_tall)) * size + up + 2 + (lift() if art == null else 0.0)
 	_health.position = Vector2(0, -top - BAR.y)
 	if _health.visible:
 		top += BAR.y + 3
@@ -312,11 +325,11 @@ func layers() -> Array[Array]:
 	var out: Array[Array] = [[sheet, place, part]]
 	if is_foe() or body.kin == "":
 		return out
-	var skin := Art.skin(motion.folder + motion.deed if moves else Art.folder(body.kind) + body.kind, body.kin)
+	var skin := Art.skin(motion.sheet if moves else _name, body.kin)
 	if skin != null:
 		out.append([skin, place, part])
 	var head := Art.picture("heads/%s_%s" % [body.kind, body.kin])
-	var spots: Array = strip["head"] if moves else Art.anchors(body.kind)
+	var spots: Array = strip["head"] if moves else Art.anchors(body.kind, motion.tall if _name.ends_with(motion.tall) else "")
 	if head != null and number < spots.size() and spots[number] != null:
 		out.append([head, Rect2(place.position + spots[number] - Art.HEAD, head.get_size()), Rect2(Vector2.ZERO, head.get_size())])
 	return out
@@ -348,7 +361,7 @@ func _settled() -> float:
 ## The picture of what is in the hand, if there is one, points where the body looks, or where the frame of the blow has it. It is held where the frame has the
 ## hand, or beside the middle of a standing picture.
 func _arm(yaw: float, down: bool) -> void:
-	var name: String = motion.held if motion.held != "" else motion.HOLDS.get(body.kind, "") if is_foe() else Arms.left(body.kind, body.data.get("weapon", ""))
+	var name: String = motion.held if motion.held != "" else motion.HOLDS.get(body.kind, "") if not C.HEROES.has(body.kind) else "" if _beast else Arms.left(body.kind, body.data.get("weapon", ""))
 	_weapon = Art.picture("weapons/" + name) if art != null and name != "" else null
 	_blade.visible = _weapon != null and not down and (not is_foe() or not motion.strip.is_empty())
 	if not _blade.visible:

@@ -8,6 +8,7 @@ extends RefCounted
 ## late, the arm waits for it as long.
 
 const C := preload("res://core/config.gd")
+const Pets := preload("res://core/pets.gd")
 const Arms := preload("res://core/arms.gd")
 const Art := preload("res://view2d/art2d.gd")
 const Feel := preload("res://view2d/feel2d.gd")
@@ -15,8 +16,8 @@ const Gesture := preload("res://view2d/gesture2d.gd")
 
 const SIDES := {"left": "right", "right": "left"}
 const LOOSED := ["shoot", "cast"] # nothing meets anybody at these: something leaves the hands
-const BLOWS := ["left", "right", "over", "thrust", "punch", "palm", "kick", "shoot", "cast", "harpoon", "wave"]
-const HOLDS := {"guard": "mace", "keeper": "keeper_anchor"} # what a foe strikes with, as the trails are named
+const BLOWS := ["left", "right", "over", "thrust", "punch", "palm", "kick", "shoot", "cast", "harpoon", "wave", "attack"]
+const HOLDS := {"guard": "mace", "keeper": "keeper_anchor", "skeleton": "shortsword"} # what whoever is no hero has in his hand, as the trails are named
 ## How many degrees the weapon is turned from where the body looks, frame by frame: the way of the clock, for one who looks to the right. The number
 ## says which of them is the frame of the blow. Whatever is not here holds it straight.
 const TURNS := {"left": [4, [-58, -126, -81, -37, 0, 47, 65]], "right": [4, [58, 126, 81, 37, 0, -47, -65]],
@@ -26,8 +27,10 @@ const APART := 0.7 # seconds in which a shot is told of twice, as it is loosed a
 const LOOSE := 0.03 # seconds before its blow a strip begins for something that has already left the hands
 
 var body: Node3D # actor2d.gd
-var folder := ""
+var who := "" # what the names of all its pictures begin with
+var tall := "" # and what they end with, for a people of another height
 var strip: Dictionary = {} # {}: the standing picture
+var sheet := "" # its name
 var frame := 0
 var deed := "" # what the strip is of: a word of ART.md
 var held := "" # what is in its hand for this blow, a name of weapons/; "" for what it always has
@@ -51,7 +54,13 @@ var _known := false
 
 func _init(owner_body: Node3D) -> void:
 	body = owner_body
-	folder = "beasts/" if body.form != "" else Art.folder(body.kind) + body.kind + "_" # there are no beasts yet
+	who = Art.of(body)
+	tall = Art.height(body.kin) if body.form == "" else ""
+
+
+## The strip of this deed for this body, {} when there is none.
+func _strip(name: String) -> Dictionary:
+	return Art.deed(who, name, tall)[0]
 
 
 # --- what has happened --------------------------------------------------------------------------
@@ -87,14 +96,14 @@ func contact(move: String, stroke: String, own: bool) -> float:
 	if deed in ["leap", "fall"]:
 		return 0.0
 	var name := _blow(move, stroke, true)
-	var body_strip := Art.strip(folder + name)
+	var body_strip := _strip(name)
 	var seen := body_strip if not body_strip.is_empty() else _trail_of(_weapon(move, true), stroke, true)
 	return 0.0 if seen.is_empty() else _late(name, Art.lead(seen))
 
 
 ## Seconds from the beginning of a blow of this body from that side to the frame it lands in.
 func lead_of(stroke: String) -> float:
-	var one := Art.strip(folder + _blow("", stroke, true))
+	var one := _strip(_blow("", stroke, true))
 	return Art.lead(one) if not one.is_empty() else 0.0
 
 
@@ -215,7 +224,7 @@ func _follow(delta: float) -> void:
 	_known = true
 	if down:
 		return
-	var air := Art.strip(folder + "leap")
+	var air := _strip("leap")
 	if air.is_empty():
 		return
 	if body.hop < 0.0:
@@ -236,8 +245,8 @@ func _seen() -> void:
 	if not trail.is_empty():
 		trail_frame = Art.frame_at(trail, _trailed) if _trailed >= 0.0 else -1
 	if deed in ["", "idle", "walk", "windup"]:
-		deed = "windup" if _raised > 0.0 and not Art.strip(folder + "windup").is_empty() else "walk" if body.data.get("moving", false) else "idle"
-		strip = Art.strip(folder + deed)
+		deed = "windup" if _raised > 0.0 and not _strip("windup").is_empty() else "walk" if body.data.get("moving", false) or Pets.winged(body.kind, body.look) else "idle"
+		_take(deed)
 		if strip.is_empty():
 			frame = 0
 			deed = ""
@@ -259,18 +268,23 @@ func _up() -> int:
 
 
 func _begin(name: String) -> void:
-	var found := Art.strip(folder + name)
-	if found.is_empty():
+	if _strip(name).is_empty():
 		if deed in BLOWS: # or the last one would go on with the trail of this one
 			_end()
 		return
 	deed = name
-	strip = found
+	_take(name)
 	frame = 0
 	_at = 0.0
 	if name not in BLOWS:
 		trail = {}
 		held = ""
+
+
+func _take(name: String) -> void:
+	var found := Art.deed(who, name, tall)
+	strip = found[0]
+	sheet = found[1]
 
 
 func _end() -> void:
@@ -291,18 +305,22 @@ func _blow(move: String, stroke: String, near: bool) -> String:
 		return move
 	if not near:
 		return "shoot" if body.kind == "lookout" or Arms.looses(Arms.left(body.kind, body.data.get("weapon", ""))) else "cast"
+	if body.form != "" or Pets.is_pet(body.kind):
+		return "attack"
 	if body.kind == "monk":
 		return "punch"
 	if SIDES.has(stroke):
 		var name: String = SIDES[stroke] if _left else stroke
-		return name if not Art.strip(folder + name).is_empty() else SIDES[name]
-	if stroke != "" and C.MONSTERS.has(body.kind) and Art.strip(folder + stroke).is_empty() and not Art.strip(folder + "left").is_empty(): # a foe has no strip for a blow from above yet
+		return name if not _strip(name).is_empty() else SIDES[name]
+	if stroke != "" and C.MONSTERS.has(body.kind) and _strip(stroke).is_empty() and not _strip("left").is_empty(): # the keeper has no strip for a blow from above
 		return "left"
 	return stroke if stroke != "" else "left"
 
 
 ## What it is done with, as weapons/ and swings/ name it.
 func _weapon(move: String, near: bool) -> String:
+	if body.kind == "skeleton" and not near:
+		return "shortbow"
 	if HOLDS.has(body.kind) or body.form != "":
 		return HOLDS.get(body.kind, "")
 	if body.kind == "monk":

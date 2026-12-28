@@ -6,6 +6,7 @@ extends SceneTree
 
 const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
+const Pets := preload("res://sim/pets.gd")
 
 const FOE := 100
 
@@ -135,6 +136,54 @@ func _scene_kin() -> void:
 	await _point(Vector2(-7, -4))
 	await _wait(0.6)
 	await _snap("kin")
+
+
+## Those who follow a hero, the beasts of a druid, the foes with what they strike with.
+func _scene_beasts() -> void:
+	await _yard("druid")
+	var sim: Node = server.sim
+	var at := Vector3(-9.4, 0, -7)
+	for pet: Array in [["hound", ""], ["zombie", ""], ["skeleton", ""], ["familiar", "owl"], ["familiar", "raven"], ["familiar", "hawk"], ["familiar", "cat"], ["familiar", "rat"], ["steed", "celestial"], ["steed", "fey"], ["steed", "fiend"]]:
+		_put(Pets.make(sim, sim.actors[main.client.seat], pet[0], pet[1], 2, 400 + int(at.x * 10)).id, at, Vector3(20, 0, at.z))
+		at = Vector3(at.x + 1.6, 0, at.z) if at.x < -2 else Vector3(-9.4, 0, at.z + 2.2)
+	for beast: String in ["wolf", "bear", "cat"]:
+		sim.add_hero(20 + at.x as int, "druid", "")
+		sim.actors[20 + at.x as int].wear(beast)
+		sim.actors[20 + at.x as int].form_until = sim.tick + 99999
+		_put(20 + at.x as int, at, Vector3(20, 0, at.z))
+		at.x += 1.6
+	for foe: Array in [["guard", 100], ["keeper", 102], ["lookout", 101]]:
+		if sim.actors.has(foe[1]):
+			_put(foe[1], Vector3(2 + 2 * (foe[1] - 100), 0, -6), Vector3(-9, 0, -6))
+	_put(main.client.seat, Vector3(4.4, 0, -0.1), Vector3(-9, 0, -0.1))
+	await _wait(1.0)
+	await _point(Vector2(-7, -4))
+	await _wait(0.6)
+	await _snap("beasts")
+
+
+## In the saddle, and the keeper with his anchor.
+func _scene_rider() -> void:
+	await _yard("paladin")
+	var sim: Node = server.sim
+	var hero: Node = sim.actors[main.client.seat]
+	_put(hero.id, Vector3(-6, 0, 0), Vector3(9, 0, 0))
+	var steed: Node = Pets.make(sim, hero, "steed", "celestial")
+	_put(steed.id, Vector3(-5, 0, 0), Vector3(9, 0, 0))
+	await _wait(0.5)
+	steed.rider = hero.id
+	hero.mount = steed.id
+	hero.position = steed.position
+	hero.measure()
+	sim._spawn_monster(sim.KEEPER_ID, "keeper", Vector3(-1, 0, 0), Vector3(-9, 0, 0))
+	sim._spawn_monster(105, "keeper", Vector3(3, 0, 0), Vector3(9, 0, 0))
+	for id: int in [sim.KEEPER_ID, 105]:
+		sim.minds.erase(id)
+	sim.brains.clear()
+	await _point(Vector2(5, 0))
+	sim.Threats.start_swing(sim, sim.actors[105], hero)
+	await _wait(0.6)
+	await _snap("rider")
 
 
 ## The pier and the water.

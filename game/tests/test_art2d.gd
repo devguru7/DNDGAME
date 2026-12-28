@@ -7,7 +7,7 @@ const Art := preload("res://view2d/art2d.gd")
 const Kin := preload("res://core/kin.gd")
 
 const TILES := ["planks", "planks_2", "planks_3", "stone", "stone_2", "stone_3", "stone_high", "stone_high_2", "stone_high_3", "ledge", "stairs", "tower", "rail"]
-const WEAPONS := [Vector2(16, 16), Vector2(24, 16), Vector2(16, 24)]
+const WEAPONS := [Vector2(16, 16), Vector2(24, 16), Vector2(16, 24), Vector2(32, 24)]
 
 
 func run(tree: SceneTree) -> void:
@@ -43,12 +43,13 @@ func _there(tree: SceneTree) -> void:
 
 ## Two frames side by side, the feet on the lower edge.
 func _stands(tree: SceneTree) -> void:
-	for folder: String in ["heroes", "monsters"]:
-		for kind: String in C.HEROES if folder == "heroes" else C.MONSTERS:
-			var art := Art.picture(folder + "/" + kind)
-			if art == null:
+	for folder: String in ["heroes", "monsters", "pets", "forms", "npc"]:
+		for kind: String in names(folder):
+			var end := kind.get_slice("_", kind.get_slice_count("_") - 1)
+			if "_" in kind and end not in ["low", "tall"] and kind not in ["steed_celestial", "steed_fey", "steed_fiend"] or kind.count("_") > 1:
 				continue
-			var side := 64 if kind == "keeper" else 32
+			var art := Art.picture(folder + "/" + kind)
+			var side := 64 if kind == "keeper" else 36 if end == "tall" else 48 if kind == "bear" or "steed" in kind else 32
 			tree.check(art.get_size() == Vector2(side * 2, side), "%s: two frames of %d: %s" % [kind, side, art.get_size()])
 			for frame in 2:
 				var used := art.get_image().get_region(Rect2i(side * frame, 0, side, side)).get_used_rect()
@@ -79,9 +80,14 @@ func _heads(tree: SceneTree) -> void:
 	for kind: String in C.HEROES:
 		var spots := Art.anchors(kind)
 		tree.check(spots.size() == 2 and spots.all(func(spot: Vector2) -> bool: return Rect2(8, 0, 16, 20).has_point(spot)), "%s: a place for the head in both frames: %s" % [kind, spots])
+		for tall: String in ["_low", "_tall"]:
+			var heights := Art.anchors(kind, tall)
+			tree.check(heights.size() == 2 and heights.all(func(spot: Vector2) -> bool: return Rect2(8, 0, 20, 20).has_point(spot)), "%s%s: a place for the head in both frames: %s" % [kind, tall, heights])
 		for kin: String in Kin.ALL:
 			var head := Art.picture("heads/%s_%s" % [kind, kin])
 			tree.check(head == null if kin == "human" else head != null and head.get_size() == Art.HEAD * 2.0, "%s, %s: a head" % [kind, kin])
+	for kin: String in Art.HEIGHTS:
+		tree.check(Kin.ALL.has(kin) and Art.HEIGHTS[kin] in ["_low", "_tall"], "%s has a height" % kin)
 	for kin: String in Art.SKINS:
 		tree.check(Kin.ALL.has(kin) and Art.SKINS[kin].size() == Art.MASK.size(), "%s: a colour for every grey" % kin)
 	var masks := 0

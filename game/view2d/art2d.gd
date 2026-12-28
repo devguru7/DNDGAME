@@ -3,6 +3,7 @@ extends RefCounted
 ## file is null here, and whoever has asked draws it without: the game goes with all of them, with some and with none.
 
 const C := preload("res://core/config.gd")
+const Pets := preload("res://core/pets.gd")
 
 const FOLDER := "res://assets/sprites/"
 const GRIP := Vector2(2, 7) # the pixel of a weapon the hand is on; a bow is held by its wood instead, in the middle
@@ -11,6 +12,7 @@ const MASK := [Color("5b6070"), Color("8a8f9c"), Color("c3c7cf")] # the three gr
 ## What they become for a people whose skin is not that of the picture itself: the colours of its heads.
 const SKINS := {"goliath": [Color("5b6070"), Color("8a8f9c"), Color("c3c7cf")], "orc": [Color("1e3f27"), Color("2f5d3a"), Color("5a8a5e")],
 	"tiefling": [Color("4a1420"), Color("7a1f2b"), Color("c4463e")], "dragonborn": [Color("855c38"), Color("b98a54"), Color("e8c08a")]}
+const HEIGHTS := {"dwarf": "_low", "gnome": "_low", "halfling": "_low", "goliath": "_tall", "orc": "_tall", "dragonborn": "_tall"} # and the rest have "" at the end
 const INK := Color("14121c")
 const HEAD := Vector2(12, 12) # the pixel of a head that comes to the place the frame has for it
 
@@ -38,6 +40,27 @@ static func picture(name: String) -> Texture2D:
 ## Where the pictures of this body are.
 static func folder(kind: String) -> String:
 	return "heroes/" if C.HEROES.has(kind) else "monsters/" if C.MONSTERS.has(kind) else "npc/"
+
+
+## The name all the pictures of this body begin with: a beast a druid has become, a beast that follows, or the body itself.
+static func of(body: Node3D) -> String:
+	if Pets.is_pet(body.kind):
+		return "pets/" + (body.look if body.kind == "familiar" else "steed_" + body.look if body.kind == "steed" else body.kind)
+	return "forms/" + body.form if body.form != "" else folder(body.kind) + body.kind
+
+
+## How this people ends the names of its pictures: "" where it is as tall as a human.
+static func height(kin: String) -> String:
+	return HEIGHTS.get(kin, "")
+
+
+## The strip of this deed, as tall as the body is; whoever has none of his height for it takes the common one. Returns its name too: "" when there is none.
+static func deed(who: String, name: String, tall: String) -> Array:
+	for end: String in [tall, ""] if tall != "" else [""]:
+		var found := strip("%s_%s%s" % [who, name, end])
+		if not found.is_empty():
+			return [found, "%s_%s%s" % [who, name, end]]
+	return [{}, ""]
 
 
 ## Frames in a row with a json beside them, {} when there are none: "picture", "frame" the size of one, "hit" the frame of the blow, "hand" and "head"
@@ -110,12 +133,13 @@ static func skin(name: String, kin: String) -> Texture2D:
 	return _skins[key]
 
 
-## Where the head is in the two frames of the standing picture of this class.
-static func anchors(kind: String) -> Array:
+## Where the head is in the two frames of the standing picture of this class. tall: a word of HEIGHTS, "" for the common one.
+static func anchors(kind: String, tall := "") -> Array:
 	var path := FOLDER + "heads/anchors.json"
 	if off or not ResourceLoader.exists(path):
 		return []
-	return (load(path) as JSON).data["heroes"].get(kind, []).map(func(spot: Array) -> Vector2: return Vector2(spot[0], spot[1]))
+	var note: Dictionary = (load(path) as JSON).data
+	return (note["heroes"].get(kind, []) if tall == "" else note.get("heights", {}).get(kind + tall, [])).map(func(spot: Array) -> Vector2: return Vector2(spot[0], spot[1]))
 
 
 ## The variants of a tile, as pixels: "stone", "stone_2", "stone_3". [] when there is no such tile.

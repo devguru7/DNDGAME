@@ -6,9 +6,10 @@ extends "res://tests/test_pointer2d.gd"
 const Motion := preload("res://view2d/motion2d.gd")
 const Feel := preload("res://view2d/feel2d.gd")
 const Files := preload("res://tests/test_art2d.gd")
+const Pets := preload("res://core/pets.gd")
 
 const HERE := Vector3(-8, 0, 5)
-const MOVES := ["idle", "walk", "guard", "hit", "fall", "roll", "left", "right", "over", "thrust", "punch", "palm", "kick", "cast", "shoot", "windup", "leap", "harpoon", "wave"]
+const MOVES := ["idle", "walk", "guard", "hit", "fall", "roll", "left", "right", "over", "thrust", "punch", "palm", "kick", "cast", "shoot", "windup", "leap", "harpoon", "wave", "attack"]
 const SLACK := 2.0 / 60
 
 
@@ -43,24 +44,26 @@ func _motion(id: int) -> Motion:
 
 func _files() -> void:
 	var strips := 0
-	for folder: String in ["heroes", "monsters", "swings"]:
+	for folder: String in ["heroes", "monsters", "swings", "npc", "pets", "forms"]:
 		for name: String in Files.names(folder):
-			if name.ends_with("_skin") or folder != "swings" and not "_" in name:
+			var words := Array(name.trim_prefix("steed_").split("_")).slice(1)
+			var tall: String = "_" + words.pop_back() if not words.is_empty() and "_" + words[-1] in Art.HEIGHTS.values() else ""
+			if name.ends_with("_skin") or words.is_empty():
 				continue
 			var strip := Art.strip(folder + "/" + name)
 			t.check(not strip.is_empty(), "%s: there is a json beside it" % name)
 			if strip.is_empty():
 				continue
 			strips += 1
-			var side := 96 if name.begins_with("keeper") else 64 if folder == "swings" else 48
+			var side := 96 if name.begins_with("keeper") else 64 if folder == "swings" or name.begins_with("steed") or name.begins_with("bear") else 52 if tall == "_tall" else 48
 			var frames: int = strip["begins"].size() - 1
 			t.check(strip["frame"] == Vector2(side, side) and strip["picture"].get_size() == Vector2(side * frames, side), "%s: %d frames of %d: %s" % [name, frames, side, strip["picture"].get_size()])
 			t.check(strip["hit"] >= 0 and strip["hit"] < frames and strip["hand"].size() == frames and strip["head"].size() == frames, "%s: a hand and a head for every frame, a blow in one of them" % name)
-			t.check(folder == "swings" or name.get_slice("_", 1) in MOVES, "%s: a word of ART.md" % name)
+			t.check(folder == "swings" or words.size() == 1 and words[0] in MOVES, "%s: a word of ART.md" % name)
 			var inside := func(spot: Variant) -> bool: return spot == null or Rect2(Vector2.ZERO, strip["frame"]).has_point(spot)
 			t.check(strip["hand"].all(inside) and strip["head"].all(inside), "%s: hand and head are within the frame" % name)
-			if folder != "swings" and name.get_slice("_", 1) in Motion.TURNS:
-				t.check(strip["hit"] <= Motion.TURNS[name.get_slice("_", 1)][0], "%s: a turn of the weapon for every frame before the blow" % name)
+			if folder != "swings" and words[0] in Motion.TURNS:
+				t.check(strip["hit"] <= Motion.TURNS[words[0]][0], "%s: a turn of the weapon for every frame before the blow" % name)
 	t.check(strips > 40 and not Art.strip("heroes/fighter_left").is_empty() and Art.strip("heroes/nobody_left").is_empty(), "%d strips" % strips)
 	var strip := Art.strip("heroes/fighter_left")
 	t.check(is_equal_approx(Art.lead(strip), 0.12) and Art.frame_at(strip, -1.0) == 0 and Art.frame_at(strip, 0.0201) == 1 and Art.frame_at(strip, 0.1201) == 4 and Art.frame_at(strip, 9.0) == 6, "the frame of a time")
@@ -76,6 +79,8 @@ func _files() -> void:
 class Dummy extends Node3D:
 	var kind := ""
 	var form := ""
+	var look := ""
+	var kin := ""
 	var hop := 0.0
 	var data := {}
 
@@ -86,9 +91,10 @@ class Dummy extends Node3D:
 		return data.get("hp", 1) <= 0
 
 
-func _dummy(kind: String, weapon := "") -> Motion:
+func _dummy(kind: String, weapon := "", look := "") -> Motion:
 	var body := Dummy.new()
 	body.kind = kind
+	body.look = look
 	body.data = {"weapon": weapon}
 	t.root.add_child(body)
 	return Motion.new(body)
@@ -101,7 +107,9 @@ func _choice() -> void:
 			["fighter", "", false, "", "over", true, "over", "longsword_over", false], ["fighter", "", true, "", "thrust", true, "thrust", "longsword_thrust", false],
 			["rogue", "sword", false, "", "left", true, "left", "shortsword_left", false], ["rogue", "bow", false, "", "", false, "shoot", "shortbow_shot", false],
 			["wizard", "", false, "", "", false, "cast", "", false], ["wizard", "", false, "", "right", true, "left", "staff_left", true], ["wizard", "", false, "", "over", true, "idle", "staff_over", false],
-			["guard", "", false, "", "right", true, "right", "mace_left", true], ["barbarian", "", false, "", "over", true, "", "greataxe_over", false],
+			["guard", "", false, "", "right", true, "right", "mace_left", true], ["guard", "", false, "", "over", true, "over", "mace_over", false], ["keeper", "", false, "", "over", true, "left", "keeper_anchor_left", false],
+			["skeleton", "", false, "", "left", true, "attack", "shortsword_left", false], ["skeleton", "", false, "", "", false, "", "shortbow_shot", false], ["zombie", "", false, "", "left", true, "attack", "", false], ["hound", "", false, "", "left", true, "attack", "", false],
+			["sorcerer", "", false, "", "", false, "cast", "", false], ["bard", "", false, "", "", false, "cast", "", false], ["druid", "", false, "", "left", true, "left", "staff_left", false], ["barbarian", "", false, "", "over", true, "", "greataxe_over", false],
 			["monk", "", false, "kick", "", true, "", "fist_kick", false], ["keeper", "", false, "", "over", true, "", "keeper_anchor_left", false], ["priest", "", false, "", "left", true, "", "mace_left", false],
 			["barbarian", "", false, "", "over", true, "over", "greataxe_over", false], ["monk", "", false, "kick", "", true, "kick", "fist_kick", false], ["monk", "", false, "palm", "", true, "palm", "fist_palm", false],
 			["priest", "", false, "", "left", true, "left", "mace_left", false], ["priest", "", false, "", "", false, "cast", "", false], ["paladin", "", true, "", "right", true, "left", "longsword_left", true],
@@ -331,7 +339,7 @@ func _others() -> void:
 	var sim: Node = _server.sim
 	await _place(HERE, HERE + Vector3(1.4, 0, 0))
 	Art.still = ["heroes/barbarian_"]
-	for case: Array in [[21, "barbarian", ""], [22, "druid", "wolf"]]:
+	for case: Array in [[21, "barbarian", "", ""], [22, "druid", "wolf", "attack"]]:
 		sim.add_hero(case[0], case[1], "Ася")
 		if case[2] != "":
 			sim.actors[case[0]].wear(case[2])
@@ -342,16 +350,17 @@ func _others() -> void:
 		var motion := _motion(case[0])
 		figure.swing("", "left")
 		await _frames(2)
-		t.check(figure.form == case[2] and motion.strip.is_empty() and motion.deed == "" and figure.token.gesture.swinging > 0.0, "%s has no strip" % case[1])
+		t.check(figure.form == case[2] and motion.strip.is_empty() == (case[3] == "") and motion.deed == case[3] and figure.token.gesture.swinging > 0.0, "%s: his strip is \"%s\"" % [case[1], motion.deed])
 		t.check(figure.token.gesture.drawn == (case[2] == "") and motion.trail.is_empty() == (case[2] != ""), "%s: a trail for a weapon, a line for a beast" % case[1])
 		figure.met("hit", HERE)
 		figure.block()
 		figure.roll()
 		figure.cast()
 		await _frames(2)
-		t.check(motion.deed == "" and (figure.token.art != null) == (case[2] == ""), "and nothing else is lost")
+		t.check(motion.deed == "" and figure.token.art == Art.picture("forms/wolf" if case[2] != "" else "heroes/barbarian"), "and nothing else is lost")
 		sim.remove_hero(case[0])
 	Art.still = []
+	_beasts()
 	# The mechanic stands in the picture of his own and breathes.
 	var mechanic: Node2D = _view._scenery.mechanic().token
 	mechanic.motion.step(0.01, false)
@@ -359,10 +368,27 @@ func _others() -> void:
 	t.groups_done += 1
 
 
+## Everybody who follows a hero and every beast a druid becomes has a picture of his own; a bird beats its wings wherever it is.
+func _beasts() -> void:
+	for kind: String in Pets.KINDS:
+		for look: String in {"familiar": Pets.FORMS.keys(), "steed": Pets.SPIRITS.keys()}.get(kind, [""]):
+			var motion := _dummy(kind, "", look)
+			motion.step(0.01, false)
+			t.check(Art.picture(motion.who) != null and motion.deed == ("walk" if Pets.winged(kind, look) else ""), "%s %s: %s, \"%s\"" % [kind, look, motion.who, motion.deed])
+			for deed: String in ["walk", "attack", "fall"]:
+				t.check(not motion._strip(deed).is_empty(), "%s: %s" % [motion.who, deed])
+			motion.body.data["hp"] = 0
+			motion.step(0.01, false)
+			t.check(motion.deed == "fall", "%s falls" % motion.who)
+			motion.body.free()
+	for form: String in Forms.ALL:
+		t.check(Art.picture("forms/" + form) != null and not Art.strip("forms/%s_walk" % form).is_empty(), "a druid as %s" % form)
+
+
 ## The head of a people over the body, in every frame that has a place for it, wherever the body looks; nobody else has one.
 func _peoples() -> void:
 	var sim: Node = _server.sim
-	for case: Array in [[31, "fighter", "orc", 2], [32, "wizard", "tiefling:infernal", 3], [33, "monk", "dragonborn:red", 3], [34, "wizard", "elf:wood", 2], [35, "wizard", "human", 1], [36, "wizard", "", 1]]:
+	for case: Array in [[31, "fighter", "orc", 2], [32, "wizard", "tiefling:infernal", 3], [33, "monk", "dragonborn:red", 3], [37, "bard", "dwarf", 2], [34, "wizard", "elf:wood", 2], [35, "wizard", "human", 1], [36, "wizard", "", 1]]:
 		sim.add_hero(case[0], case[1], "Ася", "", case[2])
 		_put(case[0], HERE + Vector3(-3, 0, 1.4), HERE + Vector3(9, 0, 1.4))
 		await _until(func() -> bool: return _view.figures.has(case[0]) and _still(case[0]))
@@ -377,7 +403,8 @@ func _peoples() -> void:
 		var head: Array = layers[-1]
 		t.check(head[0] == Art.picture("heads/%s_%s" % [case[1], kin]) and head[1].size == Vector2(24, 24), "%s: the head of his people" % [case])
 		var middle: Vector2 = head[1].position + Art.HEAD
-		t.check(middle.y < -15 and middle.y > -32 and absf(middle.x) < 8, "%s: on his shoulders: %s" % [case, middle])
+		t.check(token.motion.tall == Art.height(kin) and (token.motion.sheet.ends_with(Art.height(kin)) or token.motion.sheet == ""), "%s: as tall as his people are: %s" % [case, token.motion.sheet])
+		t.check(middle.y < -15 and middle.y > -36 and absf(middle.x) < 8, "%s: on his shoulders: %s" % [case, middle])
 		if case[1] == "fighter":
 			var motion := _motion(case[0])
 			var with := 0
@@ -388,7 +415,7 @@ func _peoples() -> void:
 					var spot: Variant = motion.strip["head"][frame]
 					var now: Array = token.layers()
 					with += int(now.size() == 2)
-					t.check(now.size() == (1 if spot == null else 2) and (spot == null or now[-1][1].position == spot - Vector2(24, 48) - Art.HEAD), "%s, frame %d: a head where there is a place for it" % [name, frame])
+					t.check(now.size() == (1 if spot == null else 2) and (spot == null or now[-1][1].position == spot - motion.strip["frame"] * Vector2(0.5, 1) - Art.HEAD), "%s, frame %d: a head where there is a place for it" % [name, frame])
 			t.check(with == 8, "in %d frames" % with)
 		sim.remove_hero(case[0])
 	t.groups_done += 1
