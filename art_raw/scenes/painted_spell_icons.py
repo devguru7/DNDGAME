@@ -55,8 +55,29 @@ def make_group(group):
     board.save(PREVIEW/f"i6_{group}.png")
 
 
+def make_controls():
+    atlas=Image.open(SOURCES/"icon_conflicts.png")
+    board=Image.new("RGBA",(310,95),"#14121c")
+    d=ImageDraw.Draw(board)
+    label(d,(12,14),"Отход и ускорение",14,"#f0ece0","title")
+    for column,(name,index) in enumerate((("withdraw",0),("haste",3))):
+        icon=icon_cell(atlas,2,2,index,name)
+        path=f"interface/icons/{name}.png"
+        write_ready(path,[icon])
+        x=column*154+11
+        d.rectangle((x,30,x+138,69),fill="#26242e")
+        board.alpha_composite(original(path)[0].resize((32,32),NEAREST),(x+16,34))
+        board.alpha_composite(icon.resize((32,32),NEAREST),(x+61,34))
+        board.alpha_composite(icon,(x+108,42))
+        label(d,(x+8,82),name,9,"#e8c08a","bold")
+    board.save(PREVIEW/"i6_icon_conflicts.png")
+
+
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
-    parser.add_argument("groups",nargs="+",choices=tuple(groups()))
+    parser.add_argument("groups",nargs="+",choices=(*groups(),"controls"))
     for group in parser.parse_args().groups:
-        make_group(group)
+        if group=="controls":
+            make_controls()
+        else:
+            make_group(group)

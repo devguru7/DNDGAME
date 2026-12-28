@@ -802,6 +802,28 @@ def check_height_strips(sprites):
                     yield f"{variant}: отсутствует маска кожи"
 
 
+def icon_silhouette(icon):
+    """Match a silhouette without color, padding, reflection or right-angle rotation."""
+    alpha = icon.getchannel("A")
+    alpha = alpha.crop(alpha.getbbox())
+    orientations = (alpha, alpha.transpose(Image.Transpose.FLIP_LEFT_RIGHT))
+    return min((view.size, view.tobytes()) for base in orientations
+               for view in (base, base.transpose(Image.Transpose.ROTATE_90),
+                            base.transpose(Image.Transpose.ROTATE_180),
+                            base.transpose(Image.Transpose.ROTATE_270)))
+
+
+def check_icon_silhouettes(sprites):
+    shapes = {}
+    for name, (frames, _) in sprites.items():
+        if name.parts[:2] not in (("interface", "icons"), ("interface", "spells")):
+            continue
+        silhouette = icon_silhouette(frames[0])
+        if silhouette in shapes:
+            yield f"одинаковые силуэты: {shapes[silhouette]} и {name}"
+        shapes[silhouette] = name
+
+
 def check(_args):
     errors = []
     sprites = {}
@@ -838,6 +860,7 @@ def check(_args):
                 break
             elapsed += ms
     if not errors:
+        errors.extend(check_icon_silhouettes(sprites))
         errors.extend(check_stance_scales(sprites, anchors))
         errors.extend(check_height_strips(sprites))
         try:
