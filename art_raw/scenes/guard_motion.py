@@ -1,13 +1,18 @@
 """Assemble the lighthouse guard's moving poses and keep the ember visor intact."""
 
+import argparse
+import json
 from pathlib import Path
 import sys
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tools.sprites import EMPTY, ROOT, load_image, read_ready, write_ready
+from tools.sprites import EMPTY, MONSTER_MOVES, NEAREST, PREVIEW, ROOT, fit, load_image, read_ready, show, stone, write_ready
 from fighter_motion import clamp_hand, in_canvas, lean
+from hero_previews import ANGLES
+from motion_gallery import gallery
+from repair_actions import clean_islands
 
 
 FRAMES = ROOT / "art_raw" / "frames" / "guard_motion"
@@ -113,6 +118,37 @@ def leap_and_react():
                 [80,60,70,100,200],3)
 
 
+def overhead():
+    profile=json.loads((FRAMES/"over_keys.json").read_text())
+    atlas=load_image(ROOT/"art_raw"/"concepts"/"guard_raised_over_grid.png")
+    still=read_ready("monsters/guard.png")[0][0]
+    helmet=still.crop((13,2,22,11))
+    keys=[]
+    for i,item in enumerate(profile):
+        source=atlas.crop((i*atlas.width//3,0,(i+1)*atlas.width//3,atlas.height))
+        frame=fit(source,(48,48),(42,item["height"]),"feet")
+        mask=Image.new("1",frame.size)
+        ImageDraw.Draw(mask).polygon([tuple(xy) for xy in item["clear"]],fill=1)
+        frame.paste(EMPTY,(0,0,*frame.size),mask)
+        x,y=item["head"]
+        frame.alpha_composite(helmet,(x-5,y-6))
+        clean_islands(frame)
+        frame.save(FRAMES/f"key_over_{i+1}.png")
+        keys.append((frame,item["head"],item["hand"]))
+    raised,passing,impact=keys
+    ready=(in_canvas(still),(26,24),(30,32))
+    poses=[ready,raised,shift_upper(raised,0,1),passing,impact,
+           shift_upper(impact,-1,1,line=37),ready]
+    pack("over",poses,[35,80,20,35,120,75,60],4)
+    gallery("monsters","guard",MONSTER_MOVES["guard"])
+    show(argparse.Namespace(body="monsters/guard_over.png",weapon="weapons/mace.png",
+                           effect="swings/mace_over.png",reverse_sweep=False,angles=ANGLES["over"]))
+    board=stone((7*48,48))
+    for i,(pose,_,_) in enumerate(poses):
+        board.alpha_composite(pose,(48*i,0))
+    board.resize((board.width*3,board.height*3),NEAREST).save(PREVIEW/"guard_raised_over.png")
+
+
 if __name__ == "__main__":
     action = sys.argv[1] if len(sys.argv) > 1 else "idle"
-    {"idle": idle, "attacks": walk_and_attack, "reactions": leap_and_react}[action]()
+    {"idle": idle, "attacks": walk_and_attack, "reactions": leap_and_react, "overhead":overhead}[action]()

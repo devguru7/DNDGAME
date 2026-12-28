@@ -62,7 +62,7 @@ BASIC = dict(idle=4, walk=6, guard=3, hit=2, fall=5, roll=5)
 SWORD = dict(left=7, right=7, over=7, thrust=6)
 HEIGHT_MOVES = frozenset("idle walk guard hit left right over thrust punch palm kick cast shoot".split())
 MONSTER_MOVES = {
-    "guard": dict(idle=4, walk=6, windup=4, left=7, right=7, leap=5, hit=2, fall=5),
+    "guard": dict(idle=4, walk=6, windup=4, left=7, right=7, over=7, leap=5, hit=2, fall=5),
     "lookout": dict(idle=4, walk=6, windup=4, shoot=6, hit=2, fall=5),
     "keeper": dict(idle=4, walk=6, windup=4, left=7, right=7, harpoon=6, wave=6, hit=2, fall=5),
 }
@@ -686,7 +686,11 @@ def check_stance_scales(sprites, anchors):
             yield f"{path}: нет стойки для проверки роста"
             continue
         try:
-            joints = anchors.get(stance_name, ((35,16),(35,16)) if actor=="keeper" else ())
+            joints = anchors.get(stance_name, ())
+            if actor == "keeper":
+                joints = ((35,16),(35,16))
+            elif actor == "guard" and move == "over":
+                joints = ((18,8),(18,8))
             validate_stance_scale(frames, metadata, stance[0], joints, move)
         except ValueError as error:
             yield f"{path}: {error}"
