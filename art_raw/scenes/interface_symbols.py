@@ -48,7 +48,80 @@ def glyph(shape,tone,variant=0):
         d.line((x-1,y,x+1,y),fill=fill)
         d.line((x,y-1,x,y+1),fill=fill)
 
-    if shape=="fireball":
+    if shape=="dart":
+        poly([(2,12),(5,8),(10,5),(13,2),(14,4),(13,7),(8,10),(3,13)],shadow)
+        d.line([(3,11),(7,9),(12,5),(13,3)],fill=mid,width=2)
+        d.line((9,7,12,4),fill=light)
+    elif shape=="feather":
+        poly([(2,13),(4,8),(7,4),(13,2),(14,4),(11,8),(8,10),(5,11)],mid)
+        d.line([(3,13),(7,9),(12,4)],fill=light)
+        d.line((7,8,6,7),fill=shadow)
+    elif shape=="sigil":
+        poly([(8,1),(14,6),(12,12),(8,14),(3,11),(2,5)],shadow)
+        d.line([(4,6),(9,4),(12,7),(9,11),(6,10),(6,7),(9,6),(10,8)],fill=mid,width=2)
+        d.point((8,8),fill=light)
+    elif shape=="shard":
+        poly([(2,12),(5,8),(3,5),(9,6),(12,1),(12,7),(14,10),(9,11),(7,14)],shadow)
+        d.line([(4,11),(8,8),(11,3)],fill=light)
+        d.line([(8,8),(10,10),(7,13)],fill=mid)
+    elif shape=="chain":
+        d.ellipse((2,6,9,13),fill=shadow,outline=mid,width=2)
+        d.ellipse((6,2,13,9),fill=shadow,outline=mid,width=2)
+        d.line((5,10,10,5),fill=light)
+    elif shape=="lantern":
+        poly([(6,4),(9,4),(12,7),(12,12),(9,14),(5,14),(3,12),(3,7)],shadow)
+        d.arc((5,1,10,6),170,360,fill=light)
+        d.rectangle((5,7,10,11),fill=mid)
+        d.point((7,8),fill=light)
+        d.line((5,12,10,12),fill=light)
+    elif shape=="sun":
+        disk((4,4,11,11),mid)
+        for u,v in ((1,7),(14,8),(7,1),(8,14),(3,3),(12,3),(3,12),(12,12)):
+            d.point((u,v),fill=light)
+        spark(8,7)
+    elif shape=="ward":
+        poly([(2,12),(2,6),(5,2),(10,2),(13,6),(13,12),(11,13),(4,13)],shadow)
+        d.line([(4,11),(4,6),(6,4),(9,4),(11,6),(11,11)],fill=light,width=2)
+        d.line((6,9,9,9),fill=mid)
+    elif shape=="eclipse":
+        d.ellipse((2,2,13,13),fill=INK,outline=mid)
+        d.arc((2,2,13,13),195,302,fill=light,width=2)
+        d.point((11,3),fill=light)
+    elif shape=="swords":
+        wire([(3,2),(11,10),(13,13)],mid)
+        wire([(13,2),(5,10),(2,13)],light)
+        d.line((3,9,7,13),fill=mid)
+        d.line((9,13,13,9),fill=light)
+    elif shape=="mirrors":
+        for x,y in ((2,5),(7,2)):
+            poly([(x,y+2),(x+3,y),(x+6,y+2),(x+5,y+8),(x+1,y+9)],shadow)
+            d.line((x+1,y+4,x+4,y+2),fill=mid,width=2)
+            d.point((x+3,y+3),fill=light)
+    elif shape=="foot":
+        poly([(6,13),(4,10),(4,7),(6,5),(9,6),(10,9),(9,13)],shadow)
+        d.ellipse((6,1,8,4),fill=light)
+        d.point((10,3),fill=mid)
+        d.point((12,5),fill=mid)
+        d.line((7,7,8,10,7,12),fill=mid,width=2)
+    elif shape=="mask":
+        poly([(2,3),(6,5),(9,5),(13,3),(14,6),(12,11),(8,14),(4,11),(2,8)],mid)
+        d.line((3,6,6,7),fill=INK,width=2)
+        d.line((9,7,12,6),fill=INK,width=2)
+        d.arc((5,8,11,12),15,168,fill=light)
+    elif shape=="lock":
+        d.arc((4,2,11,10),180,360,fill=light,width=2)
+        poly([(3,7),(12,7),(12,13),(3,13)],mid)
+        d.line((7,9,7,11),fill=INK)
+        d.point((7,9),fill=light)
+    elif shape=="spirits":
+        for x,y in ((3,7),(8,3),(12,8)):
+            d.polygon([(x,y),(x+2,y+3),(x+1,y+6),(x-1,y+4),(x-2,y+2)],fill=mid)
+            d.point((x,y+2),fill=light)
+    elif shape=="hammer":
+        poly([(3,4),(8,1),(12,2),(14,6),(10,9),(8,8),(5,14),(3,13),(6,7)],mid)
+        d.line((3,4,8,2,12,3),fill=light)
+        d.line((5,11,8,7),fill=shadow)
+    elif shape=="fireball":
         poly([(1,4),(5,4),(3,2),(9,3),(13,5),(14,8),(12,12),(9,14),
               (5,12),(4,9),(1,8),(5,7)],shadow)
         disk((5,5,13,13),mid)
