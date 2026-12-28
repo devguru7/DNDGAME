@@ -44,6 +44,7 @@ const GUARD_SIGHT := 14.0
 const GUARD_LEASH := 6.0 # metres from the place it was told to guard
 const EARSHOT := 4.0 # metres at which a blinded monster, or anybody facing the unseen, still finds a foe
 const GUARD_KEEP_TARGET := 24
+const CHAIN_EVERY := 300 # a guard hauls whoever keeps just out of its reach
 const LEAP_EVERY := 240 # a guard after whoever runs: a hero with ten seconds of breath in one run is still caught, see test_leap
 
 const ARENA_HALF_X := 12.0
@@ -430,7 +431,7 @@ const NUISANCE := {"hound": 4.0, "familiar": 9.0, "steed": 2.0, "zombie": 1.0, "
 ##     and that of a "heavy" blow longer still, see WINDUPS in core/hand.gd;
 ##   warns: the shape everybody sees on the floor while it winds up, the kind of a hazard. "sector"
 ##     strikes all in it, "aim" the first on the line, "wave" all in the strip, who save against
-##     dc, "leap" all in the circle where the monster comes down, "harpoon" the first in the strip, who is
+##     dc, "leap" all in the circle where the monster comes down, "harpoon" the first in the strip ("thing": what the words call it, "stands": not at whoever goes away), who is
 ##     hauled to it; these two only in the new way of fighting.
 ##     Without it the blow is for one body, and for nobody else;
 ##   length: metres it goes, for a blow and a sector plus the radius of the body struck;
@@ -454,6 +455,8 @@ const MONSTERS := {
 				"by_hand": {"length": REACH + 1.0, "angle": 150.0}},
 			"leap": {"name": "Прыжок стража", "harm": "bludgeoning", "dice": [1, 8, 3], "windup": 24, "warns": "leap", "length": 11.0, "width": 1.2, "short": 0.9, "rise": 1.2,
 				"lock": 9, "flight": 9, "decide": [4.0, 7.0], "every": LEAP_EVERY, "by_hand": {"length": 10.0, "angle": 60.0}},
+			"harpoon": {"name": "Рывок цепью", "thing": "цепь", "stands": true, "harm": "bludgeoning", "dice": [1, 6, 3], "windup": 24, "warns": "harpoon", "length": 5.0, "width": 0.8, "lock": 13,
+				"decide": [2.4, 4.5], "every": CHAIN_EVERY, "apart": 0, "pull": 3.0, "by_hand": {"length": 5.0, "angle": 60.0}},
 		},
 	},
 	"lookout": {

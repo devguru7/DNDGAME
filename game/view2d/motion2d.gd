@@ -81,7 +81,7 @@ func swing(move: String, stroke: String, near: bool, own: bool) -> void:
 
 ## How long after it is told a blow of this body will be seen to land.
 func contact(move: String, stroke: String, own: bool) -> float:
-	if own: # it has begun with the press
+	if own or body.fallen(): # it has begun with the press, or as its strip ran out
 		_waits = 0.0
 		return clampf(_short(), 0.0, Feel.LATE)
 	if deed in ["leap", "fall"]:
@@ -90,6 +90,12 @@ func contact(move: String, stroke: String, own: bool) -> float:
 	var body_strip := Art.strip(folder + name)
 	var seen := body_strip if not body_strip.is_empty() else _trail_of(_weapon(move, true), stroke, true)
 	return 0.0 if seen.is_empty() else _late(name, Art.lead(seen))
+
+
+## Seconds from the beginning of a blow of this body from that side to the frame it lands in.
+func lead_of(stroke: String) -> float:
+	var one := Art.strip(folder + _blow("", stroke, true))
+	return Art.lead(one) if not one.is_empty() else 0.0
 
 
 ## Nobody has been met: the arm need not wait.
@@ -290,6 +296,8 @@ func _blow(move: String, stroke: String, near: bool) -> String:
 	if SIDES.has(stroke):
 		var name: String = SIDES[stroke] if _left else stroke
 		return name if not Art.strip(folder + name).is_empty() else SIDES[name]
+	if stroke != "" and C.MONSTERS.has(body.kind) and Art.strip(folder + stroke).is_empty() and not Art.strip(folder + "left").is_empty(): # a foe has no strip for a blow from above yet
+		return "left"
 	return stroke if stroke != "" else "left"
 
 

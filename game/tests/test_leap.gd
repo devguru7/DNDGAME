@@ -35,6 +35,7 @@ func _pair(far := 5.0, kind := "fighter", combat := Combat.NEW) -> Match:
 	var foe := _one(sim, "guard", HERE)
 	foe.face_towards(HERE + Vector3(5, 0, 0))
 	foe.attack_ready_at = 0
+	sim.brains[foe.id].harpoon_at = 99999 # its chain has a suite of its own, test_harpoon
 	var hero := _put(sim, 1, HERE + Vector3(far, 0, 0), HERE)
 	hero.asks = false
 	hero.react = "off"

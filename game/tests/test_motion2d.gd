@@ -28,6 +28,7 @@ func run(tree: SceneTree) -> void:
 	await _theirs()
 	await _of_the_body()
 	await _leap()
+	await _falls()
 	await _others()
 	await _peoples()
 	await _close()
@@ -77,6 +78,9 @@ class Dummy extends Node3D:
 	var form := ""
 	var hop := 0.0
 	var data := {}
+
+	func fallen() -> bool:
+		return false
 
 	func is_down() -> bool:
 		return data.get("hp", 1) <= 0
@@ -387,4 +391,49 @@ func _peoples() -> void:
 					t.check(now.size() == (1 if spot == null else 2) and (spot == null or now[-1][1].position == spot - Vector2(24, 48) - Art.HEAD), "%s, frame %d: a head where there is a place for it" % [name, frame])
 			t.check(with == 8, "in %d frames" % with)
 		sim.remove_hero(case[0])
+	t.groups_done += 1
+
+
+## The arm of a foe comes down as its strip runs out, and the word of the server does not make it strike twice; put off, it goes up again.
+func _falls() -> void:
+	await _place(HERE, HERE + Vector3(1.4, 0, 0))
+	var sim: Node = _server.sim
+	var foe: Node = sim.actors[FOE]
+	sim.guard_attacks = true
+	for side: String in ["left", "right", "over"]:
+		t.rest(foe)
+		foe.attack_ready_at = 0
+		await _until(func() -> bool: return _view.figures[FOE].data["windup"] == 0, 60)
+		_told.clear()
+		sim.Threats.start_swing(sim, foe, _hero())
+		foe.stroke = side
+		await _until(func() -> bool: return _view.figures[FOE].data["windup"] > 0 and _view.figures[FOE].data.get("side", "") == side, 60)
+		var figure: Node3D = _view.figures[FOE]
+		var motion := _motion(FOE)
+		var comes: int = figure.data["windup"]
+		t.check(await _until(func() -> bool: return motion.deed == "windup", 15), "%s: the arm is up: %s" % [side, motion.deed])
+		await _until(func() -> bool: return figure.fell == comes or _told.any(func(event: Dictionary) -> bool: return event["kind"] in ["attack", "whiff"]), 90)
+		var left: float = (comes - _view._blow_tick()) / C.TPS
+		t.check(figure.fell == comes and motion.deed in ["left", "right", "over"] and left > -0.1 and left <= motion.lead_of(side) + 0.02, "%s: it comes down %.2f s before: %s" % [side, left, motion.deed])
+		var gone := 0.0
+		var again := false
+		await _until(func() -> bool:
+			again = again or motion.deed in Motion.BLOWS and motion._at < gone
+			gone = motion._at if motion.deed in Motion.BLOWS else gone
+			return _told.any(func(event: Dictionary) -> bool: return event["kind"] in ["attack", "whiff"]), 60)
+		await _frames(3)
+		again = again or motion.deed in Motion.BLOWS and motion._at < gone
+		t.check(figure.fell == -comes and not again, "%s: once and no more: %s" % [side, [figure.fell, comes, again, gone, motion.deed, motion._at]])
+	# Somebody is being asked: the blow has a new time.
+	t.rest(foe)
+	foe.attack_ready_at = 0
+	await _until(func() -> bool: return _view.figures[FOE].data["windup"] == 0, 60)
+	sim.Threats.start_swing(sim, foe, _hero())
+	var figure: Node3D = _view.figures[FOE]
+	await _until(func() -> bool: return figure.data["windup"] > 0 and figure.fell == figure.data["windup"], 90)
+	foe.windup_until += 40
+	await _until(func() -> bool: return _motion(FOE)._raised > 0.0, 30)
+	t.check(_motion(FOE)._raised > 0.2 and figure.fell == 0, "put off: it goes up again")
+	foe.windup_until = 0
+	sim.guard_attacks = false
 	t.groups_done += 1

@@ -327,6 +327,9 @@ func _guard(match_node: Node, body: Actor, target: Actor, tick: int) -> void:
 		if match_node.Leap.begins(match_node, body, target):
 			intent = "прыгает: %s" % target.stats["name"]
 			return
+		if match_node.Harpoon.begins(match_node, body, target):
+			intent = "рвёт к себе цепью: %s" % target.stats["name"]
+			return
 		goal = target.position
 		intent = "идёт к цели: %s" % target.stats["name"]
 	elif tick < search_until:

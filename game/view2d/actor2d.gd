@@ -112,15 +112,15 @@ func above() -> float:
 
 # --- gestures ------------------------------------------------------------------------------------
 
-func swing(move := "", stroke := "") -> void:
+func swing(move := "", stroke := "", falls := false) -> void:
 	for echo in echoes:
-		echo.swing(move, stroke)
+		echo.swing(move, stroke, falls)
 	var arm := _arm(move, stroke)
 	if arm != Vector2.ZERO:
 		token.gesture.swing(arm.x, arm.y, stroke)
 	else:
 		token.gesture.raised = 0.0
-	token.motion.swing(move, token.gesture.stroke if arm != Vector2.ZERO else "", arm != Vector2.ZERO, own and predicted)
+	token.motion.swing(move, token.gesture.stroke if arm != Vector2.ZERO else "", arm != Vector2.ZERO, own and predicted or falls)
 
 
 ## One's own has begun on the press, and only now it is known what is in it.
@@ -128,6 +128,10 @@ func smite(_what: String, stroke := "") -> void:
 	if token.gesture.swinging <= 0.0:
 		swing("", stroke)
 	token.gesture.color = token.gesture.LIGHT
+
+
+func falls_for() -> float:
+	return token.motion.lead_of(data.get("side", ""))
 
 
 func windup(seconds: float) -> void:

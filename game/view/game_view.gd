@@ -580,9 +580,32 @@ func _blow_tick() -> float:
 	return _estimated_tick() + Hand.lead(_lag())
 
 
+## The arm of a foe comes down as its strip runs out, not when the server has told of the blow: on a slow line that is later. A blow that is put off, for
+## somebody is being asked, has a new time, and the arm goes up again.
+func _arms_fall() -> void:
+	if not _aiming.new_way():
+		return
+	var tick := _blow_tick()
+	for id: int in figures:
+		var foe: Node3D = figures[id]
+		var comes := int(foe.data.get("windup", 0))
+		if comes == 0 or comes == absi(foe.fell) or not C.MONSTERS.has(foe.kind) or client.snap.get("mission", {}).get("hazards", []).any(func(hazard: Dictionary) -> bool: return hazard.get("owner", 0) == id and hazard["kind"] != "sector"):
+			continue
+		var left := (comes - tick) / C.TPS
+		if foe.fell > 0 and foe.fallen() and left > 0.1:
+			foe.fell = 0
+			foe.windup(left)
+		elif left <= foe.falls_for() and left > -0.5:
+			foe.swing("", foe.data.get("side", ""), true)
+			foe.fell = comes
+			foe.fell_at = Time.get_ticks_msec()
+
+
 ## Own attacks animate on the press; the server's echo must not restart them.
 ## own_too: a blow that followed by itself, so nobody drew it when a key went down.
 func _swing(actor: int, move := "", own_too := false, stroke := "") -> void:
+	if figures.has(actor) and figures[actor].told(): # the arm has fallen already, by the strip
+		return
 	if figures.has(actor) and (own_too or not (actor == _my_id() and _predictor.active())):
 		figures[actor].swing(move, stroke)
 
@@ -728,7 +751,7 @@ func _on_event(event: Dictionary) -> void:
 			if event["kind"] == "wave_warning":
 				_hud.add_log("Смотритель поднимает волну — уйдите с полосы или встаньте за колонну")
 			elif event["kind"] == "harpoon_warning":
-				_hud.add_log("Смотритель бросает гарпун — шаг в сторону с узкой полосы")
+				_hud.add_log("%s бросает %s — шаг в сторону с узкой полосы" % [_who(actor), HarpoonView.word(figures[actor].kind if figures.has(actor) else "keeper")])
 		"harpoon":
 			var chain := HarpoonView.chain(data["from"], data["to"])
 			add_child(chain)
@@ -2233,10 +2256,11 @@ func _process(delta: float) -> void:
 			mine.rotation.y = _yaw # the look follows the mouse without waiting for the server
 	_update_cargo(snap, tick)
 	_scenery.apply(snap.get("mission", {}), snap["phase"], snap["result"], delta)
+	_arms_fall()
 	for id: int in figures:
 		figures[id].set_first_person(_first and _controls_body() and id == _my_id() and not figures[id].data.get("dead", false))
 		figures[id].set_open(HandView.opened(figures[id].data, tick))
-		if figures[id].led: # a blow that waits for a reaction: the arm stays up
+		if figures[id].led and not figures[id].fallen(): # a blow that waits for a reaction: the arm stays up
 			if not figures[id].predicted:
 				figures[id].trail(delta)
 			figures[id].keep_up((float(figures[id].data["windup"]) - tick) / C.TPS)
@@ -2429,7 +2453,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 		elif hazard["kind"] == "leap" and alarm == "":
 			alarm = LeapView.alarm(hazard, state)
 		elif hazard["kind"] == "harpoon" and alarm == "":
-			alarm = HarpoonView.alarm(hazard, state)
+			alarm = HarpoonView.alarm(hazard, state, figures[hazard["owner"]].kind if figures.has(hazard["owner"]) else "keeper")
 	_hud.set_alarm(alarm)
 	# Also in the middle of a game: after loading a save or a lost friend somebody has to be let in.
 	_hud.set_invite_visible(phase == "lobby" or snap["paused"] or snap.get("roster", []).any(func(person: Dictionary) -> bool: return not person["connected"]))
@@ -2446,7 +2470,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 				if C.MONSTERS[state["kind"]]["moves"].has("leap"):
 					abilities += " · %s прыжок" % Settings.key_name("skill1")
 				if C.MONSTERS[state["kind"]]["moves"].has("harpoon"):
-					abilities += " · %s гарпун" % Settings.key_name("skill2")
+					abilities += " · %s %s" % [Settings.key_name("skill2"), HarpoonView.word(state["kind"])]
 				abilities += " · %s%s отход" % ["держать " if Settings.key("fall_back") == Settings.key("release") else "", Settings.key_name("fall_back")]
 	elif not state.is_empty():
 		mine = "%s · КД %d\n%d / %d HP%s%s" % [state["title"], state["ac"], state["hp"], state["max_hp"],

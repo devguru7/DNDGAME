@@ -3,19 +3,25 @@ extends RefCounted
 ## moment when it has flown. The strip itself is in scenery.gd.
 
 const Arena := preload("res://sim/arena.gd")
+const C := preload("res://core/config.gd")
 
 const STRIP := Color(0.8, 0.3, 1.0) # neither the wave, nor the arrow, nor the anchor
 const LASTS := 0.35 # seconds the chain is seen
 
 
 ## In big letters for whoever stands where it will fly; "" for everybody else, and at once for whoever has stepped out.
-static func alarm(hazard: Dictionary, me: Dictionary) -> String:
+static func alarm(hazard: Dictionary, me: Dictionary, kind := "keeper") -> String:
 	if me.is_empty() or me.get("hp", 0) <= 0:
 		return ""
 	var to := Vector2(me["pos"].x - hazard["from"].x, me["pos"].z - hazard["from"].z)
 	var dir := Vector2(hazard["dir"].x, hazard["dir"].z).normalized()
 	var along := to.dot(dir)
-	return "ГАРПУН!  Шаг в сторону" if along > 0.0 and along <= hazard["length"] + hazard["width"] / 2 and absf(to.cross(dir)) <= hazard["width"] / 2 else ""
+	return word(kind).to_upper() + "!  Шаг в сторону" if along > 0.0 and along <= hazard["length"] + hazard["width"] / 2 and absf(to.cross(dir)) <= hazard["width"] / 2 else ""
+
+
+## What it is called in the hands of this one.
+static func word(kind: String) -> String:
+	return str(C.MONSTERS.get(kind, {}).get("moves", {}).get("harpoon", {}).get("thing", "гарпун"))
 
 
 static func chain(from: Vector3, to: Vector3) -> Node3D:

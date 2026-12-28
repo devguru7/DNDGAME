@@ -1,5 +1,6 @@
 extends RefCounted
-## The new way of fighting: the keeper throws a harpoon on a chain at whoever stays out of the reach of its anchor. A narrow strip on
+## The new way of fighting: the keeper throws a harpoon on a chain at whoever stays out of the reach of its anchor, a guard the end of its own
+## chain at whoever keeps just away from it. A narrow strip on
 ## the floor shows where it will fly, stops following a little before that, and whoever steps aside is whole. The first one in it is
 ## wounded and hauled towards the keeper, and is free again at once. The numbers are the row "harpoon" of C.MONSTERS; the strip lies
 ## with the other warnings in the match, and the way to whoever is found is that of every blow, see sim/threats.gd.
@@ -26,6 +27,8 @@ static func begins(m: Node, body: Actor, target: Actor) -> bool:
 	var move := body.move(KIND)
 	if m.combat != Combat.NEW or move.is_empty() or m.tick < m.brains[body.id].harpoon_at or not Tempo.main_ready(m, body):
 		return false
+	if move.get("stands", false) and m.Leap.leaves(body, target): # after whoever goes away it leaps
+		return false
 	var far := body.flat_distance(target.position)
 	var wave: int = m.brains[body.id].wave_at
 	if far < move["decide"][0] or far > move["decide"][1] or wave > m.tick and wave < _free(m, move) or not Ailments.sees(body, target) or m.Threats.hazard_of(m, 0, "beam"):
@@ -40,13 +43,13 @@ static func by_hand(m: Node, body: Actor) -> String:
 	if m.combat != Combat.NEW:
 		return "Такое есть только в новом бою"
 	if move.is_empty():
-		return "Это умение смотрителя"
+		return "Это умение стража и смотрителя"
 	if body.prone:
-		return "Лёжа гарпун не бросить"
+		return "Лёжа %s не бросить" % move.get("thing", "гарпун")
 	if body.windup_until > m.tick:
 		return "Он уже замахнулся"
 	if m.tick < m.brains[body.id].harpoon_at:
-		return "Гарпун снова будет готов через " + HandRules.seconds(m.brains[body.id].harpoon_at - m.tick)
+		return ("Цепь снова будет готова через " if move.has("thing") else "Гарпун снова будет готов через ") + HandRules.seconds(m.brains[body.id].harpoon_at - m.tick)
 	var why := Tempo.main_refusal(m, body)
 	if why == "":
 		_start(m, body, m.Threats._hero_ahead(m, body, move["by_hand"]["length"], move["by_hand"]["angle"]))

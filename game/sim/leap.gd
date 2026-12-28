@@ -29,7 +29,7 @@ static func begins(m: Node, body: Actor, target: Actor) -> bool:
 	if move.is_empty() or m.combat != Combat.NEW or m.tick < m.brains[body.id].leap_at or body.order == "hold" or not Tempo.main_ready(m, body) or _unable(m, body) != "":
 		return false
 	var far := body.flat_distance(target.position)
-	if far < move["decide"][0] or far > move["decide"][1] or not _leaves(body, target) or not Ailments.sees(body, target):
+	if far < move["decide"][0] or far > move["decide"][1] or not leaves(body, target) or not Ailments.sees(body, target):
 		return false
 	var ticks: int = m.Threats.windup(m, move) + int(move["flight"])
 	var at := _place(m, body, target, ticks)
@@ -94,7 +94,7 @@ static func _unable(m: Node, body: Actor) -> String:
 	return "Он держит добычу" if body.grappling != 0 else ""
 
 
-static func _leaves(body: Actor, target: Actor) -> bool:
+static func leaves(body: Actor, target: Actor) -> bool:
 	return target.moving and Reach.ahead(body.position, (target.position - body.position) * Vector3(1, 0, 1), body.position + target.velocity, 60.0)
 
 

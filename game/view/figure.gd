@@ -700,9 +700,9 @@ func glide() -> void:
 
 ## move: the blow the server names, a monk's fist, palm or foot. stroke: where it comes from in the
 ## new way of fighting, a key of STROKES in core/hand.gd; "" for the turns the arm takes by itself.
-func swing(move := "", stroke := "") -> void:
+func swing(move := "", stroke := "", _falls := false) -> void:
 	for echo in echoes:
-		echo.swing(move, stroke)
+		echo.swing(move, stroke, _falls)
 	_windup = 0.0
 	_swings += 1
 	if kind == "monk":

@@ -24,6 +24,7 @@ func run(tree: SceneTree) -> void:
 	await _and_waves()
 	await _by_key()
 	await _kept()
+	await _guards()
 
 
 ## The keeper, and a hero so many metres east of it who answers nothing by himself.
@@ -377,8 +378,8 @@ func _by_key() -> void:
 	Ailments.afflict(sim, foe, "charmed", 2, 600, {"spell": "suggestion"})
 	t.check(sim.command(KEEPER, "harpoon", {}) == "Ему внушили уйти: он ни на кого не нападает", "a suggestion")
 	foe.ailments.clear()
-	foe.stats = C.MONSTERS["guard"].duplicate()
-	t.check(sim.command(KEEPER, "harpoon", {}) == "Это умение смотрителя", "not a guard")
+	foe.stats = C.MONSTERS["lookout"].duplicate()
+	t.check(sim.command(KEEPER, "harpoon", {}) == "Это умение стража и смотрителя", "not a lookout")
 	foe.stats = C.MONSTERS["keeper"].duplicate()
 	sim.combat = Combat.OLD
 	t.check(sim.command(KEEPER, "harpoon", {}) == "Такое есть только в новом бою" and sim.command(1, "harpoon", {}) != "", "nor in the old way, nor a hero")
@@ -405,4 +406,43 @@ func _kept() -> void:
 	events = _flown(sim)
 	t.check(sim.tick == until and _hits(events) == 1 and _count(events, "hauled") == 1 and again > sim.tick, "after loading")
 	_done(sim)
+	t.groups_done += 1
+
+
+## A guard does the same with the end of its chain, nearer and for less: at whoever keeps just out of its reach, and never twice in ten seconds.
+func _guards() -> void:
+	var row: Dictionary = C.MONSTERS["guard"]["moves"]["harpoon"]
+	for case: Array in [[1.5, false], [2.6, true], [3.5, true], [4.4, true], [5.2, false]]:
+		var sim := await _yard(["fighter", "rogue"], Combat.NEW)
+		var foe := _one(sim, "guard", HERE)
+		foe.face_towards(HERE + Vector3(5, 0, 0))
+		foe.attack_ready_at = 0
+		var hero := _put(sim, 1, HERE + Vector3(case[0], 0, 0), HERE)
+		hero.asks = false
+		hero.react = "off"
+		var brain: RefCounted = sim.brains[foe.id]
+		brain.leap_at = sim.tick + 9999
+		brain.target_id = 1
+		var began := false
+		for i in 6:
+			_drive(sim, 1, Vector2.ZERO, 1)
+			began = began or sim.Threats.hazard_of(sim, foe.id, "harpoon")
+			if began or not sim.hazards.is_empty():
+				break
+		if case[0] < 5.0: # whoever stands further off is walked up to first
+			t.check(began == case[1], "%.1f m: the chain %s" % [case[0], began])
+		if not began:
+			_done(sim)
+			continue
+		t.check(foe.windup_until - sim.tick >= roundi(0.8 * C.TPS) - 1 and brain.harpoon_at - sim.tick >= row["every"] - 6, "it is seen for %d ticks" % (foe.windup_until - sim.tick))
+		sim.dice._queue.clear()
+		sim.dice.script_faces([15, 15, 4, 4])
+		var from := hero.flat_distance(foe.position)
+		var hp := hero.hp
+		var events := _flown(sim)
+		var to := hero.flat_distance(foe.position)
+		t.check(hero.hp < hp and _count(events, "hauled") == 1 and from - to > minf(row["pull"], from - 0.9 - Harpoon.GAP) - 0.5, "%.1f m: hauled from %.1f to %.1f" % [case[0], from, to])
+		t.check(_count(events, "leap") == 0, "and it has not leapt")
+		_done(sim)
+	t.check(HarpoonView.word("guard") == "цепь" and HarpoonView.word("keeper") == "гарпун", "each has a word of its own")
 	t.groups_done += 1

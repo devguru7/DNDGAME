@@ -3,6 +3,7 @@ extends Node3D
 ## after the snapshots, what it is called. A picture inherits this: figure.gd is the carved 3D one, view2d/actor2d.gd the flat one.
 ## The gestures at the end do nothing by themselves: a picture shows those it can.
 
+const FELL := 700 # ms the blow of an arm that has fallen is waited for
 const C := preload("res://core/config.gd")
 const Conditions := preload("res://core/conditions.gd")
 const Kin := preload("res://core/kin.gd")
@@ -11,6 +12,8 @@ const Forms := preload("res://core/forms.gd")
 
 const OPEN := Color(1.0, 0.8, 0.2, 0.55) # laid over a body that is open to a critical blow
 
+var fell := 0 # the tick of the blow whose arm the screen has let fall by itself, below nought once the server has told of it
+var fell_at := 0 # ms
 var kind := ""
 var target_pos := Vector3.ZERO
 var target_yaw := 0.0
@@ -310,7 +313,25 @@ func glide() -> void:
 	pass
 
 
-func swing(_move := "", _stroke := "") -> void:
+## Whether the arm has come down a moment ago before the server has told of the blow.
+func fallen() -> bool:
+	return fell != 0 and Time.get_ticks_msec() - fell_at < FELL
+
+
+## The server tells of the blow now. True: it has been seen already.
+func told() -> bool:
+	if fell <= 0 or not fallen():
+		return false
+	fell = -fell
+	return true
+
+
+## How many seconds before a blow lands the arm has to start.
+func falls_for() -> float:
+	return 0.0
+
+
+func swing(_move := "", _stroke := "", _falls := false) -> void:
 	pass
 
 
