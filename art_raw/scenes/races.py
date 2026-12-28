@@ -197,9 +197,12 @@ def main():
             assert lost.getbbox() is None, (name, race)
             write_ready(f"heads/{name}_{race}.png", [overlay])
             place_head(board,stand,overlay,(col*42+5,row*40+5),anchor)
-    (READY / "heads" / "anchors.json").write_text(json.dumps({
+    anchors_path = READY/"heads"/"anchors.json"
+    data = json.loads(anchors_path.read_text()) if anchors_path.exists() else {}
+    data.update({
         "frame": [24, 24], "pivot": list(HEAD_PIVOT), "heroes": anchors,
-    }, indent=2) + "\n")
+    })
+    anchors_path.write_text(json.dumps(data,indent=2)+"\n")
     print("Маски кожи:", ", ".join(body_masks()))
     migrate_head_points()
     board.save(PREVIEW / "races_size.png")

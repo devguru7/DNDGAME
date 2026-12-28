@@ -105,6 +105,9 @@ def spec(relative):
     if folder == "heroes" and move == "skin":
         base = spec(relative.with_name(f"{subject}.png"))
         return SpriteSpec(base.size, base.count, skin=True)
+    if folder == "heroes" and subject in HEROES and move in ("low","tall"):
+        side = 32 if move=="low" else 36
+        return SpriteSpec((side,side),2,grounded=True)
     if folder in ("heroes", "monsters"):
         names = HEROES if folder == "heroes" else MONSTERS
         if name in names:
@@ -534,6 +537,16 @@ def check_anchors(path):
             not valid_point(point, (32, 32)) for point in points
         ):
             raise ValueError(f"{hero}: неверны две точки привязки стойки")
+    heights = data.get("heights",{})
+    if not isinstance(heights,dict):
+        raise ValueError("heights: ожидается словарь стоек")
+    variants = {path.stem for kind in ("low","tall") for path in (READY/"heroes").glob(f"*_{kind}.png")}
+    if set(heights) != variants:
+        raise ValueError("heights: нужна точка головы для каждой низкой и высокой стойки")
+    for actor,points in heights.items():
+        canvas = spec(f"heroes/{actor}.png").size
+        if not isinstance(points,list) or len(points)!=2 or not all(valid_point(p,canvas) for p in points):
+            raise ValueError(f"{actor}: неверны точки головы для роста")
 
 
 def native_crown(standing, box, tilt=0):
