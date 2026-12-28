@@ -130,7 +130,7 @@
   - [x] И3. `dice/`, кадр 48×48: синий и красный d20, бросок (10), пустая грань, успех и провал (по 8); d4, d6, d8, d10, d12, бросок (6) и пустая грань. Цифры 0–9, плюс и минус 8×12, белые с тёмным контуром. [Лист и GIF](preview/i3.md).
   - [ ] И4. `fx/`: PNG-ленты и JSON с frame и ms, прозрачность 0/255.
     - [x] steel_hit, heavy_hit, crit, block, parry, miss, arrow_hit, wood_hit (32×32, по 6). [Лист ударов](preview/i4_strikes.png), [парирование](preview/i4_parry.gif).
-    - [ ] fire, cold, lightning, thunder, radiant, necrotic, poison, acid, force, psychic: у каждой bolt вправо (32×16, 4), hit (32×32, 6), burst (96×96, 8), разные силуэты стихий.
+    - [x] fire, cold, lightning, thunder, radiant, necrotic, poison, acid, force, psychic: у каждой bolt вправо (32×16, 4), hit (32×32, 6), burst (96×96, 8), разные силуэты стихий. [Лист стихий](preview/i4_elements.png), [молния](preview/i4_lightning_burst.gif), [холод](preview/i4_cold_burst.gif).
     - [ ] fireball (192×192, 10), центр перекрыт до 0,2 с; эффекты тела 48×48: heal, shield, bless, curse, haste, poison, stun, sleep, burning, concentration, concentration_break.
     - [ ] Покрытия пола 32×32 (по 4, без швов): fog, web, grease, ice, thorns, roots, fire, silence. Мир: dust, step, water_splash, torch_sparks, embers, sea_foam, death, summon, teleport.
     - [ ] Ранний яркий кадр, пик на 2–3, распад отдельными пикселями. Показы эффектов и кубиков в GIF рядом с героем на камне.
@@ -188,4 +188,4 @@
 
 ## Продолжить
 
-И4: десять стихий, затем огненный шар, эффекты тела, пола и мира. После них И5.
+И4: огненный шар, эффекты тела, пола и мира. Затем И5.
