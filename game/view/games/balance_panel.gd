@@ -11,6 +11,8 @@ const LOST := Color(0.9, 0.4, 0.35)
 var at := 0.0 # where the mark is, -1 to 1
 var _moved := false
 var _noted := -1000
+var _cracks: Array[float] = [] # where the thread has given: every time the mark was let out of the zone
+var _in := true
 
 
 func box() -> Vector2:
@@ -35,6 +37,10 @@ func follow() -> void:
 	if _moved and now() - _noted >= Balance.APART:
 		_noted = now()
 		note(Balance.MOVE, at)
+	var inside: bool = absf(at - Balance.place(game, now())) <= game["wide"]
+	if _in and not inside and now() >= game["after"]:
+		_cracks.append(at)
+	_in = inside
 	if now() >= game["ms"]:
 		finish(Balance.grade(game, inputs))
 
@@ -54,4 +60,7 @@ func paint(place: Rect2) -> void:
 	if game["look"] == "thread": # it is stretched between the edge and the hand
 		draw_line(Vector2(place.position.x, place.position.y + 6), mark, MARK if inside else LOST, 2.0)
 		draw_line(mark, Vector2(place.end.x, place.position.y + 6), MARK if inside else LOST, 2.0)
+	for crack: float in _cracks:
+		var x := middle.x + crack * half
+		draw_polyline([Vector2(x - 3, middle.y - 14), Vector2(x + 3, middle.y - 5), Vector2(x - 3, middle.y + 4), Vector2(x + 3, middle.y + 13)], LOST, 2.0)
 	draw_circle(mark, 8.0, MARK if inside else LOST, inside, -1.0 if inside else 3.0)

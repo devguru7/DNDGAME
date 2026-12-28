@@ -3,6 +3,8 @@ extends Control
 ## own panel, view/games/<engine>_panel.gd, draws inside of it and writes down what the player does; the marks are the server's.
 ## The agreement is docs/2d/GAMES.md.
 
+const Deck := preload("res://core/games/deck.gd")
+
 signal done(inputs: Array)
 signal cancelled
 
@@ -16,9 +18,10 @@ const LIGHT := Color(1.0, 0.95, 0.8)
 const TINTS := {"perfect": Color(1.0, 0.8, 0.25), "clean": Color(0.75, 0.95, 0.7), "poor": Color(0.85, 0.65, 0.5), "fumble": Color(0.7, 0.35, 0.35)}
 
 var game: Dictionary = {}
-var ctx: Dictionary = {} # "at": the middle on the screen, "name", "verb", "hint": what to press, "about": what it is for, over the frame
+var ctx: Dictionary = {} # "at": the middle on the screen, "name", "verb", "hint": what to press, "about": what it is for, over the frame, "late": ms his presses come later than he makes them
 var inputs: Array = []
 var ended := false
+var said := "" # how it was missed, in words of the engine
 var over := "" # the grade, once it is played; "" for a game called off
 var clock := Callable() # a test holds the time itself
 var _opened := 0
@@ -57,7 +60,7 @@ func box() -> Vector2:
 ## The player has done something the engine counts.
 func note(what: String, value: Variant) -> void:
 	if inputs.size() < MOST:
-		inputs.append([what, value, maxi(0, now())])
+		inputs.append([what, value, maxi(0, now() - int(ctx.get("late", 0)))])
 
 
 ## True: the event was for the game.
@@ -75,6 +78,8 @@ func finish(grade: String) -> void:
 		return
 	ended = true
 	over = grade
+	if grade != "":
+		said = Deck.engine(game["engine"]).after(game, inputs)
 	_shut = _msec() + (AFTER if grade != "" else 0)
 	if grade == "":
 		cancelled.emit()
@@ -108,7 +113,7 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), DARK)
 	draw_rect(Rect2(Vector2.ZERO, size), TINTS.get(over, RIM), false, 2.0)
 	var font := get_theme_default_font()
-	draw_string(font, Vector2(PAD, 18), str(ctx.get("name", "")), HORIZONTAL_ALIGNMENT_CENTER, size.x - PAD * 2, 13, RIM)
+	draw_string(font, Vector2(PAD, 18), str(ctx.get("name", "")) if said == "" else said, HORIZONTAL_ALIGNMENT_CENTER, size.x - PAD * 2, 13, RIM)
 	if str(ctx.get("about", "")) != "":
 		var wide := font.get_string_size(ctx["about"], HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + PAD * 2
 		draw_rect(Rect2((size.x - wide) / 2, -26, wide, 22), DARK)

@@ -320,6 +320,7 @@ static func end_concentration(m: Node, caster: Actor, reason: String) -> void:
 		return
 	var kind: String = caster.conc["kind"]
 	caster.conc = {}
+	m.Trials.forget(m, caster, m.Trials.ROW)
 	for other: Actor in _all(m): # only this caster's own threads, not another's
 		Ailments.lift(m, other, kind, caster.id)
 	if kind == "haste":
@@ -340,9 +341,22 @@ static func concentration_damage(m: Node, caster: Actor, amount: int) -> void:
 	if caster.hp <= 0 or caster.dead:
 		end_concentration(m, caster, "down")
 		return
-	var dc := mini(30, maxi(10, Rules.half(amount)))
-	var roll := save(m, caster, "con", dc, 0, caster.conc.get("firm", false) or "mind" in caster.gifts) # Extended Spell and Eldritch Mind hold firmer
-	m.emit("concentration", {"actor": caster.id, "dc": dc, "face": roll["face"], "bonus": roll["bonus"] + roll["bless"], "kept": roll["saved"]})
+	_holds(m, caster, mini(30, maxi(10, Rules.half(amount))), caster.conc)
+
+
+## The thread is pulled: by hand it is held in a small game, and the spell goes on meanwhile. conc: the one that was struck, there may be
+## another one by the time it is answered.
+static func _holds(m: Node, caster: Actor, dc: int, conc: Dictionary) -> void:
+	if not is_same(caster.conc, conc) or caster.conc.is_empty():
+		return
+	var firm: bool = caster.conc.get("firm", false) or "mind" in caster.gifts # Extended Spell and Eldritch Mind hold firmer
+	var odds := leans(m, caster, "con")
+	odds["better"] = odds["better"] or firm
+	if m.Trials.asks(m, caster, m.Trials.ROW, dc, odds, "Удержать заклинание", func() -> void: _holds(m, caster, dc, conc)):
+		return
+	var played: Variant = m.Trials.word(m, caster, m.Trials.ROW)
+	var roll := save(m, caster, "con", dc, 0, firm) if played == null or played == "" else {"face": 0, "bonus": 0, "bless": 0, "saved": played in m.Trials.WON, "grade": played}
+	m.emit("concentration", {"actor": caster.id, "dc": dc, "face": roll["face"], "bonus": roll["bonus"] + roll["bless"], "kept": roll["saved"]}.merged({"grade": roll["grade"]} if roll.has("grade") else {}))
 	if not roll["saved"]:
 		end_concentration(m, caster, "damage")
 

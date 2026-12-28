@@ -4,6 +4,7 @@ extends "res://tests/test_grimoire.gd"
 
 const Combat := preload("res://core/combat.gd")
 const Deck := preload("res://core/games/deck.gd")
+const Ease := preload("res://core/games/ease.gd")
 const HandRules := preload("res://core/hand.gd")
 const Games := preload("res://sim/games.gd")
 
@@ -134,9 +135,10 @@ func _server() -> void:
 	# The first time a card is met the zones are wider.
 	hero.met.clear()
 	var card: String = sim.snapshot(false, HERO)["next"]["strike.melee"]["card"]
-	t.check(is_equal_approx(sim.snapshot(false, HERO)["next"]["strike.melee"]["ease"], Games.FIRST_TIME), "a new card is easier")
+	var usual := Ease.of_blow(sim.actors[HERO].stats["attack"]) # by the bonus, docs/2d/DIFFICULTY.md
+	t.check(is_equal_approx(sim.snapshot(false, HERO)["next"]["strike.melee"]["ease"], snappedf(Ease.FIRST_TIME * snappedf(usual, 0.0001), 0.01)), "a new card is easier")
 	hero.met[card] = true
-	t.check(is_equal_approx(sim.snapshot(false, HERO)["next"]["strike.melee"]["ease"], 1.0), "a known one is not")
+	t.check(is_equal_approx(sim.snapshot(false, HERO)["next"]["strike.melee"]["ease"], snappedf(usual, 0.01)), "a known one is not")
 	# The aim still says whether it meets at all.
 	var aside: Vector3 = hero.position + (sim.actors[GUARD].position - hero.position).rotated(Vector3.UP, deg_to_rad(80)) + Vector3(0, 1.2, 0)
 	var played := _game(sim, "perfect")

@@ -8,10 +8,14 @@ extends RefCounted
 const C := preload("res://core/config.gd")
 const Arms := preload("res://core/arms.gd")
 const Deck := preload("res://core/games/deck.gd")
+const Ease := preload("res://core/games/ease.gd")
+const Forms := preload("res://core/forms.gd")
+const Hand := preload("res://core/hand.gd")
 const Actor := preload("res://sim/actor.gd")
+const Ailments := preload("res://sim/ailments.gd")
+const Tempo := preload("res://sim/tempo.gd")
 const Way := preload("res://sim/way.gd")
 
-const FIRST_TIME := 1.5 # the ease of a card this hero has never played
 const SLACK := 12 # ticks the clock of the player may be ahead of ours
 const WORD := 400.0 # ms the word of command stands before the game
 const TOLD_FOR := 8 * C.TPS # an ease the screen was told is good for so long, whatever has changed since
@@ -20,15 +24,21 @@ const STALE := "Эта карточка уже сыграна"
 const DROPPED := "Отменено"
 
 
-## What this hero may play now: slot -> {"card", "deal", "ease"}. It is told beforehand, so that a press waits for nobody.
+## What this hero may play now: slot -> {"card", "deal", "ease", "foes"}: how wide the zones are and, for every foe the blow may be at,
+## [the ease, the tries, what makes it so]. It is told beforehand, so that a press waits for nobody.
 static func offers(m: Node, actor: Actor) -> Dictionary:
 	var out := {}
 	for slot: String in _slots(m, actor):
 		var one := _dealt(m, actor, slot)
 		if not one.is_empty():
-			var now := width(m, actor, one["card"])
-			one["told"][now] = m.tick
-			out[slot] = {"card": one["card"], "deal": one["deal"], "ease": now}
+			var plain := width(m, actor, slot, one["card"], null)
+			var foes := {}
+			for foe: Actor in m.actors.values():
+				if foe.is_foe() and foe.in_fight() and foe.hidden <= 0 and Ailments.sees(actor, foe) and (slot != "strike.melee" or m.Reach.near(actor.position, foe.position, foe.radius + Hand.FORESEEN)):
+					foes[foe.id] = width(m, actor, slot, one["card"], foe)
+			for row: Array in [plain] + foes.values():
+				one["told"][_named(row[0], row[1])] = m.tick
+			out[slot] = {"card": one["card"], "deal": one["deal"], "ease": plain[0], "foes": foes}
 	return out
 
 
@@ -45,9 +55,45 @@ static func _slots(m: Node, actor: Actor) -> Array[String]:
 	return out
 
 
-## How wide the zones are for this hero.
-static func width(_m: Node, actor: Actor, card: String) -> float:
-	return snappedf(1.0 if actor.met.has(card) else FIRST_TIME, 0.01)
+## How wide the zones are for this hero and this blow: [the ease, the tries, the words why]. foe: null for nobody yet.
+static func width(m: Node, actor: Actor, slot: String, card: String, foe: Actor) -> Array:
+	var shot: RefCounted = null if slot == "strike.melee" else m.Strikes.from_afar(m, actor)
+	var options: Dictionary = shot.options.merged({"dis": false}, true) if shot != null else m.Strikes.at_hand(m, actor)
+	var arm: String = shot.arm if shot != null else options.get("arm", "")
+	var bonus := float(actor.stats["attack"])
+	var good := false
+	var bad := false
+	if foe != null:
+		var blow: RefCounted = m.Blows.foreseen(m, actor, foe, options, shot != null)
+		bonus = m.Hand.worth(m, actor, m.Blows.bonus_of(m, blow))
+		good = blow.advantage
+		bad = blow.disadvantage or shot != null and actor.position.distance_to(foe.position) > shot.near
+	var weight: String = Forms.ALL[actor.form]["weight"] if actor.form != "" else Arms.ALL.get(arm, {}).get("weight", "")
+	var strong: bool = maxi(int(actor.stats["abilities"]["str"]), int(actor.stats["abilities"]["dex"])) >= Ease.STRONG
+	var why := PackedStringArray()
+	if good != bad:
+		why.append("преимущество" if good else "помеха")
+	if weight == "heavy":
+		why.append("тяжёлое")
+	var more: float = felt(m, actor)
+	if m.shaky and actor.jolted_until > m.tick:
+		more *= Ease.SHAKEN
+		why.append("рука дрогнула")
+	if actor.slips >= Ease.SLIPS:
+		more *= Ease.GATHERED
+		why.append("собрался")
+	if not actor.met.has(card):
+		why.append("в первый раз")
+	return [Ease.whole(Ease.of_blow(bonus, weight, strong), bad and not good, actor.met.has(card), more), 2 if good and not bad else 1, why]
+
+
+## How strict the games are for this hero: the word of the master goes first.
+static func felt(m: Node, actor: Actor) -> float:
+	return Ease.FEELS[actor.feel if m.feel == Ease.EACH else m.feel]
+
+
+static func _named(ease_now: float, tries: int) -> String:
+	return "%.2f %d" % [ease_now, tries]
 
 
 static func _dealt(m: Node, actor: Actor, slot: String) -> Dictionary:
@@ -73,16 +119,15 @@ static func takes(m: Node, actor: Actor, data: Dictionary) -> String:
 	if not slot is String or not actor.dealt.has(slot) or not game.get("deal") is int or game["deal"] != actor.dealt[slot]["deal"]:
 		return STALE
 	var one: Dictionary = actor.dealt[slot]
-	var inputs: Array = game["inputs"] if game.get("inputs") is Array else []
-	actor.grade = grade(m, actor, one, inputs, game.get("ease"))
+	var plays: Array = [game.get("inputs"), game.get("second")].map(func(inputs: Variant) -> Array: return inputs if inputs is Array else [])
+	actor.grade = grade(m, actor, slot, plays, game.get("ease"), int(data.get("target", 0)))
 	if actor.grade == "":
 		return DROPPED
-	for record: Variant in inputs:
-		if record is Array and record.size() == 3 and (record[2] is int or record[2] is float) and record[2] > (m.tick - one["since"] + SLACK) * 1000.0 / C.TPS:
-			actor.grade = ""
-			return CHEAT
+	var last := lasted(plays[0]) + lasted(plays[1])
+	if last > (m.tick - one["since"] + SLACK) * 1000.0 / C.TPS:
+		actor.grade = ""
+		return CHEAT
 	# The blow is that of the click, before the game: a foe that was open then is open to it.
-	var last := lasted(inputs)
 	var clock: float = m.looking.get("clock", m.tick) - minf((last + WORD) * C.TPS / 1000.0, m.tick - one["since"])
 	m.looking = {"hero": actor.id, "at": m.looking.get("at", m.tick), "clock": clock}
 	data["graded"] = actor.grade
@@ -95,23 +140,55 @@ static func lasted(inputs: Array) -> float:
 	return inputs.reduce(func(most: float, record: Variant) -> float: return maxf(most, record[2]) if record is Array and record.size() == 3 and (record[2] is int or record[2] is float) else most, 0.0)
 
 
-## How well it went. told: the ease the screen has played with, good only when it was really told a moment ago.
-static func grade(m: Node, actor: Actor, one: Dictionary, inputs: Array, told: Variant) -> String:
-	var easy := width(m, actor, one["card"])
-	if told is float:
-		for was: float in one["told"]:
-			if is_equal_approx(was, told) and one["told"][was] >= m.tick - TOLD_FOR:
-				easy = was
-	var game := Deck.challenge(one["card"], {}, one["deal"], easy)
-	return Deck.engine(game["engine"]).grade(game, inputs)
+## How well it went, the better of the tries there are. told: the ease the screen has played with, good only when it was really told a
+## moment ago.
+static func grade(m: Node, actor: Actor, slot: String, plays: Array, told: Variant, target := 0) -> String:
+	var one: Dictionary = actor.dealt[slot]
+	var tries := 2 if not plays[1].is_empty() else 1
+	var easy := 0.0
+	if told is float and is_finite(told) and int(one["told"].get(_named(told, tries), one["told"].get(_named(told, 2), -TOLD_FOR))) >= m.tick - TOLD_FOR:
+		easy = told
+	else:
+		var foe: Actor = m.actors.get(target)
+		var now := width(m, actor, slot, one["card"], foe if foe != null and foe.is_foe() else null)
+		easy = now[0]
+		tries = mini(tries, now[1])
+	var best := ""
+	for i in tries:
+		var game := Deck.challenge(one["card"], {}, one["deal"] + i, easy)
+		best = Ease.better(best, Deck.engine(game["engine"]).grade(game, plays[i]))
+	return best
 
 
-## The command has gone through: this card is played, and the next one is dealt.
+## The command has gone through: this card is played, and the next one is dealt. A game gone wrong has its price, a small one.
 static func played(m: Node, actor: Actor, slot: String) -> void:
+	if actor.grade == "fumble":
+		actor.slips += 1
+		_slips(m, actor, slot)
+	elif actor.grade in ["perfect", "clean"]:
+		actor.slips = 0
 	if actor.dealt.has(slot):
 		actor.met[actor.dealt[slot]["card"]] = true
 		actor.dealt.erase(slot)
 		_dealt(m, actor, slot)
+
+
+## What the weapon does then besides striking weakly, "slip" of core/arms.gd; the arrow is laid by sim/quiver.gd.
+static func _slips(m: Node, actor: Actor, slot: String) -> void:
+	var arm: String = m.Strikes.at_hand(m, actor).get("arm", "") if slot == "strike.melee" else ""
+	if slot == "strike.ranged":
+		arm = Arms.left(actor.kind, actor.weapon)
+	if not Arms.ALL.get(arm, {}).has("slip") or actor.form != "":
+		return
+	var slip: Array = Arms.ALL[arm]["slip"]
+	match slip[0]:
+		"block":
+			actor.block_ready_at = maxi(actor.block_ready_at, m.tick + int(slip[1]))
+		"roll":
+			actor.dodge_ready_at = maxi(actor.dodge_ready_at, m.tick + int(slip[1]))
+		"attack":
+			Tempo.put_off_main(m, actor, int(slip[1]))
+	m.emit("slip", {"actor": actor.id, "arm": arm})
 
 
 ## The player's favourite card of a slot; "" is whatever comes.

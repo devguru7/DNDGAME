@@ -7,6 +7,7 @@ signal preview(point: Vector3)
 
 const C := preload("res://core/config.gd")
 const Combat := preload("res://core/combat.gd")
+const Ease := preload("res://core/games/ease.gd")
 const Ways := preload("res://core/ways.gd")
 const Clock := preload("res://core/clock.gd")
 const Map := preload("res://core/map.gd")
@@ -27,6 +28,8 @@ var _reason := LineEdit.new()
 var _kind := OptionButton.new()
 var _place := OptionButton.new()
 var _friendly := CheckButton.new()
+var _feel := OptionButton.new() # how strict the small games are for all of them
+var _shaky := CheckBox.new()
 var _table := OptionButton.new() # dice or hands for all of them
 var _hero_buttons: Array[Button] = []
 var _hp_buttons: Array[Button] = []
@@ -152,6 +155,16 @@ func _init() -> void:
 	_table.focus_mode = Control.FOCUS_NONE
 	_table.item_selected.connect(func(index: int) -> void: ruling.emit("table", {"value": _table.get_item_metadata(index)}))
 	box.add_child(_table)
+	for rule: String in [Ease.EACH] + Ease.FEELS.keys():
+		_feel.add_item("Короткие игры: " + ("как выбрал игрок" if rule == Ease.EACH else str(Ease.FEEL_NAMES[rule])))
+		_feel.set_item_metadata(-1, rule)
+	_feel.focus_mode = Control.FOCUS_NONE
+	_feel.item_selected.connect(func(index: int) -> void: ruling.emit("feel", {"value": _feel.get_item_metadata(index)}))
+	box.add_child(_feel)
+	_shaky.text = "Удар сбивает руку в короткой игре"
+	_shaky.focus_mode = Control.FOCUS_NONE
+	_shaky.toggled.connect(func(on: bool) -> void: ruling.emit("feel", {"shaky": on}))
+	box.add_child(_shaky)
 	for option: OptionButton in [_hero, _thing, _anyone, _kind, _place, _condition, _span, _source]:
 		option.focus_mode = Control.FOCUS_NONE
 	visible = false
@@ -204,3 +217,7 @@ func refresh(snap: Dictionary, heroes: Array, monsters: Array) -> void:
 	_friendly.set_pressed_no_signal(snap.get("friendly", true))
 	_table.select(maxi(0, Ways.TABLES.keys().find(snap.get("table", "each"))))
 	_table.disabled = snap.get("combat", "") != Combat.NEW
+	_feel.select(([Ease.EACH] + Ease.FEELS.keys()).find(snap.get("feel", Ease.EACH)))
+	_feel.disabled = _table.disabled
+	_shaky.set_pressed_no_signal(snap.get("shaky", true))
+	_shaky.disabled = _table.disabled

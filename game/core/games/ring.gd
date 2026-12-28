@@ -6,6 +6,8 @@ extends RefCounted
 ## params of a card: "zones": how many presses, 1 to 3; "speed": 1.0 is LAP for the whole way; "look": "dial", "bar" or "close", for
 ## the panel; "turns": the runner goes back after every zone; "jumps": its speed leaps between them; "key": the word of the button.
 
+const Ease := preload("res://core/games/ease.gd")
+
 const WIDTHS := [35.0, 80.0, 180.0] # ms to either side of the middle with the ease of 1: perfect, clean, poor
 const POINTS := [2.0, 1.0, 0.5] # for the same, when there are several zones
 const PERFECT := 1.6 # points a zone, on the average
@@ -19,16 +21,19 @@ const LOOKS := ["dial", "bar", "close"]
 const PRESS := "press"
 
 
-static func challenge(card: Dictionary, _hero: Dictionary, deal: int, ease: float) -> Dictionary:
+## hero: "circle" of the slot that is spent, for a spell: more presses and a stricter last one, core/games/ease.gd.
+static func challenge(card: Dictionary, hero: Dictionary, deal: int, ease: float) -> Dictionary:
 	var params: Dictionary = card["params"]
+	var circle: Array = Ease.CIRCLES[int(hero.get("circle", 0))]
+	var zones: int = maxi(int(params["zones"]), circle[0]) if hero.get("circle", 0) > 0 else int(params["zones"])
 	var luck := RandomNumberGenerator.new()
 	luck.seed = hash([card["id"], deal])
 	var steps := []
 	var at := luck.randi_range(FIRST[0], FIRST[1])
 	var apart := []
-	for i in int(params["zones"]) - 1:
+	for i in zones - 1:
 		apart.append(luck.randi_range(APART[0], APART[1]))
-	for i in int(params["zones"]):
+	for i in zones:
 		var room := INF # half the way to the neighbours: two zones never cover each other
 		if i > 0:
 			at += apart[i - 1]
@@ -37,7 +42,8 @@ static func challenge(card: Dictionary, _hero: Dictionary, deal: int, ease: floa
 			room = minf(room, apart[i] / 2.0 - 5.0)
 		var step := {"at": at}
 		for k in 3:
-			step[["core", "good", "edge"][k]] = minf(minf(WIDTHS[k] * ease, room * [0.4, 0.7, 1.0][k]), at - 60.0)
+			var strict: float = circle[2] if k == 2 and i == zones - 1 else 1.0
+			step[["core", "good", "edge"][k]] = minf(minf(WIDTHS[k] * ease * strict, room * [0.4, 0.7, 1.0][k]), at - 60.0)
 		steps.append(step)
 	var paces := [] # of the runner up to each zone, and past the last one
 	for i in steps.size() + 1:
@@ -63,14 +69,18 @@ static func place(game: Dictionary, ms: float) -> float:
 static func points(game: Dictionary, inputs: Array) -> Array[float]:
 	var out: Array[float] = []
 	var presses := _presses(inputs)
-	for step: Dictionary in game["steps"]:
+	for i in game["steps"].size():
+		var step: Dictionary = game["steps"][i]
+		var until: float = (step["at"] + game["steps"][i + 1]["at"]) / 2.0 if i + 1 < game["steps"].size() else INF
 		var got := 0.0
-		if not presses.is_empty() and presses[0] <= step["at"] + step["edge"]: # else it is about a later one, and this one was let go
-			var off := absf(presses.pop_front() - step["at"])
+		if not presses.is_empty() and presses[0] < until: # a press is about the zone it is nearest to, and the first one counts
+			var off := absf(presses[0] - step["at"])
 			for k in 3:
 				if off <= step[["core", "good", "edge"][k]]:
 					got = POINTS[k]
 					break
+		while not presses.is_empty() and presses[0] < until:
+			presses.pop_front()
 		out.append(got)
 	return out
 
@@ -89,6 +99,19 @@ static func grade(game: Dictionary, inputs: Array) -> String:
 		return "fumble"
 	var mean: float = got.reduce(func(sum: float, one: float) -> float: return sum + one, 0.0) / got.size()
 	return "poor" if missed == 1 or mean < CLEAN else "perfect" if mean >= PERFECT else "clean"
+
+
+## In words, how it was missed: of the press that was the furthest off. "" when there is nothing to say.
+static func after(game: Dictionary, inputs: Array) -> String:
+	var presses := _presses(inputs)
+	var worst := 0.0
+	for i in mini(presses.size(), game["steps"].size()):
+		var off: float = presses[i] - game["steps"][i]["at"]
+		if absf(off) > absf(worst):
+			worst = off
+	if presses.is_empty() or absf(worst) < 10.0:
+		return "" if presses.is_empty() else "точно в середину"
+	return "%s на %d мс" % ["рано" if worst < 0 else "поздно", roundi(absf(worst))]
 
 
 static func _presses(inputs: Array) -> Array:

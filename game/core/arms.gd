@@ -16,22 +16,24 @@ const Skills := preload("res://core/skills.gd")
 ## is a spell and is said aloud. as: the weapon whose magic things fit this one, if not its
 ## own. bare: a hand, there is no weapon to enchant. arrow: it looses arrows. save: the target
 ## saves by this instead of an attack roll.
+## weight: "light" or "heavy", for the small games, core/games/ease.gd. slip: what comes of a blow whose game went wrong, besides its
+## being weak: [what waits, ticks, the words], docs/2d/DIFFICULTY.md; SLIPS says what may wait.
 ## Everybody asks for a weapon by its key; the name is only for the eyes.
 const ALL := {
-	"longsword": {"name": "Меч", "dice": [1, 8, 4], "two": 10, "harm": "slashing", "by": ["str"], "every": C.SWORD_INTERVAL, "mastery": "sap"},
-	"greataxe": {"name": "Секира", "dice": [1, 12, 4], "harm": "slashing", "by": ["str"], "every": C.AXE_INTERVAL, "mastery": "cleave"},
-	"handaxe": {"name": "Топорик", "dice": [1, 6, 4], "harm": "slashing", "by": ["str"], "every": C.AXE_INTERVAL, "near": 6.0, "far": 18.0, "mastery": "vex"},
-	"shortsword": {"name": "Короткий меч", "dice": [1, 6, 4], "harm": "piercing", "by": ["str", "dex"], "every": C.ROGUE_INTERVAL, "mastery": "vex"},
-	"scimitar": {"name": "Скимитар", "dice": [1, 6, 4], "harm": "slashing", "by": ["str", "dex"], "every": C.RANGER_INTERVAL, "mastery": "nick"}, # sets the pace of the ranger's pair
-	"mace": {"name": "Булава", "dice": [1, 6, 0], "harm": "bludgeoning", "by": ["str"]},
-	"staff": {"name": "Посох", "dice": [1, 6, 0], "harm": "bludgeoning", "by": ["str"], "to_hit": 3}, # a druid's own strength, not the wisdom of the spells
-	"shillelagh": {"name": "Посох", "dice": [1, 10, 4], "harm": "force", "by": ["str"], "as": "staff", "every": C.DRUID_INTERVAL}, # the same staff under the spell
-	"dagger": {"name": "Кинжал", "dice": [1, 4, 2], "harm": "piercing", "by": ["str", "dex"], "every": C.ROGUE_INTERVAL},
-	"thrown_dagger": {"name": "Брошенный кинжал", "dice": [1, C.FIST_DIE, 4], "harm": "piercing", "by": ["str", "dex"], "as": "dagger", "every": C.MONK_INTERVAL, "near": 6.0, "far": 18.0},
-	"fist": {"name": "Удар", "dice": [1, C.FIST_DIE, 4], "harm": "bludgeoning", "by": ["str", "dex"], "bare": true, "every": C.MONK_INTERVAL}, # which limb it is: Monk.MOVES
-	"pact": {"name": "Клинок договора", "dice": [1, 8, C.WARLOCK_CHARISMA], "harm": "", "by": ["cha"], "every": C.SWORD_INTERVAL},
-	"shortbow": {"name": "Лук", "dice": [1, 6, 4], "harm": "piercing", "by": ["dex"], "arrow": true, "every": C.ROGUE_INTERVAL, "near": 24.0, "far": 96.0, "mastery": "vex"},
-	"longbow": {"name": "Длинный лук", "dice": [1, 8, 4], "harm": "piercing", "by": ["dex"], "arrow": true, "every": C.RANGER_INTERVAL, "near": 45.0, "far": 180.0, "mastery": "slow"},
+	"longsword": {"name": "Меч", "dice": [1, 8, 4], "two": 10, "harm": "slashing", "by": ["str"], "every": C.SWORD_INTERVAL, "mastery": "sap", "slip": ["block", 3, "клинок увело"]},
+	"greataxe": {"name": "Секира", "dice": [1, 12, 4], "harm": "slashing", "by": ["str"], "every": C.AXE_INTERVAL, "mastery": "cleave", "weight": "heavy", "slip": ["roll", 30, "лезвие застряло"]},
+	"handaxe": {"name": "Топорик", "dice": [1, 6, 4], "harm": "slashing", "by": ["str"], "every": C.AXE_INTERVAL, "near": 6.0, "far": 18.0, "mastery": "vex", "weight": "light", "slip": ["", 0, "удар обухом"]},
+	"shortsword": {"name": "Короткий меч", "dice": [1, 6, 4], "harm": "piercing", "by": ["str", "dex"], "every": C.ROGUE_INTERVAL, "mastery": "vex", "weight": "light", "slip": ["roll", 15, "провалился вперёд"]},
+	"scimitar": {"name": "Скимитар", "dice": [1, 6, 4], "harm": "slashing", "by": ["str", "dex"], "every": C.RANGER_INTERVAL, "mastery": "nick", "weight": "light", "slip": ["", 0, "второй клинок мимо"]}, # sets the pace of the ranger's pair
+	"mace": {"name": "Булава", "dice": [1, 6, 0], "harm": "bludgeoning", "by": ["str"], "slip": ["block", 30, "рука звенит"]},
+	"staff": {"name": "Посох", "dice": [1, 6, 0], "harm": "bludgeoning", "by": ["str"], "to_hit": 3, "slip": ["", 0, "не тем концом"]}, # a druid's own strength, not the wisdom of the spells
+	"shillelagh": {"name": "Посох", "dice": [1, 10, 4], "harm": "force", "by": ["str"], "as": "staff", "every": C.DRUID_INTERVAL, "slip": ["", 0, "не тем концом"]}, # the same staff under the spell
+	"dagger": {"name": "Кинжал", "dice": [1, 4, 2], "harm": "piercing", "by": ["str", "dex"], "every": C.ROGUE_INTERVAL, "weight": "light", "slip": ["attack", 30, "клинок выскальзывает"]},
+	"thrown_dagger": {"name": "Брошенный кинжал", "dice": [1, C.FIST_DIE, 4], "harm": "piercing", "by": ["str", "dex"], "as": "dagger", "every": C.MONK_INTERVAL, "near": 6.0, "far": 18.0, "weight": "light", "slip": ["", 0, "царапнул"]},
+	"fist": {"name": "Удар", "dice": [1, C.FIST_DIE, 4], "harm": "bludgeoning", "by": ["str", "dex"], "bare": true, "every": C.MONK_INTERVAL, "weight": "light", "slip": ["", 0, "дошёл один удар"]}, # which limb it is: Monk.MOVES
+	"pact": {"name": "Клинок договора", "dice": [1, 8, C.WARLOCK_CHARISMA], "harm": "", "by": ["cha"], "every": C.SWORD_INTERVAL, "slip": ["attack", 30, "клинок мигнул"]},
+	"shortbow": {"name": "Лук", "dice": [1, 6, 4], "harm": "piercing", "by": ["dex"], "arrow": true, "every": C.ROGUE_INTERVAL, "near": 24.0, "far": 96.0, "mastery": "vex", "weight": "light", "slip": ["arrow", 0, "тетива хлестнула, стрела у ног"]},
+	"longbow": {"name": "Длинный лук", "dice": [1, 8, 4], "harm": "piercing", "by": ["dex"], "arrow": true, "every": C.RANGER_INTERVAL, "near": 45.0, "far": 180.0, "mastery": "slow", "weight": "heavy", "slip": ["arrow", 0, "стрела в землю"]},
 	"fire_bolt": {"name": "Огненный снаряд", "dice": [2, 10, 0], "harm": "fire", "every": C.FIREBOLT_INTERVAL, "far": 36.0},
 	"sacred_flame": {"name": "Священное пламя", "dice": [2, 8, 0], "harm": "radiant", "save": "dex", "every": C.PRIEST_INTERVAL, "far": 18.0},
 	"starry_wisp": {"name": "Звёздный огонёк", "dice": [2, 8, 0], "harm": "radiant", "every": C.DRUID_INTERVAL, "far": 18.0},
@@ -42,6 +44,7 @@ const ALL := {
 ## What a hit adds. sap: the target's next attack goes wrong. vex: the next one at it goes
 ## better. cleave: on into a second foe. nick: the other hand strikes too. slow: it limps.
 const MASTERIES := ["sap", "vex", "cleave", "nick", "slow"]
+const SLIPS := ["", "block", "roll", "attack", "arrow"] # nothing more, no block, no roll and no dash, no blow; the arrow lies at the feet
 const ABILITIES := ["str", "dex", "con", "int", "wis", "cha"]
 ## What the left button strikes with. Where the hands may hold one thing or another,
 ## Actor.weapon says which; a ranger's takes the blade to whatever is at arm's length.
@@ -150,6 +153,8 @@ static func faults(table: Dictionary = ALL) -> PackedStringArray:
 			out.append("%s: нет такого свойства" % key)
 		if arm.has("by") and ((arm["by"] as Array).is_empty() or not (arm["by"] as Array).all(func(ability: String) -> bool: return ability in ABILITIES)) or arm.has("save") and arm["save"] not in ABILITIES:
 			out.append("%s: нет такой характеристики" % key)
+		if arm.get("weight", "light") not in ["light", "heavy"] or arm.has("by") != arm.has("slip") or arm.has("slip") and (arm["slip"].size() != 3 or arm["slip"][0] not in SLIPS or arm["slip"][1] > C.TPS):
+			out.append("%s: нет такого веса или осечки" % key)
 		if arm.has("as") and not table.get(arm["as"], {}).has("by"):
 			out.append("%s: нет оружия, на которое оно похоже" % key)
 		if arm.has("arrow") and not arm.has("far"):

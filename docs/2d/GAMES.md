@@ -57,7 +57,7 @@ const CARDS := [
 ## Слоты
 
 `strike.melee` `strike.ranged` `strike.spell` `guard` `boss` `cast.<класс>` `rage` `grapple` `flurry`
-`sneak` `check.<навык из core/skills.gd>` `tools` `save.<str…cha>` `death` `camp` `together` `fate`.
+`sneak` `check.<навык из core/skills.gd>` `tools` `save.<str…cha>` `death` `conc` (сосредоточение) `camp` `together` `fate`.
 Жрец в коде `priest`.
 
 ## Колода (`core/games/deck.gd`, пишет Claude)

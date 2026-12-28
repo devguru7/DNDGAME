@@ -94,7 +94,7 @@ class Bench extends Suite:
 		if way == "hands":
 			data["aim"] = hands.point(sim, hero, foe, foe.position + Vector3(0, 1, 0))
 			var slot := "strike.melee" if distance < 2.0 else "strike.ranged" if hero.weapon == "bow" else "strike.spell"
-			var game := hands.play(sim, hero, slot)
+			var game := hands.play(sim, hero, slot, GUARD)
 			if not game.is_empty():
 				sim.tick += 60
 				data["game"] = game

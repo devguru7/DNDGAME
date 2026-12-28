@@ -30,7 +30,7 @@ static func promise(aim: Dictionary, foe: Dictionary, tick: float, card := "") -
 	if not aim.has("clean"):
 		return "не видно: удар вслепую"
 	var clean: String = aim["clean"]
-	var text := landing(clean) if clean == "" or card == "" else "удар попадёт · дальше «%s»" % card
+	var text := landing(clean) if clean == "" or card == "" else "удар попадёт · дальше %s" % card
 	if clean != "" and Conditions.under(foe, "felled"):
 		text += " · беспомощен: крит"
 	elif opened(foe, tick):
@@ -78,7 +78,7 @@ static func promise_shot(shot: Dictionary, foe: Dictionary, ac: int, tick: float
 	if not shot.has("zone"):
 		return "не видно: выстрел вслепую" + hands
 	var clean: String = shot["clean"]
-	var text := "мимо: на %d см в стороне" % roundi(shot["gap"] * 100.0) if clean == "" else "выстрел: " + share(clean) if card == "" else "попадёт · дальше «%s»" % card
+	var text := "мимо: на %d см в стороне" % roundi(shot["gap"] * 100.0) if clean == "" else "выстрел: " + share(clean) if card == "" else "попадёт · дальше %s" % card
 	if shot["sought"]:
 		text += " · довернёт сам"
 	if not foe.is_empty() and opened(foe, tick):

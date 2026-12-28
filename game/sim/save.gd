@@ -14,7 +14,7 @@ const READABLE := [1, 2] # 1: before the looks, heroes get the first one of thei
 const MAGIC := "THIRDBELL-SAVE"
 
 const MATCH_FIELDS := ["tick", "result", "cargo", "rope_hp", "cargo_hit_at", "settle_at", "burn_at",
-	"friendly_fire", "table", "combat", "hands_off", "hazards", "held", "replies", "next_ask", "charms", "next_charm", "_effects", "_next_hazard", "placed", "trails", "toys", "things", "next_thing", "bones"]
+	"friendly_fire", "table", "feel", "shaky", "combat", "hands_off", "hazards", "held", "replies", "next_ask", "charms", "next_charm", "_effects", "_next_hazard", "placed", "trails", "toys", "things", "next_thing", "bones"]
 # Rebuilt, saved in their own part, or tied to this launch of the server.
 const MATCH_SKIPPED := ["trials", "verdict", "dice", "_legs", "actors", "brains", "minds", "mission", "proposals", "arena", "events", "epoch",
 	"ctrl_ver", "guard_ver", "phase", "paused", "gm_body", "attended", "_offered", "_chased", "landing", "away", "writing", "sheltered", "lags", "kept", "looking", "sharing", "guard_spawn", "guard_attacks", "_next_event", "_seats", "glooms"]
@@ -22,7 +22,7 @@ const MATCH_SKIPPED := ["trials", "verdict", "dice", "_legs", "actors", "brains"
 const ACTOR_FIELDS := ["seat", "hp", "max_hp", "yaw", "attack_ready_at", "dodge_ready_at", "dodge_until", "dodge_dir",
 	"windup_until", "windup_target", "channel_until", "channel_kind", "captured", "mercy", "order", "prone", "stands_at", "steady_until", "block_at", "block_ready_at", "rolled_at", "fresh_at", "winded", "open_until", "hand_at", "stroke",
 	"sapped_until", "sap_at", "will_used", "daze_at", "dying", "stable", "dead", "next_death_save", "tally", "bonus_ready_at", "reaction_ready_at", "hands_at", "blows", "blows_until", "shoved", "extra_until",
-	"slot_lock_until", "react", "asks", "ways", "deed", "favourites", "met", "slots", "winds", "surges", "surge_swings", "surge_until", "arrows", "splinters", "weapon",
+	"slot_lock_until", "react", "asks", "ways", "deed", "favourites", "met", "feel", "slots", "winds", "surges", "surge_swings", "surge_until", "arrows", "splinters", "weapon",
 	"shield_until", "sneak_ready_at", "vex_target", "vex_until", "hidden", "hide_serial", "conc", "dash_until", "dash_short",
 	"disengage_until", "eluding_until", "slow_until", "falling_until", "inspiration", "use_inspiration", "grip", "trick", "grappling",
 	"grappled_by", "escape_at", "wrest_off", "wrest_spurred", "ailments", "exhaustion", "temp_hp", "sparks", "potions", "hit_dice", "recovered", "clock",
@@ -36,14 +36,14 @@ const ACTOR_FIELDS := ["seat", "hp", "max_hp", "yaw", "attack_ready_at", "dodge_
 	"kin_used", "kin_ready", "large_until", "savage_at", "tremor_until", "chilled_until", "mirage", "brews", "ablaze", "pinned_until",
 	"studied", "sealed", "prayed", "away_until", "feathered", "leaping", "loud_until"]
 # Identity, data rebuilt from the config, and whatever keys were held before the pause.
-const ACTOR_SKIPPED := ["once", "guards", "dealt", "bags", "deals", "grade", "id", "focus", "kind", "look", "guise", "bio", "stats", "moving", "radius", "base_speed", "tall", "eyes", "kin", "line", "lent", "_capsule", "buffered", "past", "moment", "slowed", "mired", "flying", "springy", "fears", "gloom",
+const ACTOR_SKIPPED := ["once", "slips", "jolted_until", "guards", "dealt", "bags", "deals", "grade", "id", "focus", "kind", "look", "guise", "bio", "stats", "moving", "radius", "base_speed", "tall", "eyes", "kin", "line", "lent", "_capsule", "buffered", "past", "moment", "slowed", "mired", "flying", "springy", "fears", "gloom",
 	"wish", "running", "ran", "run_up", "gait", "input_until", "rolls"]
 
 # The checkpoint before the countdown is a smaller snapshot, kept in the mission. What a body has left to spend goes into
 # it by itself, core/stocks.gd names all of that; here is the rest of it: what was chosen, learned or lasts for hours.
 # sim/mission.gd writes the state of the body, and all else begins anew, clocks and spells above all. tests/test_stocks.gd
 # goes through ACTOR_FIELDS and asks about every one that is in none of these places.
-const CHECKPOINT_FIELDS := ["inspiration", "splinters", "weapon", "react", "asks", "ways", "favourites", "met", "use_inspiration", "grip", "trick", "exhaustion", "reckless", "bardic_until",
+const CHECKPOINT_FIELDS := ["inspiration", "splinters", "weapon", "react", "asks", "ways", "favourites", "met", "feel", "use_inspiration", "grip", "trick", "exhaustion", "reckless", "bardic_until",
 	"shape", "style", "smite", "portion", "prey", "element", "known", "crafted", "gifts", "pledged", "repel", "wound", "hexing",
 	"kin_used", "kin_ready", "brews", "studied", "pocket", "pocket_hp"]
 

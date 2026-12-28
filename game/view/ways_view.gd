@@ -17,6 +17,9 @@ var _met := false # what is kept on this computer has been told to the server
 func _init(of: Node3D) -> void:
 	view = of
 	view._hud.ways.picked.connect(picked)
+	view._hud.ways.felt.connect(func(value: String) -> void:
+		if not view.master and not view._my_state().is_empty():
+			view.client.send_command("feel", {"value": value}))
 
 
 ## The hero of this window is here for the first time: he does things as the settings say, when anybody has ever set them.
@@ -25,6 +28,8 @@ func meet() -> void:
 	if _met or view.master or state.is_empty():
 		return
 	_met = true
+	if Settings.read("feel") != state.get("feel", "plain"):
+		view.client.send_command("feel", {"value": Settings.read("feel")})
 	if (Settings.read("ways") as Dictionary).is_empty():
 		return
 	var chosen: Dictionary = view._hud.ways.chosen()

@@ -29,7 +29,7 @@ const AUTOSAVE_TICKS := 60 * C.TPS
 const MASTER_KINDS := ["start", "pause", "take", "release", "order", "release_cargo", "replay", "lobby",
 	"allow", "reject", "check", "apply", "cancel",
 	"say", "stance", "persuade", "retry_talk", "skip", "countdown", "checkpoint", "lens",
-	"rest", "inspire", "roll", "adjust", "afflict", "cure", "spawn", "clear", "friendly", "table", "combat", "hands_off", "grant", "save", "load"]
+	"rest", "inspire", "roll", "adjust", "afflict", "cure", "spawn", "clear", "friendly", "table", "feel", "combat", "hands_off", "grant", "save", "load"]
 const STEPS := ["dodge", "dash"] # what the player's own picture begins with a certain step, see view/predictor.gd
 const SCHEMA := {
 	"attack": {"target": TYPE_INT, "rope": TYPE_BOOL, "brace": TYPE_STRING, "aim": TYPE_VECTOR3, "stroke": TYPE_STRING, "moment": TYPE_INT, "way": TYPE_STRING, "game": TYPE_DICTIONARY},
@@ -37,7 +37,7 @@ const SCHEMA := {
 	"spell": {"id": TYPE_STRING, "alt": TYPE_BOOL, "target": TYPE_INT, "aim": TYPE_VECTOR3, "yaw": TYPE_FLOAT, "pick": TYPE_STRING, "rope": TYPE_BOOL, "brace": TYPE_STRING, "moment": TYPE_INT, "way": TYPE_STRING, "game": TYPE_DICTIONARY},
 	"study": {"list": TYPE_ARRAY},
 	"react": {"mode": TYPE_STRING}, "ways": {"sort": TYPE_STRING, "way": TYPE_STRING}, "once": {"value": TYPE_BOOL}, "trial": {"id": TYPE_INT, "game": TYPE_DICTIONARY}, "setup": {"slot": TYPE_STRING, "card": TYPE_STRING}, "answer": {"id": TYPE_INT, "aim": TYPE_VECTOR3, "stroke": TYPE_STRING}, "insp": {"value": TYPE_BOOL}, "drop": {},
-	"inspire": {"seat": TYPE_INT}, "roll": {"seat": TYPE_INT}, "friendly": {"value": TYPE_BOOL}, "table": {"value": TYPE_STRING}, "combat": {"value": TYPE_STRING},
+	"inspire": {"seat": TYPE_INT}, "roll": {"seat": TYPE_INT}, "friendly": {"value": TYPE_BOOL}, "table": {"value": TYPE_STRING}, "feel": {"value": TYPE_STRING, "shaky": TYPE_BOOL}, "combat": {"value": TYPE_STRING},
 	"adjust": {"id": TYPE_INT, "delta": TYPE_INT, "reason": TYPE_STRING},
 	"afflict": {"id": TYPE_INT, "kind": TYPE_STRING, "source": TYPE_INT, "seconds": TYPE_INT}, "cure": {"id": TYPE_INT, "kind": TYPE_STRING}, "spawn": {"what": TYPE_STRING, "place": TYPE_INT, "at": TYPE_VECTOR3},
 	"clear": {}, "rest": {}, "try": {"id": TYPE_STRING}, "hands_off": {"value": TYPE_BOOL}, "chat": {"text": TYPE_STRING}, "ping": {"at": TYPE_VECTOR3},

@@ -23,6 +23,7 @@ func run(tree: SceneTree) -> void:
 	await _by_key()
 	await _settings()
 	await _asked()
+	await _harder()
 	await _close()
 	Deck.on = false
 	t.root.size = size
@@ -254,4 +255,45 @@ func _asked() -> void:
 		t.check(await _until(func() -> bool: return got == [last], 90), "%s: the server says the same: %s" % [row, got])
 		t.check(await _until(func() -> bool: return _client.snap["trial"].is_empty() and _view._games._trial.is_empty(), 60), "and it is over")
 		_view._games.drop()
+	t.groups_done += 1
+
+
+## What happens in the middle of a game: a blow shrinks the zones at once, an advantage gives a second try, and the words say how it is and was.
+func _harder() -> void:
+	_hero().ways["attack"] = "hands"
+	await _until(func() -> bool: return _way_now() == "hands", 60)
+	await _on_body(FOE)
+	await _frames(1)
+	await _ready_to()
+	_button(_was)
+	var panel: Control = _view._games.panel
+	t.check(_view._games.busy(), "open")
+	panel.clock = func() -> int: return panel._opened + 1
+	var wide: float = panel.game["steps"][0]["good"]
+	_server.sim.hurt(_hero(), 1, false)
+	t.check(await _until(func() -> bool: return panel.game["steps"][0]["good"] < wide * 0.95, 60), "a blow: the zones shrink in the middle of it")
+	_view._games.drop()
+	_hero().jolted_until = 0
+	var foe: Node = _server.sim.actors[FOE]
+	foe.prone = true
+	await _ready_to()
+	t.check(await _until(func() -> bool: return _view._games.row(_view._games.offer("strike.melee"), FOE)[1] == 2, 60), "two tries are told")
+	t.check("преимущество" in _view._games.coming(false, FOE) and _view._games.coming(false, FOE).count("«") == 1, _view._games.coming(false, FOE))
+	await _on_body(FOE)
+	await _frames(1)
+	_button(_was)
+	for want: String in ["fumble", "perfect"]:
+		panel = _view._games.panel
+		_now = panel._opened - 100
+		panel.clock = func() -> int: return _now
+		t.check("попытка" in panel.ctx["about"], panel.ctx["about"])
+		await _frames(45)
+		for record: Array in Deck.engine(panel.game["engine"]).sample(panel.game, want):
+			_press_at(record[2])
+		t.check(panel.said != "" and panel.over == want, "how it was missed: %s" % panel.said)
+	var sent: Dictionary = _client._last_message
+	t.check(sent.get("kind", "") == "attack" and sent["data"]["game"].has("second"), "both go together")
+	await _until(func() -> bool: return _told.any(func(event: Dictionary) -> bool: return event["kind"] == "attack"), 40)
+	t.check(_told.filter(func(event: Dictionary) -> bool: return event["kind"] == "attack")[0]["data"]["clean"] == "perfect", "the better one counts")
+	foe.prone = false
 	t.groups_done += 1

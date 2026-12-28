@@ -66,6 +66,7 @@ const Scrolls := preload("res://sim/scrolls.gd")
 const Way := preload("res://sim/way.gd")
 const Games := preload("res://sim/games.gd")
 const Throw := preload("res://sim/throw.gd")
+const Ease := preload("res://core/games/ease.gd")
 const Trials := preload("res://sim/trials.gd")
 const Guard := preload("res://sim/guard.gd")
 
@@ -112,6 +113,8 @@ var burn_at := 0 # the next tick the burning rope takes fire damage
 var friendly_fire := true # chosen by the master before the fight
 var trials: Array = [] # checks and saving throws a player goes through by hand now, see sim/trials.gd
 var verdict := {} # how the one that goes on now went: {"hero", "slot", "grade"}
+var feel := "each" # how strict the small games are: "each", or a word of Ease.FEELS for all
+var shaky := true # a blow in the middle of a small game makes the hand unsteady
 var table := "each" # dice or hands for all, see core/ways.gd: the word of the master
 var combat := Combat.OLD # the way of fighting, chosen in the room; replays and the way back to it keep the choice
 var charms: Array = [] # the spells of the book that last, see sim/grimoire.gd
@@ -246,7 +249,7 @@ func add_hero(seat: int, hero_class: String, hero_name: String = "", look: Strin
 	var studied: Array = _seats[seat].get("studied", []) if _seats.get(seat, {}).get("cls", "") == hero_class else []
 	var games: Array = [_seats.get(seat, {}).get("favourites", {}), _seats.get(seat, {}).get("met", {})] # so are the favourite cards and those already known
 	var ways := Way.Ways.cleaned(_seats.get(seat, {}).get("ways")) # it is the player's, whatever the class
-	_seats[seat] = {"cls": hero_class, "name": hero_name, "studied": studied, "ways": ways, "favourites": games[0], "met": games[1], "look": look, "origin": Kin.join(blood[0], blood[1]), "guise": guise, "bio": bio}
+	_seats[seat] = {"cls": hero_class, "name": hero_name, "studied": studied, "ways": ways, "feel": _seats.get(seat, {}).get("feel", "plain"), "favourites": games[0], "met": games[1], "look": look, "origin": Kin.join(blood[0], blood[1]), "guise": guise, "bio": bio}
 	var hero := Actor.new()
 	var data := Kin.fit(C.HEROES[hero_class], blood[0], blood[1])
 	data["title"] = data["name"]
@@ -257,6 +260,7 @@ func add_hero(seat: int, hero_class: String, hero_name: String = "", look: Strin
 	hero.look = look
 	hero.guise = guise
 	hero.bio = bio
+	hero.feel = _seats[seat]["feel"]
 	hero.ways = ways.duplicate()
 	hero.favourites = games[0] # shared with the seat
 	hero.met = games[1]
@@ -730,6 +734,13 @@ func game_master(kind: String, data: Dictionary) -> String:
 				return "Такого правила нет"
 			table = rule
 			emit("table", {"value": rule})
+		"feel":
+			var strict := str(data.get("value", feel))
+			if strict != Ease.EACH and not Ease.FEELS.has(strict):
+				return "Такой сложности нет"
+			feel = strict
+			shaky = bool(data.get("shaky", shaky))
+			emit("feel", {"value": feel, "shaky": shaky})
 		"combat":
 			var mode := str(data.get("value", ""))
 			if phase != "lobby":
@@ -874,6 +885,13 @@ func _obey(actor_id: int, kind: String, data: Dictionary) -> String:
 		return chosen
 	if kind == "once" and actor.is_hero():
 		return Way.flip(self, actor, bool(data.get("value", true)))
+	if kind == "feel" and actor.is_hero():
+		if not Ease.FEELS.has(data.get("value")):
+			return "Такой сложности нет"
+		actor.feel = data["value"]
+		if _seats.has(actor_id):
+			_seats[actor_id]["feel"] = actor.feel
+		return ""
 	if kind == "setup" and actor.is_hero():
 		return Games.choose(actor, str(data.get("slot", "")), str(data.get("card", "")))
 	if kind == "insp" and actor.is_hero():
@@ -1087,6 +1105,7 @@ func hurt(target: Actor, amount: int, critical: bool, by: Actor = null) -> void:
 	amount = Kindred.endure(self, target, amount)
 	if amount <= 0:
 		return
+	target.jolted_until = tick + Ease.SHAKEN_TICKS
 	Grimoire.stung(self, target, amount)
 	Rest.stirred(self, target, "wound")
 	var taken := amount
@@ -1768,7 +1787,7 @@ func snapshot(for_master: bool, seat: int = -1, list: Array[Dictionary] = bodies
 				"width": C.STORM_RADIUS, "until": caster.conc["until"], "rise": 0.0, "locked": true})
 	var snap := {
 		"epoch": epoch, "ctl": ctl_for(for_master), "tick": tick, "phase": phase, "paused": paused, "result": result,
-		"cargo": cargo, "cargo_hit_at": cargo_hit_at, "actors": list, "friendly": friendly_fire, "table": table, "combat": combat,
+		"cargo": cargo, "cargo_hit_at": cargo_hit_at, "actors": list, "friendly": friendly_fire, "table": table, "feel": feel, "shaky": shaky, "combat": combat,
 		"burning": burn_at > 0, "toys": toys, "bones": bones, "ground": Gear.ground(self),
 		"charms": charms.map(func(charm: Dictionary) -> Array: return [charm["n"], charm["id"], charm["by"], charm["until"], charm["targets"], charm["at"], charm["dir"], charm["radius"], charm["pick"], charm["left"]]),
 		"mission": {"scene": mission.scene, "stage": mission.stage, "time_left": mission.time_left(tick),

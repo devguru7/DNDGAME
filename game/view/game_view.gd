@@ -5,6 +5,8 @@ const C := preload("res://core/config.gd")
 const Turns := preload("res://core/turns.gd")
 const Clock := preload("res://core/clock.gd")
 const Arms := preload("res://core/arms.gd")
+const ThreadAsk := preload("res://view/thread_ask.gd")
+const Ease := preload("res://core/games/ease.gd")
 const Combat := preload("res://core/combat.gd")
 const Conditions := preload("res://core/conditions.gd")
 const Arena := preload("res://sim/arena.gd")
@@ -121,6 +123,7 @@ var _shots := KeyedShots.new()
 var _controls := Controls.new()
 var _die := Die.new()
 var _ways: WaysView # dice or hands, as the player likes
+var _thread := ThreadAsk.new(self) # one concentration at a time
 var _games := GamesHost.new() # the small games, see docs/2d/GAMES.md
 var _magic := SorcererView.new()
 var _abyss := WarlockView.new()
@@ -950,6 +953,12 @@ func _on_event(event: Dictionary) -> void:
 			if data["slot"] == "manual":
 				_hud.toast("Сохранено")
 				_sfx.play("chain")
+		"feel":
+			_hud.add_log("Короткие игры: %s%s" % ["каждому как он выбрал" if data.get("value") not in Ease.FEELS else Ease.FEEL_NAMES[data["value"]], "" if data.get("shaky", true) else "; удар руку не сбивает"])
+		"slip":
+			var slip: Array = Arms.ALL.get(data.get("arm", ""), {}).get("slip", ["", 0, "срыв"])
+			_hud.add_log("%s: %s" % [_who(actor), slip[2]])
+			_float_text(actor, slip[2], Color(0.85, 0.6, 0.5))
 		"table":
 			_hud.add_log("Правило стола: %s" % str(Ways.TABLES.get(data["value"], "")).to_lower())
 			_hud.toast("Правило мастера: %s" % str(Ways.TABLES.get(data["value"], "")).to_lower())
@@ -1394,7 +1403,7 @@ func _on_event(event: Dictionary) -> void:
 			if data["reason"] != "nobody": # nobody was caught: the lines above have said so
 				_hud.add_log("%s: «%s» заканчивается" % [_who(actor), conc_name(data["spell"])])
 		"concentration":
-			_hud.add_log("%s держит заклинание: %d + %d против СЛ %d · %s" % [_who(actor), data["face"], data["bonus"], data["dc"], "удержал" if data["kept"] else "сорвалось"])
+			_hud.add_log("%s держит заклинание: %s · %s" % [_who(actor), _thrown(data), "удержал" if data["kept"] else "сорвалось"])
 		"fall":
 			_hud.add_log("%s срывается с галереи!" % _who(actor))
 			_sfx.play("warning")
@@ -2571,7 +2580,7 @@ func _about_blow(tick: float) -> String:
 		return _about_shot(_aim["shot"], _aim["target"] if _aim["target"] != 0 else "rope" if _aim["rope"] else _aim["brace"], tick)
 	if _aim.has("struck"):
 		var foe: Dictionary = figures[_aim["struck"]].data
-		return ("" if _aim["struck"] == _aim["target"] else str(foe["name"]) + ": ") + HandView.promise(_aim, foe, tick, _games.coming(false))
+		return ("" if _aim["struck"] == _aim["target"] else str(foe["name"]) + ": ") + HandView.promise(_aim, foe, tick, _games.coming(false, _aim["struck"]))
 	return HandView.promise_thing(_aim, C.ROPE_AC if _aim["rope"] else C.BRACE_AC)
 
 
@@ -2580,7 +2589,7 @@ func _about_shot(shot: Dictionary, here: Variant, tick: float) -> String:
 	var by: Variant = shot["by"]
 	var foe: Dictionary = figures[by].data if by is int else {}
 	var name: String = "" if by == null or is_same(by, here) else str(foe["name"]) + ": " if by is int else ("Верёвка" if by == "rope" else str(Map.BRACES[by]["name"]).capitalize()) + ": "
-	return name + HandView.promise_shot(shot, foe, foe["ac"] if by is int else C.ROPE_AC if by == "rope" else C.BRACE_AC, tick, _games.coming(true))
+	return name + HandView.promise_shot(shot, foe, foe["ac"] if by is int else C.ROPE_AC if by == "rope" else C.BRACE_AC, tick, _games.coming(true, by if by is int else 0))
 
 
 ## What the hero could do to this foe and may not now, each on a line of its own: why there is no shove, or neither Shift with

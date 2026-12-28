@@ -21,6 +21,7 @@ func run(tree: SceneTree) -> void:
 	await _death()
 	await _saves()
 	await _never()
+	await _thread()
 	Deck.on = false
 
 
@@ -193,5 +194,60 @@ func _never() -> void:
 			sim.command(FIGHTER, "trial", _played(_asked(sim), ["clean"]))
 		t.check(sim.proposals.pending().any(func(item: Dictionary) -> bool: return item["id"] == pid and item["state"] == "rolled" and (hidden or item["success"])), "and it is known")
 		sim.game_master("cancel", {"pid": pid})
+	_done(sim)
+	t.groups_done += 1
+
+
+func _mage() -> Match:
+	var sim := await _doubt()
+	var mage: Actor = sim.actors[WIZARD]
+	sim.Powers._concentrate(sim, mage, {"kind": "bless", "until": sim.tick + C.MINUTE, "targets": []})
+	sim.take_events()
+	return sim
+
+
+## The thread of a concentration: every blow pulls it by itself, one after another, and the spell goes on until it is let go.
+func _thread() -> void:
+	var sim := await _mage()
+	var mage: Actor = sim.actors[WIZARD]
+	sim.hurt(mage, 4, false)
+	sim.hurt(mage, 24, false)
+	var one := _asked(sim, WIZARD)
+	t.check(sim.trials.size() == 2 and one["slot"] == "conc" and one["dc"] == 10 and one["tries"] == 1 and sim.trials[1]["dc"] == 12, "two blows are two checks: %s" % [sim.trials])
+	t.check(sim.command(WIZARD, "trial", _played(sim.trials[1], ["clean"])) != "", "the second waits for the first")
+	_steps(sim, 70)
+	t.check(sim.command(WIZARD, "trial", _played(one, ["clean"])) == "" and not mage.conc.is_empty(), "held")
+	one = _asked(sim, WIZARD)
+	t.check(one["dc"] == 12 and one["until"] - sim.tick > 100, "and now the second has all its time: %s" % [one])
+	_steps(sim, 70)
+	sim.take_events()
+	t.check(sim.command(WIZARD, "trial", _played(one, ["poor"])) == "" and mage.conc.is_empty(), "let go")
+	var told := sim.take_events()
+	t.check(_of(told, "concentration")[0]["data"]["grade"] == "poor" and _of(told, "conc_end")[0]["data"]["reason"] == "damage", "and told")
+	_done(sim)
+	for face: int in [20, 1]: # silence, and by the dice: the same throw
+		for silent: bool in [true, false]:
+			sim = await _mage()
+			mage = sim.actors[WIZARD]
+			if not silent:
+				mage.ways["check"] = "dice"
+			sim.dice.script_faces([face])
+			sim.hurt(mage, 4, false)
+			t.check(silent == (not mage.conc.is_empty() and sim.dice.queued() == 1), "the die at once, or it waits")
+			if silent:
+				_steps(sim, 10 + Trials.WAITS["conc"] + Lag.hold(sim, mage))
+			t.check(mage.conc.is_empty() == (face == 1) and sim.dice.queued() == 0, "a %d" % face)
+			_done(sim)
+	sim = await _mage()
+	mage = sim.actors[WIZARD]
+	mage.conc["firm"] = true
+	sim.hurt(mage, 4, false)
+	t.check(_asked(sim, WIZARD)["tries"] == 2, "an extended spell holds firmer")
+	sim.Powers._concentrate(sim, mage, {"kind": "ice", "until": sim.tick + C.MINUTE, "zone": {}})
+	t.check(sim.trials.is_empty() and mage.conc["kind"] == "ice", "another spell: there is nothing to hold any more")
+	sim.Powers._concentrate(sim, mage, {"kind": "bless", "until": sim.tick + C.MINUTE, "targets": []})
+	sim.hurt(mage, 4, false)
+	sim.hurt(mage, 999, false)
+	t.check(sim.trials.is_empty() and mage.conc.is_empty(), "nought hit points end it without a game")
 	_done(sim)
 	t.groups_done += 1

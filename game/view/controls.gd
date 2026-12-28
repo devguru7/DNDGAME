@@ -280,7 +280,8 @@ func act_held(delta: float) -> void:
 		return
 	held_for += delta
 	if held_gone and held_for >= SHOWN_FIRST:
-		use_place(held, held_alt, view._aim, view._shown)
+		if view._shown["reason"] != "" or not _lets_go_of(held, held_alt):
+			use_place(held, held_alt, view._aim, view._shown)
 		drop_held()
 
 
@@ -337,7 +338,7 @@ func _plays(aim: Dictionary, data: Dictionary) -> bool:
 		data["aim"] = foe.position + off.rotated(Vector3.UP, Vector2(now.x, -now.z).angle() - Vector2(was.x, -was.z).angle())
 		data["game"] = game
 		_strike(aim, data),
-		func() -> bool: return is_instance_valid(foe) and view.figures.get(id) == foe and foe.data["hp"] > 0 and view._my_state().get("hp", 0) > 0)
+		func() -> bool: return is_instance_valid(foe) and view.figures.get(id) == foe and foe.data["hp"] > 0 and view._my_state().get("hp", 0) > 0, id)
 
 
 func _strike(aim: Dictionary, data: Dictionary) -> void:
@@ -399,7 +400,8 @@ func ability(number: int, alt: bool) -> void:
 	if view._placed_ability(kind, number, alt): # shown first, cast when the key is let go
 		hold(number, alt)
 		return
-	use(number, alt, view._aim)
+	if not _lets_go_of(number, alt):
+		use(number, alt, view._aim)
 
 
 ## The key of the main bonus action of the class, whichever of 1–4 that lies on: the same press, place and command, with
@@ -414,6 +416,14 @@ func let_quick_go() -> void:
 	var id := Abilities.quick(view._my_state().get("kind", ""))
 	if id != "":
 		let_go(Abilities.ALL[id]["key"])
+
+
+## Whether this would end a concentration, and the player has only been asked about it: see view/thread_ask.gd.
+func _lets_go_of(number: int, alt: bool) -> bool:
+	var state: Dictionary = view._my_state()
+	var id: String = view._tome.at_key(state, number) if number >= GrimoireView.FIRST else ""
+	var keeps: String = Abilities.ALL.get(Abilities.pressed(state["kind"], number, alt), {}).get("keeps", "") if id == "" else GrimoireView.G.MARK + id if GrimoireView.G.ALL.get(id, {}).get("keep", false) else ""
+	return view._thread.stops(keeps)
 
 
 ## An ability that needs no place on the floor.

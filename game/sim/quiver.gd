@@ -39,6 +39,9 @@ static func heaps(m: Node) -> Array:
 
 ## An arrow of a hero has ended its way. hit: whom it has struck, or null.
 static func lands(m: Node, actor: Actor, from: Vector3, to: Vector3, hit: Actor) -> void:
+	if actor.grade == "fumble": # the string has lashed, see "slip" of core/arms.gd
+		hit = null
+		to = from
 	if hit != null:
 		actor.splinters = not actor.splinters
 		if not actor.splinters:

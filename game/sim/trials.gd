@@ -15,7 +15,8 @@ const Games := preload("res://sim/games.gd")
 const Lag := preload("res://sim/lag.gd")
 const Way := preload("res://sim/way.gd")
 
-const WAITS := {"check": 6 * C.TPS, "save": 5 * C.TPS / 2, "death": 5 * C.TPS / 2} # ticks, by the first word of the slot
+const WAITS := {"check": 6 * C.TPS, "save": 5 * C.TPS / 2, "death": 5 * C.TPS / 2, "conc": 4 * C.TPS} # ticks, by the first word of the slot
+const ROW := "conc" # the shakes of a concentration are answered one after another, however many come at once
 const WON := ["perfect", "clean"]
 
 
@@ -24,9 +25,10 @@ const WON := ["perfect", "clean"]
 static func asks(m: Node, hero: Actor, slot: String, dc: int, odds: Dictionary, title: String, again: Callable) -> bool:
 	if word(m, hero, slot) != null or not _there(m, hero):
 		return false
-	if of(m, hero, slot) != null: # it is asked already
+	if slot != ROW and of(m, hero, slot) != null: # it is asked already
 		return true
-	if m.trials.any(func(one: Dictionary) -> bool: return one["hero"] == hero.id):
+	var busy: bool = m.trials.any(func(one: Dictionary) -> bool: return one["hero"] == hero.id)
+	if busy and slot != ROW:
 		return false # one at a time, the other is thrown
 	var luck := RandomNumberGenerator.new()
 	hero.deals += 1
@@ -34,12 +36,12 @@ static func asks(m: Node, hero: Actor, slot: String, dc: int, odds: Dictionary, 
 	var card := Deck.draw(hero.bags, slot, luck, hero.favourites.get(slot, ""))
 	if card == "":
 		return false
-	var chance := Ease.chance(odds["bonus"], dc)
+	var chance := Ease.chance(odds["bonus"] + (0.0 if slot.begins_with("check") else m.Hand.worth(m, hero, 0)), dc) # a blessing adds to what is thrown to be saved
 	var tries := 2 if odds["better"] and not odds["worse"] else 1
 	var fair: bool = odds["better"] == odds["worse"]
 	m.trials.append({"id": m.next_ask, "hero": hero.id, "slot": slot, "card": card, "deal": luck.randi_range(1, 1 << 30),
-		"ease": Ease.whole(Ease.of_chance(chance), odds["worse"] and not fair, hero.met.has(card)), "tries": tries,
-		"since": m.tick, "until": m.tick + int(WAITS[slot.get_slice(".", 0)]) * tries + Lag.hold(m, hero), "title": title, "dc": dc, "chance": roundi(chance * 100.0), "again": again})
+		"ease": Ease.whole(Ease.of_chance(chance), odds["worse"] and not fair, hero.met.has(card), Games.felt(m, hero)), "tries": tries,
+		"since": m.tick, "long": int(WAITS[slot.get_slice(".", 0)]) * tries, "until": m.tick + int(WAITS[slot.get_slice(".", 0)]) * tries + Lag.hold(m, hero), "title": title, "dc": dc, "chance": roundi(chance * 100.0), "again": again})
 	m.next_ask += 1
 	return true
 
@@ -66,8 +68,10 @@ static func word(m: Node, hero: Actor, slot: String) -> Variant:
 ## the presses is believed.
 static func answer(m: Node, hero: Actor, data: Dictionary) -> String:
 	for one: Dictionary in m.trials:
-		if one["id"] != data.get("id") or one["hero"] != hero.id:
+		if one["hero"] != hero.id:
 			continue
+		if one["id"] != data.get("id"):
+			break # only the first of his is on the screen
 		var game: Dictionary = data["game"] if data.get("game") is Dictionary else {}
 		var best := ""
 		var last := 0.0
@@ -75,7 +79,7 @@ static func answer(m: Node, hero: Actor, data: Dictionary) -> String:
 		for i in plays.size():
 			var inputs: Array = plays[i] if plays[i] is Array else []
 			var rules := Deck.challenge(one["card"], {}, one["deal"] + i, one["ease"])
-			best = better(best, Deck.engine(rules["engine"]).grade(rules, inputs))
+			best = Ease.better(best, Deck.engine(rules["engine"]).grade(rules, inputs))
 			last += Games.lasted(inputs)
 		if last > (m.tick - one["since"] + Games.SLACK) * 1000.0 / C.TPS:
 			return Games.CHEAT
@@ -86,19 +90,27 @@ static func answer(m: Node, hero: Actor, data: Dictionary) -> String:
 	return "Проверка уже прошла"
 
 
-static func better(one: String, other: String) -> String:
-	var order := ["", "fumble", "poor", "clean", "perfect"]
-	return one if order.find(one) >= order.find(other) else other
-
-
 ## Every tick: whoever has let the time go by throws the die, and whoever cannot do it any more does nothing.
 static func step(m: Node) -> void:
+	var first := {} # whose turn it is, of each hero
 	for one: Dictionary in m.trials.duplicate():
+		if not m.trials.has(one): # gone with the one before
+			continue
+		if first.has(one["hero"]): # it waits for the one before
+			one["since"] = m.tick
+			one["until"] = m.tick + one["long"]
+			continue
+		first[one["hero"]] = true
 		var hero: Actor = m.actors.get(one["hero"])
 		if hero == null or hero.dead or one["slot"].begins_with("check") and not hero.can_act() or one["slot"] == "death" and not hero.dying:
 			m.trials.erase(one)
 		elif m.tick >= one["until"] or not _there(m, hero):
 			_goes_on(m, hero, one, "")
+
+
+## What these were about is over: there is nothing to answer.
+static func forget(m: Node, hero: Actor, slot: String) -> void:
+	m.trials.assign(m.trials.filter(func(one: Dictionary) -> bool: return one["hero"] != hero.id or one["slot"] != slot))
 
 
 static func _goes_on(m: Node, hero: Actor, one: Dictionary, grade: String) -> void:

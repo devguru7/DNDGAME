@@ -65,6 +65,16 @@ static func grade(game: Dictionary, inputs: Array) -> String:
 	return "fumble"
 
 
+## In words, to which side the mark has gone out of the zone.
+static func after(game: Dictionary, inputs: Array) -> String:
+	var part := inside(game, inputs)
+	var side := 0.0
+	for mark: Array in _marks(inputs):
+		if absf(mark[1] - place(game, mark[0])) > game["wide"]:
+			side += signf(mark[1] - place(game, mark[0]))
+	return "ни разу не ушёл" if part >= 1.0 else "в зоне %d%%%s" % [roundi(part * 100.0), "" if side == 0.0 else ", увёл влево" if side < 0.0 else ", увёл вправо"]
+
+
 ## [ms, place] in order.
 static func _marks(inputs: Array) -> Array:
 	var out := []

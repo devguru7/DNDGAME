@@ -11,19 +11,19 @@ const TALL := 1.8 # a standing hero
 const EYES := 1.5
 
 ## speed multiplies the walking pace; height, radius and eyes are metres; dice is the
-## natural weapon as [count, sides, bonus]; pair: two blows for one action.
+## natural weapon as [count, sides, bonus]; pair: two blows for one action; weight: as of core/arms.gd.
 const ALL := {
 	"wolf": {"name": "Волк", "page": 364, "ac": 12, "speed": 4.0 / 3.0, "radius": 0.4, "height": 0.95, "eyes": 0.75,
 		"abilities": {"str": 14, "dex": 15, "con": 12}, "saves": {"str": 2, "dex": 2, "con": 1}, "skills": {"perception": 5, "stealth": 4},
-		"attack": 4, "weapon": "Укус", "dice": [1, 6, 2], "harm": "piercing", "interval": 45,
+		"attack": 4, "weapon": "Укус", "dice": [1, 6, 2], "harm": "piercing", "interval": 45, "weight": "light",
 		"text": "быстрый; укус валит с ног раз в раунд, рядом с союзником бьёт точнее"},
 	"bear": {"name": "Чёрный медведь", "page": 345, "ac": 11, "speed": 1.0, "radius": 0.5, "height": 1.25, "eyes": 1.05,
 		"abilities": {"str": 15, "dex": 12, "con": 14}, "saves": {"str": 2, "dex": 1, "con": 2}, "skills": {"perception": 5},
-		"attack": 4, "weapon": "Когти", "dice": [1, 6, 2], "harm": "slashing", "interval": 48, "pair": true,
+		"attack": 4, "weapon": "Когти", "dice": [1, 6, 2], "harm": "slashing", "interval": 48, "pair": true, "weight": "heavy",
 		"text": "два удара когтями за одно действие, крепче держит концентрацию"},
 	"cat": {"name": "Кошка", "page": 346, "ac": 12, "speed": 4.0 / 3.0, "radius": 0.2, "height": 0.4, "eyes": 0.3,
 		"abilities": {"str": 3, "dex": 15, "con": 10}, "saves": {"str": -4, "dex": 4, "con": 0}, "skills": {"perception": 3, "stealth": 4},
-		"attack": 4, "weapon": "Царапина", "dice": [0, 1, 1], "harm": "slashing", "interval": 42,
+		"attack": 4, "weapon": "Царапина", "dice": [0, 1, 1], "harm": "slashing", "interval": 42, "weight": "light",
 		"text": "пролезет в лаз под калиткой; стража не тронет, если не видела превращения"},
 }
 const ORDER := ["wolf", "bear", "cat"]

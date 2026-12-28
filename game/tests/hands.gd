@@ -82,12 +82,15 @@ func guard(m: Node, hero: Actor) -> void:
 
 
 ## The small game of this slot, played as this hand can: the field "game" of the command, {} where no card is dealt.
-func play(m: Node, hero: Actor, slot: String) -> Dictionary:
+func play(m: Node, hero: Actor, slot: String, foe := 0) -> Dictionary:
 	var offer: Dictionary = m.Games.offers(m, hero).get(slot, {})
 	if offer.is_empty():
 		return {}
-	var game := Deck.challenge(offer["card"], {}, offer["deal"], offer["ease"])
-	return {"slot": slot, "deal": offer["deal"], "ease": offer["ease"], "inputs": presses(game)}
+	var row: Array = offer["foes"].get(foe, [offer["ease"], 1, []])
+	var out := {"slot": slot, "deal": offer["deal"], "ease": row[0]}
+	for i in row[1]:
+		out[["inputs", "second"][i]] = presses(Deck.challenge(offer["card"], {}, offer["deal"] + i, row[0]))
+	return out
 
 
 ## The presses of this hand: every one off by its error, and now and then nowhere near.

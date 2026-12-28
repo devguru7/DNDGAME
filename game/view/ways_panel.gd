@@ -3,19 +3,23 @@ extends VBoxContainer
 ## on this computer and sent to the server by view/game_view.gd; what the table of the master says is above it.
 
 const Settings := preload("res://view/settings.gd")
+const Ease := preload("res://core/games/ease.gd")
+const TapCheck := preload("res://view/tap_check.gd")
 const Ways := preload("res://core/ways.gd")
 
 const TEXTS := {
 	"attack": "кубиком — щёлкнуть врага или рядом, решит d20; руками — прицел и короткая игра",
 	"guard": "кубиком — враг бросает d20 против вашей КД +%d; руками — блок, перекат и шаги" % Ways.DICE_GUARD[-1][1],
 	"spell": "кубиком — попадание решает d20; руками — ваш прицел",
-	"check": "кубиком — бросок d20; руками — короткая игра",
+	"check": "и спасброски, и сосредоточение: кубиком — бросок d20; руками — короткая игра",
 }
 const ABOUT := "Оба способа равны по силе и по времени. Блок, перекат и выход\nиз опасного места остаются в обоих."
 
 signal picked(sort: String, way: String)
+signal felt(value: String)
 
 var buttons: Dictionary = {} # sort -> its button
+var feels: Dictionary = {} # how strict the small games are -> its button
 var _rule := Label.new()
 
 
@@ -43,6 +47,21 @@ func _init() -> void:
 		all.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		all.pressed.connect(func() -> void: pick("all", entry[1]))
 		row.add_child(all)
+	var strict := HBoxContainer.new()
+	add_child(strict)
+	var word := Label.new()
+	word.text = "Короткие игры:"
+	strict.add_child(word)
+	for value: String in Ease.FEELS:
+		var one := Button.new()
+		one.text = Ease.FEEL_NAMES[value]
+		one.toggle_mode = true
+		one.focus_mode = Control.FOCUS_NONE
+		one.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		one.pressed.connect(func() -> void: feel(value))
+		strict.add_child(one)
+		feels[value] = one
+	add_child(TapCheck.new())
 	for label: Label in [Label.new(), _rule]:
 		label.add_theme_font_size_override("font_size", 13)
 		add_child(label)
@@ -63,9 +82,18 @@ func pick(sort: String, way: String) -> void:
 	picked.emit(sort, way)
 
 
+func feel(value: String) -> void:
+	Settings.put("feel", value)
+	Settings.store()
+	refresh()
+	felt.emit(value)
+
+
 ## table: the rule of the master, a word of Ways.TABLES.
 func refresh(table := "each") -> void:
 	var now := chosen()
 	for sort: String in buttons:
 		buttons[sort].text = "%s — %s" % [Ways.SORTS[sort], Ways.NAMES[now[sort]]]
+	for value: String in feels:
+		feels[value].set_pressed_no_signal(value == Settings.read("feel"))
 	_rule.text = "" if table == "each" else "Сейчас правило мастера: %s." % str(Ways.TABLES[table]).to_lower()

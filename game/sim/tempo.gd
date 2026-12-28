@@ -180,6 +180,11 @@ static func delay_main(m: Node, actor: Actor, ticks: int) -> void:
 		actor.attack_ready_at = maxi(actor.attack_ready_at, m.tick + ticks)
 
 
+## The next action comes so much later than it would have.
+static func put_off_main(m: Node, actor: Actor, ticks: int) -> void:
+	delay_main(m, actor, maxi(0, (actor.hands_at if by_turns(m, actor) else actor.attack_ready_at) - m.tick) + ticks)
+
+
 static func delay_bonus(m: Node, actor: Actor, ticks: int) -> void:
 	actor.bonus_ready_at = maxi(actor.bonus_ready_at, m.tick + ticks)
 

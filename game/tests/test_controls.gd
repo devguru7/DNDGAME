@@ -3,6 +3,7 @@ extends RefCounted
 ## command that leaves it, or what changes on the screen. No server here: the client only
 ## writes down what it is told to send.
 
+const Grimoire := preload("res://core/grimoire.gd")
 const C := preload("res://core/config.gd")
 const Match := preload("res://sim/match.gd")
 const View := preload("res://view/game_view.gd")
@@ -428,6 +429,8 @@ func _presses(who: String) -> void:
 				Settings.bind(action, KEY_F9)
 				var old := _screen()
 				t.check(_tap(Settings.ACTIONS[action][1], row[2]).is_empty() and _screen() == old, "%s, %s: the old key is free" % [who, action])
+			if new_way and row[3] is Array and Grimoire.ALL.get(row[3][1].get("id", ""), {}).get("keep", false): # he holds another one
+				t.check(_tap(Settings.key(action), row[2]).is_empty() and "оборвётся" in _view._hud._toast_text, "%s, %s: asked first" % [who, action])
 			var before := _screen()
 			var said := _tap(Settings.key(action), row[2])
 			var after := _screen()

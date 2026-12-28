@@ -114,3 +114,5 @@ save, senses, shots, sorcerer, stance, tempo, unaimed, warlock, zone. `net/` —
 | Вырваться (E держать) | `sim/wrest.gd`, срок `HandRules.wrest`, снимок `wrest`, полоска `view/wrest_bar.gd` |
 | Кубик или руки | `core/ways.gd`, `sim/way.gd`, список мест `WAYS.md`, команда `ways` |
 | Мини-игры | `core/games/` (колода, движки, карточки), `sim/games.gd`, `view/games/host.gd`, `panel.gd`, `<движок>_panel.gd`; открывает `Controls._plays` |
+| Сложность игр, срыв | `core/games/ease.gd` (ширина, попытки, метка), `sim/games.gd` (`width`, `_slips`), оружие — `weight`, `slip` в `core/arms.gd`; проверка задержки `view/tap_check.gd` |
+| Проверки, спасброски, смерть, сосредоточение игрой | `sim/trials.gd`; вопрос «сменить заклинание» — `view/thread_ask.gd` |
