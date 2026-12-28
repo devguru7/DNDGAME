@@ -216,6 +216,8 @@ def build(hero, atlas_folder, key_points, contacts):
                        peak,tail,shifted(tail,dx=-1)],[20,50,20,30,90,60,60],4)
         else:
             timing = [10,60,20,30,110,70,60] if hero in ("barbarian","paladin") else [20,50,20,30,90,60,60]
+            if hero == "sorcerer":
+                timing = [15,45,15,25,75,50,50]
             pack(move,[relaxed,prep,shifted(prep,dx=1,dy=1),
                        sweep_between(prep,peak),peak,tail,shifted(tail,dx=-1)],
                  timing,4)

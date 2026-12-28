@@ -557,8 +557,8 @@ def check_head_sizes():
 
 def trunk_width(frame, joint):
     band = frame.getchannel("A").crop((0,joint[1]+3,frame.width,joint[1]+12))
-    return median(sum(val > 0 for val in line) for line in
-                  (band.crop((0,y,band.width,y+1)).getdata() for y in range(band.height)))
+    alpha = band.load()
+    return median(sum(alpha[x,y] > 0 for x in range(band.width)) for y in range(band.height))
 
 
 def validate_stance_scale(frames, metadata, stance, anchors, move):

@@ -82,7 +82,7 @@
   - [x] Paladin. [Движения](preview/paladin_motions.md).
   - [x] Monk. [Движения](preview/monk_motions.md).
   - [x] Warlock. [Движения](preview/warlock_motions.md).
-  - [ ] Sorcerer.
+  - [x] Sorcerer. [Движения](preview/sorcerer_motions.md).
   - [ ] Bard.
   - [ ] Druid.
   - [ ] Lookout.
@@ -121,4 +121,4 @@
 
 ## Продолжить
 
-Этап В: sorcerer, затем bard, druid, lookout, keeper и этап 7. Для чародея — светящиеся волосы без шляпы, быстрый мах кинжалом и вспышка у ладоней на попадании и при отдаче.
+Этап В: bard по списку. После оставшихся движений вернуться к этапу 7.
