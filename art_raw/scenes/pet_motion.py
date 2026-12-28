@@ -47,6 +47,29 @@ def animal_key(part):
     return part
 
 
+def atlas_parts(source,row,count):
+    # A pale cell border can otherwise affect the size of an isolated pose.
+    pad_x,pad_y = max(2,source.width//200),max(2,source.height//(40*count))
+    return [animal_key(source.crop((col*source.width//5+pad_x,row*source.height//count+pad_y,
+                          (col+1)*source.width//5-pad_x,(row+1)*source.height//count-pad_y)))
+            for col in range(5)]
+
+
+def pack(name,move,poses,times,hit,heads=None):
+    points = []
+    for pose in poses:
+        l,t,r,b = pose.getbbox()
+        center = clamp_hand(pose,(r-3,(t+b)//2))
+        if not pose.getpixel(tuple(center))[3]:
+            center = list(next((x,y) for y in range(t,b) for x in range(l,r)
+                               if pose.getpixel((x,y))[3]))
+        points.append(center)
+    notes={"frame":list(poses[0].size),"ms":times,"hit":hit,"hand":points}
+    if heads is not None:
+        notes["head"]=[list(point) for point in heads]
+    write_ready(f"{name}_{move}.png", poses,notes)
+
+
 def motions(folder,actor,source,row,count):
     name = f"{folder}/{actor}"
     size = spec(name+".png").size
@@ -54,12 +77,7 @@ def motions(folder,actor,source,row,count):
     width,height = SCALE[actor]
     if actor=="cat" and folder=="forms":
         width,height = 28,23
-    # Leave the gutter outside each key. Some drawn atlases have a pale border
-    # between cells even though their art uses a flat chroma-key background.
-    pad_x,pad_y = max(2,source.width//200),max(2,source.height//(40*count))
-    parts = [animal_key(source.crop((col*source.width//5+pad_x,row*source.height//count+pad_y,
-                          (col+1)*source.width//5-pad_x,(row+1)*source.height//count-pad_y)))
-             for col in range(5)]
+    parts = atlas_parts(source,row,count)
     standing = fit(parts[0],size,(width,height),"feet")
     reach = standing.getbbox()[3]-standing.getbbox()[1]
     hip = size[1]-max(5,reach//4)
@@ -82,24 +100,12 @@ def motions(folder,actor,source,row,count):
     for label,pose in zip(("stand","walk","load","strike","down"),(neutral,walk,loading,strike,down)):
         pose.save(frames/f"key_{label}.png")
 
-    def pack(move,poses,times,hit):
-        points = []
-        for pose in poses:
-            l,t,r,b = pose.getbbox()
-            center = clamp_hand(pose,(r-3,(t+b)//2))
-            if not pose.getpixel(tuple(center))[3]:
-                center = list(next((x,y) for y in range(t,b) for x in range(l,r)
-                                   if pose.getpixel((x,y))[3]))
-            points.append(center)
-        write_ready(f"{name}_{move}.png", poses,
-                    {"frame":list(moving),"ms":times,"hit":hit,"hand":points})
-
-    pack("walk",[neutral,walk,lean(walk,dx=1,dy=1,line=middle),
+    pack(name,"walk",[neutral,walk,lean(walk,dx=1,dy=1,line=middle),
                  breath,lean(walk,dx=-1,line=middle),walk],[75,80,60,75,80,60],0)
-    pack("attack",[neutral,loading,lean(strike,dx=-2,dy=1,line=middle),
+    pack(name,"attack",[neutral,loading,lean(strike,dx=-2,dy=1,line=middle),
                    strike,lean(strike,dx=1,dy=-1,line=middle),breath],[45,75,45,120,65,65],3)
     falling = down.rotate(-13,NEAREST,center=(down.width//2,down.height-8))
-    pack("fall",[neutral,loading,travel(falling,-1,-2),down,down],[65,100,70,150,190],3)
+    pack(name,"fall",[neutral,loading,travel(falling,-1,-2),down,down],[65,100,70,150,190],3)
     gallery(folder,actor,BEAST_MOVES)
 
 
