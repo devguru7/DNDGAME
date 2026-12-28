@@ -97,7 +97,7 @@
     - [x] pets/rat. [Движения](preview/pets_rat_motions.png).
     - [x] pets/steed_celestial. [Движения](preview/pets_steed_celestial_motions.png).
     - [x] pets/steed_fey. [Движения](preview/pets_steed_fey_motions.png).
-    - [ ] pets/steed_fiend.
+    - [x] pets/steed_fiend. [Движения](preview/pets_steed_fiend_motions.png).
     - [ ] pets/zombie.
     - [ ] pets/skeleton.
     - [ ] forms/wolf.
@@ -145,4 +145,4 @@
 
 ## Продолжить
 
-Этап 7: следующий спутник — steed_fiend. Затем значки предметов, рамки окон и рост рас.
+Этап 7: следующие спутники — zombie и skeleton, затем три облика. Затем значки предметов, рамки окон и рост рас.
