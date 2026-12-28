@@ -35,17 +35,19 @@ def wall(surface, variant, alt=False):
         for y, tone in ((13,STONE),(14,CENTER),(15,INK)):
             pen.line((0,y,15,y),fill=tone)
         salt = "#c3c7cf"
+        pen.line(((1,6),(4,6),(5,5),(9,5),(9,6)),fill=STONE)
+        pen.line(((6,12),(8,12),(9,11),(13,11),(14,12)),fill=STONE)
         if variant == 0:
-            pen.line((2,1,7 if alt else 8,1),fill=salt)
-            pen.line((7,8,13,8),fill=salt)
+            pen.line((2,2,4,2),fill=salt)
+            pen.line((8,9,10,9),fill=salt)
             pen.line((9,5,9,6),fill=STONE)
         elif variant == 1:
-            pen.line((3,1,8,1),fill=salt)
-            pen.line((7,8,11,8),fill=salt)
+            pen.line((5,2,7,2),fill=salt)
+            pen.line((7,9,8,9),fill=salt)
             pen.line(((11,4),(12,5),(13,5)),fill=STONE)
         else:
-            pen.line((11,1,14,1),fill=salt)
-            pen.line((7,8,12,8),fill=salt)
+            pen.line((12,2,13,2),fill=salt)
+            pen.line((11,9,13,9),fill=salt)
             pen.point(((3,5),(7,11),(8,11)),fill=STONE)
         if alt:
             pen.line((3,12,13,12),fill=STONE)
