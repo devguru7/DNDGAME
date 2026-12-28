@@ -1,0 +1,9 @@
+# Source atlas with spell IDs in reading order. One sprite per cell, four columns.
+spells_01 acid_arrow acid_splash aid animate_dead bane bard_healing bardic_inspiration barkskin beacon_of_hope bestow_curse bless blindness blink blur burning_hands call_lightning
+spells_02 chromatic_orb color_spray command conjure_animals cure_wounds darkness dissonant_whispers divine_favor divine_smite divine_spark dragon_breath dread eldritch_blast enhance_ability enlarge ensnare
+spells_03 entangle expeditious_retreat feather_fall find_familiar find_steed fire_bolt fireball flame_blade flaming_sphere fly fog_cloud goodberry grease guidance guiding_bolt gust_of_wind
+spells_04 healing_word heat_metal hellish_rebuke heroism hex hideous_laughter hold_person hunters_mark hypnotic_pattern ice ice_knife inflict_wounds innate_sorcery jump lands_aid lay_on_hands
+spells_05 lesser_restoration lightning_bolt longstrider mage_armor magic_missile magic_weapon mass_healing_word mind_spike mirror_image misty_step moonbeam pact_blade phantasmal_force prayer_of_healing produce_flame protection_from_energy
+spells_06 protection_from_poison ranger_healing ray_of_frost resistance sacred_flame sacred_weapon sanctuary scorching_ray searing_smite shatter shield shield_of_faith shillelagh shining_smite shocking_grasp silence
+spells_07 sleep sleet_storm slow sorcerer_fireball sorcerer_shield sorcerous_burst spare_the_dying spike_growth spirit_guardians spiritual_weapon starry_wisp stinking_cloud suggestion thunderwave tome_flame tome_mock
+spells_08 trackless true_strike vampiric_touch vicious_mockery vow_faith warding_bond web wild_shape wind_wall
