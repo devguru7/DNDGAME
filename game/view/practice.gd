@@ -115,7 +115,7 @@ var _rows: Array = []
 var _first := false # the basics have not been gone through yet
 var _walked := 0.0
 var _was := Vector3.INF
-var _bonus := 0
+var _bonus := true
 var _blow_at := 0
 
 var _kind := ""
@@ -295,9 +295,10 @@ func _watch(sim: Node, hero: Node) -> void:
 	_was = hero.position
 	if _walked >= WALK:
 		_did("walked", {})
-	if hero.bonus_ready_at > sim.tick and hero.bonus_ready_at != _bonus:
+	var bonus: bool = sim.Tempo.bonus_ready(sim, hero)
+	if _bonus and not bonus: # it has just been spent
 		_did("quick", {})
-	_bonus = hero.bonus_ready_at
+	_bonus = bonus
 	match view._living.stage:
 		"runes":
 			_did("leaf", {})
@@ -318,5 +319,5 @@ func _watch(sim: Node, hero: Node) -> void:
 	sim.guard_attacks = strikes or guard.windup_until > 0
 	if strikes and sim.tick >= _blow_at and guard.windup_until == 0 and guard.can_act() and hero.in_fight() and Reach.near(guard.position, hero.position, hero.radius):
 		_blow_at = sim.tick + AGAIN
-		guard.attack_ready_at = 0
+		sim.Tempo.hurry_main(sim, guard)
 		sim.Threats.start_swing(sim, guard, hero)
