@@ -100,7 +100,7 @@
     - [x] pets/steed_fiend. [Движения](preview/pets_steed_fiend_motions.png).
     - [x] pets/zombie. [Движения](preview/pets_zombie_motions.png).
     - [x] pets/skeleton. [Движения](preview/pets_skeleton_motions.png).
-    - [ ] forms/wolf.
+    - [x] forms/wolf. [Движения](preview/forms_wolf_motions.png).
     - [ ] forms/bear.
     - [ ] forms/cat.
   - [ ] Значки предметов по id из игры.
@@ -145,4 +145,4 @@
 
 ## Продолжить
 
-Этап 7: следующий облик — wolf. Затем значки предметов, рамки окон и рост рас.
+Этап 7: следующий облик — bear. Затем значки предметов, рамки окон и рост рас.
