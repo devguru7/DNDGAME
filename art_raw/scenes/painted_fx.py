@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw
 from interface_gallery import floor
 from interface_mockups import label
 from tools.sprites import (
-    NEAREST, PREVIEW, ROOT, read_ready, reduce_colors, spec, split_frames, write_ready,
+    NEAREST, PREVIEW, ROOT, palette_color, read_ready, reduce_colors, spec, split_frames, write_ready,
 )
 
 BASELINE = "91d34fde00cf2d018c001e2aaaa58920d0d34447"
@@ -44,10 +44,17 @@ def cel(atlas, columns, rows, index, inset=0, key="magenta", keep_green=False):
     return crop
 
 
-def compose(source, size, footprint, offset=(0, 0), trim=True):
+def compose(source, size, footprint, offset=(0, 0), trim=True, alpha_cut=0):
     if trim:
         source = source.crop(source.getbbox())
-    art = reduce_colors(source, footprint)
+    if alpha_cut:
+        # Average premultiplied colors so a narrow illustrated thread survives reduction.
+        art=source.convert("RGBa").resize(footprint,Image.Resampling.BOX).convert("RGBA")
+        channels=iter(art.tobytes())
+        art.putdata([palette_color((r,g,b)) if a>=alpha_cut else CLEAR
+                     for r,g,b,a in zip(channels,channels,channels,channels)])
+    else:
+        art=reduce_colors(source,footprint)
     sprite = Image.new("RGBA", size)
     sprite.alpha_composite(art, ((size[0]-art.width)//2+offset[0],
                                  (size[1]-art.height)//2+offset[1]))
@@ -188,7 +195,8 @@ def strikes(group):
             height=round(extent*art.height/max(art.size))
             offset=(0,0)
             if name=="miss":
-                offset=(min(3,step),-3)
+                height=min(15,height)
+                offset=(min(3,step),-7)
             elif name=="heavy_hit":
                 height=min(25,height)
                 offset=(0,2)
@@ -205,16 +213,76 @@ def strikes(group):
         comparison(name,frames,intervals,actors=("fighter",),scale=2,steps=(2,3,4))
 
 
+BODY = {
+    "body_a": ("heal","shield","bless","curse"),
+    "body_b": ("haste","poison","stun","sleep"),
+    "body_c": ("burning","concentration","concentration_break"),
+}
+BODY_PLACEMENT = {
+    # Bounds at the peak: width, height, horizontal and vertical offset.
+    "heal": (36,33,0,4),
+    "shield": (44,43,0,0),
+    "bless": (42,43,0,0),
+    "curse": (34,19,0,12),
+    "haste": (22,29,-10,0),
+    "poison": (36,17,0,12),
+    "stun": (25,7,1,-15),
+    "sleep": (28,13,0,-11),
+    "burning": (33,34,0,4),
+    "concentration": (31,8,0,0),
+    "concentration_break": (34,12,0,0),
+}
+
+
+def foreground_clear(frame):
+    """Keep the shared fighter / wizard face window open in status effects."""
+    for y in range(11,22):
+        for x in range(20,33):
+            if (x-26)**2*25+(y-16)**2*36<=900:
+                frame.putpixel((x,y),CLEAR)
+
+
+def body(group):
+    atlas=Image.open(SOURCES / f"{group}.png")
+    rows=BODY[group]
+    intervals=[42,48,58,65,69,83]
+    for row,name in enumerate(rows):
+        keys=[cel(atlas,3,len(rows),row*3+key,7,key="green",keep_green=name=="poison")
+              for key in range(3)]
+        width,height,dx,dy=BODY_PLACEMENT[name]
+        recipe=((0,.84,.84),(0,.97,.93),(1,1.,1.),(1,.99,.97),(2,.96,.92),(2,.99,.89))
+        if name=="concentration_break":
+            recipe=((0,.78,.76),(1,.88,.86),(1,1.,1.),(2,.93,.97),(2,.98,.92),(2,1.03,.83))
+        frames=[]
+        for step,(key,fx,fy) in enumerate(recipe):
+            drift_y=(-1 if step in (4,5) else 0) if name in ("heal","sleep","burning") else 0
+            frame=compose(keys[key],(48,48),(round(width*fx),round(height*fy)),
+                          (dx,dy+drift_y),alpha_cut=46 if name=="stun" else 72)
+            foreground_clear(frame)
+            if name=="concentration_break" and step>=4:
+                frame.paste(CLEAR,(20,18,28,31))
+                if step==5:
+                    frame.paste(CLEAR,(12,19,15,29))
+                    frame.paste(CLEAR,(32,19,35,29))
+            frames.append(frame)
+        for frame in frames:
+            assert frame.crop((23,14,30,19)).getbbox() is None
+        write_ready(f"fx/{name}.png",frames,{"frame":[48,48],"ms":intervals})
+        comparison(name,frames,intervals)
+
+
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument("stage",nargs="?",default="fireball",choices=("fireball",*ELEMENTS,*STRIKES))
+    parser.add_argument("stage",nargs="?",default="fireball",choices=("fireball",*ELEMENTS,*STRIKES,*BODY))
     stage=parser.parse_args().stage
     if stage=="fireball":
         fireball()
     elif stage in ELEMENTS:
         elemental_group(stage)
-    else:
+    elif stage in STRIKES:
         strikes(stage)
+    else:
+        body(stage)
 
 
 if __name__ == "__main__":
