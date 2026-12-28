@@ -15,6 +15,7 @@ from PIL import Image, ImageDraw
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tools.sprites import EMPTY, HEROES, NEAREST, PREVIEW, ROOT, fit, load_image, read_ready, stone, write_ready
 from fighter_motion import clamp_hand, in_canvas, lean
+from cast_lights import COLORS as CAST_COLORS, OTHER_PALMS, add_cast_lights
 from races import DETAILS, EXPOSED_REGIONS, SKINTONES, sample_head
 from repair_actions import clean_islands
 
@@ -153,13 +154,8 @@ def build(hero, atlas_folder, key_points, contacts):
             if hero == "paladin" and head is not None:
                 light_paladin_cape(frame,head)
             clean_islands(frame)
-            frame.save(atlas_folder / f"{move}_{i+1}.png")
             images.append(frame)
         hands = [clamp_hand(frame, hand) for frame, _, hand in poses]
-        write_ready(f"heroes/{hero}_{move}.png", images, {
-            "frame": [48,48], "ms": ms, "hit": hit, "hand": hands,
-            "head": [list(head) if head is not None else None for _, head, _ in poses],
-        })
         if hero in EXPOSED_REGIONS:
             masks = []
             gray = {tuple(bytes.fromhex(rgb.removeprefix("#"))): color for rgb,color in SKINTONES.items()}
@@ -180,6 +176,15 @@ def build(hero, atlas_folder, key_points, contacts):
                 masks.append(mask)
             if any(mask.getbbox() for mask in masks):
                 write_ready(f"heroes/{hero}_{move}_skin.png", masks)
+        if move == "cast" and hero in CAST_COLORS:
+            other = contacts.get("cast",OTHER_PALMS.get(hero,(None,None)))
+            images = add_cast_lights(hero,images,hit,hands,other)
+        for i,frame in enumerate(images,1):
+            frame.save(atlas_folder / f"{move}_{i}.png")
+        write_ready(f"heroes/{hero}_{move}.png", images, {
+            "frame": [48,48], "ms": ms, "hit": hit, "hand": hands,
+            "head": [list(head) if head is not None else None for _, head, _ in poses],
+        })
 
     pack("idle",[relaxed,shifted(relaxed,dy=-1),second,shifted(second,dy=1)],[180,130,160,150],0)
 
@@ -200,7 +205,7 @@ def build(hero, atlas_folder, key_points, contacts):
                  [50,60,70,60,90],4)
         elif move == "cast":
             poses = [relaxed,prep,peak,tail,shifted(tail,dy=1),shifted(peak,dx=-1)]
-            if hero in ("paladin","warlock"):
+            if hero in ("paladin","warlock","sorcerer","bard","druid"):
                 poses = [relaxed,prep,shifted(peak,dy=1),peak,tail,shifted(tail,dy=1)]
             pack(move,poses,[20,50,30,90,60,50],3)
         elif move in ("shoot","punch","palm","thrust"):
