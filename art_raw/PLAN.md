@@ -128,13 +128,13 @@
     - [x] Четыре курсора, checkbox, slider, scroll, крестик, стрелки и замок.
     - [x] 12 крупных лиц 32×32; иконки 16×16 для действий, меню и состояний из задания; заклинания 16×16 по всем id из grimoire.gd и config.gd. [Портреты](preview/i2_portraits.png), [значки](preview/i2_icons.png), [121 заклинание](preview/i2_spells.png), [форматы](preview/i2.md).
   - [x] И3. `dice/`, кадр 48×48: синий и красный d20, бросок (10), пустая грань, успех и провал (по 8); d4, d6, d8, d10, d12, бросок (6) и пустая грань. Цифры 0–9, плюс и минус 8×12, белые с тёмным контуром. [Лист и GIF](preview/i3.md).
-  - [ ] И4. `fx/`: PNG-ленты и JSON с frame и ms, прозрачность 0/255.
+  - [x] И4. `fx/`: PNG-ленты и JSON с frame и ms, прозрачность 0/255.
     - [x] steel_hit, heavy_hit, crit, block, parry, miss, arrow_hit, wood_hit (32×32, по 6). [Лист ударов](preview/i4_strikes.png), [парирование](preview/i4_parry.gif).
     - [x] fire, cold, lightning, thunder, radiant, necrotic, poison, acid, force, psychic: у каждой bolt вправо (32×16, 4), hit (32×32, 6), burst (96×96, 8), разные силуэты стихий. [Лист стихий](preview/i4_elements.png), [молния](preview/i4_lightning_burst.gif), [холод](preview/i4_cold_burst.gif).
     - [x] fireball (192×192, 10), центр перекрыт до 0,2 с; эффекты тела 48×48: heal, shield, bless, curse, haste, poison, stun, sleep, burning, concentration, concentration_break. [Эффекты тела](preview/i4_body.png), [огненный шар](preview/i4_fireball.gif), [срыв сосредоточения](preview/i4_concentration_break.gif).
     - [x] Покрытия пола 32×32 (по 4, без швов): fog, web, grease, ice, thorns, roots, fire, silence. [Повторы 3×3](preview/i4_ground_repeat.png), [огонь на полу](preview/i4_floor_fire.gif).
-    - [ ] Мир: dust, step, water_splash, torch_sparks, embers, sea_foam, death, summon, teleport.
-    - [ ] Ранний яркий кадр, пик на 2–3, распад отдельными пикселями. Показы эффектов и кубиков в GIF рядом с героем на камне.
+    - [x] Мир: dust, step, water_splash, torch_sparks, embers, sea_foam, death, summon, teleport. [Лист эффектов мира](preview/i4_world.png), [призыв](preview/i4_summon.gif).
+    - [x] Ранний яркий кадр, пик на 2–3, распад отдельными пикселями. Показы эффектов и кубиков в GIF рядом с героем на камне. [Все показы И4](preview/i4.md).
   - [ ] И5. Спокойнее planks; wall_corner, planks_edge, stone_edge, water_edge; shade_top и shade_side; лужа, трещина, водоросли, следы, кости без швов и коллизий.
   - [x] Сопутствующие правки к И1.
     - [x] Прижатая поза bear/cat/wolf в атаке сохраняет размер тела. [Стойки и прижатые позы](preview/forms_crouch_size.png).
@@ -189,4 +189,4 @@
 
 ## Продолжить
 
-И4: эффекты мира. Затем И5.
+И5: приглушённые доски, переходы стен и берега, тени и небольшие накладки пола.
