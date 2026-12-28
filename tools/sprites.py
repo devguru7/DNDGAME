@@ -147,6 +147,15 @@ def spec(relative):
             return SpriteSpec(INTERFACE_SIZES[name], allow_edge=True)
         if name == "slot_spend":
             return SpriteSpec((16, 16), 5, animated=True, timing_only=True)
+    if folder == "dice":
+        if name == "digits":
+            return SpriteSpec((8, 12), 12)
+        die, _, motion = name.removesuffix("_foe").partition("_")
+        if die == "d20" or (die in ("d4", "d6", "d8", "d10", "d12") and not name.endswith("_foe")):
+            counts = {"roll": 10, "face": 1, "crit": 8, "fail": 8} if die == "d20" else {"roll": 6, "face": 1}
+            if motion in counts:
+                count = counts[motion]
+                return SpriteSpec((48, 48), count, animated=count > 1, timing_only=count > 1)
     if folder == "heads" and subject in HEROES and move in RACES:
         return SpriteSpec((24, 24))
     if folder == "heroes" and move == "skin":
