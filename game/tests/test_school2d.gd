@@ -124,21 +124,34 @@ func _enter() -> void:
 	_keys([KEY_ENTER], false)
 
 
+func _left(down: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.position = _was
+	event.global_position = _was
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = down
+	t.root.push_input(event, true)
+
+
 ## The left button, and the game it opens is played to the middle of every zone.
 func _strikes(off := 0.0) -> void:
 	var sim: Node = _server.sim
 	_told.clear()
 	await _until(func() -> bool: return _hero().attack_ready_at <= sim.tick and _hero().hands_at <= sim.tick and _view._controls._hand_free(), 400)
 	await _until(func() -> bool: return not _client.snap.get("next", {}).is_empty(), 20) # no card for a class without a game
-	_button(_was)
+	_left(true)
 	var games: Control = _view._games
 	await _frames(2)
+	if not games.busy() or games.panel.game["engine"] != "sling": # a spark is thrown by letting go
+		_left(false)
 	while games.busy():
 		var panel: Control = games.panel
 		var game: Dictionary = panel.game
 		var next: int = panel.inputs.size()
 		if game["engine"] == "ring" and next < game["steps"].size() and panel.now() - int(panel.ctx.get("late", 0)) >= game["steps"][next]["at"] + off:
 			_button(_was)
+		if game["engine"] == "sling" and panel.now() >= game["steps"][0]["at"] + off and not panel.ended:
+			_left(false)
 		await t.process_frame
 	await _until(func() -> bool: return _told.any(func(event: Dictionary) -> bool: return event["kind"] in School.STRIKES), 40)
 

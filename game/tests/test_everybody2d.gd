@@ -24,7 +24,7 @@ const SAID := {"ability": "СИЛ", "ac": 15, "adv": false, "amount": 6, "at": V
 	"still": false, "stray": false, "style": "topple", "success": true, "successes": 1, "text": "Проба", "then": 61, "thorns": true, "ticks": 900, "tired": true, "to": Vector3(1, 1.2, 6), "total": 20, "trick": "trip",
 	"until": 1000000, "value": true, "weapon": "Меч", "what": "", "who": "Проба", "why": ""}
 ## Where the same word means another thing.
-const OWN := {
+const OWN := {"fizzle": {"spell": "fireball"}, 
 	"afflicted": {"kind": "restrained", "spell": "entangle"}, "blast": {"what": "Дыхание дракона"}, "brace": {"id": "wicket", "by": "Меч"}, "combat": {"value": "new"}, "conc_end": {"spell": "storm", "reason": "damage"}, "condition_end": {"kind": "charmed"},
 	"craft": {"craft": ["careful"]}, "doused": {"by": "sleet_storm"}, "elude_over": {"why": "deed"}, "fireball": {"at": Vector3(1, 0, 6)}, "flask": {"kind": "alchemist_fire"}, "donned": {"kind": "ring_protection"}, "doffed": {"kind": "ring_protection"}, "gave": {"to": 1}, "heal": {"what": "Лечащее слово"}, "helped": {"what": "bardic"},
 	"grim_again": {"spell": "produce_flame"}, "grim_end": {"spell": "sleep", "reason": "time", "targets": []}, "grim_guard": {"spell": "mirror_image"}, "grim_heal": {"spell": "goodberry"}, "grim_touch": {"spell": "sleet_storm"},

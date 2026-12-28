@@ -15,7 +15,7 @@ const STRIKES := ["attack", "flame", "mock", "burst"] # what the left button of 
 ## As the rows of LESSONS in view/practice.gd, and a word: "blows": the guard strikes whoever stands by him, "hurt": the hero is wounded.
 const BASICS := [
 	["Походите: %w. Герой смотрит на курсор", "", "walked", ""],
-	["Наведите на стража и нажмите ЛКМ; мечом — подойдя вплотную. Откроется игра — жмите ЛКМ, когда метка в светлой зоне", "", "strike", "guard"],
+	["Наведите на стража и нажмите ЛКМ; мечом — подойдя вплотную. %g", "", "strike", "guard"],
 	["Встаньте вплотную к стражу. Он замахнётся: ПКМ, когда полоска почти кончилась", "", "blocked", "kept", "blows"],
 	["Он бьёт снова: в самом конце полоски — перекат, %d и клавиша в сторону", "", "slipped", "", "blows"],
 	["Главное бонусное действие: %q — «%n»", "", "quick", "", "hurt"],
@@ -45,7 +45,7 @@ static func lessons(kind: String, first: bool, games: bool, more: Array) -> Arra
 
 
 static func spelled(line: String, kind: String) -> String:
-	return line.replace("%w", " ".join(PackedStringArray(["forward", "left", "back", "right"].map(func(action: String) -> String: return Settings.key_name(action))))) \
+	return line.replace("%g", "Держите ЛКМ и отпустите, когда круг сойдётся" if kind == "wizard" else "Откроется игра — жмите ЛКМ, когда метка в светлой зоне").replace("%w", " ".join(PackedStringArray(["forward", "left", "back", "right"].map(func(action: String) -> String: return Settings.key_name(action))))) \
 		.replace("%d", Settings.key_name("dodge")).replace("%q", Settings.key_name("quick")).replace("%n", Abilities.ALL[Abilities.quick(kind)]["name"]).replace("%k", Settings.key_name("book"))
 
 
