@@ -101,7 +101,7 @@
     - [x] pets/zombie. [Движения](preview/pets_zombie_motions.png).
     - [x] pets/skeleton. [Движения](preview/pets_skeleton_motions.png).
     - [x] forms/wolf. [Движения](preview/forms_wolf_motions.png).
-    - [ ] forms/bear.
+    - [x] forms/bear. [Движения](preview/forms_bear_motions.png).
     - [ ] forms/cat.
   - [ ] Значки предметов по id из игры.
   - [ ] Рамки окон.
@@ -145,4 +145,4 @@
 
 ## Продолжить
 
-Этап 7: следующий облик — bear. Затем значки предметов, рамки окон и рост рас.
+Этап 7: следующий облик — cat. Затем значки предметов, рамки окон и рост рас.
