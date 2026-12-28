@@ -12,7 +12,7 @@ from motion_gallery import gallery
 
 COLORS = {
     "priest":"#f0c850", "paladin":"#f0c850", "ranger":"#5ac878", "warlock":"#d278dc",
-    "sorcerer":"#d278dc", "bard":"#e8c08a", "druid":"#5ac878",
+    "sorcerer":"#d278dc", "bard":"#f0c850", "druid":"#5ac878",
 }
 OTHER_PALMS = {
     "priest": ((26,32),(26,33)),
