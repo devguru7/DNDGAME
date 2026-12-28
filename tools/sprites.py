@@ -1072,6 +1072,20 @@ def preview_grip(relative, frame):
     return 2, 7
 
 
+def gif_durations(milliseconds, factor=1):
+    """Round frame boundaries to centiseconds without creating zero-length frames."""
+    total = max(len(milliseconds),(sum(milliseconds)*factor+5)//10)
+    elapsed = previous = 0
+    result = []
+    for i, duration in enumerate(milliseconds):
+        elapsed += duration*factor
+        remaining = len(milliseconds)-i-1
+        boundary = min(total-remaining,max(previous+1,(elapsed+5)//10))
+        result.append(10*(boundary-previous))
+        previous = boundary
+    return result
+
+
 def show(args):
     body, body_info = read_ready(args.body)
     empty_hand = args.weapon == "-"
@@ -1136,10 +1150,11 @@ def show(args):
         for factor, suffix in ((1, ""), (4, "_slow")):
             copies[0].save(PREVIEW / f"{name}_{direction}{suffix}.gif", save_all=True,
                            append_images=copies[1:], loop=0, disposal=2,
-                           duration=[duration * factor for duration in durations])
+                           duration=gif_durations(durations,factor))
         if direction == "right":
             timeline[0].save(PREVIEW / f"{name}_size.gif", save_all=True,
-                             append_images=timeline[1:], loop=0, disposal=2, duration=durations)
+                             append_images=timeline[1:], loop=0, disposal=2,
+                             duration=gif_durations(durations))
     sheet = join_frames(right_frames)
     sheet.resize((sheet.width * 8, sheet.height * 8), NEAREST).save(PREVIEW / f"{name}_frames.png")
 

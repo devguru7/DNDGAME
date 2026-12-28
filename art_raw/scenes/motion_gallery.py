@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tools.sprites import NEAREST, PREVIEW, read_ready, stone
+from tools.sprites import NEAREST, PREVIEW, gif_durations, read_ready, stone
 
 
 def gallery(folder, name, moves):
@@ -28,7 +28,7 @@ def gallery(folder, name, moves):
             sequence = sequence + sequence[-2:] * 3
             durations = durations + durations[-2:] * 3
         sequence[0].save(PREVIEW / f"{stem}_body.gif", save_all=True,
-                         append_images=sequence[1:], loop=0, duration=durations, disposal=2)
+                         append_images=sequence[1:], loop=0, duration=gif_durations(durations), disposal=2)
     panel.resize((panel.width * 2, panel.height * 2), NEAREST).save(PREVIEW / f"{name}_motions.png")
 
 

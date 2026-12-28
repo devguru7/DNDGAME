@@ -46,6 +46,9 @@ def add_cast_lights(hero, frames, hit, hands, other_palms):
             u,v = other
             u = max(3,u-1) if u < x-8 else min(frame.width-4,u+1)
             v = max(3,v-1)
+            if phase==0 and hero in ("sorcerer","bard","druid"):
+                pen.line((u-2,v+1,u+1,v-2),fill=tone)
+                pen.point((u-2,v-2),fill=tone)
             pen.point([(u-1,v),(u+1,v-1)],fill=tone)
             pen.point((u,v),fill=white if phase==0 else tone)
         lit[index] = frame
