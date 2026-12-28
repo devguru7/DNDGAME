@@ -533,6 +533,168 @@ def body_set():
     show(*body["heal"],"i4_heal",hero_at=(80,36))
 
 
+def ground(name,step,settings):
+    """Use modular coordinates for every mark that intersects a tile edge."""
+    im=Image.new("RGBA",settings.size)
+    d=ImageDraw.Draw(im)
+
+    def wrapped(points,fill,width=1):
+        for dx in (-32,0,32):
+            for dy in (-32,0,32):
+                d.line([(x+dx,y+dy) for x,y in points],fill=fill,width=width)
+
+    def speck(x,y,fill):
+        d.point((x%32,y%32),fill=fill)
+
+    if name=="fog":
+        for band in range(4):
+            height=band*8+step
+            for x in range(32):
+                y=height+round(sin((x+3*step)*pi/8+band*.53)*2)
+                if (x+band*5+step)%16<12:
+                    for dy in range(3+(x//4)%2):
+                        speck(x,y+dy,SLATE if dy>0 else SMOKE)
+                if (x+3*band+step)%9==0:
+                    speck(x,y-1,SMOKE)
+    elif name=="web":
+        for cx,cy in ((0,0),(16,16),(0,32),(32,0),(32,32)):
+            reach=10+step%2
+            verts=[point(cx,cy,reach,i*pi/4,.9) for i in range(8)]
+            for i,p in enumerate(verts):
+                wrapped([(cx,cy),p],SILVER if i%3==0 else SMOKE)
+            for ring in (.46,.82):
+                line=[point(cx,cy,reach*ring,i*pi/4,.9) for i in range(9)]
+                wrapped(line,SILVER if ring<.5 else SMOKE)
+    elif name=="grease":
+        for offset in (0,16):
+            vertices=[(-4,offset+3),(4,offset+2),(8,offset+4),(15,offset+5),
+                      (21,offset+2),(28,offset+3),(36,offset+3)]
+            for j in range(5):
+                wrapped([(x,y+j) for x,y in vertices],INK if j>1 else SLATE)
+            for i in range(5):
+                x=(i*7+step*2+offset//2)%32
+                wrapped([(x,offset+5),(x+2,offset+5)],SMOKE if i%3 else LEATHER)
+    elif name in ("ice","silence"):
+        for i in range(4):
+            x=(4+11*i+step)%32
+            y=(6+7*i)%32
+            if name=="ice":
+                p=[(x-4,y),(x,y-4),(x+5,y-1),(x+2,y+3),(x-4,y)]
+                wrapped(p,"#2c5f8a",2)
+                wrapped([(x-4,y),(x,y-4),(x+5,y-1)],"#50a0e6")
+                speck(x,y-5,"#aadceb")
+            else:
+                points=[point(x,y,5,i*pi/8,.56) for i in range(17)]
+                wrapped(points[:6],SLATE)
+                wrapped(points[8:14],"#5a2f7a")
+                speck(x,y,SMOKE)
+    elif name in ("thorns","roots"):
+        for band in range(2):
+            walk=[(x,band*16+4+round(3*sin(x*pi/8+band*.7))) for x in range(33)]
+            wrapped(walk,"#4a2c22",3)
+            wrapped(walk,LEATHER if name=="roots" else "#2f5d3a")
+            for x,y in walk[step%2::5]:
+                rate=-1 if x%2 else 1
+                wrapped([(x+2,y+rate*5),(x,y),(x+1,y-rate*2)],
+                        BRASS if name=="roots" else "#5ac878")
+                if name=="thorns":
+                    speck(x+2,y+rate*5,LEATHER)
+    else:
+        tone=PALETTE["fire"]
+        for i,(x,y) in enumerate(((1,5),(13,15),(25,25),(30,31),(9,29))):
+            flame=Image.new("RGBA",(17,17))
+            fire_shape(ImageDraw.Draw(flame),8,8,4+i%2,step%3,tone,i*12+6)
+            for dx in (-32,0,32):
+                for dy in (-32,0,32):
+                    im.alpha_composite(flame,(x-8+dx,y-8+dy))
+    return im
+
+
+def ground_set():
+    times=[85,92,95,105]
+    result=compile_set((name,lambda i,s,n=name:ground(n,i,s),times) for name in FX_GROUND)
+    contact(result,"i4_ground","Эффекты пола · четыре кадра",4,(98,96))
+    from interface_gallery import floor
+    board=Image.new("RGBA",(384,208),INK)
+    for index,(name,(frames,_)) in enumerate(result.items()):
+        patch=floor((96,96))
+        for y in (0,32,64):
+            for x in (0,32,64):
+                patch.alpha_composite(frames[1],(x,y))
+        x=index%4*96
+        y=index//4*104
+        board.alpha_composite(patch,(x,y))
+    from tools.sprites import PREVIEW
+    board.resize((768,416),NEAREST).save(PREVIEW/"i4_ground_repeat.png")
+    show(*result["fire"],"i4_floor_fire",hero="fighter",hero_at=(80,36))
+
+
+def world(name,step,settings):
+    im=Image.new("RGBA",settings.size)
+    d=ImageDraw.Draw(im)
+    c=im.width//2
+    r=(5,8,10,11,12,12,13,14)[step]
+    if name in ("dust","step","death"):
+        for i in range(max(3,10-step)):
+            a=2*pi*i/11+.10*step
+            x,y=point(c,c+3,r*(.46+(i%4)*.13),a,.45 if name!="death" else .80)
+            h=max(1,(4 if name=="death" else 3)-step//2)
+            if step<4:
+                d.ellipse(box(x,y,h,max(1,h-1)),fill=SLATE if name=="death" else LEATHER)
+                d.arc(box(x,y,h,max(1,h-1)),194,299,fill=SMOKE if name=="death" else BRASS)
+            else:
+                d.point((x,y-step//2),fill=SMOKE if name=="death" else LEATHER)
+        if name=="step" and step<3:
+            d.ellipse((c-5,c+2,c+2,c+5),fill="#4a2c22",outline=LEATHER)
+            d.point((c-4,c+3),fill=BRASS)
+        if name=="death" and step<=2:
+            d.arc(box(c,c,7+step,4+step),170,365,fill=SILVER,width=2)
+    elif name in ("water_splash","sea_foam"):
+        gaps=((-0.76,-.20),(-.1,.26),(.37,.63),(.72,1.12))
+        color="#50a0e6" if name=="water_splash" else "#aadceb"
+        segmented_ring(d,c,c+4,r,.46,gaps,color,width=2 if step<3 else 1)
+        if step<4 and name=="water_splash":
+            for i in range(5):
+                x=8+i*4
+                y=c+4-(4+(i%3)*3)*(step+1)//2
+                d.line((x,max(2,y),x-1,c+3),fill=color)
+                d.point((x,max(2,y)),fill=IVORY)
+        else:
+            grains(d,c,c+4,r,step,PALETTE["cold"],32,9-step,.38)
+    elif name in ("torch_sparks","embers"):
+        for i in range(9-step):
+            x=c-8+(i*5+step)%16
+            y=c+7-((i*3)%12)-step
+            if i%2==0 and step<3:
+                cross(d,x,y,1,GOLD if name=="torch_sparks" else "#e8823a")
+            else:
+                d.point((x,y),fill="#e8823a" if step<4 else BRASS)
+    else:
+        tone=PALETTE["force" if name=="teleport" else "radiant"]
+        segmented_ring(d,c,c+8,r+4,.36,((-.88,.12),(.22,.74),(.84,1.05)),
+                       tone[-1] if step<4 else tone[1],width=2 if step<3 else 1)
+        for i in range(max(3,9-step)):
+            x=c-13+((i*7+step*2)%27)
+            height=max(2,13+(i%4)*3-step*2)
+            y=c+5-i%4
+            if i%3==0 or name=="teleport":
+                d.line((x,y-height,x,y),fill=tone[-2] if i%2 else tone[1])
+            diamond(d,x,y-height,max(1,3-step//2),tone[-1] if step<4 else tone[2])
+    return im
+
+
+def world_set():
+    short=[40,50,55,60,68,75]
+    large=[40,45,53,56,62,70,75,90]
+    result=compile_set(
+        (name,lambda i,s,n=name:world(n,i,s),large if name in ("death","summon","teleport") else short)
+        for name in FX_WORLD
+    )
+    contact(result,"i4_world","Следы, брызги и магия мира",3,(122,125))
+    for name in ("water_splash","summon","teleport"):
+        show(*result[name],f"i4_{name}")
+
+
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("stage",choices=("strikes","elements","body","ground","world"))

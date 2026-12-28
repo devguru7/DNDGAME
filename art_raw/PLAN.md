@@ -132,7 +132,8 @@
     - [x] steel_hit, heavy_hit, crit, block, parry, miss, arrow_hit, wood_hit (32×32, по 6). [Лист ударов](preview/i4_strikes.png), [парирование](preview/i4_parry.gif).
     - [x] fire, cold, lightning, thunder, radiant, necrotic, poison, acid, force, psychic: у каждой bolt вправо (32×16, 4), hit (32×32, 6), burst (96×96, 8), разные силуэты стихий. [Лист стихий](preview/i4_elements.png), [молния](preview/i4_lightning_burst.gif), [холод](preview/i4_cold_burst.gif).
     - [x] fireball (192×192, 10), центр перекрыт до 0,2 с; эффекты тела 48×48: heal, shield, bless, curse, haste, poison, stun, sleep, burning, concentration, concentration_break. [Эффекты тела](preview/i4_body.png), [огненный шар](preview/i4_fireball.gif), [срыв сосредоточения](preview/i4_concentration_break.gif).
-    - [ ] Покрытия пола 32×32 (по 4, без швов): fog, web, grease, ice, thorns, roots, fire, silence. Мир: dust, step, water_splash, torch_sparks, embers, sea_foam, death, summon, teleport.
+    - [x] Покрытия пола 32×32 (по 4, без швов): fog, web, grease, ice, thorns, roots, fire, silence. [Повторы 3×3](preview/i4_ground_repeat.png), [огонь на полу](preview/i4_floor_fire.gif).
+    - [ ] Мир: dust, step, water_splash, torch_sparks, embers, sea_foam, death, summon, teleport.
     - [ ] Ранний яркий кадр, пик на 2–3, распад отдельными пикселями. Показы эффектов и кубиков в GIF рядом с героем на камне.
   - [ ] И5. Спокойнее planks; wall_corner, planks_edge, stone_edge, water_edge; shade_top и shade_side; лужа, трещина, водоросли, следы, кости без швов и коллизий.
   - [x] Сопутствующие правки к И1.
@@ -188,4 +189,4 @@
 
 ## Продолжить
 
-И4: бесшовные эффекты пола, затем эффекты мира. И5 после них.
+И4: эффекты мира. Затем И5.
