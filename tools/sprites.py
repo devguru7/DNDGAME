@@ -39,6 +39,7 @@ potion_giant potion_invisibility potion_resistance antitoxin acid alchemist_fire
 potion_speed boots_speed scroll_missiles scroll_cure scroll_bless scroll_misty scroll_fireball
 scroll_haste scroll_revivify healer_kit
 """.split()
+PANEL_IDS = "book ring hold notes trace memory beat spot balance mash dodge choose sweet voice arrange fate".split()
 MELEE_WEAPONS = "longsword greataxe handaxe shortsword scimitar mace staff shillelagh dagger pact".split()
 WEAPONS = MELEE_WEAPONS + ["shortbow", "longbow", "shield", "arrow"]
 ENCHANTED_WEAPONS = {"longsword", "greataxe", "mace", "shortsword", "dagger", "shortbow", "longbow", "shield"}
@@ -146,6 +147,8 @@ def spec(relative):
             return SpriteSpec((side+16,side+16),BEAST_MOVES[move],animated=True,grounded=move=="walk")
     if folder == "items" and name in ITEM_IDS:
         return SpriteSpec((16,16))
+    if folder == "ui" and name in PANEL_IDS:
+        return SpriteSpec((48,48))
     if folder == "decor" and name in DECOR_SIZES:
         return SpriteSpec(DECOR_SIZES[name], count=4 if name == "torch" else 1,
                           animated=name == "torch")

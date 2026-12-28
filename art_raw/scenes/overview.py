@@ -46,6 +46,8 @@ def overview():
         sections.append(make("Спутники и облики", "companions.png", width))
     if (PREVIEW/"items_size.png").exists():
         sections.append(make("Значки предметов", "items_size.png", width))
+    if (PREVIEW/"window_frames_size.png").exists():
+        sections.append(make("Рамки окон", "window_frames_size.png", width))
     section_height = sum(image.height+48 for _,image in sections)
     panels_height = max(image.height for _,image in panels)+52
     animation_height = sum(max(image.height for _,image in body_sections[i:i+3])+48
