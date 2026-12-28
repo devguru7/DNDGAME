@@ -25,6 +25,24 @@ def overview():
         make("Герои и враги", "characters.png", width, lambda image: (0,50,image.width,430)),
         make("Оружие", "weapons.png", width, lambda image: (0,0,image.width,image.height//3)),
     ]
+    if (PREVIEW/"i1_approved_menu.png").exists():
+        summary = Image.new("RGBA",(width,720),"#14121c")
+        text = ImageDraw.Draw(summary)
+        font = ImageFont.truetype("DejaVuSans.ttf",19)
+        previews = (
+            ("Бой А", "i1_approved_combat.png", 0, 0, 520, None),
+            ("Меню Б", "i1_approved_menu.png", 536, 0, 520, None),
+            ("Кубики", "i3_dice.png", 0, 325, 305, None),
+            ("Стихии", "i4_elements.png", 319, 325, 298,
+             lambda im: (0,0,im.width,im.height*2//3)),
+            ("Кромки и тени", "i5_shore_size.png", 631, 325, 425, None),
+        )
+        for label,path,x,y,target,crop in previews:
+            if (PREVIEW/path).exists():
+                _, artwork=make(label,path,target,crop)
+                text.text((x,y+2),label,font=font,fill="#f0ece0")
+                summary.alpha_composite(artwork,(x,y+28))
+        sections.insert(0,("Интерфейс, кубики, эффекты и берег",summary))
     body_sections = []
     for actor, label in (("fighter","Воин"),("guard","Страж"),("wizard","Маг"),
                          ("rogue","Плут"),("barbarian","Варвар"),("priest","Жрец"),
