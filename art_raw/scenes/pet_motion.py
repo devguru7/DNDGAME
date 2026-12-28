@@ -4,7 +4,7 @@ import argparse
 from pathlib import Path
 import sys
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 from tools.sprites import (BEAST_MOVES, FORMS, PETS, PREVIEW, NEAREST, READY, ROOT, fit, read_ready,
@@ -46,6 +46,13 @@ def motions(folder,actor,source,row,count):
     walk,loading,strike,down = [fit(part,moving,dimensions,"feet") for part,dimensions
                                 in zip(parts[1:],((width+1,reach+1),(width+1,reach-2),
                                                  (width+7,reach+1),(width+4,max(5,reach//2+1))))]
+    if actor == "raven":
+        for pose,points in ((strike,((14,33),(15,33),(16,33),(18,37),(19,37))),
+                            (down,((19,40),(20,39),(21,39),(24,42),(25,42)))):
+            pen = ImageDraw.Draw(pose)
+            for index,point in enumerate(points):
+                if pose.getpixel(point)[3]:
+                    pen.point(point,fill="#8a8f9c" if index in (1,4) else "#2c5f8a")
     middle = moving[1]-max(6,reach//3)
     frames = ROOT/"art_raw"/"frames"/f"{folder}_{actor}_motion"
     frames.mkdir(parents=True,exist_ok=True)
