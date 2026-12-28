@@ -4,7 +4,7 @@ import argparse
 from pathlib import Path
 import sys
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tools.sprites import ROOT, PREVIEW, NEAREST, fit, load_image, read_ready, stone, write_ready
@@ -13,6 +13,43 @@ from fighter_motion import clamp_hand, in_canvas, lean
 
 SOURCE = ROOT / "art_raw" / "concepts"
 FRAMES = ROOT / "art_raw" / "frames" / "mechanic_motion"
+
+# Sleeve shapes traced over the already drawn arms at 48 px. The warm skin
+# at the face and fingertips stays outside these patches.
+SLEEVES = {
+    "walk": [
+        [[(16,31),(20,27),(24,28),(24,31),(20,35),(17,34)]],
+        [[(17,30),(20,28),(23,27),(23,30),(21,34),(17,34)]],
+        [[(19,28),(25,27),(26,30),(28,34),(25,35),(22,33)]],
+    ],
+    "hit": [
+        [[(16,31),(18,27),(23,27),(23,30),(22,33),(16,33)],
+         [(25,29),(28,27),(28,31),(26,32)]],
+        [[(15,30),(19,28),(22,28),(22,31),(19,33),(15,32)]],
+    ],
+    "fall": [
+        [[(20,34),(22,31),(26,31),(26,36),(25,39),(23,39)]],
+        [[(21,35),(25,34),(28,35),(28,41),(24,41),(21,38)]],
+        [[(25,37),(28,35),(30,36),(28,40),(30,43),(27,44),(25,43)]],
+    ],
+}
+CLOTH = {
+    (185,138,84,255): (91,96,112,255),
+    (232,192,138,255): (138,143,156,255),
+    (244,215,176,255): (195,199,207,255),
+}
+
+
+def add_sleeves(image, boundaries):
+    mask = Image.new("1",image.size)
+    pen = ImageDraw.Draw(mask)
+    for boundary in boundaries:
+        pen.polygon(boundary,fill=1)
+    for y in range(image.height):
+        for x in range(image.width):
+            if mask.getpixel((x,y)) and (pixel := image.getpixel((x,y))) in CLOTH:
+                image.putpixel((x,y),CLOTH[pixel])
+    return image
 
 
 def pack(name, frames, times, hit):
@@ -54,16 +91,16 @@ def extract():
 def movements():
     points={
         "walk":[((25,24),(29,34)),((25,25),(27,35)),((25,24),(27,35))],
-        "hit":[(None,(29,26)),((25,26),(29,34)),((24,24),(29,32))],
+        "hit":[(None,(29,26)),((25,26),(29,34))],
         "fall":[((28,29),(31,36)),(None,(31,43)),(None,(36,45))],
     }
     def row(move):
-        return [(load_image(FRAMES/f"key_{move}_{i}.png"),head,hand)
-                for i,(head,hand) in enumerate(points[move],1)]
+        return [(add_sleeves(load_image(FRAMES/f"key_{move}_{i}.png"),sleeves),head,hand)
+                for i,((head,hand),sleeves) in enumerate(zip(points[move],SLEEVES[move],strict=True),1)]
     first,middle,last=row("walk")
     pack("walk",[first,shifted(first,dy=1),middle,last,shifted(last,dy=1),
                  shifted(middle,dx=-1)], [80,50,80,80,50,80],0)
-    recoil,settle,_=row("hit")
+    recoil,settle=row("hit")
     pack("hit",[recoil,settle],[80,150],0)
     knee,brace,down=row("fall")
     pack("fall",[knee,shifted(knee,dx=1,dy=1,line=39),brace,
