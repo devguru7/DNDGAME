@@ -114,7 +114,7 @@
   - [x] Zombie и skeleton: масштаб головы и тела в attack как в стойке. Zombie: сутулая поза, серо-зелёная кожа и оборванная одежда. [Показ](preview/undead_motion_size.png).
   - [x] Все pets и forms: отдельные стадии рывка, попадания и отскока в attack. [Все 14 атак](preview/pet_attacks_size.png).
   - [x] Keeper: пустые руки в стойке и лентах, якорь отдельным слоем. [До и после](preview/keeper_unarmed_size.png).
-  - [ ] Убрать висящие пиксели из forms bear/cat/wolf (attack, fall) и лент keeper, добавить проверку в `check`.
+  - [x] Убрать висящие пиксели из forms bear/cat/wolf (attack, fall) и лент keeper, добавить проверку в `check`.
   - [ ] Различимые рамки notes и dodge, более ясные значки shield_1, shortbow_1, longbow_1.
   - [ ] Семь кадров `monsters/guard_over`: удар булавой сверху.
 
@@ -162,4 +162,4 @@
 
 ## Продолжить
 
-Этап Д: пункт 7, очистка отдельных пикселей, затем пункты 8–9.
+Этап Д: пункт 8, рамки и значки, затем верхний удар стража.

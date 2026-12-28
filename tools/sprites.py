@@ -78,6 +78,7 @@ class SpriteSpec:
     tile: bool = False
     hero_attack: bool = False
     skin: bool = False
+    connected: bool = False
 
 
 def hero_moves(name):
@@ -119,7 +120,7 @@ def spec(relative):
         names = HEROES if folder == "heroes" else MONSTERS
         if name in names:
             side = 64 if name == "keeper" else 32
-            return SpriteSpec((side, side), 2, grounded=True)
+            return SpriteSpec((side, side), 2, grounded=True, connected=name=="keeper")
         if subject in names:
             moves = hero_moves(subject) if folder == "heroes" else MONSTER_MOVES[subject]
             if move in moves:
@@ -128,6 +129,7 @@ def spec(relative):
                     (side, side), moves[move], animated=True,
                     grounded=move not in ("roll", "leap", "fall", "wave"),
                     hero_attack=folder == "heroes" and move not in BASIC,
+                    connected=subject=="keeper",
                 )
     if folder == "weapons":
         base = name.removesuffix("_1")
@@ -154,7 +156,8 @@ def spec(relative):
         if name in allowed:
             return SpriteSpec((side,side),2,grounded=True)
         if subject in allowed and move in BEAST_MOVES:
-            return SpriteSpec((side+16,side+16),BEAST_MOVES[move],animated=True,grounded=move=="walk")
+            return SpriteSpec((side+16,side+16),BEAST_MOVES[move],animated=True,
+                              grounded=move=="walk",connected=folder=="forms" and move in ("attack","fall"))
     if folder == "items" and name in ITEM_IDS:
         return SpriteSpec((16,16))
     if folder == "ui" and name in PANEL_IDS:
@@ -315,6 +318,39 @@ def valid_point(point, size):
             and all(type(value) is int and 0 <= value < length for value, length in zip(point, size)))
 
 
+def opacity_groups(frame):
+    """Opaque components, including pixels that touch at a diagonal."""
+    bounds = frame.getbbox()
+    if bounds is None:
+        return []
+    l,t,r,b = bounds
+    pixels = frame.load()
+    pending = {(x,y) for x in range(l,r) for y in range(t,b) if pixels[x,y][3]}
+    groups = []
+    while pending:
+        group = [pending.pop()]
+        for x,y in group:
+            for dx in (-1,0,1):
+                for dy in (-1,0,1):
+                    neighbor = x+dx,y+dy
+                    if neighbor in pending:
+                        pending.remove(neighbor)
+                        group.append(neighbor)
+        groups.append(group)
+    return sorted(groups,key=len,reverse=True)
+
+
+def keep_body(frame):
+    groups = opacity_groups(frame)
+    if len(groups)<=1:
+        return frame
+    clean = frame.copy()
+    for group in groups[1:]:
+        for point in group:
+            clean.putpixel(point,EMPTY)
+    return clean
+
+
 def validate(frames, settings, metadata):
     width, height = settings.size
     if settings.animated:
@@ -362,6 +398,8 @@ def validate(frames, settings, metadata):
         left, top, right, bottom = bbox
         if not settings.tile and (left == 0 or top == 0 or right == width or bottom == height):
             raise ValueError(f"кадр {index}: спрайт касается края")
+        if settings.connected and len(groups := opacity_groups(sprite))>1:
+            raise ValueError(f"кадр {index}: висящие пиксели у {min(groups[1])}")
         if settings.grounded:
             # Above-camera view can project the second planted sole three pixels higher.
             soles = sprite.crop((0, height - 4, width, height - 1)).getbbox()

@@ -7,7 +7,7 @@ import sys
 from PIL import Image, ImageDraw
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
-from tools.sprites import (BEAST_MOVES, FORMS, PETS, PREVIEW, NEAREST, READY, ROOT, fit, read_ready,
+from tools.sprites import (BEAST_MOVES, FORMS, PETS, PREVIEW, NEAREST, READY, ROOT, fit, keep_body, read_ready,
                            remove_background, spec, stone, write_ready)
 from fighter_motion import clamp_hand, in_canvas, lean
 from motion_gallery import gallery
@@ -71,6 +71,9 @@ def atlas_parts(source,row,count):
 
 
 def pack(name,move,poses,times,hit,heads=None):
+    relative=f"{name}_{move}.png"
+    if spec(relative).connected:
+        poses=[keep_body(pose) for pose in poses]
     points = []
     for pose in poses:
         l,t,r,b = pose.getbbox()
@@ -82,7 +85,8 @@ def pack(name,move,poses,times,hit,heads=None):
     notes={"frame":list(poses[0].size),"ms":times,"hit":hit,"hand":points}
     if heads is not None:
         notes["head"]=[list(point) for point in heads]
-    write_ready(f"{name}_{move}.png", poses,notes)
+    write_ready(relative,poses,notes)
+    return poses
 
 
 def motions(folder,actor,source,row,count):

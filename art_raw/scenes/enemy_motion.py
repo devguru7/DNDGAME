@@ -8,7 +8,7 @@ import sys
 from PIL import Image, ImageDraw
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
-from tools.sprites import (EMPTY, MONSTER_MOVES, NEAREST, PREVIEW, ROOT, gif_durations,
+from tools.sprites import (EMPTY, MONSTER_MOVES, NEAREST, PREVIEW, ROOT, gif_durations, keep_body,
                            load_image, read_ready, show, spec, stone, write_ready)
 from fighter_motion import clamp_hand, in_canvas
 from guard_motion import raised_hand, shift_upper
@@ -37,12 +37,12 @@ def assemble(actor,folder,profile):
             yield frame,head,hand
 
     def pack(move,poses,ms,hit):
-        frames = [frame for frame,_,_ in poses]
+        frames = [keep_body(frame) if actor=="keeper" else frame for frame,_,_ in poses]
         for i,frame in enumerate(frames,1):
             frame.save(folder/f"{move}_{i}.png")
         write_ready(f"monsters/{actor}_{move}.png",frames,{
             "frame":list(size),"ms":ms,"hit":hit,
-            "hand":[clamp_hand(frame,hand) for frame,_,hand in poses],
+            "hand":[clamp_hand(frame,pose[2]) for frame,pose in zip(frames,poses,strict=True)],
             "head":[list(head) if head is not None else None for _,head,_ in poses],
         })
 
