@@ -183,6 +183,7 @@ var far: Far
 var pings: Pings
 var blow: Blow
 var aimed: Shot2d
+var places: Places2d
 var flights: Flights
 var dangers: Dangers
 var stances: Stances
@@ -214,7 +215,7 @@ func setup(main_node: Node, client_node: Node, host_info: Dictionary) -> void:
 		blow = Blow.new(self)
 		world2d.add_child(blow)
 		aimed = Shot2d.new(self)
-		Places2d.new(self)
+		places = Places2d.new(self)
 		world2d.add_child(aimed)
 		stances = Stances.new(self)
 		world2d.add_child(stances)

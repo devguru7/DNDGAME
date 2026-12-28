@@ -116,4 +116,6 @@ save, senses, shots, sorcerer, stance, tempo, unaimed, warlock, zone. `net/` —
 | Кубик или руки | `core/ways.gd`, `sim/way.gd`, список мест `WAYS.md`, команда `ways` |
 | Мини-игры | `core/games/` (колода, движки, карточки), `sim/games.gd`, `view/games/host.gd`, `panel.gd`, `<движок>_panel.gd`; открывает `Controls._plays` |
 | Сложность игр, срыв | `core/games/ease.gd` (ширина, попытки, метка), `sim/games.gd` (`width`, `_slips`), оружие — `weight`, `slip` в `core/arms.gd`; проверка задержки `view/tap_check.gd` |
+| Книга волшебника: листы, руны, подготовка, привал | `core/games/book.gd`, `sim/book.gd`; экран — `view/living_book.gd`, `view/games/book_panel.gd`, `view/games/leaves_panel.gd` |
+| Место заклинания на полу 2D | `view2d/places2d.gd` рисует то же, что `view/marker.gd` в 3D; считает `game_view._place` |
 | Проверки, спасброски, смерть, сосредоточение игрой | `sim/trials.gd`; вопрос «сменить заклинание» — `view/thread_ask.gd` |

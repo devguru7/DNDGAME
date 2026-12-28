@@ -23,6 +23,7 @@ func run(tree: SceneTree) -> void:
 	await _said()
 	await _places_of_all()
 	await _read_aloud()
+	await _halt()
 	await _close()
 	t.root.size = size
 
@@ -250,7 +251,7 @@ func _said() -> void:
 func _places_of_all() -> void:
 	var sim: Node = _server.sim
 	var hero: Node = sim.actors[_client.seat]
-	var layer: Node = _view.world2d.ground.get_children().filter(func(node: Node) -> bool: return node.get_script() == _view.Places2d)[0]
+	var layer: Node = _view.places
 	var friend: int = sim.actors.keys().filter(func(id: int) -> bool: return id != _client.seat and sim.actors[id].is_hero())[0] if sim.actors.keys().any(func(id: int) -> bool: return id != _client.seat and sim.actors[id].is_hero()) else 0
 	if friend == 0:
 		friend = FRIEND
@@ -304,4 +305,69 @@ func _read_aloud() -> void:
 		t.check(await _until(func() -> bool: return not _server.sim.Pets.owned(_server.sim, _client.seat).is_empty(), 90) and hero.slots[0] == 4, "it comes for nothing")
 	else:
 		t.check(false, "the yard is calm")
+	t.groups_done += 1
+
+
+## The halt: a click prepares, a spell dragged onto a leaf lies there, and after a short rest one is changed for another.
+func _halt() -> void:
+	var hero: Node = _server.sim.actors[_client.seat]
+	hero.studied.assign(Grimoire.FIRST["wizard"])
+	hero.shut.clear()
+	hero.leaves = []
+	hero.sealed = false
+	await _fresh_hands()
+	var panel: Control = _living().halt
+	for window: Vector2i in SIZES:
+		t.root.size = window
+		await _frames(2)
+		_tap(Settings.key("book"))
+		await _frames(2)
+		t.check(panel.visible and _view._tome.open() and Rect2(Vector2.ZERO, panel.get_viewport_rect().size).encloses(Rect2(panel.position, panel.size * panel.scale)), "%s: the halt, in the window" % window)
+		_tap(KEY_ESCAPE)
+		t.check(not panel.visible and not _view._hud.menu_open(), "and shut")
+	t.root.size = SIZES[0]
+	await _frames(2)
+	var all: Array = panel.columns()
+	t.check(all[0].size() == 4 and range(4).all(func(c: int) -> bool: return panel.row(c, all[c].size() - 1).end.y < panel.LARGE.y - panel.FOOT + 8) and panel.leaf(8).end.y < panel.LARGE.y - panel.FOOT + 12, "everything has room: %s" % [all.map(func(c: Array) -> int: return c.size())])
+	_tap(Settings.key("book"))
+	await _frames(2)
+	var where := func(id: String) -> Vector2:
+		for c: int in all.size():
+			if id in all[c]:
+				return panel.position + panel.row(c, all[c].find(id)).get_center() * panel.scale
+		return Vector2.ZERO
+	_button(where.call("fly"))
+	t.check(await _until(func() -> bool: return "fly" in hero.studied, 60), "a ninth is prepared")
+	await _until(func() -> bool: return "fly" in _client.snap["book"]["studied"], 60)
+	_button(where.call("blur"))
+	t.check("Мест" in _view._hud._toast_text, "a tenth is not: %s" % _view._hud._toast_text)
+	_button(where.call("shield"))
+	t.check(await _until(func() -> bool: return "shield" in _client.snap["book"]["shut"], 60), "the shield is put away")
+	_button(where.call("ice"))
+	t.check(hero.shut == ["shield"], "and the ice never")
+	# Dragged onto the first leaf, and from a full one the last goes back.
+	for id: String in ["web", "fireball"]:
+		var down := InputEventMouseButton.new()
+		down.button_index = MOUSE_BUTTON_LEFT
+		down.pressed = true
+		down.position = where.call(id)
+		down.global_position = down.position
+		t.root.push_input(down, true)
+		var up := down.duplicate()
+		up.pressed = false
+		up.position = panel.position + panel.leaf(0).get_center() * panel.scale
+		up.global_position = up.position
+		_move(up.position)
+		t.root.push_input(up, true)
+		t.check(await _until(func() -> bool: return id in _living().leaves()[0], 60), "%s lies on the first leaf: %s" % [id, _living().leaves()])
+	t.check(Book.unfit(_living().leaves()) == "" and _living().leaves()[0].size() == 4, "and no leaf holds more than four")
+	# A short rest: one for one.
+	hero.sealed = true
+	hero.recall = true
+	await _until(func() -> bool: return _client.snap["book"]["recall"], 60)
+	_button(where.call("fly"))
+	_button(where.call("blur"))
+	t.check(await _until(func() -> bool: return "blur" in hero.studied and "fly" not in hero.studied, 60) and not hero.recall, "one is changed for another: %s" % [hero.studied])
+	_tap(Settings.key("book"))
+	t.check(not panel.visible, "the same key shuts the halt")
 	t.groups_done += 1

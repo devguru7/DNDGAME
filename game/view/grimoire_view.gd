@@ -111,11 +111,14 @@ static func pick_name(id: String, chosen: String) -> String:
 
 
 func open() -> bool:
-	return panel.visible
+	return panel.visible or view._living.halt.visible
 
 
 func toggle() -> void:
 	var state: Dictionary = view.hero()
+	if view._living.reads() and not panel.visible:
+		view._living.rests(not view._living.halt.visible)
+		return
 	if panel.visible:
 		close()
 		return
@@ -131,6 +134,7 @@ func toggle() -> void:
 
 
 func close() -> void:
+	view._living.rests(false)
 	if not panel.visible:
 		return
 	panel.visible = false

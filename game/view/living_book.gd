@@ -8,6 +8,7 @@ const Table := preload("res://core/games/book.gd")
 const Turns := preload("res://core/turns.gd")
 const Abilities := preload("res://core/abilities.gd")
 const BookPanel := preload("res://view/games/book_panel.gd")
+const LeavesPanel := preload("res://view/games/leaves_panel.gd")
 const Page := preload("res://view/spell_page.gd")
 const Host := preload("res://view/games/host.gd")
 const Settings := preload("res://view/settings.gd")
@@ -20,12 +21,14 @@ const SHUT := "Не подготовлено"
 
 var view: Node
 var panel := BookPanel.new()
+var halt := LeavesPanel.new() # what is prepared and how the leaves lie
 var stage := "" # "", "leaf": the leaf is read, "runes": a card is chosen, "aim": it is ready to go
 var leaf := 0
 var chosen := "" # the spell
 var higher := false # by the highest slot there is
 var laid: Array = [] # the runes, as the server reads them
 var grade := "" # what they were worth, "" by the dice
+var _swapped := "" # what goes out when one is changed for another
 var ritual := "" # what is being read with the button down
 var sends: Dictionary = {} # the field "game" of the command that is being sent
 var clock := Callable() # a test holds the time itself
@@ -39,6 +42,13 @@ func setup(game_view: Node) -> void:
 	view = game_view
 	panel.book = self
 	view._hud.add_child(panel)
+	halt.book = self
+	view._hud.add_child(halt)
+	halt.z_index = 2 # over the words of the mission and of the keys
+	panel.z_index = 1
+	halt.studies.connect(_studies)
+	halt.lays.connect(func(laid: Array) -> void: view.client.send_command("leaves", {"list": laid}))
+	halt.varies.connect(_varies)
 
 
 func _msec() -> int:
@@ -117,7 +127,7 @@ func reading() -> bool:
 
 ## by_key: it shuts when the key of magic is let go.
 func open(which: int, by_key := false) -> void:
-	if not reads() or not view.may_cast():
+	if not reads() or not view.may_cast() or halt.visible:
 		return
 	_forget()
 	_by_key = by_key
@@ -176,6 +186,65 @@ func straight(id: String) -> void:
 		return
 	open(there)
 	choose(id)
+
+
+# --- the halt ---------------------------------------------------------------------------
+
+func rests(on: bool) -> void:
+	if halt.visible == on:
+		return
+	close()
+	halt.visible = on
+	halt.over = ""
+	halt.dragged = ""
+	view._hud.make_room(on)
+	if on:
+		halt.follow()
+		view._capture(false)
+		view._tome.opened.emit()
+	elif view._controls_body() and not view._hud.menu_open():
+		view._capture(true)
+
+
+## Prepared, or put away; between two short rests one may be changed for another, and then it goes out first and comes in with the next click.
+func _studies(id: String) -> void:
+	if Table.FREE.has(id):
+		view.tell("Ледяная полоса наготове всегда")
+		return
+	var list: Array = facts()["studied"].duplicate()
+	var shut: Array = facts()["shut"].duplicate()
+	if Table.OWN.has(id):
+		if id in shut:
+			shut.erase(id)
+		else:
+			shut.append(id)
+	elif id in list:
+		list.erase(id)
+	else:
+		list.append(id)
+	if facts()["sealed"] and facts()["recall"]: # the change is sent whole
+		if prepared(id):
+			_swapped = id if _swapped != id else ""
+			view.tell("Вместо «%s» выберите другое" % Table.entry(id)["name"] if _swapped != "" else "Замена отменена")
+			return
+		if _swapped != "":
+			list.erase(_swapped)
+			if Table.OWN.has(_swapped):
+				shut.append(_swapped)
+			_swapped = ""
+	var taken := Table.taken(list, shut)
+	if not prepared(id) and (taken[0] > Table.ROOM[0] or taken[1] > Table.ROOM[1]):
+		view.tell("Мест больше нет: сначала уберите другое")
+		view._sfx.play("deny")
+		return
+	view.client.send_command("study", {"list": list, "shut": shut})
+	view._sfx.play("book_page")
+
+
+func _varies(id: String) -> void:
+	var names: Array = Table.Grimoire.picks(id).map(func(entry: Array) -> String: return entry[0])
+	var now: String = view._tome.pick(view.hero(), id)
+	view._tome._order("pick", id, names[(names.find(now) + 1) % names.size()])
 
 
 # --- choosing -------------------------------------------------------------------------
@@ -286,6 +355,9 @@ func number(id: String) -> int:
 
 ## The event is the book's before it is anybody else's.
 func take(event: InputEvent) -> bool:
+	if halt.visible and event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE:
+		rests(false)
+		return true
 	if not shown() or view._typing() or view._hud.asking() or view._hud.menu_open():
 		return false
 	if event is InputEventKey:
@@ -363,6 +435,11 @@ func _process(_delta: float) -> void:
 		_forget()
 		chosen = id
 		_aims({"leaf": leaf})
+	if halt.visible:
+		if reads() and view.hero()["hp"] > 0:
+			halt.follow()
+		else:
+			rests(false)
 	panel.visible = shown()
 	if panel.visible:
 		panel.follow()
