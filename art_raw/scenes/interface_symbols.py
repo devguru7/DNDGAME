@@ -48,7 +48,34 @@ def glyph(shape,tone,variant=0):
         d.line((x-1,y,x+1,y),fill=fill)
         d.line((x,y-1,x,y+1),fill=fill)
 
-    if shape in ("sword","lightning","dash","retreat"):
+    if shape=="fireball":
+        poly([(1,4),(5,4),(3,2),(9,3),(13,5),(14,8),(12,12),(9,14),
+              (5,12),(4,9),(1,8),(5,7)],shadow)
+        disk((5,5,13,13),mid)
+        d.ellipse((7,6,12,11),fill=light)
+        d.line((4,6,7,6),fill=mid)
+    elif shape=="ray":
+        for i in range(3):
+            y=3+3*i
+            wire([(2,y+2),(5,y+2),(8,y),(13,y)],mid)
+            d.line((9,y,13,y),fill=light)
+    elif shape=="palms":
+        for x in (2,9):
+            poly([(x,7),(x+1,5),(x+3,6),(x+4,9),(x+3,12),(x+1,13),(x,11)],mid)
+            d.line((x+1,9,x+2,7),fill=light)
+        d.line([(5,6),(7,3),(10,5),(8,6)],fill=light)
+        d.point((8,2),fill=light)
+    elif shape=="stitch":
+        poly([(3,3),(13,4),(12,12),(2,11)],mid)
+        d.line([(5,5),(8,7),(6,8),(8,10)],fill=shadow,width=2)
+        d.line((4,7,10,6),fill=light)
+        d.line((5,9,10,8),fill=light)
+    elif shape=="words":
+        poly([(2,5),(4,3),(11,3),(13,6),(12,9),(8,10),(4,13),(5,10),(2,8)],shadow)
+        d.line((4,5,6,5,6,8,4,8),fill=light)
+        spark(10,6)
+        d.point((13,11),fill=mid)
+    elif shape in ("sword","lightning","dash","retreat"):
         if shape=="sword":
             poly([(13,1),(14,4),(7,11),(9,12),(7,13),(5,11),(3,14),(1,13),(4,10),(2,8),(4,7),(5,9),(11,2)])
             d.line((6,9,12,3),fill=light)
@@ -243,15 +270,21 @@ def portrait(name):
     if kind in ("helm","crest"):
         silver="#aadceb" if kind=="crest" else "#c3c7cf"
         if kind=="crest":
-            poly([(9,11),(6,7),(9,2),(19,1),(23,5),(20,7),(12,7)],dark)
-            d.line([(8,7),(10,3),(19,2),(21,4)],fill=light)
+            poly([(5,12),(4,7),(6,3),(11,1),(22,1),(24,5),(20,7),(12,7),(7,12)],dark)
+            d.line([(5,9),(6,5),(9,3),(20,2),(22,3)],fill=light)
+            d.line([(7,7),(11,4),(17,4)],fill="#50a0e6")
         poly([(8,20),(6,12),(7,8),(11,5),(18,5),(22,7),(25,11),(24,15),
               (21,16),(22,23),(17,25),(13,23),(13,18)],"#5b6070")
         d.polygon([(8,11),(11,7),(17,6),(21,7),(23,10),(18,9),(13,12),(12,16),(9,15)],fill="#8a8f9c")
         d.line([(8,10),(11,7),(16,6)],fill=silver)
-        d.line([(15,15),(18,12),(23,12),(23,14),(17,15)],fill=INK,width=2)
-        d.point((21,13),fill=silver)
-        d.line([(15,18),(16,22),(19,23),(20,21)],fill=silver)
+        if kind=="crest":
+            d.polygon([(14,15),(18,11),(25,11),(24,18),(21,23),(18,24),(17,19)],fill="#c3c7cf")
+            d.line([(15,14),(19,13),(23,13),(21,17),(21,21)],fill=INK,width=2)
+            d.line([(18,15),(17,17),(18,21),(19,22)],fill=silver)
+        else:
+            d.line([(15,15),(18,12),(23,12),(23,14),(17,15)],fill=INK,width=2)
+            d.point((21,13),fill=silver)
+            d.line([(15,18),(16,22),(19,23),(20,21)],fill=silver)
     elif kind=="wizard":
         poly([(11,13),(11,10),(15,2),(21,6),(20,10),(26,11),(29,14),(21,16),(6,14),(4,12)],dark)
         d.polygon([(13,10),(15,4),(17,4),(20,8),(17,8),(17,11)],fill=light)

@@ -127,7 +127,7 @@ def battle():
             tile(layer,d,(u,337),icon,key,trim=STEEL if spent else color)
             if spent:
                 for a in range(u+2,u+26):
-                    for b in range(339,364):
+                    for b in range(339,356):
                         r,g,blue,alpha=layer.getpixel((a,b))
                         if alpha:
                             gray=(r*3+g*5+blue*2)//17

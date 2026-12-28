@@ -44,6 +44,8 @@ def button_frame(family,state):
         d.line((8,6,15,6),fill=COAL)
         d.line((8,17,15,17),fill=highlight)
     if state=="selected":
+        d.line([(4,12),(7,9),(7,15),(4,12)],fill=highlight)
+        d.line([(19,12),(16,9),(16,15),(19,12)],fill=highlight)
         for x,y in ((6,6),(17,6),(6,17),(17,17)):
             d.point((x,y),fill=highlight)
     return image
