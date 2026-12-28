@@ -64,10 +64,10 @@ def tile(name,study=0):
         wave=[(x,y) for x,y in enumerate((5,5,4,4,5,6,7,7,6,5,5,6,7,7,6,5))]
         d.polygon([(0,0),(15,0),*[(x,y+3+study%2) for x,y in wave[::-1]]],fill=NAVY)
         d.line(wave,fill=BLUE,width=2)
-        for start,end in ((0,3),(5,8),(11,15)):
+        for start,end in ((2,4),(9,10),(13,13)):
             d.line(wave[start:end+1],fill="#50a0e6")
-        d.point([(1,5),(7,7),(12,7),(14,6)],fill=ICE)
-        d.point([(4,9),(6,10),(10,9),(13,10),(14,9)],fill=BLUE)
+        d.point(wave[3 if not study else 10],fill=ICE)
+        d.point([(4,9),(6,10),(10,9),(13,10)],fill=BLUE)
     elif name=="shade_top":
         d.rectangle((0,0,15,3),fill=COAL)
         for y in (4,5,6,7):
@@ -197,9 +197,16 @@ def proof():
         scene.alpha_composite(ready("wall_side"),(404,v))
         scene.alpha_composite(ready("shade_side"),(420,v))
     floor("shade_top",(144,50,240,16))
-    floor("shutter",(310,31,48,16))
+    floor("shutter",(310,38,48,16))
+    lintel=ready("stone_edge").crop((0,0,16,9))
+    sill=ready("stone_edge").crop((0,3,16,9))
     for x in range(310,358,16):
-        scene.alpha_composite(ready("stone_edge"),(x,25))
+        scene.alpha_composite(lintel,(x,29))
+        scene.alpha_composite(sill,(x,54))
+    jamb=ready("stone_edge").crop((0,0,16,7)).rotate(90,expand=True)
+    scene.alpha_composite(jamb,(303,39))
+    scene.alpha_composite(jamb.transpose(Image.Transpose.FLIP_LEFT_RIGHT),(358,39))
+    scene.alpha_composite(ready("shade_side").transpose(Image.Transpose.FLIP_LEFT_RIGHT),(342,38))
     for name,coords in (
         ("puddle",((164,164),(257,194),(361,119))),
         ("crack",((190,71),(280,167),(387,217))),
