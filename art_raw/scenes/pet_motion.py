@@ -31,6 +31,12 @@ def attack(actor,rest,step,load,strike):
     """Draw the drive, the contact silhouette and the recoil as separate keys."""
     bird = actor in ("owl","raven","hawk")
     heavy = actor.startswith("steed_") or actor in ("bear","zombie","skeleton")
+    if actor=="raven":
+        strike=strike.copy()
+        for point,color in (((18,31),"#8a8f9c"),((19,31),"#c3c7cf"),
+                            ((20,32),"#8a8f9c"),((21,33),"#8a8f9c")):
+            if strike.getpixel(point)[3]:
+                ImageDraw.Draw(strike).point(point,fill=color)
 
     def move(pose,dx,dy):
         l,t,r,b = pose.getbbox()
