@@ -34,8 +34,11 @@ def motions(folder,actor,source,row,count):
     width,height = SCALE[actor]
     if actor=="cat" and folder=="forms":
         width,height = 28,23
-    parts = [source.crop((col*source.width//5,row*source.height//count,
-                          (col+1)*source.width//5,(row+1)*source.height//count))
+    # Leave the gutter outside each key. Some drawn atlases have a pale border
+    # between cells even though their art uses a flat chroma-key background.
+    pad_x,pad_y = max(2,source.width//200),max(2,source.height//(40*count))
+    parts = [source.crop((col*source.width//5+pad_x,row*source.height//count+pad_y,
+                          (col+1)*source.width//5-pad_x,(row+1)*source.height//count-pad_y))
              for col in range(5)]
     standing = fit(parts[0],size,(width,height),"feet")
     reach = standing.getbbox()[3]-standing.getbbox()[1]

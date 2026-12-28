@@ -93,7 +93,7 @@
     - [x] pets/owl. [Движения](preview/pets_owl_motions.png).
     - [x] pets/raven. [Движения](preview/pets_raven_motions.png).
     - [x] pets/hawk. [Движения](preview/pets_hawk_motions.png).
-    - [ ] pets/cat.
+    - [x] pets/cat. [Движения](preview/pets_cat_motions.png).
     - [ ] pets/rat.
     - [ ] pets/steed_celestial.
     - [ ] pets/steed_fey.
@@ -145,4 +145,4 @@
 
 ## Продолжить
 
-Этап 7: следующие спутники — cat и rat. Затем значки предметов, рамки окон и рост рас.
+Этап 7: следующий спутник — rat. Затем значки предметов, рамки окон и рост рас.
