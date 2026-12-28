@@ -95,7 +95,7 @@
     - [x] pets/hawk. [Движения](preview/pets_hawk_motions.png).
     - [x] pets/cat. [Движения](preview/pets_cat_motions.png).
     - [x] pets/rat. [Движения](preview/pets_rat_motions.png).
-    - [ ] pets/steed_celestial.
+    - [x] pets/steed_celestial. [Движения](preview/pets_steed_celestial_motions.png).
     - [ ] pets/steed_fey.
     - [ ] pets/steed_fiend.
     - [ ] pets/zombie.
@@ -145,4 +145,4 @@
 
 ## Продолжить
 
-Этап 7: следующий спутник — steed_celestial. Затем значки предметов, рамки окон и рост рас.
+Этап 7: следующий спутник — steed_fey. Затем значки предметов, рамки окон и рост рас.
