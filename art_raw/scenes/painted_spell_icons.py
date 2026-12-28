@@ -13,6 +13,7 @@ NATURAL_GREEN={
     "acid_arrow","acid_splash","barkskin","ensnare","entangle","expeditious_retreat","goodberry",
     "hunters_mark","lands_aid","protection_from_poison","ranger_healing","shillelagh","spike_growth",
     "stinking_cloud","trackless","wild_shape",
+    "druidcraft","locate_animals_or_plants","plant_growth","speak_with_plants",
 }
 
 
@@ -23,7 +24,11 @@ def groups():
 
 def layout(group):
     names=groups()[group]
-    return (3,3) if group=="spells_08" else (4,(len(names)+3)//4)
+    if group=="spells_08":
+        return 3,3
+    if group=="wonders_05":
+        return 2,2
+    return 4,(len(names)+3)//4
 
 
 def icon_cell(atlas,columns,rows,cell,name):
@@ -40,7 +45,9 @@ def make_group(group):
     names=groups()[group]
     board=Image.new("RGBA",(columns*154,38+rows*70),"#14121c")
     d=ImageDraw.Draw(board)
-    label(d,(15,18),"Заклинания · старый / новый · справа в 1×",14,"#f0ece0","title")
+    caption="Заклинания · старый / новый · справа в 1×" if group.startswith("spells_") else (
+        "Чудеса · было пусто · справа в 1×")
+    label(d,(15,18),caption,14,"#f0ece0","title")
     for index,name in enumerate(names):
         icon=icon_cell(atlas,columns,rows,index,name)
         path=f"interface/spells/{name}.png"

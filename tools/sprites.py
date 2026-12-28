@@ -133,8 +133,12 @@ def hero_moves(name):
 @lru_cache(maxsize=1)
 def spell_icon_ids():
     rows = (ROOT / "art_raw/specs/spell_icons.txt").read_text().splitlines()
-    return {spell for row in rows if row.strip() and not row.startswith("#")
-            for spell in row.split()[2:]}
+    prepared = {spell for row in rows if row.strip() and not row.startswith("#")
+                for spell in row.split()[2:]}
+    painted = (ROOT / "art_raw/specs/i6_spell_atlases.txt").read_text().splitlines()
+    wonders = {spell for row in painted if row.startswith("wonders_")
+               for spell in row.split()[1:]}
+    return prepared | wonders
 
 
 def spec(relative):
