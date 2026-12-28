@@ -609,7 +609,7 @@ static func _missiles(m: Node, actor: Actor, target: Actor, highest: bool) -> St
 	_spend(m, actor, slot["circle"])
 	Tempo.spend_main(m, actor, C.FIREBOLT_INTERVAL)
 	var faces: Array[int] = m.dice.rolls(2 + int(slot["circle"]), 4)
-	var total := soak(m, target, Rules.total(faces) + faces.size(), "force")
+	var total := soak(m, target, m.Book.weighed(m, Rules.total(faces) + faces.size()), "force")
 	m.emit("missiles", {"actor": actor.id, "target": target.id, "from": actor.eye(), "faces": faces, "damage": total})
 	m.hurt(target, total, false, actor)
 	return ""
@@ -738,7 +738,7 @@ static func _fireball(m: Node, actor: Actor, aim: Vector3) -> String:
 		return "Слишком далеко"
 	_spend(m, actor, slot["circle"])
 	Tempo.spend_main(m, actor, C.FIREBOLT_INTERVAL)
-	explode(m, actor, aim, Rules.total(m.dice.rolls(8, 6)), C.SPELL_DC)
+	explode(m, actor, aim, m.Book.weighed(m, Rules.total(m.dice.rolls(8, 6))), C.SPELL_DC)
 	return ""
 
 

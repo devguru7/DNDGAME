@@ -226,8 +226,8 @@ static func ready(kind: String, studied: Array) -> Array:
 	return out
 
 
-## Why a spell cannot be added, or "".
-static func refusal(kind: String, studied: Array, id: String) -> String:
+## Why a spell cannot be added, or "". room: how many there may be, where it is not that of the class.
+static func refusal(kind: String, studied: Array, id: String, room: Array = []) -> String:
 	if not ROOM.has(kind):
 		return "Этот герой не колдует"
 	if id not in list_of(kind):
@@ -238,7 +238,7 @@ static func refusal(kind: String, studied: Array, id: String) -> String:
 		return ""
 	var simple: bool = ALL[id]["circle"] == 0
 	var taken := studied.filter(func(other: String) -> bool: return (ALL[other]["circle"] == 0) == simple and not ritual(kind, other)).size()
-	if taken >= int(ROOM[kind][0 if simple else 1]):
+	if taken >= int((ROOM[kind] if room.is_empty() else room)[0 if simple else 1]):
 		return "Мест для %s больше нет: сначала уберите другое" % ("заговоров" if simple else "заклинаний")
 	return ""
 

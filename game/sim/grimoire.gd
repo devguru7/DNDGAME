@@ -128,7 +128,7 @@ static func way_out(m: Node, from: Vector3) -> Vector3:
 # --- the book itself -----------------------------------------------------------------
 
 ## The player's choice, made before the first spell of the book is cast.
-static func study(actor: Actor, list: Array) -> String:
+static func study(actor: Actor, list: Array, room: Array = []) -> String:
 	if not G.ROOM.has(actor.kind):
 		return "Этот герой не колдует"
 	if actor.sealed:
@@ -136,7 +136,7 @@ static func study(actor: Actor, list: Array) -> String:
 	var chosen: Array[String] = []
 	for entry: Variant in list:
 		var id := str(entry)
-		var reason: String = "Такого заклинания нет" if not G.ALL.has(id) or id in chosen else G.refusal(actor.kind, chosen, id)
+		var reason: String = "Такого заклинания нет" if not G.ALL.has(id) or id in chosen else G.refusal(actor.kind, chosen, id, room)
 		if reason != "":
 			return reason
 		chosen.append(id)
@@ -150,7 +150,7 @@ static func cast(m: Node, actor: Actor, id: String, data: Dictionary) -> String:
 		return "Такого заклинания нет"
 	if not actor.is_hero() or not G.ROOM.has(actor.kind):
 		return "Этот герой не колдует"
-	if id not in G.ready(actor.kind, actor.studied):
+	if id not in G.ready(actor.kind, actor.studied) and not (m.Book.reads(m, actor) and G.ritual(actor.kind, id) and calm(m)):
 		return "Это заклинание не подготовлено"
 	var spell: Dictionary = G.ALL[id]
 	if spell["shape"] == "auto":
@@ -470,6 +470,8 @@ static func _hold(m: Node, actor: Actor, id: String, circle: int, targets: Array
 		m.Powers._concentrate(m, actor, {"kind": G.MARK + id, "until": until, "targets": targets.duplicate()})
 	var charm := {"n": m.next_charm, "id": id, "by": actor.id, "circle": circle, "until": until, "keep": spell.get("keep", false), "targets": targets, "at": Vector3.INF,
 		"dir": Vector3.FORWARD, "radius": G.radius(id, circle), "pick": "", "felt": {}, "next": m.tick + C.ROUND, "left": 0}
+	if not m.craft.is_empty(): # what it does later is as good as it was cast
+		charm["craft"] = m.craft.duplicate()
 	charm.merge(more, true)
 	m.next_charm += 1
 	m.charms.append(charm)
@@ -643,7 +645,7 @@ static func _drain(m: Node, actor: Actor, hit: bool, options: Dictionary) -> voi
 static func _shards(m: Node, actor: Actor, id: String, circle: int, target: Actor) -> void:
 	var spell: Dictionary = G.ALL[id]
 	var pool := G.pool(id, circle, "burst")
-	var total := Rules.total(m.dice.rolls(pool[0], pool[1]))
+	var total: int = m.Book.weighed(m, Rules.total(m.dice.rolls(pool[0], pool[1])))
 	var at := target.at_height(0.9)
 	for other: Actor in m.Powers._all(m):
 		if other.dead or other.captured or other.gone() or m.Zone.missed(m, other, actor) \
@@ -683,7 +685,7 @@ static func _blast(m: Node, actor: Actor, id: String, circle: int, plan: Diction
 	var total := 0
 	if spell.has("dice"):
 		var pool := G.pool(id, circle)
-		total = Rules.total(m.dice.rolls(pool[0], pool[1]))
+		total = m.Book.weighed(m, Rules.total(m.dice.rolls(pool[0], pool[1])))
 	var rows: Array = []
 	var after: Array = [] # [body, damage, saved]
 	for other: Actor in plan["targets"]:
@@ -739,7 +741,7 @@ static func _mind(m: Node, actor: Actor, id: String, circle: int, plan: Dictiona
 	var total := 0
 	if spell.has("dice") and id != "phantasmal_force":
 		var pool := G.pool(id, circle)
-		total = Rules.total(m.dice.rolls(pool[0], pool[1]))
+		total = m.Book.weighed(m, Rules.total(m.dice.rolls(pool[0], pool[1])))
 	var rows: Array = []
 	var after: Array = []
 	for other: Actor in plan["targets"]:
@@ -1025,7 +1027,9 @@ static func step(m: Node) -> void:
 		elif m.tick >= int(charm["until"]):
 			_end(m, charm, "time")
 		else:
+			m.craft = charm.get("craft", {})
 			_tend(m, charm, caster)
+			m.craft = {}
 
 
 static func _tend(m: Node, charm: Dictionary, caster: Actor) -> void:
@@ -1076,7 +1080,7 @@ static func _beat(m: Node, charm: Dictionary, caster: Actor, other: Actor) -> vo
 			if other.in_fight():
 				other.temp_hp = maxi(other.temp_hp, _skill(caster))
 		"acid_arrow":
-			_wound(m, caster, other, Rules.total(m.dice.rolls(2 + maxi(0, int(charm["circle"]) - 2), 4)), "acid", id)
+			_wound(m, caster, other, m.Book.weighed(m, Rules.total(m.dice.rolls(2 + maxi(0, int(charm["circle"]) - 2), 4))), "acid", id)
 			_end(m, charm, "time")
 		"blink":
 			if other.in_fight() and m.dice.roll(6) >= 4:
@@ -1084,7 +1088,7 @@ static func _beat(m: Node, charm: Dictionary, caster: Actor, other: Actor) -> vo
 				other.hidden = 0
 				m.emit("grim_away", {"actor": other.id, "until": other.away_until})
 		"phantasmal_force":
-			_wound(m, caster, other, Rules.total(m.dice.rolls(2, 8)), "psychic", id)
+			_wound(m, caster, other, m.Book.weighed(m, Rules.total(m.dice.rolls(2, 8))), "psychic", id)
 			if other.in_fight() and m.phase == "running": # it spends an action on looking closer
 				Tempo.delay_main(m, other, C.GUARD_INTERVAL)
 				var roll := _save(m, caster, other, "int", Vector3.INF)
@@ -1183,7 +1187,7 @@ static func _touch(m: Node, charm: Dictionary, other: Actor) -> void:
 		Will.turn(m, other, roll, COSTLY[id])
 	if spell.has("dice"):
 		var pool := G.pool(id, charm["circle"])
-		var total := Rules.total(m.dice.rolls(pool[0], pool[1]))
+		var total: int = m.Book.weighed(m, Rules.total(m.dice.rolls(pool[0], pool[1])))
 		if roll["saved"]:
 			total = Rules.half(total) if spell.get("half", false) else 0
 		_wound(m, caster, other, total, spell["harm"], id, roll)

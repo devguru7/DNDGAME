@@ -68,6 +68,7 @@ const Games := preload("res://sim/games.gd")
 const Throw := preload("res://sim/throw.gd")
 const Ease := preload("res://core/games/ease.gd")
 const Trials := preload("res://sim/trials.gd")
+const Book := preload("res://sim/book.gd")
 const Guard := preload("res://sim/guard.gd")
 
 ## The moment before the finale, the point worth keeping whatever happens next.
@@ -111,6 +112,7 @@ var glooms: Array = [] # balls of magical darkness: [centre, radius]; the bodies
 var trails: Dictionary = {} # foe id -> where it has walked, for whoever reads tracks
 var burn_at := 0 # the next tick the burning rope takes fire damage
 var friendly_fire := true # chosen by the master before the fight
+var craft: Dictionary = {} # how well the spell that is being cast went, see sim/book.gd; {} for any other
 var trials: Array = [] # checks and saving throws a player goes through by hand now, see sim/trials.gd
 var verdict := {} # how the one that goes on now went: {"hero", "slot", "grade"}
 var feel := "each" # how strict the small games are: "each", or a word of Ease.FEELS for all
@@ -247,9 +249,10 @@ func add_hero(seat: int, hero_class: String, hero_name: String = "", look: Strin
 	guise = Guise.clean(guise, blood[0], blood[1])
 	bio = Guise.clean_bio(bio)
 	var studied: Array = _seats[seat].get("studied", []) if _seats.get(seat, {}).get("cls", "") == hero_class else []
+	var kept_book: Array = [_seats[seat].get("shut", []), _seats[seat].get("leaves", [])] if _seats.get(seat, {}).get("cls", "") == hero_class else [[], []]
 	var games: Array = [_seats.get(seat, {}).get("favourites", {}), _seats.get(seat, {}).get("met", {})] # so are the favourite cards and those already known
 	var ways := Way.Ways.cleaned(_seats.get(seat, {}).get("ways")) # it is the player's, whatever the class
-	_seats[seat] = {"cls": hero_class, "name": hero_name, "studied": studied, "ways": ways, "feel": _seats.get(seat, {}).get("feel", "plain"), "favourites": games[0], "met": games[1], "look": look, "origin": Kin.join(blood[0], blood[1]), "guise": guise, "bio": bio}
+	_seats[seat] = {"cls": hero_class, "name": hero_name, "studied": studied, "shut": kept_book[0], "leaves": kept_book[1], "ways": ways, "feel": _seats.get(seat, {}).get("feel", "plain"), "favourites": games[0], "met": games[1], "look": look, "origin": Kin.join(blood[0], blood[1]), "guise": guise, "bio": bio}
 	var hero := Actor.new()
 	var data := Kin.fit(C.HEROES[hero_class], blood[0], blood[1])
 	data["title"] = data["name"]
@@ -267,6 +270,8 @@ func add_hero(seat: int, hero_class: String, hero_name: String = "", look: Strin
 	hero.face_towards(Map.GALLERY if mission.stage in ["gallery", "finale"] else C.CARGO_CENTER)
 	if not studied.is_empty():
 		hero.studied.assign(studied)
+	hero.shut.assign(kept_book[0])
+	hero.leaves = kept_book[1]
 	actors[seat] = hero
 	hero.gloom = glooms
 	add_child(hero)
@@ -874,10 +879,15 @@ func _obey(actor_id: int, kind: String, data: Dictionary) -> String:
 		return "Умение чародея и колдуна"
 	if kind == "study" and actor.is_hero(): # the same: chosen in the room or before the first spell
 		var list: Variant = data.get("list", [])
-		var refused: String = Grimoire.study(actor, list if list is Array else [])
+		var refused: String = Book.study(self, actor, list if list is Array else [], data.get("shut"))
 		if refused == "" and _seats.has(actor_id):
-			_seats[actor_id]["studied"] = actor.studied.duplicate()
+			_seats[actor_id].merge({"studied": actor.studied.duplicate(), "shut": actor.shut.duplicate()}, true)
 		return refused
+	if kind == "leaves" and actor.is_hero():
+		var why := Book.lay(self, actor, data.get("list"))
+		if why == "" and _seats.has(actor_id):
+			_seats[actor_id]["leaves"] = actor.leaves.duplicate(true)
+		return why
 	if kind == "ways" and actor.is_hero():
 		var chosen := Way.choose(actor, str(data.get("sort", "")), str(data.get("way", "")))
 		if chosen == "" and _seats.has(actor_id):
@@ -912,6 +922,14 @@ func _obey(actor_id: int, kind: String, data: Dictionary) -> String:
 	if kind in ["attack", "skill"] and actor.is_hero() and Grimoire.hushed(self, actor) and _speaks(actor, kind, data):
 		return Grimoire.HUSHED
 	data = Way.begins(self, actor, kind, data)
+	if Book.reads(self, actor) and kind in ["skill", "spell"]:
+		var shut := Book.opens(self, actor, kind, data)
+		if shut == "":
+			shut = _obey_deed(actor, kind, data)
+		Book.closes(self)
+		if shut == "":
+			Way.done(actor, kind)
+		return shut
 	if data.has("game"):
 		var slot := str(data["game"].get("slot", "")) if data["game"] is Dictionary else ""
 		var stopped := Games.takes(self, actor, data)
@@ -1829,7 +1847,7 @@ func snapshot(for_master: bool, seat: int = -1, list: Array[Dictionary] = bodies
 					snap["watched"] = Powers.seen_by_foe(self, actors[seat])
 			if Grimoire.G.ROOM.has(actors[seat].kind):
 				snap["book"] = {"studied": actors[seat].studied, "sealed": actors[seat].sealed, "calm": Grimoire.calm(self),
-					"prayed": _heroes().filter(func(hero: Actor) -> bool: return hero.prayed).map(func(hero: Actor) -> int: return hero.id)}
+					"prayed": _heroes().filter(func(hero: Actor) -> bool: return hero.prayed).map(func(hero: Actor) -> int: return hero.id)}.merged(Book.foretells(self, actors[seat]))
 			snap["tried"] = mission.tried.keys().filter(func(id: String) -> bool: return seat in mission.tried[id])
 		if actors.has(seat) and actors[seat].sense_until > tick: # nobody else feels what a paladin feels
 			snap["sensed"] = Paladin.sensed(self, actors[seat])

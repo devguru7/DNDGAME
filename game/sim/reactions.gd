@@ -81,7 +81,7 @@ static func raise_shield(m: Node, target: Actor, worth: bool) -> bool:
 
 
 static func may_shield(m: Node, target: Actor) -> bool:
-	return target.kind in ["wizard", "sorcerer"] and ready(m, target) and target.shield_until <= m.tick and Powers.free_slot(target, 1, false) > 0
+	return target.kind in ["wizard", "sorcerer"] and ready(m, target) and not (m.Book.reads(m, target) and "shield" in target.shut) and target.shield_until <= m.tick and Powers.free_slot(target, 1, false) > 0
 
 
 static func dodges(m: Node, source: Actor, target: Actor) -> bool:

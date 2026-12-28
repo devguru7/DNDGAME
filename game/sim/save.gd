@@ -16,7 +16,7 @@ const MAGIC := "THIRDBELL-SAVE"
 const MATCH_FIELDS := ["tick", "result", "cargo", "rope_hp", "cargo_hit_at", "settle_at", "burn_at",
 	"friendly_fire", "table", "feel", "shaky", "combat", "hands_off", "hazards", "held", "replies", "next_ask", "charms", "next_charm", "_effects", "_next_hazard", "placed", "trails", "toys", "things", "next_thing", "bones"]
 # Rebuilt, saved in their own part, or tied to this launch of the server.
-const MATCH_SKIPPED := ["trials", "verdict", "dice", "_legs", "actors", "brains", "minds", "mission", "proposals", "arena", "events", "epoch",
+const MATCH_SKIPPED := ["craft", "trials", "verdict", "dice", "_legs", "actors", "brains", "minds", "mission", "proposals", "arena", "events", "epoch",
 	"ctrl_ver", "guard_ver", "phase", "paused", "gm_body", "attended", "_offered", "_chased", "landing", "away", "writing", "sheltered", "lags", "kept", "looking", "sharing", "guard_spawn", "guard_attacks", "_next_event", "_seats", "glooms"]
 
 const ACTOR_FIELDS := ["seat", "hp", "max_hp", "yaw", "attack_ready_at", "dodge_ready_at", "dodge_until", "dodge_dir",
@@ -34,7 +34,7 @@ const ACTOR_FIELDS := ["seat", "hp", "max_hp", "yaw", "attack_ready_at", "dodge_
 	"points", "restored", "innates", "innate_until", "element", "known", "craft", "crafted",
 	"gifts", "pledged", "cunning", "rite", "beams", "repel", "wound", "forged", "hexing", "dooming", "doom_at",
 	"kin_used", "kin_ready", "large_until", "savage_at", "tremor_until", "chilled_until", "mirage", "brews", "ablaze", "pinned_until",
-	"studied", "sealed", "prayed", "away_until", "feathered", "leaping", "loud_until"]
+	"studied", "shut", "leaves", "recall", "sealed", "prayed", "away_until", "feathered", "leaping", "loud_until"]
 # Identity, data rebuilt from the config, and whatever keys were held before the pause.
 const ACTOR_SKIPPED := ["once", "slips", "jolted_until", "guards", "dealt", "bags", "deals", "grade", "id", "focus", "kind", "look", "guise", "bio", "stats", "moving", "radius", "base_speed", "tall", "eyes", "kin", "line", "lent", "_capsule", "buffered", "past", "moment", "slowed", "mired", "flying", "springy", "fears", "gloom",
 	"wish", "running", "ran", "run_up", "gait", "input_until", "rolls"]
@@ -45,7 +45,7 @@ const ACTOR_SKIPPED := ["once", "slips", "jolted_until", "guards", "dealt", "bag
 # goes through ACTOR_FIELDS and asks about every one that is in none of these places.
 const CHECKPOINT_FIELDS := ["inspiration", "splinters", "weapon", "react", "asks", "ways", "favourites", "met", "feel", "use_inspiration", "grip", "trick", "exhaustion", "reckless", "bardic_until",
 	"shape", "style", "smite", "portion", "prey", "element", "known", "crafted", "gifts", "pledged", "repel", "wound", "hexing",
-	"kin_used", "kin_ready", "brews", "studied", "pocket", "pocket_hp"]
+	"kin_used", "kin_ready", "brews", "studied", "shut", "leaves", "pocket", "pocket_hp"]
 
 const BRAIN_FIELDS := ["target_id", "held_since", "intent", "last_seen", "search_until", "home", "post", "wave_at",
 	"guard_point", "retreat_to", "_searched", "lulled_until", "errand_until", "errand_to", "listens_until", "_shunned", "known", "pricked_until", "noticed_at", "gaze", "sore_at", "sore_until", "withdraw_at", "backs_from", "leap_at", "harpoon_at"]

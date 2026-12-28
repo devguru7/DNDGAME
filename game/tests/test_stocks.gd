@@ -31,7 +31,7 @@ const KNOWN := {
 const NEW_WAY := {"rogue": {"arrows": [20, 0, 0]}, "ranger": {"arrows": [20, 0, 0]}}
 ## What the mission writes itself, and what begins anew at the checkpoint: a new field of a body has to find its place.
 const BODY := ["hp", "dead", "captured", "dying", "stable", "tally"]
-const ANEW := ["seat", "max_hp", "yaw", "attack_ready_at", "dodge_ready_at", "dodge_until", "dodge_dir", "windup_until", "windup_target",
+const ANEW := ["seat", "recall", "max_hp", "yaw", "attack_ready_at", "dodge_ready_at", "dodge_until", "dodge_dir", "windup_until", "windup_target",
 	"channel_until", "channel_kind", "mercy", "order", "prone", "stands_at", "steady_until", "block_side", "riposte", "riposte_until", "block_at", "block_ready_at", "rolled_at", "fresh_at", "winded",
 	"open_until", "loud_until", "hand_at", "stroke", "sapped_until", "sap_at", "will_used", "daze_at", "next_death_save", "bonus_ready_at", "reaction_ready_at", "hands_at", "blows", "blows_until", "shoved",
 	"extra_until", "slot_lock_until", "surge_swings", "surge_until", "shield_until", "sneak_ready_at", "vex_target", "vex_until", "hidden", "hide_serial",

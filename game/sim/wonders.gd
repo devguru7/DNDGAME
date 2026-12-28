@@ -62,7 +62,7 @@ static func refusal(m: Node, actor: Actor, id: String) -> String:
 
 
 static func dc(m: Node, actor: Actor) -> int:
-	return Sorcerer.dc(m, actor) if actor.kind == "sorcerer" else {"paladin": C.PALADIN_DC, "ranger": C.RANGER_DC}.get(actor.kind, C.SPELL_DC)
+	return Sorcerer.dc(m, actor) if actor.kind == "sorcerer" else {"paladin": C.PALADIN_DC, "ranger": C.RANGER_DC}.get(actor.kind, C.SPELL_DC) + m.Book.shift(m)
 
 
 ## The master lets the spell happen: only now it is paid for.

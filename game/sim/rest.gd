@@ -106,6 +106,7 @@ static func gives(m: Node, only: Array = []) -> void:
 			hero.hit_dice -= 1
 			m.Powers.heal(m, hero, maxi(1, m.dice.roll(int(hero.stats["hit_die"])) + Skills.modifier(int(hero.stats["abilities"]["con"]))) * (2 if m.Gear.has(hero, "periapt_closure") else 1))
 		hero.catch_breath(m.combat)
+		hero.recall = m.Book.reads(m, hero) # one spell may be changed for another
 		hero.prey_at = 0
 		hero.kin_used.erase("rush")
 		hero.brews.clear() # an hour is an hour for a potion too
