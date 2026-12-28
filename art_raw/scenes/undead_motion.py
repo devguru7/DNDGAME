@@ -9,7 +9,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 from tools.sprites import BEAST_MOVES, EMPTY, NEAREST, PREVIEW, ROOT, fit, load_image, read_ready, stone
 from fighter_motion import in_canvas
 from motion_gallery import gallery
-from pet_motion import atlas_parts, motions, pack, roster, travel
+from pet_motion import atlas_parts, attack, motions, pack, roster
 
 
 ATLAS = ROOT/"art_raw"/"concepts"/"pets_undead_grid.png"
@@ -49,8 +49,8 @@ def main():
     board = stone((6*48,2*48))
     for row,actor in enumerate(CROWNS):
         rest,rush,load,strike=fit_keys(actor,source,row)
-        frames=[rest,load,travel(strike,-2,0),strike,travel(strike,1,0),rest]
-        pack(f"pets/{actor}","attack",frames,[45,75,45,120,65,65],3)
+        frames,timing=attack(actor,rest,rush,load,strike)
+        pack(f"pets/{actor}","attack",frames,timing,3)
         board.alpha_composite(rest,(0,row*48))
         for i,pose in enumerate(frames[1:],1):
             board.alpha_composite(pose,(i*48,row*48))

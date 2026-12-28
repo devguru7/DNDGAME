@@ -27,6 +27,21 @@ def travel(frame,dx=0,dy=0):
     return moved
 
 
+def attack(actor,rest,step,load,strike):
+    """Draw the drive, the contact silhouette and the recoil as separate keys."""
+    bird = actor in ("owl","raven","hawk")
+    heavy = actor.startswith("steed_") or actor in ("bear","zombie","skeleton")
+
+    def move(pose,dx,dy):
+        l,t,r,b = pose.getbbox()
+        return travel(pose,max(1-l,min(dx,pose.width-1-r)),max(1-t,min(dy,pose.height-1-b)))
+
+    rush = move(step,2,-4 if bird else -1)
+    blow = move(strike,4 if heavy else 5,-3 if bird else 0)
+    recoil = move(load,-3,-2 if bird else -1)
+    return [rest,load,rush,blow,recoil,rest], [45,80,35,120,65,65] if heavy else [40,65,35,100,55,65]
+
+
 def animal_key(part):
     """Ignore isolated gutter marks so they cannot set the size of the pose."""
     part = remove_background(part)
@@ -102,8 +117,8 @@ def motions(folder,actor,source,row,count):
 
     pack(name,"walk",[neutral,walk,lean(walk,dx=1,dy=1,line=middle),
                  breath,lean(walk,dx=-1,line=middle),walk],[75,80,60,75,80,60],0)
-    pack(name,"attack",[neutral,loading,lean(strike,dx=-2,dy=1,line=middle),
-                   strike,lean(strike,dx=1,dy=-1,line=middle),breath],[45,75,45,120,65,65],3)
+    blows,timing=attack(actor,neutral,walk,loading,strike)
+    pack(name,"attack",blows,timing,3)
     falling = down.rotate(-13,NEAREST,center=(down.width//2,down.height-8))
     pack(name,"fall",[neutral,loading,travel(falling,-1,-2),down,down],[65,100,70,150,190],3)
     gallery(folder,actor,BEAST_MOVES)
