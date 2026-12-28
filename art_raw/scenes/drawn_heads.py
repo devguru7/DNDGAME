@@ -110,8 +110,10 @@ def polish_portrait(head, hero, race):
         d.point((16,16),fill="#c4463e")
         d.point((17,16),fill=ink)
     elif (hero,race) == ("rogue","gnome"):
-        d.ellipse((15,15,22,19),fill=skin,outline=ink)
-        d.line((18,16,20,16),fill=light)
+        d.polygon([(15,15),(17,15),(18,16),(18,17),(16,18),(15,17)],
+                  fill=skin,outline=ink)
+        d.point((17,16),fill=light)
+        d.point((17,17),fill="#b98a54")
         d.ellipse((8,13,13,18),fill="#b98a54",outline=ink)
         d.point((10,15),fill=light)
     elif (hero,race) == ("rogue","halfling"):
@@ -120,8 +122,10 @@ def polish_portrait(head, hero, race):
         d.line((15,16,16,16),fill="#c4463e")
         d.point((17,17),fill=ink)
     elif (hero,race) == ("monk","gnome"):
-        d.ellipse((14,14,21,18),fill=skin,outline=ink)
-        d.line((16,15,19,15),fill=light)
+        d.polygon([(14,14),(16,14),(17,15),(17,16),(16,17),(14,16)],
+                  fill=skin,outline=ink)
+        d.point((16,15),fill=light)
+        d.point((16,16),fill="#b98a54")
         d.ellipse((5,13,11,18),fill="#b98a54",outline=ink)
         d.point((7,15),fill=light)
         d.line([(7,12),(8,11),(10,11)],fill="#855c38")
