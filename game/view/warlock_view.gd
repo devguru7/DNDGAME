@@ -3,6 +3,7 @@ extends Node
 ## darkness would fall, the lines about the pact and the list «Договор». It decides nothing:
 ## the rules it draws with are the ones the server asks (core/pact.gd).
 
+const Windows := preload("res://view/windows.gd")
 const C := preload("res://core/config.gd")
 const Clock := preload("res://core/clock.gd")
 const Forms := preload("res://core/forms.gd")
@@ -29,13 +30,14 @@ var _glooms: Dictionary = {} # caster id -> the ball of darkness
 
 func setup(game_view: Node, hud: CanvasLayer) -> void:
 	view = game_view
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.05, 0.05, 0.09, 0.92)
-	style.border_color = Color(0.5, 0.55, 0.7, 0.7)
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(6)
-	style.set_content_margin_all(12)
-	_box.add_theme_stylebox_override("panel", style)
+	if not Windows.dress(_box, "panel_dark", 22):
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(0.05, 0.05, 0.09, 0.92)
+		style.border_color = Color(0.5, 0.55, 0.7, 0.7)
+		style.set_border_width_all(1)
+		style.set_corner_radius_all(6)
+		style.set_content_margin_all(12)
+		_box.add_theme_stylebox_override("panel", style)
 	_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_box.visible = false
 	_text.add_theme_font_size_override("font_size", 16)

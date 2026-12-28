@@ -110,6 +110,11 @@ static func _bell(size: float) -> Node3D:
 	return bell
 
 
+## Whom the story has put on the pier, null while there is nobody.
+func sailor() -> Node3D:
+	return _sailor
+
+
 func _build_sailor() -> void:
 	var node := _prop("sailor", Vector3(-21.5, -0.5, 4.42), 0.0)
 	_sailor = view.new_figure()

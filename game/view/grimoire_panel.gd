@@ -6,6 +6,7 @@ extends PanelContainer
 signal order(what: String, id: String, more: String)
 signal closed
 
+const Windows := preload("res://view/windows.gd")
 const G := preload("res://core/grimoire.gd")
 const Glyphs := preload("res://view/glyphs.gd")
 const Spellwork := preload("res://view/spellwork.gd")
@@ -84,15 +85,17 @@ var _made := ""
 
 
 func _init() -> void:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.90, 0.84, 0.71, 0.98)
-	style.border_color = Color(0.42, 0.28, 0.14)
-	style.set_border_width_all(3)
-	style.set_corner_radius_all(5)
-	style.set_content_margin_all(16)
-	style.shadow_color = Color(0, 0, 0, 0.5)
-	style.shadow_size = 12
-	add_theme_stylebox_override("panel", style)
+	z_index = 1 # over the words in the corners
+	if not Windows.dress(self, "panel_paper", 17):
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(0.90, 0.84, 0.71, 0.98)
+		style.border_color = Color(0.42, 0.28, 0.14)
+		style.set_border_width_all(3)
+		style.set_corner_radius_all(5)
+		style.set_content_margin_all(16)
+		style.shadow_color = Color(0, 0, 0, 0.5)
+		style.shadow_size = 12
+		add_theme_stylebox_override("panel", style)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 	add_child(box)
@@ -129,6 +132,10 @@ static func _dress(label: Label, font_size: int, color: Color) -> void:
 
 ## A line of the page: flat, without the look of a button of the menu.
 static func _line(button: Button, chosen: bool) -> void:
+	if Windows.Frames.on():
+		Windows.row(button, chosen, true)
+		button.focus_mode = Control.FOCUS_NONE
+		return
 	for state: String in ["normal", "hover", "pressed", "focus"]:
 		var back := StyleBoxFlat.new()
 		back.bg_color = Color(0.55, 0.36, 0.16, 0.32 if chosen else (0.14 if state == "hover" else 0.0))

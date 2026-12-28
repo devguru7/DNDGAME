@@ -3,6 +3,7 @@ extends Control
 ## opens it whole; in the waiting room the class, the species and the name are settled and
 ## only the looks can change. It never decides a rule: the server reads the result again.
 
+const Windows := preload("res://view/windows.gd")
 const C := preload("res://core/config.gd")
 const Kin := preload("res://core/kin.gd")
 const Guise := preload("res://core/guise.gd")
@@ -52,9 +53,15 @@ func setup(at_table := false) -> void:
 	back.color = Color(0.06, 0.11, 0.15)
 	add_child(back)
 	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if Windows.Frames.on():
+		theme = Windows.theme()
+		var frame := Panel.new()
+		frame.add_theme_stylebox_override("panel", Windows.Frames.box("panel"))
+		add_child(frame)
+		frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var margin := MarginContainer.new()
 	for side: String in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 18)
+		margin.add_theme_constant_override("margin_" + side, 28 if Windows.Frames.on() else 18)
 	add_child(margin)
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var whole := VBoxContainer.new()
@@ -71,7 +78,7 @@ func setup(at_table := false) -> void:
 	sides.add_child(left)
 	turntable = Wardrobe.new()
 	turntable.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	turntable.setup(Vector2i(300, 240))
+	turntable.setup(Vector2i(300, 240), Wardrobe.Doll.BESIDE if Settings.flat and Windows.Frames.on() else Wardrobe.Doll.NONE)
 	left.add_child(turntable)
 	turntable.chosen.connect(func(look: String) -> void: _change({"look": look}))
 	_taking.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -505,6 +512,9 @@ func _chip(parent: Control, text: String, callback: Callable, current: Callable)
 
 
 static func _paint(chip: Button, on: bool) -> void:
+	if Windows.Frames.on() and not chip.has_meta("colour"):
+		Windows.chip(chip, on)
+		return
 	var fill: Color = chip.get_meta("colour", Color(0.27, 0.24, 0.15) if on else Color(0.13, 0.19, 0.24))
 	for state: String in ["normal", "hover", "pressed", "disabled"]:
 		var style := StyleBoxFlat.new()

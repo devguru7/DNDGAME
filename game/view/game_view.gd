@@ -82,6 +82,7 @@ const FlatCamera := preload("res://view2d/camera2d.gd")
 const Ground := preload("res://view2d/ground2d.gd")
 const Actor2d := preload("res://view2d/actor2d.gd")
 const Pointer := preload("res://view2d/pointer2d.gd")
+const Cursor := preload("res://view2d/cursor2d.gd")
 const Far := preload("res://view2d/far2d.gd")
 const Stances := preload("res://view2d/stances2d.gd")
 const Pings := preload("res://view2d/pings2d.gd")
@@ -626,7 +627,7 @@ func _throws(actor: int, data: Dictionary) -> void:
 	if data.has("face") and _aiming.new_way() and figures.has(me) and (actor == me or data["target"] is int and data["target"] == me):
 		var at := to_screen(figures[me].position)
 		if at.is_finite():
-			_die.throw(data["face"], data["hit"], at + Vector2(-96, -72), actor != me)
+			_die.throw(data["face"], data["hit"], at + Vector2(-96, -72), actor != me, data.get("faces", []), int(data.get("sides", 0)))
 
 
 func _held_fast(state: Dictionary, tick: float) -> String:
@@ -2571,7 +2572,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 			var book: String = _tome.key_line(state)
 			if book != "" and not novice:
 				abilities += "\n" + book
-		if _gear.panel.visible or _tome.open(): # the bag or the book covers the middle
+		if _gear.panel.visible or _tome.open() or _hud.screen.visible and _games.busy(): # the bag, the book or a small game covers the middle
 			prompt = ""
 		elif not _has_mouse() and not (_page_open() if world2d != null else _hud.menu_open() or _hud.asking() or _hud.dressing()):
 			prompt = "Щёлкните, чтобы управлять мышью"
@@ -2581,7 +2582,9 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 		status = "Мастер рассматривает: «%s»" % proposal["text"]
 	_hud.set_status(status)
 	_hud.show_page(state if not master and phase == "running" and not (_living.reads() and (_living.shown() or _spoken.stage != "choose" and _spoken.note == "")) else {}, _spoken)
-	_hud.set_texts(top, "\n".join(group), mine, abilities, prompt)
+	var stands: bool = world2d != null and not master and _aiming.new_way() and phase in ["running", "ended"] and not state.is_empty() and not state["dead"]
+	_hud.screen.follow(self, state, tick, stands, mine, conc_name(state["conc"]) if stands and state["conc"] != "" else "", novice)
+	_hud.set_texts(top, "\n".join(group), _hud.screen.HeroPlate.rest(mine, state, tick) if _hud.screen.visible else mine, abilities, prompt)
 	var shot := shot_now()
 	var marked: bool = shot["clean"] != "" and not shot["far"] and _shown.get("reason", "") == "" if not shot.is_empty() else false if _aim.has("dry") else _aim["ally"] != 0 and state.get("kind", "") in MENDERS and state.get("form", "") == "" or _aim["target"] != 0 and _aim.get("clean", "" if _aim.has("struck") else "clean") != "" or (_aim["rope"] or _aim["brace"] != "") and _aim.get("clean", "" if _aim.has("thing") or _aim.has("struck") else "clean") != ""
 	var color := Color(1.0, 0.3, 0.2) if _aim["blocked"] and not _shown.has("shot") else (Color(1.0, 0.75, 0.35) if marked else Color.WHITE)
@@ -2593,10 +2596,15 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 	_hud.breath_bar.follow(_blow_tick(), _controls.fresh(), _controls.breath_tick(), _controls.run_left(), fights)
 	_hud.turn_bar.follow(state, tick, fights)
 	_hud.ways_bar.follow(state, client.snap["table"], fights)
+	if _hud.screen.visible: # the plates say both
+		_hud.turn_bar.visible = false
+		_hud.ways_bar.visible = false
 	_hud.rest_bar.follow(mission.get("rest", []), tick, phase == "running")
 	_hud.block_bar.follow(self, sights)
 	_hud.wrest_bar.follow(int(client.snap.get("wrest", 0)), state["channel"] if state.get("channel_kind", "") == "wrest" else 0.0, tick)
 	_hud.answer_bar.follow(self)
+	if world2d != null:
+		Cursor.put(Cursor.choose(self))
 	if world2d != null and figures.has(_my_id()):
 		_hud.stand_by(to_screen(figures[_my_id()].position))
 	if blow != null:

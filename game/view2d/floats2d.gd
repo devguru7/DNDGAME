@@ -5,6 +5,7 @@ extends "res://view/floats.gd"
 ## where he stands there would be nothing in the 3D window either, unless one turned to him.
 
 const Far := preload("res://view2d/far2d.gd")
+const Digits := preload("res://view/digits.gd")
 const Token := preload("res://view2d/token2d.gd")
 
 const LETTER := 0.3 # units of the window in one pixel of a letter of floats.gd: 72 of them are as tall as 22
@@ -52,8 +53,22 @@ func _letters(text: String, color: Color, size: int) -> Node:
 	label.add_theme_color_override("font_color", color)
 	label.add_theme_color_override("font_outline_color", Color.BLACK)
 	label.add_theme_constant_override("outline_size", BORDER)
+	if Digits.can(text): # the label keeps the words and the place, the figures are drawn over it
+		label.add_theme_color_override("font_color", Color.TRANSPARENT)
+		label.add_theme_color_override("font_outline_color", Color.TRANSPARENT)
+		label.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		label.draw.connect(func() -> void: Digits.write(label, text, label.size / 2.0, _times(size), color))
 	_sheet.add_child(label)
 	return label
+
+
+## Pixels of the window in one of a figure: a whole number, the larger for the larger letters.
+func _times(size: int) -> float:
+	return maxf(2.0, roundf(size * LETTER / 11.0))
+
+
+func _width(text: String, size: int) -> float:
+	return Digits.wide(text, _times(size)) / LETTER if Digits.can(text) else super(text, size)
 
 
 func _stands(whose: Variant, pile: Dictionary) -> bool:

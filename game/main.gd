@@ -27,6 +27,7 @@ func _ready() -> void:
 		add_child(Voice.current)
 		Settings.restore()
 		Settings.apply(get_tree())
+		get_tree().root.size_changed.connect(func() -> void: Settings.fit(get_tree().root))
 	if _options.has("server") or OS.has_feature("dedicated_server"):
 		_serve()
 	elif _options.has("bot"):
@@ -167,6 +168,7 @@ func _clear() -> void:
 
 func show_menu(error: String) -> void:
 	_clear()
+	Settings.flat = _options.has("2d")
 	var menu: Node = (load("res://view/menu.gd") as Script).new()
 	_screen = menu
 	add_child(menu)
@@ -234,7 +236,8 @@ func _play(target: Dictionary, host_info: Dictionary) -> void:
 	add_child(client)
 	var game: Node = (load("res://view/game_view.gd") as Script).new()
 	_screen = game
-	game.set("in_2d", _options.has("2d"))
+	Settings.flat = _options.has("2d")
+	game.set("in_2d", Settings.flat)
 	add_child(game)
 	game.call("setup", self, client, host_info)
 	if _options.has("shots"):

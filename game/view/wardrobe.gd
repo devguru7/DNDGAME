@@ -7,12 +7,16 @@ const C := preload("res://core/config.gd")
 const Arena := preload("res://sim/arena.gd")
 const Figure := preload("res://view/figure.gd")
 const Kin := preload("res://core/kin.gd")
+const Doll2d := preload("res://view2d/doll2d.gd")
 const Stage := preload("res://view/stage_light.gd")
+
+enum Doll { NONE, BESIDE, ALONE } ## the figure of the flat game: not there, in a corner of the picture, instead of it
 
 signal chosen(look: String)
 
 ## [seconds, what happens]
 const SHOW := [[0.0, "run"], [1.5, "stop"], [1.9, "swing"], [2.5, "swing"], [3.2, "defend"], [4.1, "flinch"], [4.6, "answer"], [6.0, "end"]]
+const DOLL := {"run": ["walk"], "swing": ["left", "over"], "defend": ["guard"], "answer": ["cast"]} # what act() asks for, in the strips of the doll
 const APART := 1.5 # metres between the heroes of a row
 
 var kind := ""
@@ -22,6 +26,7 @@ var guise := "" # see core/guise.gd
 var zoom := 0.0 # 0: the whole body, 1: the face
 
 var _viewport := SubViewport.new()
+var _doll: Doll2d # null where only the solid figure is shown
 var _camera := Camera3D.new()
 var _figure: Figure
 var _row: Array[Figure] = [] # instead of the one figure
@@ -35,7 +40,7 @@ var _show_step := 0
 var _running := false
 
 
-func setup(size_px: Vector2i) -> void:
+func setup(size_px: Vector2i, doll := Doll.NONE) -> void:
 	add_theme_constant_override("separation", 6)
 	var holder := SubViewportContainer.new()
 	holder.stretch = true
@@ -49,6 +54,15 @@ func setup(size_px: Vector2i) -> void:
 			zoom = clampf(zoom + (0.25 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -0.25), 0.0, 1.0)
 			holder.accept_event())
 	add_child(holder)
+	if doll != Doll.NONE:
+		_doll = Doll2d.new()
+		(self if doll == Doll.ALONE else holder).add_child(_doll)
+		_doll.custom_minimum_size = size_px if doll == Doll.ALONE else Vector2i(144, 144)
+		_doll.size = _doll.custom_minimum_size
+		_doll.set_deferred("size", _doll.custom_minimum_size) # the picture it lies on arranges its own
+		if doll == Doll.ALONE:
+			_doll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			holder.visible = false
 	_viewport.own_world_3d = true
 	_viewport.msaa_3d = Viewport.MSAA_4X
 	holder.add_child(_viewport)
@@ -66,6 +80,11 @@ func setup(size_px: Vector2i) -> void:
 	_button(row, "‹", func() -> void: _step(-1))
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if doll == Doll.ALONE: # a narrow place: the longest name takes two lines
+		_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_title.add_theme_font_size_override("font_size", 14)
+		_title.custom_minimum_size = Vector2(0, 42)
 	row.add_child(_title)
 	_button(row, "›", func() -> void: _step(1))
 	_arrows.assign([row.get_child(0), row.get_child(2)])
@@ -113,6 +132,8 @@ func wear(hero_class: String, outfit: String, blood := "", chosen_guise := "") -
 	guise = chosen_guise
 	if _figure != null:
 		_figure.queue_free()
+	if _doll != null:
+		_doll.wear(kind, origin)
 	_figure = _model(kind, look, origin, guise)
 	_figure.visible = _row.is_empty()
 	for entry: Array in C.LOOKS[kind]:
@@ -155,11 +176,15 @@ func neutral(on: bool) -> void:
 func play() -> void:
 	_show_at = 0.0
 	_show_step = 0
+	if _doll != null:
+		_doll.play(Doll2d.SHOW)
 
 
 ## One movement; "run" goes on until the next press.
 func act(what: String) -> void:
 	_show_at = -1.0
+	if _doll != null:
+		_doll.play(DOLL.get(what, []))
 	_running = what == "run" and not _running
 	if what != "run":
 		_figure.call(what)

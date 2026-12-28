@@ -151,8 +151,12 @@ func _draw() -> void:
 	_font = get_theme_default_font()
 	var facts: Dictionary = book.facts()
 	var taken := Table.taken(facts["studied"], facts["shut"])
-	draw_rect(Rect2(Vector2.ZERO, size), Book.PAPER)
-	draw_rect(Rect2(Vector2.ZERO, size), Book.COVER, false, 5.0)
+	var sheet := Book.Frames.box("panel_paper")
+	if sheet != null:
+		draw_style_box(sheet, Rect2(Vector2.ZERO, size))
+	else:
+		draw_rect(Rect2(Vector2.ZERO, size), Book.PAPER)
+		draw_rect(Rect2(Vector2.ZERO, size), Book.COVER, false, 5.0)
 	_write(Vector2(PAD, 36), "Привал: что подготовить", 24, Book.INK)
 	var state := "после долгого отдыха" if not facts["sealed"] else "короткий отдых: можно заменить одно" if facts["recall"] else "выбор закрыт до отдыха"
 	_write(Vector2(PAD, 58), "Щелчок — подготовить или убрать, перетащить на лист — положить туда, ПКМ — вариант · " + state, 13, Book.PALE)

@@ -79,7 +79,7 @@ func _follow(where: Callable) -> void:
 		_move(_of(where.call()))
 		await t.process_frame
 		var camera: Node = _view._follower
-		if camera._aside.distance_to(camera._goal) < 0.6 and _was.distance_to(_of(where.call())) < 0.01:
+		if camera._aside.distance_to(camera._goal) < 0.2 and _was.distance_to(_of(where.call())) < 0.01:
 			break
 		camera._aside = camera._aside.lerp(camera._goal, 0.55) # sooner than in the game
 	_move(_of(where.call()))
@@ -153,7 +153,7 @@ func _yaw_to_mouse() -> float:
 func _turns(window: Vector2i) -> void:
 	await _place(YARD, Vector3(9, 0, 7))
 	var room: Vector2 = t.root.get_visible_rect().size
-	for share: Vector2 in [Vector2(0.0, -0.3), Vector2(0.25, 0.1), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1), Vector2(-1, 1), Vector2(-1, 0), Vector2(-1, -1), Vector2(0, -1)]:
+	for share: Vector2 in [Vector2(0.0, -0.3) - (Vector2(0, 0.25) if load("res://view2d/camera2d.gd").rise() != Vector2.ZERO else Vector2.ZERO), Vector2(0.25, 0.1), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1), Vector2(-1, 1), Vector2(-1, 0), Vector2(-1, -1), Vector2(0, -1)]:
 		_move((room / 2 * (Vector2.ONE + share)).clamp(Vector2.ONE, room - Vector2.ONE))
 		for i in 6:
 			await t.process_frame

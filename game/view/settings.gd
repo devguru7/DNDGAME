@@ -42,9 +42,12 @@ const MASTERS := ["release", "director", "tools", "fall_back"]
 const HEROS := ["withdraw", "elude", "ring"]
 const FLAT := {"eyes": "Один раз иначе: кубиком или руками"} # what the key of one of those does there instead
 const ONLY_3D := ["eyes", "shoulder", "swap"] # the flat picture has no camera behind the hero: there they do nothing
+const BASE := Vector2(1366, 768) # the window of the project
+const LEAST_ROOM := Vector2(1050, 590) # what the pages are made to fit into
 const SPARE := [KEY_U, KEY_Y, KEY_J, KEY_L, KEY_P, KEY_K, KEY_7, KEY_8, KEY_9, KEY_0, KEY_F6, KEY_F7, KEY_F8, KEY_F9, KEY_F10]
-const FIXED := [KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_F3]
+const FIXED := [KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_F1, KEY_F3]
 
+static var flat := false # this launch shows the world as a flat picture: main.gd says so
 static var values: Dictionary = DEFAULTS.duplicate()
 static var profile := {"name": "", "cls": 0, "looks": {}, "kin": "human", "lines": {}, "guise": {}, "bio": ""}
 static var pages: Dictionary = {} # class -> {"keys": [ids], "picks": {id: way}} of the grimoire
@@ -231,13 +234,29 @@ static func store() -> void:
 	file.save(path)
 
 
+## How much larger the interface is drawn than the engine would by the window alone. At the usual size of the text a pixel of its pictures is
+## a whole number of pixels of the screen, or the frames would be uneven; and a window always has the room the pages need.
+static func scale_for(size: Vector2) -> float:
+	var own := minf(size.x / BASE.x, size.y / BASE.y)
+	if size.x < LEAST_ROOM.x or size.y < LEAST_ROOM.y: # too small for anything but shrinking all of it
+		return float(values["text"])
+	var whole := maxf(1.0, roundf(own * 2.0) / 2.0) # a pixel of a picture is two of the interface
+	return minf(whole * float(values["text"]), minf(size.x / LEAST_ROOM.x, size.y / LEAST_ROOM.y)) / own
+
+
+static func fit(window: Window) -> void:
+	var now := scale_for(window.size)
+	if not is_equal_approx(window.content_scale_factor, now):
+		window.content_scale_factor = now
+
+
 ## Everything that is not read frame by frame.
 static func apply(tree: SceneTree) -> void:
 	var volume: float = values["volume"]
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume, 0.0001)))
 	AudioServer.set_bus_mute(0, volume <= 0.0)
 	var window := tree.root
-	window.content_scale_factor = values["text"]
+	fit(window)
 	hear()
 	var quality: int = values["quality"]
 	window.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][quality]

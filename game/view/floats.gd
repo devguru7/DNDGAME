@@ -41,12 +41,16 @@ func say(id: int, text: String, color: Color, at := Vector3.ZERO, size := 72) ->
 	var label := _letters(text, color, size)
 	var pile: Dictionary = _piles.get_or_add(whose, {"at": at, "lift": 0.0, "words": []})
 	var word := {"label": label, "up": 0.0, "tall": size * TALL, "left": LIFE,
-		"wide": ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + OUTLINE}
+		"wide": _width(text, size)}
 	if not pile["words"].is_empty():
 		var last: Dictionary = pile["words"].back()
 		word["up"] = maxf(0.0, last["up"] + (last["tall"] + word["tall"]) / 2 + GAP)
 	pile["words"].append(word)
 	_place(whose)
+
+
+func _width(text: String, size: int) -> float:
+	return ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + OUTLINE
 
 
 func _letters(text: String, color: Color, size: int) -> Node:

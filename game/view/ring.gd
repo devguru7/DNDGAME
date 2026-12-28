@@ -22,7 +22,7 @@ const TEXT := Color(0.92, 0.94, 0.96)
 const KEYS := Color(1.0, 0.82, 0.3)
 
 var view: Node
-var rows: Array = [] # {"name", "key", "about", "run": Callable, "right": of the class}
+var rows: Array = [] # {"name", "key", "about", "run": Callable, "right": of the class, "what": an id of the abilities or the book, a word of its own for the rest; and "n", "alt" of an ability}
 var picked := -1
 var _way := Vector2.ZERO
 
@@ -99,29 +99,29 @@ func choose() -> void:
 func entries() -> Array:
 	var state: Dictionary = view._my_state()
 	var out: Array = []
-	var own := func(name: String, key: String, about: String, run: Callable) -> void: out.append({"name": name, "key": key, "about": about, "run": run, "right": true})
-	var common := func(name: String, action: String, about: String, run: Callable) -> void: out.append({"name": name, "key": Settings.key_name(action), "about": about, "run": run, "right": false})
+	var own := func(name: String, key: String, about: String, run: Callable, what: String, n := 0, alt := false) -> void: out.append({"name": name, "key": key, "about": about, "run": run, "right": true, "what": what, "n": n, "alt": alt})
+	var common := func(name: String, action: String, about: String, run: Callable) -> void: out.append({"name": name, "key": Settings.key_name(action), "about": about, "run": run, "right": false, "what": action, "n": 0, "alt": false})
 	var controls: RefCounted = view._controls
 	var kind: String = state["kind"]
 	if view._living.reads():
 		for n in range(1, 5):
-			own.call("Закладка %d" % n, Settings.key_name("skill%d" % n), "Открыть книгу на этом листе", controls.ability.bind(n, false))
+			own.call("Закладка %d" % n, Settings.key_name("skill%d" % n), "Открыть книгу на этом листе", controls.ability.bind(n, false), "leaf", n)
 	else:
 		for n in range(1, 5):
 			for alt: bool in [false, true]:
 				var id := Abilities.by_key(kind, n, alt)
 				var key: String = ("Shift+" if alt else "") + Settings.key_name("skill%d" % n)
 				if alt and Abilities.by_key(kind, n) in view.at_hand.SHOVES:
-					own.call("Сбить с ног", key, "Врага вплотную, раз за действие", controls.ability.bind(n, true))
+					own.call("Сбить с ног", key, "Врага вплотную, раз за действие", controls.ability.bind(n, true), Abilities.by_key(kind, n), n, true)
 				elif id != "" and (state["form"] == "" or id == "wild_shape" or view._placed_ability(kind, n, alt)):
-					own.call(Abilities.ALL[id]["name"], key, Abilities.about(id), controls.ability.bind(n, alt))
+					own.call(Abilities.ALL[id]["name"], key, Abilities.about(id), controls.ability.bind(n, alt), id, n, alt)
 	if kind == "fighter":
-		own.call("Взять щит" if state["grip"] == "two" else "Меч двумя руками", Settings.key_name("grip"), "Стоит действия; со щитом нет свободной руки", controls.grip)
+		own.call("Взять щит" if state["grip"] == "two" else "Меч двумя руками", Settings.key_name("grip"), "Стоит действия; со щитом нет свободной руки", controls.grip, "grip")
 	if not view._living.reads() and state["form"] == "" and view._tome.reads(state):
 		var laid: Array = view._tome.keys(state)
 		for i in laid.size():
 			if laid[i] != "":
-				own.call(Grimoire.ALL[laid[i]]["name"], Settings.key_name("book%d" % (i + 1)), "Заклинание книги", controls.from_book.bind(GrimoireView.FIRST + i, false))
+				own.call(Grimoire.ALL[laid[i]]["name"], Settings.key_name("book%d" % (i + 1)), "Заклинание книги", controls.from_book.bind(GrimoireView.FIRST + i, false), laid[i])
 	common.call("Рывок", "dash", "На бегу: держите ещё и направление. Стоит действия", controls.dash)
 	common.call("Отход", "withdraw", "Уйти без удара вслед. Стоит действия", controls.withdraw)
 	common.call("Уклонение", "elude", "По вам бьют с помехой, пока не бьёте сами. Стоит действия", controls.elude)

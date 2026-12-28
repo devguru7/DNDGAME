@@ -168,7 +168,7 @@ func _way_now() -> String:
 
 ## V turns the next blow the other way: the mark by the word is golden, and the blow after it is as ever.
 func _by_key() -> void:
-	t.check(_way_now() == "dice" and not _view._hud.ways_bar.cells[0][2] and _view._hud.ways_bar.visible, "the mark says dice")
+	t.check(_way_now() == "dice" and not _view._hud.ways_bar.cells[0][2] and (_view._hud.ways_bar.visible or _view._hud.screen.side.is_visible_in_tree() and _view._hud.screen.side.cells == _view._hud.ways_bar.cells), "the mark says dice")
 	_keys([KEY_V], true)
 	_keys([KEY_V], false)
 	t.check(await _until(func() -> bool: return _view._hud.ways_bar.cells[0] == ["attack", "hands", true] and not _client.snap["next"].is_empty(), 60), "V: the next one by hand")

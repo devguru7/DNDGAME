@@ -17,6 +17,7 @@ const UNDER := 132.0 # the ribbon hangs below the words of the mission
 const PAD := 14.0
 const TAB := 34.0
 const CARD := 74.0
+const Frames := preload("res://view/frames.gd")
 const COVER := Color("5b3a1e")
 const PAPER := Color("e7dcc0")
 const FRESH := Color("f6eed9")
@@ -48,7 +49,7 @@ func follow() -> void:
 		position = Vector2((window.x - size.x) / 2, UNDER).round()
 	else:
 		size = Vector2(minf(LARGE.x, window.x * WIDE), minf(LARGE.y, window.y * 0.7))
-		position = Vector2(window.x - size.x - 16, (window.y - size.y) / 2 - 30).round()
+		position = Vector2(window.x - size.x - 16, minf((window.y - size.y) / 2 - 30, book.view._hud.screen.low() - size.y - 6)).round()
 	queue_redraw()
 
 
@@ -102,7 +103,11 @@ func _draw() -> void:
 	if book.stage == "aim":
 		_ribbon()
 		return
-	_box(Rect2(Vector2.ZERO, size), COVER, INK, 3.0)
+	var bound := Frames.box("panel")
+	if bound != null:
+		draw_style_box(bound, Rect2(Vector2.ZERO, size))
+	else:
+		_box(Rect2(Vector2.ZERO, size), COVER, INK, 3.0)
 	for i: int in book.leaves().size():
 		var place := tab(i)
 		var here: bool = i == book.leaf
@@ -143,6 +148,9 @@ func _card(id: String, place: Rect2) -> void:
 	if not ready: # a lock
 		draw_rect(Rect2(sign_.get_center() + Vector2(-9, -2), Vector2(18, 14)), PALE)
 		draw_arc(sign_.get_center() + Vector2(0, -2), 6.0, PI, TAU, 12, PALE, 3.0)
+	elif Frames.big("interface/spells/" + id) != null:
+		var sheet := Frames.big("interface/spells/" + id)
+		draw_texture_rect(sheet, Rect2(sign_.get_center() - sheet.get_size() / 2.0, sheet.get_size()), false, Color.WHITE if able else Color(0.6, 0.6, 0.6))
 	else:
 		var letter: String = str(Table.entry(id)["name"]).left(1)
 		_write(sign_.position + Vector2(0, 35), letter, 28, INK if able else PALE, 48, HORIZONTAL_ALIGNMENT_CENTER)

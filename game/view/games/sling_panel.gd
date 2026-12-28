@@ -30,7 +30,7 @@ func follow() -> void:
 	if game["aims"] and ctx.has("over"):
 		var at: Vector2 = ctx["over"].call()
 		if at.is_finite():
-			var window := get_viewport_rect().size
+			var window := Vector2(get_viewport_rect().size.x, ctx.get("floor", get_viewport_rect().size.y))
 			position = (at - Vector2(size.x / 2, size.y + OVER - 60.0)).clamp(Vector2(4, 4), (window - size - Vector2(4, 4)).max(Vector2(4, 4))).round()
 	if not ended and now() >= game["ms"]:
 		finish("") # it was never let go

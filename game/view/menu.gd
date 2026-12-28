@@ -9,6 +9,30 @@ const Settings := preload("res://view/settings.gd")
 const Guise := preload("res://core/guise.gd")
 const Creator := preload("res://view/creator.gd")
 const SettingsPanel := preload("res://view/settings_panel.gd")
+const Windows := preload("res://view/windows.gd")
+const Cursor := preload("res://view2d/cursor2d.gd")
+
+const HERO := 350 # the fields of the hero, pixels
+const TABLE := 300 # and of the table
+
+
+## The lighthouse behind the menu: every pixel of it a whole number of pixels of the screen.
+class Lighthouse:
+	extends Control
+
+	func _init() -> void:
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+
+	func _draw() -> void:
+		var sheet := Windows.Frames.Art.picture("interface/menu_back")
+		draw_rect(Rect2(Vector2.ZERO, size), Color("14121c"))
+		if sheet == null:
+			return
+		var scale_now := get_viewport().get_screen_transform().get_scale().x
+		var times := ceilf(maxf(size.x / sheet.get_width(), size.y / sheet.get_height()) * scale_now) / scale_now
+		var whole := sheet.get_size() * times
+		draw_texture_rect(sheet, Rect2((size - whole) / 2.0, whole), false)
 
 static var last := {"name": "", "invite": "", "address": "127.0.0.1", "port": C.PORT, "code": "", "cls": 0, "looks": {}, "kin": "human", "lines": {}, "guise": {}, "bio": ""}
 
@@ -23,34 +47,57 @@ func setup(main: Node, error: String) -> void:
 	if not _known: # the first menu of this launch
 		_known = true
 		last.merge(Settings.profile.duplicate(true), true)
-	var back := ColorRect.new()
-	back.color = Color(0.06, 0.11, 0.15)
-	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(back)
+	var pictures := Windows.Frames.on()
+	if pictures:
+		add_child(Lighthouse.new())
+	else:
+		var back := ColorRect.new()
+		back.color = Color(0.06, 0.11, 0.15)
+		back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		add_child(back)
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
-	var box := VBoxContainer.new()
+	var frame := PanelContainer.new()
+	if not Windows.dress(frame):
+		frame.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	center.add_child(frame)
+	if pictures:
+		center.resized.connect(_aside.bind(center, frame))
+		frame.resized.connect(_aside.bind(center, frame))
+	var whole := VBoxContainer.new()
+	whole.add_theme_constant_override("separation", 6)
+	frame.add_child(whole)
+	var head := HBoxContainer.new()
+	head.alignment = BoxContainer.ALIGNMENT_CENTER
+	head.add_theme_constant_override("separation", 14)
+	whole.add_child(head)
+	_text(head, "Третий звон", 36).autowrap_mode = TextServer.AUTOWRAP_OFF
+	_text(head, "Первое испытание · сборка " + C.VERSION, 13).autowrap_mode = TextServer.AUTOWRAP_OFF
+	_error = _text(whole, error, 16)
+	_error.add_theme_color_override("font_color", Color(1.0, 0.55, 0.4))
+	_error.visible = error != ""
+	var halves := HBoxContainer.new()
+	halves.add_theme_constant_override("separation", 12)
+	whole.add_child(halves)
+	var hero := _half(halves, "panel_paper", "Герой")
+	var table := _half(halves, "panel_dark", "Игровой стол")
 	var sides := HBoxContainer.new()
-	sides.add_theme_constant_override("separation", 28)
-	center.add_child(sides)
-	box.custom_minimum_size = Vector2(520, 0)
+	sides.add_theme_constant_override("separation", 14)
+	hero.add_child(sides)
+	var box := VBoxContainer.new()
+	box.custom_minimum_size = Vector2(HERO, 0)
 	box.add_theme_constant_override("separation", 8)
 	sides.add_child(box)
-	_text(box, "Третий звон", 40)
-	_text(box, "Первое испытание · сборка " + C.VERSION, 14)
-	_error = _text(box, error, 16)
-	_error.add_theme_color_override("font_color", Color(1.0, 0.55, 0.4))
-	_button(box, "Создать по Wi-Fi (я мастер)", func() -> void: _main.host.call_deferred(C.PORT))
-	box.add_child(HSeparator.new())
-	_text(box, "Подключиться к игре", 18)
 	var hero_name := _field(box, "Ваше имя (до %d букв)" % C.NAME_LIMIT, str(last["name"]))
 	hero_name.max_length = C.NAME_LIMIT
 	var classes := OptionButton.new()
 	for kind: String in C.HEROES:
-		classes.add_item("%s — %s" % [C.HEROES[kind]["name"], C.CLASS_HINTS[kind]])
+		classes.add_item(C.HEROES[kind]["name"])
+		classes.set_item_tooltip(-1, C.CLASS_HINTS[kind])
 	classes.selected = clampi(int(last["cls"]), 0, C.HEROES.size() - 1)
 	box.add_child(classes)
+	var calling := _small(box, HERO)
 	var blood := HBoxContainer.new()
 	box.add_child(blood)
 	var kins := OptionButton.new()
@@ -58,13 +105,14 @@ func setup(main: Node, error: String) -> void:
 	for kin: String in Kin.ALL:
 		kins.add_item(Kin.ALL[kin]["name"])
 	kins.selected = maxi(0, Kin.ALL.keys().find(last["kin"]))
+	kins.fit_to_longest_item = false
 	blood.add_child(kins)
 	var lines := OptionButton.new()
 	lines.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lines.fit_to_longest_item = false
 	blood.add_child(lines)
-	var traits := _text(box, "", 13)
-	traits.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	traits.custom_minimum_size = Vector2(520, 76) # the longest text: the buttons below do not jump
+	var traits := _small(box, HERO)
+	traits.custom_minimum_size.y = 118 # the longest text: the window does not jump
 	var origin := func() -> String:
 		var kin: String = Kin.ALL.keys()[kins.selected]
 		return Kin.join(kin, Kin.ALL[kin]["lines"].keys()[maxi(0, lines.selected)])
@@ -73,11 +121,11 @@ func setup(main: Node, error: String) -> void:
 		return Guise.write(Guise.fit(last["guise"], pair[0], pair[1]))
 	var wardrobe := Wardrobe.new()
 	wardrobe.alignment = BoxContainer.ALIGNMENT_CENTER
-	wardrobe.setup(Vector2i(330, 430))
-	wardrobe.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	wardrobe.setup(Vector2i(204, 236), Wardrobe.Doll.ALONE if Settings.flat and pictures else Wardrobe.Doll.NONE)
 	sides.add_child(wardrobe)
 	var dress := func(index: int) -> void:
 		var kind: String = C.HEROES.keys()[index]
+		calling.text = C.CLASS_HINTS[kind]
 		wardrobe.wear(kind, str(last["looks"].get(kind, "")), origin.call(), guise.call())
 	var branch := func(_index: int) -> void:
 		var pair := Kin.split(origin.call())
@@ -117,22 +165,22 @@ func setup(main: Node, error: String) -> void:
 	var edit := Button.new()
 	edit.text = "Лицо, волосы, цвета, история"
 	edit.focus_mode = Control.FOCUS_ALL
-	wardrobe.add_child(edit)
+	hero.add_child(edit)
 	edit.pressed.connect(func() -> void:
 		var pair := Kin.split(origin.call())
 		creator.open({"cls": C.HEROES.keys()[classes.selected], "look": wardrobe.look, "kin": pair[0], "line": pair[1],
 			"guise": last["guise"], "name": hero_name.text, "bio": last["bio"]}))
-	var invite := _field(box, "Вставьте приглашение (начинается с TB1:)", str(last["invite"]))
-	_text(box, "или введите вручную (только локальная сеть):", 13)
+	var invite := _field(table, "Приглашение: строка TB1:…", str(last["invite"]))
+	_small(table, TABLE).text = "Или адрес и код, только в одной сети"
 	var row := HBoxContainer.new()
-	box.add_child(row)
+	table.add_child(row)
 	var address := _field(row, "Адрес", str(last["address"]))
 	address.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var port := _field(row, "Порт", str(last["port"]))
 	port.custom_minimum_size = Vector2(80, 0)
 	var code := _field(row, "Код", str(last["code"]))
 	code.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_button(box, "Подключиться", func() -> void:
+	_connect(table, func() -> void:
 		last = {"name": hero_name.text.strip_edges(), "invite": invite.text.strip_edges(), "address": address.text.strip_edges(),
 			"port": port.text.to_int(), "code": code.text.strip_edges(), "cls": classes.selected, "looks": last["looks"], "kin": last["kin"], "lines": last["lines"],
 			"guise": last["guise"], "bio": last["bio"]}
@@ -142,6 +190,7 @@ func setup(main: Node, error: String) -> void:
 			target = Invite.decode(last["invite"])
 			if target.is_empty():
 				_error.text = "Приглашение повреждено: скопируйте строку целиком"
+				_error.visible = true
 				return
 		target["cls"] = C.HEROES.keys()[classes.selected]
 		target["look"] = wardrobe.look
@@ -150,8 +199,9 @@ func setup(main: Node, error: String) -> void:
 		target["bio"] = last["bio"]
 		target["name"] = last["name"]
 		_main.join.call_deferred(target))
-	box.add_child(HSeparator.new())
-	_button(box, "Тренировка в одиночку: удары, груз и формулы", func() -> void:
+	table.add_child(HSeparator.new())
+	_button(table, "Создать по Wi-Fi (я мастер)", func() -> void: _main.host.call_deferred(C.PORT))
+	_button(table, "Тренировка в одиночку", func() -> void:
 		last["name"] = hero_name.text.strip_edges()
 		last["cls"] = classes.selected
 		_remember()
@@ -161,9 +211,49 @@ func setup(main: Node, error: String) -> void:
 	settings.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 	settings.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	settings.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_button(box, "Настройки и клавиши", settings.open)
-	_button(box, "Выход", func() -> void: get_tree().quit())
-	_text(box, "Includes material from the SRD 5.2.1 by Wizards of the Coast LLC, CC BY 4.0.\nПолный текст — THIRD_PARTY_NOTICES.txt", 11)
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 14)
+	whole.add_child(foot)
+	_button(foot, "Настройки и клавиши", settings.open)
+	var law := _text(foot, "Includes material from the SRD 5.2.1 by Wizards of the Coast LLC, CC BY 4.0.\nПолный текст — THIRD_PARTY_NOTICES.txt", 11)
+	law.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_button(foot, "Выход", func() -> void: get_tree().quit())
+	Cursor.put("cursor")
+
+
+## The lighthouse stands to the right of the window.
+func _aside(center: Control, frame: Control) -> void:
+	center.offset_right = -maxf(0.0, center.get_viewport_rect().size.x - frame.size.x - 108.0)
+
+
+## One half of the window under its own name.
+func _half(parent: Control, picture: String, title: String) -> VBoxContainer:
+	var half := PanelContainer.new()
+	if not Windows.dress(half, picture, 20):
+		half.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	parent.add_child(half)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 8)
+	half.add_child(column)
+	_text(column, title, 20).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	return column
+
+
+func _small(parent: Control, wide: int) -> Label:
+	var label := _text(parent, "", 13)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	label.custom_minimum_size = Vector2(wide, 0)
+	return label
+
+
+## The way to the others' game: the greatest button here, under a seal.
+func _connect(parent: Control, callback: Callable) -> void:
+	var button := _button(parent, "Подключиться", callback)
+	Windows.main(button)
+	if Windows.Frames.on():
+		var seal := Windows.mark("interface/seal")
+		button.add_child(seal)
+		seal.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
 
 
 func _remember() -> void: # never the code
@@ -189,8 +279,9 @@ func _field(parent: Control, hint: String, value: String) -> LineEdit:
 	return edit
 
 
-func _button(parent: Control, text: String, callback: Callable) -> void:
+func _button(parent: Control, text: String, callback: Callable) -> Button:
 	var button := Button.new()
 	button.text = text
 	button.pressed.connect(callback)
 	parent.add_child(button)
+	return button

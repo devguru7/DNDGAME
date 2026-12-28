@@ -97,7 +97,7 @@ func _heads(tree: SceneTree) -> void:
 		masks += 1
 		var of := "heroes/" + name.trim_suffix("_skin")
 		tree.check(Art.picture(of) != null and Art.picture(of).get_size() == Art.picture(of + "_skin").get_size(), "%s lies on its picture" % name)
-		var mask := Art._image(Art.picture(of + "_skin"))
+		var mask := Art.pixels(Art.picture(of + "_skin"))
 		var orc := Art.skin(of, "orc").get_image()
 		var right := true
 		for x in mask.get_width():

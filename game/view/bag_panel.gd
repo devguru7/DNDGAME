@@ -5,6 +5,7 @@ extends PanelContainer
 
 signal order(what: String, thing: Dictionary, more: Dictionary)
 
+const Windows := preload("res://view/windows.gd")
 const C := preload("res://core/config.gd")
 const Scrolls := preload("res://sim/scrolls.gd")
 const Items := preload("res://core/items.gd")
@@ -33,12 +34,14 @@ var _made := "" # what the buttons were built for
 
 
 func _init() -> void:
+	z_index = 1 # over the words in the corners
 	custom_minimum_size = Vector2(WIDE, 0)
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.07, 0.10, 0.13, 0.94)
-	style.set_corner_radius_all(6)
-	style.set_content_margin_all(14)
-	add_theme_stylebox_override("panel", style)
+	if not Windows.dress(self, "panel", 22):
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(0.07, 0.10, 0.13, 0.94)
+		style.set_corner_radius_all(6)
+		style.set_content_margin_all(14)
+		add_theme_stylebox_override("panel", style)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 	add_child(box)
@@ -147,6 +150,9 @@ func _entry(thing: Dictionary, text: String) -> Button:
 	button.tooltip_text = text
 	button.add_theme_font_size_override("font_size", 14)
 	button.pressed.connect(func() -> void: _choose(thing["id"]))
+	if Windows.Frames.on():
+		Windows.row(button, button.button_pressed)
+		button.icon = Windows.Frames.big(Windows.thing(thing["kind"]))
 	return button
 
 

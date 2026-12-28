@@ -12,6 +12,9 @@ const WORD := 400 # ms the word of command stands before the game
 const AFTER := 260 # ms the panel stays after it, with the word how it went
 const MOST := 64 # records the server reads
 const PAD := 12.0
+const Frames := preload("res://view/frames.gd")
+const FRAMES := {"ring": "ring", "assign": "arrange", "balance": "balance", "sling": "hold"} # an engine -> its picture in ui/
+const EDGE := 8 # how far the frame goes around the panel, so that what is in it has its old room
 const DARK := Color(0.05, 0.06, 0.1, 0.82)
 const RIM := Color(0.75, 0.66, 0.42)
 const LIGHT := Color(1.0, 0.95, 0.8)
@@ -38,7 +41,7 @@ func open(challenge: Dictionary, more: Dictionary) -> void:
 	ctx = more
 	_opened = _msec() + word()
 	size = box() + Vector2(PAD, PAD) * 2 + Vector2(0, 40)
-	var window := get_viewport_rect().size
+	var window := Vector2(get_viewport_rect().size.x, more.get("floor", get_viewport_rect().size.y)) # the plates of the hero stay free
 	position = (Vector2(more.get("at", window / 2)) - size / 2).clamp(Vector2(4, 4), (window - size - Vector2(4, 4)).max(Vector2(4, 4))).round()
 	queue_redraw()
 
@@ -115,14 +118,21 @@ func _draw() -> void:
 		return
 	var shift := Vector2(sin(_msec() * 0.09) * 4.0 * _shake, 0)
 	draw_set_transform(shift.round())
-	draw_rect(Rect2(Vector2.ZERO, size), DARK)
-	draw_rect(Rect2(Vector2.ZERO, size), TINTS.get(over, RIM), false, 2.0)
+	var frame := Frames.box("ui/" + str(FRAMES.get(game["engine"], "")))
+	if frame != null:
+		draw_style_box(frame, Rect2(Vector2.ZERO, size).grow(EDGE))
+		if over != "":
+			draw_rect(Rect2(Vector2.ZERO, size).grow(-1), TINTS[over], false, 2.0)
+	else:
+		draw_rect(Rect2(Vector2.ZERO, size), DARK)
+		draw_rect(Rect2(Vector2.ZERO, size), TINTS.get(over, RIM), false, 2.0)
 	var font := get_theme_default_font()
 	draw_string(font, Vector2(PAD, 18), str(ctx.get("name", "")) if said == "" else said, HORIZONTAL_ALIGNMENT_CENTER, size.x - PAD * 2, 13, RIM)
 	if str(ctx.get("about", "")) != "":
 		var wide := font.get_string_size(ctx["about"], HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + PAD * 2
-		draw_rect(Rect2((size.x - wide) / 2, -26, wide, 22), DARK)
-		draw_string(font, Vector2((size.x - wide) / 2 + PAD, -10), ctx["about"], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, LIGHT)
+		var above := -26.0 if frame == null else -26.0 - EDGE
+		draw_rect(Rect2((size.x - wide) / 2, above, wide, 22), DARK)
+		draw_string(font, Vector2((size.x - wide) / 2 + PAD, above + 16), ctx["about"], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, LIGHT)
 	var place := Rect2(Vector2(PAD, 24), Vector2(size.x - PAD * 2, box().y))
 	if now() < 0:
 		draw_string(font, place.get_center() + Vector2(-place.size.x / 2, 12), str(ctx.get("verb", "")), HORIZONTAL_ALIGNMENT_CENTER, place.size.x, 32, LIGHT)

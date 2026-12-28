@@ -4,6 +4,7 @@ extends SceneTree
 ##     --path game --script res://tests/photo2d.gd -- scenes=yard,blow,kin,sea
 ## Each scene gives <name>.png, the picture itself of 480 by 270 pixels, and <name>-window.png, all of the window.
 
+const Settings := preload("res://view/settings.gd")
 const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
 const Pets := preload("res://sim/pets.gd")
@@ -77,6 +78,80 @@ func _run() -> void:
 	for scene in scenes.split(","):
 		await call("_scene_" + scene)
 	quit(0)
+
+
+## The window as it is, whoever's it is.
+func _page(shot: String) -> void:
+	await _wait(0.5)
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(OS.get_environment("SHOTS").path_join(shot + "-window.png"))
+
+
+## The main menu, the maker of heroes and the settings over them.
+func _scene_menu() -> void:
+	load("res://view/menu.gd").last.merge({"name": "Ася", "cls": 1, "kin": "elf"}, true)
+	main.show_menu("")
+	var menu: Node = main._screen
+	await _page("menu")
+	for node: Node in menu.get_children():
+		if node.has_method("open_page"):
+			node.open({"cls": "ranger", "look": "", "kin": "orc", "line": "", "guise": {}, "name": "Мирон", "bio": "Вырос на маяке. Боится тишины."})
+			await _page("creator")
+			node.open_page("head")
+			await _page("creator_head")
+			node.cancel()
+		elif node.has_method("flatten"):
+			node.open()
+			await _page("settings")
+			node.close()
+
+
+func _tap(code: Key) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.physical_keycode = code
+		event.keycode = code
+		event.pressed = down
+		root.push_input(event, true)
+
+
+## The dice of a blow: tumbling, a common hit with its damage, the best and the worst.
+func _scene_die() -> void:
+	await _yard("fighter")
+	_put(main.client.seat, Vector3(-2, 0, 4.6), Vector3(9, 0, 4.6))
+	_put(FOE, Vector3(-0.55, 0, 4.6), Vector3(-9, 0, 4.6))
+	await _wait(1.0)
+	for row: Array in [["die_roll", 14, true, false, 0.1], ["die", 14, true, false, 0.5], ["die_crit", 20, true, false, 0.5], ["die_fail", 1, false, false, 0.5], ["die_foe", 17, true, true, 0.5]]:
+		view._throws(main.client.seat if not row[3] else FOE, {"face": row[1], "hit": row[2], "target": main.client.seat if row[3] else FOE, "faces": [7, 3] if row[2] else [], "sides": 8})
+		view._float_text(FOE, "-14", Color(1.0, 0.35, 0.3))
+		await _wait(0.1)
+		view._die.passed = row[4]
+		view._die.set_process(false)
+		view._die.queue_redraw()
+		await process_frame
+		await RenderingServer.frame_post_draw
+		await _snap(row[0])
+		view._die.set_process(true)
+		await _wait(1.4)
+
+
+## The windows of a hero in the game: the bag, the chat, the pause, the book on its two pages and as it is read.
+func _scene_windows() -> void:
+	await _yard("wizard", "gnome:forest")
+	for row: Array in [["bag", "bag"], ["chat", "chat"], ["pause", ""], ["spread", "book"]]:
+		_tap(KEY_ESCAPE if row[1] == "" else Settings.key(row[1]))
+		await _page(row[0])
+		_tap(KEY_ESCAPE)
+		await _wait(0.3)
+	view._living.bookmark(1)
+	await _page("book")
+	await _yard("fighter")
+	_put(main.client.seat, Vector3(-2, 0, 4.6), Vector3(9, 0, 4.6))
+	_put(FOE, Vector3(-0.55, 0, 4.6), Vector3(-9, 0, 4.6))
+	await _wait(0.5)
+	await _point(Vector2(1.3, 0))
+	view._controls.strike()
+	await _page("ring")
 
 
 ## All the classes and the foes at once.
@@ -194,3 +269,37 @@ func _scene_sea() -> void:
 	await _point(Vector2(3, 0))
 	await _wait(0.6)
 	await _snap("sea")
+
+
+## The battle screen: who has spent what, with something befallen him and a button under the mouse.
+func _scene_screen() -> void:
+	for kind: String in ["fighter", "wizard"]:
+		await _yard(kind)
+		await _wait(0.6)
+		Settings.put("schooled", true)
+		var sim: Node = server.sim
+		var me: Node = sim.actors[1]
+		me.hp = int(me.max_hp * 0.7)
+		me.temp_hp = 5
+		if me.slots[2] > 0:
+			me.slots[2] -= 1
+		sim.command(1, "skill", {"n": 2 if kind != "wizard" else 3, "alt": false, "target": 1, "aim": me.position + Vector3(3, 0, 0), "yaw": me.yaw})
+		await _wait(1.0)
+		var deeds: Control = view._hud.screen.deeds
+		if deeds.spots.size() > 2:
+			await _over(deeds.position + (deeds.spots[2]["at"] as Rect2).get_center())
+		await _snap("screen_" + kind)
+		if kind == "fighter":
+			view._hud.keys.toggle(view)
+			await _wait(0.2)
+			await _snap("keys")
+
+
+## The mouse goes to this place of the window.
+func _over(at: Vector2) -> void:
+	for i in 10:
+		var event := InputEventMouseMotion.new()
+		event.position = at
+		event.global_position = at
+		root.push_input(event, true)
+		await process_frame

@@ -64,21 +64,41 @@ func run(tree: SceneTree) -> void:
 
 ## How far the mouse opens the world, and that the hero never leaves the window for it.
 func _aside() -> void:
-	t.check(Camera.aside(Vector2.ZERO) == Vector2.ZERO and Camera.aside(Vector2(30, 30)) == Vector2.ZERO, "the mouse beside the hero moves nothing")
+	t.check(Camera.aside(Vector2.ZERO, Vector2(Flat.PICTURE) / 2) == Vector2.ZERO and Camera.aside(Vector2(30, 30), Vector2(Flat.PICTURE) / 2) == Vector2.ZERO, "the mouse beside the hero moves nothing")
 	for size: Vector2i in SIZES:
 		var half := Vector2(size) / 2 / Flat.times(size)
+		if Camera.rise() != Vector2.ZERO:
+			_aside_of_plates(half)
+			continue
 		for i in 72:
 			var way := Vector2.from_angle(TAU * i / 72)
 			var edge := way * minf(half.x / maxf(absf(way.x), 0.001), half.y / maxf(absf(way.y), 0.001))
-			var aside := Camera.aside(edge)
+			var aside := Camera.aside(edge, half)
 			var hero := half - aside.abs() # to the edge he is pushed to
 			t.check(minf(hero.x, hero.y) >= Flat.METRE * 2.5, "%s: with the mouse at the edge, way %d, the hero is still %s pixels inside" % [size, i, hero])
 			t.check(aside.length() > (edge.length() - Flat.METRE * Camera.CALM) * 0.7 and aside.normalized().is_equal_approx(way), "%s: and the world is open further that way" % size)
 			t.check((half + aside.abs()).x < Flat.PICTURE.x and (half + aside.abs()).y < Flat.PICTURE.y, "%s: from the very edge of the map the water still goes on, way %d" % [size, i])
-		var right := half + Camera.aside(half * Vector2.RIGHT)
-		var down := half + Camera.aside(half * Vector2.DOWN)
+		var right := half + Camera.aside(half * Vector2.RIGHT, half)
+		var down := half + Camera.aside(half * Vector2.DOWN, half)
 		t.check(right.x / Flat.METRE > 22.0 and down.y / Flat.METRE > 11.5, "%s: the player can aim %.1f m to the side and %.1f m up or down" % [size, right.x / Flat.METRE, down.y / Flat.METRE])
 	t.groups_done += 1
+
+
+## The same over the plates of the battle: whatever way the mouse goes to the end of what they leave free, the world is open as far as it was.
+func _aside_of_plates(half: Vector2) -> void:
+	var room := Camera.room(half)
+	t.check(absf(room.get_center().y) < 16.0 and room.get_center().x == 0.0 and room.end.y < half.y, "he stands in the middle of what is free: %s" % room)
+	for i in 72:
+		var way := Vector2.from_angle(TAU * i / 72)
+		var edge := way * Camera._to_edge(room, way)
+		var aside := Camera.aside(edge, half)
+		var hero := -room.position - aside # from the corner of the window
+		t.check(minf(hero.x, hero.y) >= 28.0 and hero.x <= half.x * 2 - 28.0 and hero.y <= half.y * 2 - 48.0, "with the mouse at the edge, way %d, the hero is still seen at %s" % [i, hero])
+		t.check(aside.normalized().is_equal_approx(way) and Camera.aside(edge * 3.0, half).is_equal_approx(aside), "and the world is open further that way, and no further beyond the edge")
+		t.check(Camera.aside(edge * 0.8, half).length() < aside.length(), "the nearer the edge, the further: way %d" % i)
+	var reach := func(way: Vector2) -> float: return (Camera.aside(way * Camera._to_edge(room, way), half).length() + Camera._to_edge(room, way)) / Flat.METRE
+	t.check(reach.call(Vector2.RIGHT) > 22.0 and reach.call(Vector2.LEFT) > 22.0 and reach.call(Vector2.UP) > 11.5 and reach.call(Vector2.DOWN) > 10.0,
+		"the player can aim %.1f m to the side, %.1f m up and %.1f m down" % [reach.call(Vector2.RIGHT), reach.call(Vector2.UP), reach.call(Vector2.DOWN)])
 
 
 func _enter(cls: String) -> void:
@@ -192,12 +212,12 @@ func _looks(size: Vector2i) -> void:
 		await _rest()
 		var hero: Vector3 = _view.figures[_client.seat].position
 		var centre: Vector2 = _probe.frames[-1][0]
-		t.check(centre == Vector2(Flat.PICTURE / 2), "%s: he is in the middle: %s" % [name, centre])
+		t.check(centre == Vector2(Flat.PICTURE / 2) - Camera.rise(), "%s: he is in the middle, as much above it as the plates ask: %s" % [name, centre])
 		_probe.frames.clear()
 		_point(share)
 		await _seconds(1.3)
-		_is_steady(name, share, false)
-		var goal := Camera.aside(Vector2(size) / 2 * share.clamp(-Vector2.ONE, Vector2.ONE) / Flat.times(size))
+		var goal := Camera.aside(Vector2(size) / 2 * share.clamp(-Vector2.ONE, Vector2.ONE) / Flat.times(size) + Camera.rise(), Vector2(size) / 2 / Flat.times(size))
+		_is_steady(name, goal, false)
 		var moved: Vector2 = centre - _probe.frames[-1][0]
 		t.check(moved.distance_to(goal) < 1.5, "%s: the camera is aside by %s pixels, it had to be %s" % [name, moved, goal])
 		var last: Vector2 = _probe.frames[-1][1]
@@ -287,7 +307,7 @@ func _fate() -> void:
 	var places := {}
 	for frame: Array in _probe.frames:
 		places[frame[1]] = true
-	t.check(places.size() == 2 and _probe.frames.all(func(frame: Array) -> bool: return frame[0] == Vector2(Flat.PICTURE / 2)), "carried to the gallery, he is in the middle at once: %d places" % places.size())
+	t.check(places.size() == 2 and _probe.frames.all(func(frame: Array) -> bool: return frame[0] == Vector2(Flat.PICTURE / 2) - Camera.rise()), "carried to the gallery, he is in the middle at once: %d places" % places.size())
 	await _stand(YARD)
 	var hero: Node = _server.sim.actors[id]
 	hero.hp = 0
@@ -339,7 +359,7 @@ func _master() -> void:
 	_point(Vector2.ZERO)
 	await _rest()
 	var body: Vector3 = _view.figures[foe].position
-	t.check(_view._has_mouse() and middle.call().distance_to(Vector2(body.x, body.z)) < 0.1, "and the picture is with it: %s and %s" % [middle.call(), body])
+	t.check(_view._has_mouse() and middle.call().distance_to(Vector2(body.x, body.z) + Camera.rise() / Flat.METRE) < 0.1, "and the picture is with it: %s and %s" % [middle.call(), body])
 	_view._controls.release()
 	t.check(await _until(func() -> bool: return _view._body_id == 0), "out of the body")
 	await _frames(2)

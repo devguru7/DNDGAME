@@ -1,6 +1,16 @@
 extends Control
-## The d20 that is thrown now, large and in pixels: it tumbles, shows its face and is gone in 0.6 s. The game does not wait for it: the
-## server has decided long ago, the panel only says so. Drawn by the code, there is no picture of it.
+## The d20 that is thrown now, large and in pixels: it tumbles, shows its face and is gone. The game does not wait for it: the server has
+## decided long ago, the panel only says so; 0.6 s and all of it is gone, as docs/2d/HYBRID.md asks. After a hit the dice of the damage fall
+## beside it. With the pictures of assets/sprites/dice they are the dice; without them the d20 is drawn by the code and there are no others.
+
+const Frames := preload("res://view/frames.gd")
+const Digits := preload("res://view/digits.gd")
+const PX := 2.0 # pixels of the window in one of a picture
+const ROLL := 0.22 # seconds a die of the pictures tumbles, however long its strip is
+const AFTER := 0.06 # the dice of the damage stop so much later
+const APART := 62.0 # pixels between the dice of the damage
+const MOST := 6 # of them are shown
+const FRONT := Vector2(0, 1) # from the middle of a picture to the middle of its front face
 
 const TUMBLES := 0.3 # seconds before the face is seen
 const LASTS := 0.6 # and in all
@@ -17,6 +27,8 @@ var face := 0 # what it came to, 0 for none
 var good := false
 var theirs := false # thrown against the hero, not by him
 var passed := INF
+var harm: Array = [] # what the dice of the damage came to
+var sides := 0 # and how many sides they have
 var _texture: ImageTexture
 var _drawn := Color.BLACK
 
@@ -29,10 +41,12 @@ func _init() -> void:
 
 
 ## at: its middle on the screen. A new throw takes the place of the one before it.
-func throw(value: int, hit: bool, at: Vector2, against := false) -> void:
+func throw(value: int, hit: bool, at: Vector2, against := false, damage: Array = [], of_sides := 0) -> void:
 	face = value
 	good = hit
 	theirs = against
+	harm = damage.slice(0, MOST) if hit and strip("d%d_roll" % of_sides) != {} else []
+	sides = of_sides
 	passed = 0.0
 	visible = true
 	position = (at - size / 2).round()
@@ -47,9 +61,17 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+static func strip(name: String) -> Dictionary:
+	return Frames.Art.strip("dice/" + name)
+
+
+func tumbles() -> float:
+	return TUMBLES if strip("d20_roll").is_empty() else ROLL
+
+
 ## The number that is up now: any while it tumbles.
 func shown() -> int:
-	return face if passed >= TUMBLES else 1 + (hash([face, int(passed / 0.045)]) & 0xffff) % 20
+	return face if passed >= tumbles() else 1 + (hash([face, int(passed / 0.045)]) & 0xffff) % 20
 
 
 func tint() -> Color:
@@ -59,6 +81,9 @@ func tint() -> Color:
 
 
 func _draw() -> void:
+	if not strip("d20_roll").is_empty():
+		_pictures()
+		return
 	if tint() != _drawn:
 		_drawn = tint()
 		_texture = ImageTexture.create_from_image(picture(_drawn))
@@ -68,6 +93,45 @@ func _draw() -> void:
 	var at := (hop / CELL).round() * CELL + Vector2(0, size.y * 0.6)
 	draw_string_outline(font, at, str(shown()), HORIZONTAL_ALIGNMENT_CENTER, size.x, 30, 6, Color.BLACK)
 	draw_string(font, at, str(shown()), HORIZONTAL_ALIGNMENT_CENTER, size.x, 30, Color.WHITE if passed < TUMBLES else Color(0.75, 1.0, 0.7) if good != theirs else Color(1.0, 0.65, 0.6))
+
+
+## The strips: the d20 falls, then its face with the number, which shines on a 20 and cracks on a 1; to the left of it the damage.
+func _pictures() -> void:
+	var whose := "_foe" if theirs else ""
+	var middle := size / 2.0
+	_harm(middle)
+	if passed < ROLL:
+		var roll := strip("d20_roll" + whose)
+		_frame(roll, Frames.Art.frame_at(roll, passed / ROLL * roll["begins"][-1]), middle)
+		return
+	var end := strip("d20_crit" + whose if face == 20 else "d20_fail" + whose) if face in [1, 20] else {}
+	if end.is_empty():
+		_lie("d20_face" + whose, middle)
+	else:
+		_frame(end, Frames.Art.frame_at(end, (passed - ROLL) / (LASTS - ROLL) * end["begins"][-1]), middle)
+	Digits.write(self, str(face), middle + FRONT * PX, PX, Color(0.75, 1.0, 0.7) if good != theirs else Color.WHITE)
+
+
+func _harm(middle: Vector2) -> void:
+	var small := strip("d%d_roll" % sides)
+	for i in harm.size():
+		var at := middle - Vector2(APART * (i + 1), 0)
+		if passed < ROLL + AFTER:
+			_frame(small, (Frames.Art.frame_at(small, passed / (ROLL + AFTER) * small["begins"][-1]) + i) % (small["begins"].size() - 1), at)
+		else:
+			_lie("d%d_face" % sides, at)
+			Digits.write(self, str(int(harm[i])), at + FRONT * PX, PX)
+
+
+func _frame(roll: Dictionary, number: int, at: Vector2) -> void:
+	var one: Vector2 = roll["frame"]
+	draw_texture_rect_region(roll["picture"], Rect2((at - one * PX / 2.0).round(), one * PX), Rect2(Vector2(one.x * number, 0), one))
+
+
+func _lie(name: String, at: Vector2) -> void:
+	var sheet := Frames.Art.picture("dice/" + name)
+	if sheet != null:
+		draw_texture_rect(sheet, Rect2((at - sheet.get_size() * PX / 2.0).round(), sheet.get_size() * PX), false)
 
 
 ## The die as a picture: three shades and a dark rim.

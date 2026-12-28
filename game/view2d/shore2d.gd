@@ -50,7 +50,7 @@ func _init(kinds: Image, walls: Array[Rect2i], corner: Vector2i, pale: Callable,
 
 
 static func _tile(tile: String) -> Image:
-	return Art._image(Art.picture("tiles/" + tile)) if Art.picture("tiles/" + tile) != null else null
+	return Art.pixels(Art.picture("tiles/" + tile)) if Art.picture("tiles/" + tile) != null else null
 
 
 ## Everything that goes along a border: found by looking at every pixel and the one below or beside it.

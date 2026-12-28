@@ -83,7 +83,7 @@ static func _read(name: String) -> Dictionary:
 	for ms: float in note["ms"]:
 		begins.append(begins[-1] + ms / 1000.0)
 	var spots := func(list: Array) -> Array: return list.map(func(spot: Variant) -> Variant: return null if spot == null else Vector2(spot[0], spot[1]))
-	return {"picture": sheet, "frame": Vector2(note["frame"][0], note["frame"][1]), "hit": int(note["hit"]), "hand": spots.call(note.get("hand", [])), "head": spots.call(note.get("head", [])), "begins": begins}
+	return {"picture": sheet, "frame": Vector2(note["frame"][0], note["frame"][1]), "hit": int(note.get("hit", 0)), "hand": spots.call(note.get("hand", [])), "head": spots.call(note.get("head", [])), "begins": begins}
 
 
 ## Which frame of a strip is seen so many seconds after its beginning; the last one stays.
@@ -104,12 +104,12 @@ static func has_people() -> bool:
 ## The part of a picture that is not empty.
 static func used(sheet: Texture2D) -> Rect2i:
 	if not _used.has(sheet):
-		_used[sheet] = _image(sheet).get_used_rect()
+		_used[sheet] = pixels(sheet).get_used_rect()
 	return _used[sheet]
 
 
 ## Its pixels, one's own to change.
-static func _image(sheet: Texture2D) -> Image:
+static func pixels(sheet: Texture2D) -> Image:
 	var image: Image = sheet.get_image().duplicate() # without a window it is the very one of the picture
 	if image.is_compressed():
 		image.decompress()
@@ -124,7 +124,7 @@ static func skin(name: String, kin: String) -> Texture2D:
 		return null
 	var key := [name, kin]
 	if not _skins.has(key):
-		var image := _image(mask)
+		var image := pixels(mask)
 		for x in image.get_width():
 			for y in image.get_height():
 				var tone := MASK.find(Color(image.get_pixel(x, y).to_html(false)))
@@ -148,7 +148,7 @@ static func tiles(name: String) -> Array[Image]:
 	for end: String in ["", "_2", "_3"]:
 		var sheet := picture("tiles/" + name + end)
 		if sheet != null:
-			out.append(_image(sheet))
+			out.append(pixels(sheet))
 	return out
 
 
@@ -163,7 +163,7 @@ static func built(width: int, slices: Array) -> Texture2D:
 	var image := Image.create_empty(width, tall, false, Image.FORMAT_RGBA8)
 	var y := 0
 	for slice: Array in slices:
-		var tile := _image(picture("tiles/" + slice[0]))
+		var tile := pixels(picture("tiles/" + slice[0]))
 		for down in range(0, slice[1], tile.get_height()):
 			for x in range(0, width, tile.get_width()):
 				image.blit_rect(tile, Rect2i(0, 0, tile.get_width(), mini(tile.get_height(), slice[1] - down)), Vector2i(x, y + down))
@@ -177,7 +177,7 @@ static func built(width: int, slices: Array) -> Texture2D:
 static func grip(weapon: Texture2D) -> Vector2:
 	if not _grips.has(weapon):
 		_grips[weapon] = GRIP
-		var image := _image(weapon)
+		var image := pixels(weapon)
 		if used(weapon).size.y > used(weapon).size.x:
 			var y := image.get_height() / 2
 			for x in image.get_width():

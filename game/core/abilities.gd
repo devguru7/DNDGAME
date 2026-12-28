@@ -15,6 +15,21 @@ const C := preload("res://core/config.gd")
 const Clock := preload("res://core/clock.gd")
 const Arms := preload("res://core/arms.gd")
 const Stocks := preload("res://core/stocks.gd")
+const Turns := preload("res://core/turns.gd")
+
+## What of his turn a hero gives for what is no spell of a circle, and for a spell that is not a whole action: for the panel of the screen
+## only, the server has its own say in the files of the classes, and test_deed_bar.gd holds the two together. Whatever is not here takes a
+## whole action when it has a circle, else nothing.
+const TAKES := {"shove": Turns.BLOW, "grapple": Turns.BLOW, "heave": Turns.BLOW, "hatchet": Turns.BLOW, "dagger": Turns.BLOW,
+	"divine_spark": Turns.MAGIC, "lands_aid": Turns.MAGIC, "second_wind": Turns.BONUS, "misty_step": Turns.BONUS, "cunning_action": Turns.BONUS,
+	"hide": Turns.BONUS, "healing_word": Turns.BONUS, "shield_of_faith": Turns.BONUS, "rage": Turns.BONUS, "bardic_inspiration": Turns.BONUS,
+	"bard_healing": Turns.BONUS, "wild_shape": Turns.BONUS, "flurry": Turns.BONUS, "wind_step": Turns.BONUS, "patience": Turns.BONUS,
+	"lay_on_hands": Turns.BONUS, "divine_sense": Turns.BONUS, "vow_faith": Turns.BONUS, "hunters_mark": Turns.BONUS, "hound": Turns.BONUS, "ensnare": "",
+	"dragon_breath": Turns.BONUS, "innate_sorcery": Turns.BONUS, "hex": Turns.BONUS, "pact_way": Turns.BONUS}
+## And out of which stock (core/stocks.gd), when it is not a slot.
+const SPENDS := {"second_wind": "winds", "action_surge": "surges", "rage": "rages", "hatchet": "hatchets", "bardic_inspiration": "verses", "wild_shape": "shapes",
+	"lands_aid": "shapes", "flurry": "poise", "wind_step": "poise", "patience": "poise", "dagger": "daggers", "lay_on_hands": "lay", "divine_spark": "sparks",
+	"sacred_weapon": "sparks", "divine_sense": "sparks", "innate_sorcery": "innates"}
 
 ## What has to be under the crosshair, and whether the place or the bodies are shown while the key
 ## is down and the thing happens when it is let go. The screen draws and the keys send by this.
@@ -257,6 +272,11 @@ static func pressed(kind: String, key: int, alt: bool) -> String:
 ## Whether its place is shown first and it happens when the key is let go.
 static func held(id: String) -> bool:
 	return ALL.has(id) and AIMS[ALL[id]["aim"]]
+
+
+## What of his turn this takes: a word of turns.gd, "" for nothing.
+static func takes(id: String) -> String:
+	return TAKES.get(id, Turns.MAGIC if ALL[id].has("circle") else "")
 
 
 ## What the ability does, with the numbers the server uses.

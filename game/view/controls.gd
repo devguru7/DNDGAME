@@ -55,7 +55,7 @@ const DEEDS := {
 }
 const STEERING := ["forward", "back", "left", "right", "run"]
 ## Keys nobody can change, the same as Settings.FIXED.
-const FIXED := {KEY_ESCAPE: "escape", KEY_F3: "meter", KEY_ENTER: "ready", KEY_KP_ENTER: "ready"}
+const FIXED := {KEY_ESCAPE: "escape", KEY_F1: "list", KEY_F3: "meter", KEY_ENTER: "ready", KEY_KP_ENTER: "ready"}
 
 var view: Node
 var precise := false # the right button: a closer look, a slower mouse and no running
@@ -84,6 +84,9 @@ func take(event: InputEvent) -> void:
 		view.get_viewport().set_input_as_handled()
 		return
 	if view._living.take(event):
+		view.get_viewport().set_input_as_handled()
+		return
+	if view._hud.screen.take(event, view):
 		view.get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey:
@@ -688,7 +691,9 @@ func propose() -> void:
 # --- pages, the camera and the master's keys ----------------------------------------
 
 func escape() -> void:
-	if view._hud.dressing():
+	if view._hud.keys.visible:
+		view._hud.keys.visible = false
+	elif view._hud.dressing():
 		view._dress()
 	elif view._gear.panel.visible:
 		view._gear.close()
@@ -702,6 +707,11 @@ func escape() -> void:
 		var open: bool = not view._hud.menu_open()
 		view._hud.set_menu(open)
 		view._capture(not open and view._controls_body())
+
+
+## Every key there is. Nothing stops for it.
+func list() -> void:
+	view._hud.keys.toggle(view)
 
 
 func meter() -> void:

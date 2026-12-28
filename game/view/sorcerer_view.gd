@@ -4,6 +4,7 @@ extends Node
 ## the small list «Источник магии». It decides nothing; the rules it draws with are the
 ## same functions the server asks (core/sorcery.gd).
 
+const Windows := preload("res://view/windows.gd")
 const C := preload("res://core/config.gd")
 const Clock := preload("res://core/clock.gd")
 const Forms := preload("res://core/forms.gd")
@@ -27,13 +28,14 @@ var _page := "" # "" closed, "font", "crafts"
 
 func setup(game_view: Node, hud: CanvasLayer) -> void:
 	view = game_view
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.10, 0.07, 0.13, 0.9)
-	style.border_color = Color(Surge.CRAFT, 0.7)
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(6)
-	style.set_content_margin_all(12)
-	_box.add_theme_stylebox_override("panel", style)
+	if not Windows.dress(_box, "panel_dark", 22):
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(0.10, 0.07, 0.13, 0.9)
+		style.border_color = Color(Surge.CRAFT, 0.7)
+		style.set_border_width_all(1)
+		style.set_corner_radius_all(6)
+		style.set_content_margin_all(12)
+		_box.add_theme_stylebox_override("panel", style)
 	_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_box.visible = false
 	_text.add_theme_font_size_override("font_size", 16)

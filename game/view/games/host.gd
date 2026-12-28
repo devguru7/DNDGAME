@@ -105,7 +105,7 @@ func _again() -> void:
 	if game.get("aims", false) and view.pointer != null: # pulled back like a sling: the place goes the other way
 		var from: Vector2 = view.pointer.at
 		view.pointer.bent = func(mouse: Vector2) -> Vector2: return from + (from - mouse) * PULL
-	panel.open(game, {"at": _at, "name": card["name"], "verb": card["verb"] if _plays.is_empty() else "ЕЩЁ РАЗ", "hint": HINTS.get(card["engine"], "") + OFF, "words": Hand.WORDS, "late": late(),
+	panel.open(game, {"at": _at, "floor": view._hud.screen.low(), "name": card["name"], "verb": card["verb"] if _plays.is_empty() else "ЕЩЁ РАЗ", "hint": HINTS.get(card["engine"], "") + OFF, "words": Hand.WORDS, "late": late(),
 		"about": "преимущество · попытка %d из 2" % (_plays.size() + 1) if _row[1] > 1 else ""}.merged(_more))
 
 
@@ -197,7 +197,7 @@ func _play() -> void:
 		about = "Дожать: %s · дыхание уйдёт, только если выйдет" % _trial["title"]
 	if _trial["tries"] > 1:
 		about += " · попытка %d из %d" % [_plays.size() + 1, _trial["tries"]]
-	panel.open(Deck.challenge(card["id"], {}, _trial["deal"] + _plays.size(), _trial["ease"]), {"at": get_viewport_rect().size * Vector2(0.5, 0.3), "name": card["name"], "verb": card["verb"],
+	panel.open(Deck.challenge(card["id"], {}, _trial["deal"] + _plays.size(), _trial["ease"]), {"floor": view._hud.screen.low(), "at": get_viewport_rect().size * Vector2(0.5, 0.3), "name": card["name"], "verb": card["verb"],
 		"hint": HINTS.get(card["engine"], "") + (OFF if _trial.has("push") else DIE), "words": Hand.WORDS, "about": about, "late": late()})
 
 

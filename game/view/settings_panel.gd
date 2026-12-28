@@ -1,6 +1,7 @@
 extends PanelContainer
 ## The settings window, the same in the main menu and during a game.
 
+const Windows := preload("res://view/windows.gd")
 const Settings := preload("res://view/settings.gd")
 const WaysPanel := preload("res://view/ways_panel.gd")
 const VoicePanel := preload("res://view/voice_panel.gd")
@@ -20,11 +21,12 @@ var _checks: Dictionary = {}
 
 
 func _init() -> void:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.07, 0.10, 0.13)
-	style.set_corner_radius_all(6)
-	style.set_content_margin_all(12)
-	add_theme_stylebox_override("panel", style)
+	if not Windows.dress(self, "panel", 22):
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(0.07, 0.10, 0.13)
+		style.set_corner_radius_all(6)
+		style.set_content_margin_all(12)
+		add_theme_stylebox_override("panel", style)
 	var column := VBoxContainer.new()
 	add_child(column)
 	var sides := HBoxContainer.new()

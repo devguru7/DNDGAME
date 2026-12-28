@@ -6,6 +6,7 @@ signal proposed(text: String)
 signal ruling(kind: String, data: Dictionary)
 signal preview(point: Vector3)
 
+const Windows := preload("res://view/windows.gd")
 const Judge := preload("res://view/judge_panel.gd")
 const Director := preload("res://view/director_panel.gd")
 const Tools := preload("res://view/gm_tools.gd")
@@ -28,6 +29,9 @@ const WaysBar := preload("res://view/ways_bar.gd")
 const TurnBar := preload("res://view/turn_bar.gd")
 const AnswerBar := preload("res://view/answer_bar.gd")
 const RestBar := preload("res://view/rest_bar.gd")
+const BattleScreen := preload("res://view/battle_screen.gd")
+const KeyList := preload("res://view/key_list.gd")
+const Frames := preload("res://view/frames.gd")
 
 var _root := Control.new()
 var _group := Label.new()
@@ -71,6 +75,8 @@ var ways_bar := WaysBar.new() # dice or hands for each sort of deed; the same
 var turn_bar := TurnBar.new() # the action, the bonus action and the reaction; the same
 var answer_bar := AnswerBar.new() # what R would answer right now; the same
 var rest_bar := RestBar.new() # the short rest that goes on; the same
+var screen := BattleScreen.new() # the plates of a hero in the flat picture; while they are there, his lines and those of the keys are not
+var keys := KeyList.new() # on F1
 var _invite := VBoxContainer.new()
 var _dark := ColorRect.new() # a blinded hero sees no more than this
 var _gm_panel := PanelContainer.new()
@@ -148,8 +154,12 @@ func _arrange() -> void:
 	var middle := Fit.middle(room)
 	var over := room.y - maxf(84.0, _abilities.size.y + 28.0) # above the abilities, however many lines they take
 	_health.position = Vector2(Fit.EDGE, over - _health.size.y)
+	_health.visible = not _master and not screen.visible
+	var plates := screen.visible
+	var left_at := screen.hero.position.y - Fit.GAP if plates else over # the lowest the words at the left may come
+	var right_at := screen.side.position.y - Fit.GAP if plates else over
 
-	var top := over - 26.0
+	var top := left_at - (0.0 if plates else 26.0)
 	if not _covered and _own != "":
 		if _asked_own != [_own, side]: # it changes once a second, not every frame
 			_asked_own = [_own, side]
@@ -164,7 +174,7 @@ func _arrange() -> void:
 	_invite.position = Vector2(Fit.EDGE, Fit.EDGE + group.y + Fit.GAP)
 
 	var right := room.x - Fit.EDGE - side - (300.0 if _master else 0.0) # the right edge belongs to the master's panel
-	var bottom := over - 2.0
+	var bottom := right_at - 2.0
 	for entry: Array in [[_log, _told, 14], [_chat, _chatted, 16]]:
 		var label: Label = entry[0]
 		var said := Vector2.ZERO
@@ -194,7 +204,7 @@ func _arrange() -> void:
 	Fit.put(_toast, Vector2((room.x - told.x) / 2, y if flat else high - told.y), told)
 
 	var low := room.y / 2 + Fit.BELOW
-	var floor_at := (_abilities.position.y if _abilities.visible else over) - Fit.GAP
+	var floor_at := (screen.deeds.position.y if plates else _abilities.position.y if _abilities.visible else over) - Fit.GAP
 	if turn_bar.visible:
 		turn_bar.position = Vector2((room.x - turn_bar.size.x) / 2, floor_at - turn_bar.size.y)
 		floor_at -= turn_bar.size.y + Fit.GAP
@@ -327,6 +337,8 @@ func setup(master: bool) -> void:
 	wrest_bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(breath_bar)
 	breath_bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(screen)
+	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(turn_bar)
 	_root.add_child(ways_bar)
 	_root.add_child(rest_bar)
@@ -442,7 +454,9 @@ func setup(master: bool) -> void:
 	_sheet.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_sheet.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_sheet.visible = false
+	_root.add_child(keys)
 	_root.add_child(_settings)
+	_settings.z_index = 2
 	if flat:
 		_settings.flatten()
 	_settings.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
@@ -458,6 +472,9 @@ func setup(master: bool) -> void:
 
 ## Panels that cover the game are opaque enough to read over anything.
 func _opaque(panel: PanelContainer) -> void:
+	panel.z_index = 1 # over the words in the corners
+	if Windows.dress(panel, "panel_dark" if panel in [_director, _tools, _saves] else "panel", 18):
+		return
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.07, 0.10, 0.13, 0.94)
 	style.set_corner_radius_all(6)
@@ -575,7 +592,7 @@ func set_texts(top: String, group: String, mine: String, abilities: String, prom
 			if _abilities.text.count("\n") <= maxi(1, abilities.count("\n")):
 				break
 		_abilities.reset_size() # else the backdrop stays that of the letters tried first
-	_abilities.visible = abilities != ""
+	_abilities.visible = abilities != "" and not screen.visible and not (flat and not _master and Frames.on())
 
 
 func set_health(value: int, maximum: int) -> void:
