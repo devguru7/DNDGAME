@@ -18,6 +18,7 @@ from fighter_motion import clamp_hand, in_canvas, lean
 from cast_lights import COLORS as CAST_COLORS, OTHER_PALMS, add_cast_lights
 from races import DETAILS, EXPOSED_REGIONS, SKINTONES, sample_head
 from repair_actions import clean_islands
+from roll_angles import turn
 
 
 
@@ -109,10 +110,8 @@ def build(hero, atlas_folder, key_points, contacts):
 
     def turn_roll(pose):
         image,_,hand = pose
-        body = image.rotate(29, resample=NEAREST, center=(24,35))
-        canvas = Image.new("RGBA",image.size)
-        canvas.alpha_composite(body,(1,47-body.getbbox()[3]))
-        return canvas,None,hand
+        body,hand,_ = turn(image,hand,-49,advance=2)
+        return body,None,hand
 
     def draw_priest_lantern(frame, head):
         if hero != "priest" or head is None:
