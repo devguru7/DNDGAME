@@ -1,0 +1,92 @@
+# Shape / palette / IDs. The exact ID follows the filename in art_ready.
+acid acid acid_splash acid_arrow
+star gold guiding_bolt guidance beacon_of_hope divine_spark starry_wisp
+crystal ice ice_knife sleet_storm
+shield gold aid protection_from_energy warding_bond
+shield ice mage_armor shield sorcerer_shield
+shield nature barkskin protection_from_poison
+branch nature spike_growth
+lightning ice shocking_grasp lightning_bolt call_lightning
+lightning violet eldritch_blast sorcerous_burst
+hammer fire heat_metal
+sword violet pact_blade
+eye nature hunters_mark
+chat gold command
+orb violet color_spray blur blink chromatic_orb innate_sorcery
+orb ice moonbeam magic_missile
+skull violet animate_dead vampiric_touch
+cloud slate fog_cloud
+cloud acid stinking_cloud grease
+wing gold fly
+wing nature jump
+paw nature find_familiar conjure_animals wild_shape
+steed gold find_steed
+berries nature goodberry
+wind ice gust_of_wind wind_wall misty_step
+wave violet shatter
+bell gold bardic_inspiration
+moon violet sleep
+web ice web
+knot ice enhance_ability enlarge
+clock violet slow silence mind_spike
+dragon fire dragon_breath
+fireball fire fireball sorcerer_fireball
+ray fire scorching_ray
+palms fire burning_hands
+stitch gold cure_wounds
+words gold healing_word mass_healing_word
+shard violet bane
+sigil violet hypnotic_pattern
+bell ice bard_healing
+heart nature ranger_healing
+lantern gold spare_the_dying
+chain violet bestow_curse
+words violet suggestion
+sun gold bless
+ward gold sanctuary
+blind violet blindness
+book violet tome_mock
+eclipse violet darkness
+claw violet inflict_wounds
+voice violet dissonant_whispers
+wave slate thunderwave
+sun fire divine_favor
+swords gold divine_smite
+horn violet dread
+mirrors ice mirror_image
+chain nature ensnare
+web nature entangle
+retreat nature expeditious_retreat
+foot nature longstrider
+dart fire fire_bolt
+book fire tome_flame
+sword fire flame_blade
+swords fire searing_smite
+orb fire flaming_sphere
+claw fire hellish_rebuke
+banner gold heroism
+knot gold vow_faith
+sigil red hex
+ghost violet phantasmal_force
+mask violet hideous_laughter
+words red vicious_mockery
+lock violet hold_person
+spirits gold spirit_guardians
+shard ice ice
+ray ice ray_of_frost
+sun nature lands_aid
+book gold prayer_of_healing
+palms gold lay_on_hands
+heart ice lesser_restoration
+sword ice magic_weapon
+swords ice sacred_weapon
+ray gold shining_smite
+hammer gold spiritual_weapon
+eye gold true_strike
+lantern fire produce_flame
+star fire sacred_flame
+shield slate resistance
+ward ice shield_of_faith
+hammer nature shillelagh
+foot slate trackless
+feather gold feather_fall
