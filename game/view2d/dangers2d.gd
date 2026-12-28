@@ -68,9 +68,14 @@ func _process(_delta: float) -> void:
 			one["share"] = maxf(one["share"], was["share"])
 		one["mine"] = alive and not one["elsewhere"] and finds(id, me.position)
 		if one["owner"] != 0 and alive and (one["mine"] or one["for"] == view._my_id()):
-			called[one["owner"]] = [LOOKS[one["kind"]][2], LOOKS[one["kind"]][1]]
+			called[one["owner"]] = [name_of(one["kind"], one["owner"]), LOOKS[one["kind"]][1]]
 	if not zones.is_empty() or not before.is_empty():
 		queue_redraw()
+
+
+## A guard throws its chain where the keeper throws a harpoon.
+func name_of(kind: String, owner: int) -> String:
+	return HarpoonView.word(view.figures[owner].kind).capitalize() if kind == "harpoon" and view.figures.has(owner) else str(LOOKS[kind][2])
 
 
 # --- what is on its way ----------------------------------------------------------------------------

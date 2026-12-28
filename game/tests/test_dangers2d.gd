@@ -136,11 +136,11 @@ func _table() -> void:
 			var word: String = row.get("warns", "swing")
 			words[word] = true
 			t.check(Dangers.LOOKS.has(word), "«%s», удар %s: в 2D нет показа замаха «%s», нужна строка в LOOKS (view2d/dangers2d.gd)" % [C.MONSTERS[kind]["name"], move, word])
-			var made: Array = await _raise(kind, move, HERE, HERE + Vector3(1.4 if word in ["swing", "sector"] else 6.0, 0, 0))
+			var made: Array = await _raise(kind, move, HERE, HERE + Vector3(1.4 if word in ["swing", "sector"] else minf(6.0, float(row["length"]) * 0.75) if word == "harpoon" else 6.0, 0, 0))
 			t.check(not made[0].is_empty(), "«%s», удар %s: test_dangers2d.gd не знает, как его начать, см. _begin" % [C.MONSTERS[kind]["name"], move])
 			var zone: Dictionary = _view.dangers.zones.get(made[1], {})
 			t.check(zone.get("kind", "") == word and zone["owner"] == _foes[kind] and _view.dangers.zones.size() == 1, "%s, %s: one shape, and it is his: %s" % [kind, move, _view.dangers.zones.keys()])
-			t.check(zone.get("mine", false) and _view.dangers.called.get(_foes[kind], [""])[0] == Dangers.LOOKS[word][2], "%s, %s: the hero stands in it" % [kind, move])
+			t.check(zone.get("mine", false) and _view.dangers.called.get(_foes[kind], [""])[0] == ("Цепь" if kind == "guard" and move == "harpoon" else Dangers.LOOKS[word][2]), "%s, %s: the hero stands in it" % [kind, move])
 	words.merge({"beam": true, "cargo": true})
 	t.check(words.size() == Dangers.LOOKS.size(), "nothing in LOOKS that nobody does: %s" % [Dangers.LOOKS.keys()])
 	await _calm()

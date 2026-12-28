@@ -307,6 +307,7 @@ func _finale() -> void:
 ## On pause nothing changes; a saved game knows nothing of who was away, and finds it out again.
 func _through_a_file() -> void:
 	var sim := await _fight(["fighter", "wizard"])
+	sim.brains[GUARD].harpoon_at = 99999 # a chain already on its way is not taken back
 	sim.away = [1]
 	_steps(sim, 30)
 	sim.game_master("pause", {})
