@@ -91,7 +91,7 @@
   - [ ] Спутники и облики со стойками и движениями. Механик сделан на этапе Б. [Стойка, удар и падение](preview/companions_size.png).
     - [x] pets/hound.
     - [x] pets/owl. [Движения](preview/pets_owl_motions.png).
-    - [ ] pets/raven.
+    - [x] pets/raven. [Движения](preview/pets_raven_motions.png).
     - [ ] pets/hawk.
     - [ ] pets/cat.
     - [ ] pets/rat.
@@ -143,4 +143,4 @@
 
 ## Продолжить
 
-Этап 7: следующий спутник — raven. Затем значки предметов, рамки окон и рост рас.
+Этап 7: следующий спутник — hawk. Затем значки предметов, рамки окон и рост рас.
