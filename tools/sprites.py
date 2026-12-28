@@ -79,6 +79,8 @@ class SpriteSpec:
     hero_attack: bool = False
     skin: bool = False
     connected: bool = False
+    timing_only: bool = False
+    allow_edge: bool = False
 
 
 def hero_moves(name):
@@ -102,6 +104,8 @@ def spec(relative):
         raise ValueError(f"ожидается папка и имя PNG: {relative}")
     folder, name = relative.parts[0], relative.stem
     subject, _, move = name.rpartition("_")
+    if folder == "interface" and name == "menu_back":
+        return SpriteSpec((480, 270), allow_edge=True)
     if folder == "heads" and subject in HEROES and move in RACES:
         return SpriteSpec((24, 24))
     if folder == "heroes" and move == "skin":
@@ -361,22 +365,26 @@ def validate(frames, settings, metadata):
             type(ms) is not int or ms <= 0 for ms in times
         ):
             raise ValueError("ms: нужен один положительный целый интервал на кадр")
-        if not isinstance(points, list) or len(points) != len(frames) or any(
-            not isinstance(point, list) or len(point) != 2
-            or any(type(p) is not int for p in point)
-            or not (0 <= point[0] < width and 0 <= point[1] < height)
-            for point in points
-        ):
-            raise ValueError("hand: нужна одна точка внутри каждого кадра")
-        if type(hit) is not int or not 0 <= hit < len(frames):
-            raise ValueError("hit: номер кадра вне ленты")
-        heads = metadata.get("head")
-        if not isinstance(heads, list) or len(heads) != len(frames) or any(
-            point is not None and not valid_point(point, (width, height)) for point in heads
-        ):
-            raise ValueError("head: точка внутри кадра или null для каждого кадра")
-        if settings.hero_attack and (sum(times[:hit]) > 120 or not 260 <= sum(times) <= 380):
-            raise ValueError("удар героя: до попадания ≤120 мс, вся лента 260–380 мс")
+        if settings.timing_only:
+            if set(metadata) != {"frame", "ms"}:
+                raise ValueError("в этой ленте нужны только frame и ms")
+        else:
+            if not isinstance(points, list) or len(points) != len(frames) or any(
+                not isinstance(point, list) or len(point) != 2
+                or any(type(p) is not int for p in point)
+                or not (0 <= point[0] < width and 0 <= point[1] < height)
+                for point in points
+            ):
+                raise ValueError("hand: нужна одна точка внутри каждого кадра")
+            if type(hit) is not int or not 0 <= hit < len(frames):
+                raise ValueError("hit: номер кадра вне ленты")
+            heads = metadata.get("head")
+            if not isinstance(heads, list) or len(heads) != len(frames) or any(
+                point is not None and not valid_point(point, (width, height)) for point in heads
+            ):
+                raise ValueError("head: точка внутри кадра или null для каждого кадра")
+            if settings.hero_attack and (sum(times[:hit]) > 120 or not 260 <= sum(times) <= 380):
+                raise ValueError("удар героя: до попадания ≤120 мс, вся лента 260–380 мс")
     elif metadata is not None:
         raise ValueError("для этого спрайта отдельный JSON не применяется")
 
@@ -396,7 +404,7 @@ def validate(frames, settings, metadata):
         if not bbox:
             raise ValueError(f"кадр {index}: пустой")
         left, top, right, bottom = bbox
-        if not settings.tile and (left == 0 or top == 0 or right == width or bottom == height):
+        if not (settings.tile or settings.allow_edge) and (left == 0 or top == 0 or right == width or bottom == height):
             raise ValueError(f"кадр {index}: спрайт касается края")
         if settings.connected and len(groups := opacity_groups(sprite))>1:
             raise ValueError(f"кадр {index}: висящие пиксели у {min(groups[1])}")
@@ -417,7 +425,7 @@ def write_ready(relative, frames, metadata=None):
     settings = spec(relative)
     if len(frames) != settings.count:
         raise ValueError(f"неверное число кадров: {len(frames)}, нужно {settings.count}")
-    if metadata is not None:
+    if metadata is not None and not settings.timing_only:
         metadata.setdefault("head", [None] * len(frames))
     validate(frames, settings, metadata)
     destination = READY / relative
