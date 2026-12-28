@@ -22,22 +22,22 @@ from roll_angles import turn
 
 
 
-def extract(hero, atlases):
+def extract(hero, atlases, side=48):
     source = ROOT / "art_raw" / "concepts"
     key_folder = ROOT / "art_raw" / "frames" / (hero + "_motion")
     key_folder.mkdir(parents=True, exist_ok=True)
     for atlas in atlases:
         names = list(atlas["rows"])
         sheet = load_image(source / atlas["file"])
-        contact = stone((3*48, len(names)*48))
+        contact = stone((3*side, len(names)*side))
         for row, move in enumerate(names):
             for col in range(3):
                 crop = sheet.crop((col*sheet.width//3, row*sheet.height//len(names),
                                    (col+1)*sheet.width//3,(row+1)*sheet.height//len(names)))
                 height = atlas["rows"][move][col]
-                frame = fit(crop, (48,48), (42,height), "feet")
+                frame = fit(crop, (side,side), (side-6,height), "feet")
                 frame.save(key_folder / f"key_{move}_{col+1}.png")
-                contact.alpha_composite(frame,(col*48,row*48))
+                contact.alpha_composite(frame,(col*side,row*side))
         contact.resize((contact.width*4,contact.height*4),NEAREST).save(
             PREVIEW / (Path(atlas["file"]).stem.removesuffix("_grid") + "_keys.png"))
     return key_folder

@@ -18,20 +18,20 @@ HEADS = {
 }
 
 
-def in_canvas(sprite):
-    canvas = Image.new("RGBA", (48, 48))
-    canvas.alpha_composite(sprite, ((48-sprite.width)//2, 47-(sprite.getbbox()[3])))
+def in_canvas(sprite, size=(48,48)):
+    canvas = Image.new("RGBA",size)
+    canvas.alpha_composite(sprite, ((size[0]-sprite.width)//2, size[1]-1-sprite.getbbox()[3]))
     return canvas
 
 
 def lean(frame, dx=0, dy=0, line=33):
     """Move the armored trunk as one shape while the legs keep their anchor."""
-    top = frame.crop((0, 0, 48, line))
+    top = frame.crop((0, 0, frame.width, line))
     moved = frame.copy()
-    moved.paste(EMPTY, (0, 0, 48, line))
+    moved.paste(EMPTY, (0, 0, frame.width, line))
     moved.alpha_composite(top, (dx, dy))
     if dy < 0:
-        bridge = frame.crop((0, line-1, 48, line))
+        bridge = frame.crop((0, line-1, frame.width, line))
         for row in range(line + dy, line):
             moved.alpha_composite(bridge, (dx, row))
     return moved
@@ -69,8 +69,8 @@ KEY_POINTS = {
 
 def clamp_hand(pose, hand):
     x, y = hand
-    possible = [(i, j) for j in range(max(0, y-3), min(48, y+4))
-                for i in range(max(0, x-3), min(48, x+4)) if pose.getpixel((i,j))[3]]
+    possible = [(i, j) for j in range(max(0, y-3), min(pose.height, y+4))
+                for i in range(max(0, x-3), min(pose.width, x+4)) if pose.getpixel((i,j))[3]]
     if not possible:
         return list(hand)
     return list(min(possible, key=lambda point: (point[0]-x)**2 + (point[1]-y)**2))
