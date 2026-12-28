@@ -86,6 +86,18 @@ static func _read(name: String) -> Dictionary:
 	return {"picture": sheet, "frame": Vector2(note["frame"][0], note["frame"][1]), "hit": int(note.get("hit", 0)), "hand": spots.call(note.get("hand", [])), "head": spots.call(note.get("head", [])), "begins": begins}
 
 
+## The frames of a strip as pictures of their own, for a floor that repeats them. [] when there is no such strip.
+static func frames(name: String) -> Array:
+	var from := strip(name)
+	if from.is_empty():
+		return []
+	if not from.has("frames"):
+		var image := pixels(from["picture"])
+		var size := Vector2i(from["frame"])
+		from["frames"] = range(from["begins"].size() - 1).map(func(i: int) -> Texture2D: return ImageTexture.create_from_image(image.get_region(Rect2i(Vector2i(size.x * i, 0), size))))
+	return from["frames"]
+
+
 ## Which frame of a strip is seen so many seconds after its beginning; the last one stays.
 static func frame_at(strip: Dictionary, seconds: float) -> int:
 	return clampi(strip["begins"].bsearch(seconds, false) - 1, 0, strip["begins"].size() - 2)

@@ -47,7 +47,7 @@ func _init() -> void:
 	quality.item_selected.connect(func(index: int) -> void: _change("quality", index))
 	_refresh.append(func() -> void: quality.select(Settings.read("quality")))
 	view.add_child(quality)
-	for entry: Array in [["shadows", "Тени"], ["flashes", "Яркие вспышки"], ["shake", "Тряска камеры"], ["invert", "Обратная мышь по вертикали"], ["fullscreen", "Во весь экран"]]:
+	for entry: Array in [["shadows", "Тени"], ["flashes", "Яркие вспышки"], ["shake", "Тряска камеры"], ["fewer", "Меньше эффектов"], ["invert", "Обратная мышь по вертикали"], ["fullscreen", "Во весь экран"]]:
 		var check := CheckButton.new()
 		check.text = entry[1]
 		check.focus_mode = Control.FOCUS_NONE
@@ -55,6 +55,7 @@ func _init() -> void:
 		_refresh.append(func() -> void: check.set_pressed_no_signal(Settings.read(entry[0])))
 		view.add_child(check)
 		_checks[entry[0]] = check
+	_checks["fewer"].visible = false # there are such effects only in the flat picture
 
 	var tabs := TabContainer.new()
 	tabs.focus_mode = Control.FOCUS_NONE
@@ -98,6 +99,7 @@ func flatten() -> void:
 	_flat = true
 	_checks["flashes"].text = "Вспышки от ударов и мигание огней"
 	_checks["shake"].text = "Тряска картинки от ударов"
+	_checks["fewer"].visible = true
 	_mouse_hint.text = "Мышь: герой смотрит на указатель; левая — удар, правая —\nблок (в новом бою), средняя — метка союзникам.\nСкорость указателя — та же, что во всей системе."
 
 

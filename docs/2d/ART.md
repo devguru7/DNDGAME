@@ -27,11 +27,14 @@
 | `heroes/` | `fighter wizard rogue priest barbarian bard druid monk paladin ranger sorcerer warlock` | 64×32 (два кадра в ряд) |
 | `monsters/` | `guard lookout` | 64×32 |
 | `monsters/` | `keeper` | 128×64 |
-| `weapons/` | `longsword greataxe handaxe shortsword scimitar mace staff shillelagh dagger shortbow longbow` | 16×16, 24×16 или 16×24 |
+| `weapons/` | `longsword greataxe handaxe shortsword scimitar mace staff shillelagh dagger shortbow longbow pact shield arrow` | 16×16, 24×16 или 16×24 |
+| `weapons/` | `keeper_anchor` (в теле смотрителя якоря нет) | 32×24 |
 | `npc/` | `mechanic` и его ленты | 64×32 |
-| `tiles/` | `planks stone stone_high ledge stairs water tower rail` | 16×16, `water` 32×16 |
-
-Позже, тем же порядком: спутники и облики (`hound familiar steed zombie skeleton wolf bear cat`), значки.
+| `pets/`, `forms/` | спутники и облики друида, ниже | как у героя, крупные больше |
+| `tiles/` | полы, стены, края, тени, отметины, ниже | 16×16, `water` 32×16 |
+| `heads/`, `swings/`, `decor/` | головы, следы ударов, предметы места | ниже |
+| `interface/`, `ui/`, `items/`, `dice/` | экран, окна, вещи, кубики | ниже |
+| `fx/` | эффекты, все лентами | ниже |
 
 ## Ленты движений
 
@@ -52,14 +55,20 @@
   след за курсором, `right` — отражённый `left`. Ещё `fist_punch fist_palm fist_kick shortbow_shot longbow_shot keeper_anchor_left`.
 - Нет ленты — игра показывает стойку. Нет одной стороны удара — берёт другую. Угол оружия в json не записан, он в `view2d/motion2d.gd`.
 
+- **Рост:** `<класс>_low.png` и `<класс>_<движение>_low.png` для `dwarf gnome halfling`, `_tall` для `goliath orc dragonborn`; холст тот же.
+  Нет ленты своего роста — берётся общая; `roll` и `fall` всегда общие. Точки голов для стоек — в `heads/anchors.json`, раздел `heights`.
+- **Спутники и облики:** `pets/<вид>.png`, `forms/<облик>.png` и ленты `_walk _attack _fall`. Конь зовётся `steed_<дух>`. Птица машет крыльями всё время.
+
 ## Плитки и предметы
 
 - У плитки могут быть варианты `_2` и `_3`: игра кладёт их вперемешку, основную чаще. Края всех вариантов должны сходиться.
 - `water` — 32×16: два кадра 16×16. `stairs` рисуется с подъёмом вверх, игра поворачивает её на восток. `ledge` — бок пола над водой,
   верхние 6 строк (кромка) не видны. Галерею игра светлит сама. `rail` пока не используется: перила тоньше и круглые.
 - `wall_top` и `wall_side` — верх и лицо стены, `shutter` — закрытая калитка, `crate_top` и `crate_side` — верх и лицо укрытия и груза.
+- `wall_corner` — угол стены. Края `planks_edge stone_edge water_edge` ложатся по кромке пола и воды, тени `shade_top shade_side` — у стен.
+- `puddle crack seaweed footprints bones` — редкие отметины поверх пола, прозрачные; место у всех игроков одно (`view2d/shore2d.gd`).
 - `decor/`: предмет стоит нижним краем рисунка на своём месте, поля вокруг не важны. `torch` — лента с json, остальные — одна картинка:
-  `crate barrel rope column banner mirror gate gate_open boat rock lantern`. `chest chest_open anchor` ждут П9.2.
+  `crate barrel rope column banner mirror gate gate_open boat rock lantern`. `chest chest_open anchor` ждут П9.2: в игре их ещё нет.
 
 ## Расы
 
@@ -74,11 +83,40 @@
 (цвет клетки по большинству пикселей, а не усреднением), приводит к палитре, делает прозрачность
 строгой (0 или 255) и кладёт в `art_ready/`. Показывает увеличенный результат для проверки.
 
-## Рамки панелей (пакет A2)
+## Экран и окна
 
-`game/assets/ui/<id>.png`, где `<id>` это движок мини-игр (`ring`, `hold`, `notes`, `trace`, …) или `book`.
-Картинка рамки растягивается по краям; нет файла, рисуется простой прямоугольник. Текст на
-картинке не писать. Расположение смотри в `mockups/`.
+- Всё в `interface/` увеличивается в целое число раз без сглаживания. Рамки (`panel panel_dark panel_paper title tab tooltip button_* bar_*`) тянутся по краям:
+  углы не меняются, середина повторяется. У `title` слева и справа по 21 пикселю с рунами. Текст на картинке не писать.
+- `button_<вид>_<normal|hover|pressed|disabled>`; вид — пусто, `action`, `bonus`, `reaction`. `interface/icons/`, `interface/spells/<заклинание>`,
+  `items/<вещь>` — значки 16×16. Нет значка — буква. `slot_spend` — лента траты ячейки. `cursor cursor_attack cursor_talk cursor_no` — 16×16.
+- `menu_back` — 480×270, фон меню; маяк справа, окно стоит слева.
+- `ui/<рамка>.png`, 48×48 — рамки мини-игр. Движок → рамка: `FRAMES` в `view/games/panel.gd`; остальные ждут своих игр.
+- Не показаны пока: `*_selected`, `arrow_*` кроме нужных в сумке, `ui/` без движка, `decor/chest`, `decor/anchor`, `tiles/rail`.
+
+## Кубики
+
+- `dice/d<4|6|8|10|12|20>_roll.png` — лента броска, `d20_crit`, `d20_fail` — остановка на 20 и на 1; `d<…>_face` — пустая грань, число пишет игра. Кадр 48×48.
+  `_foe` в конце — кубик врага. Весь показ не дольше 0,6 с, лента сжимается под это сама.
+- `dice/digits.png` — 12 знаков 8×12 подряд: `0123456789+-`, белые; игра красит.
+
+## Эффекты
+
+`fx/<имя>.png` и json (`frame`, `ms`). Кадр привязан серединой. Кто что показывает — таблицы в `view2d/effects2d.gd`; на полу — `COVERS` в `view2d/dangers2d.gd`.
+
+| Имена | Кадр | Где |
+| --- | --- | --- |
+| `steel_hit heavy_hit arrow_hit wood_hit crit block parry miss` | 32×32 | на теле, в миг касания |
+| `<стихия>_bolt` | 32×16 | летит, нарисован вправо, игра крутит |
+| `<стихия>_hit` | 32×32 | где снаряд кончился |
+| `<стихия>_burst` | 96×96 | растягивается под настоящую область заклинания |
+| `fireball` | 192×192 | ровно 12 метров, без растяжения; к 145 мс середина открыта |
+| `heal shield bless curse haste concentration concentration_break` | 48×48 | вокруг тела, один раз |
+| `poison stun sleep burning` | 48×48 | вокруг тела, пока длится |
+| `fog web grease ice thorns roots fire silence` | 32×32 | на полу: повторяется по всей области, края должны сходиться |
+| `dust step water_splash torch_sparks embers sea_foam` | 32×32 | жизнь места; выключает «Меньше эффектов» |
+| `death summon teleport` | 48×48 | на месте тела |
+
+Стихии: `acid cold fire force lightning necrotic poison psychic radiant thunder`.
 
 ## Запросы для ChatGPT
 
@@ -121,5 +159,4 @@
 
 ## Что Claude рисует кодом (картинки не нужны)
 
-Замахи и зоны на полу, снаряды и лучи, вспышки, искры, пыль, дым, свет факелов, темнота,
-всплывающие числа, кубик d20, знаки колдуна, ноты барда.
+Замахи и края зон на полу, лучи, вспышки, свет факелов, темноту, знаки колдуна, ноты барда. Чего нет в `fx/` и `dice/`, рисует тоже он.

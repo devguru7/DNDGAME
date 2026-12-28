@@ -139,7 +139,7 @@ const CARDS := [
 
 ## Что строит Claude (П5.2, П5.7, П7.3)
 
-- `view/games/panel.gd` (рамка, тряска, полоса хода, картинка `assets/ui/<движок>.png`, если есть),
+- `view/games/panel.gd` (рамка, тряска, полоса хода, рамка из `ui/`, если есть: `FRAMES`),
   `view/games/host.gd` (открывает панель по слоту), `core/games/deck.gd`, `sim/games.gd`,
   `actor.setup` (раскладка книги, клавиши чародея).
 - Образцы: книга (`BOOK.md`) и движок `ring` с `cards/ring.gd`.

@@ -89,6 +89,7 @@ const Pings := preload("res://view2d/pings2d.gd")
 const Blow := preload("res://view2d/blow2d.gd")
 const Dangers := preload("res://view2d/dangers2d.gd")
 const Impacts := preload("res://view2d/impacts2d.gd")
+const Effects := preload("res://view2d/effects2d.gd")
 const Torches := preload("res://view2d/torches2d.gd")
 const Props := preload("res://view2d/props2d.gd")
 
@@ -195,6 +196,8 @@ var at_hand := AtHand.new(self)
 var ring := Ring.new(self) # of all actions
 var stances: Stances
 var impacts: Impacts
+var effects: Effects
+var torches: Torches
 var _follower: FlatCamera
 var _steers := false # see _has_mouse()
 var _led := false # the same as it was told to the pointer, only in the flat picture
@@ -229,6 +232,7 @@ func setup(main_node: Node, client_node: Node, host_info: Dictionary) -> void:
 		world2d.add_child(Offer2d.new(self))
 		flights = Flights.new(self)
 		impacts = Impacts.new(self)
+		effects = Effects.new(self)
 	_floats = Floats2d.new(self) if in_2d else Floats.new()
 	_build_world()
 	add_child(_sfx)
@@ -322,7 +326,7 @@ func _build_world() -> void:
 	add_child(decor)
 	decor.build()
 	if in_2d:
-		var torches := Torches.new(decor.lamps)
+		torches = Torches.new(decor.lamps)
 		world2d.ground.add_child(torches)
 		world2d.ground.move_child(torches, 1)
 		var ground: Ground = world2d.ground.get_child(0)
@@ -743,6 +747,7 @@ func _on_event(event: Dictionary) -> void:
 	if flights != null:
 		flights.tell(event)
 		impacts.tell(event)
+		effects.tell(event, impacts.late())
 	if _magic.on_event(event) or _abyss.on_event(event) or _blood.on_event(event) or _deeds.on_event(event) or _gear.on_event(event) or _tome.on_event(event) or _pets.on_event(event):
 		return
 	match event["kind"]:

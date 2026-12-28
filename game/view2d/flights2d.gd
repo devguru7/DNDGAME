@@ -16,6 +16,7 @@ const Abyss := preload("res://view/abyss.gd")
 const HarpoonView := preload("res://view/harpoon_view.gd")
 const Spellwork := preload("res://view/spellwork.gd")
 const Surge := preload("res://view/surge.gd")
+const Art := preload("res://view2d/art2d.gd")
 const Token := preload("res://view2d/token2d.gd")
 const World := preload("res://view2d/world2d.gd")
 
@@ -24,15 +25,17 @@ const FOES := Color("ff9a7a") # an arrow of theirs
 const FIRE := Color("ff9030")
 const WOOD := Color("c89a60")
 const GOLD := Color("f0c850")
-## The event that tells of it -> the shape, metres a second, the colour where nothing else says it.
+## The event that tells of it -> the shape, metres a second, the colour where nothing else says it, what of weapons/ it is.
 const LOOKS := {
-	"shot": ["arrow", 65.0, STEEL], "arrow": ["arrow", 65.0, STEEL], "hatchet": ["blade", 40.0, STEEL], "dagger": ["blade", 40.0, STEEL],
+	"shot": ["arrow", 65.0, STEEL], "arrow": ["arrow", 65.0, STEEL], "hatchet": ["blade", 40.0, STEEL, "handaxe"], "dagger": ["blade", 40.0, STEEL, "dagger"],
 	"bolt": ["ball", 40.0, FIRE], "wisp": ["ball", 40.0, Color("cce6ff")], "burst": ["ball", 40.0, FIRE], "orb": ["orb", 26.0, FIRE], "dart": ["ball", 34.0, FIRE],
 	"fireball": ["orb", 40.0, FIRE], "flask": ["vial", 14.0, FIRE], "ray": ["ray", 0.0, FIRE], "grimoire": ["ball", 26.0, FIRE], "grim_again": ["ball", 26.0, FIRE],
-	"missiles": ["ball", 40.0, Color("99bfff")], "give_back": ["blade", 40.0, STEEL],
+	"missiles": ["ball", 40.0, Color("99bfff")], "give_back": ["blade", 40.0, STEEL, "dagger"],
 	"harpoon": ["chain", 0.0, STEEL],
 }
+const ELEMENTS := {"bolt": "fire", "wisp": "radiant", "missiles": "force", "ray": "force", "burst": "fire", "orb": "fire", "dart": "fire", "fireball": "fire"} # where the event itself says none
 const AT_ONCE := ["ray", "beam", "chain"] # it is there from end to end
+const HARMS := {"ice_knife": "cold"} # what is seen of a spell whose harm is that of a blade
 const LINK := 4.0 # pixels of a chain
 const TIME := Vector2(0.06, 0.5) # seconds in the air, at the least and at the most
 const RAY := 0.3 # seconds a ray is seen
@@ -46,10 +49,11 @@ const TAIL := 1.6 # metres seen behind what flies
 const WITHIN := 0.2 # metres around the end a wall is looked for
 
 var view: Node
-## In the air: {"shape", "color", "from", "to", "near": the near range, INF for what does not fall, "gone", "time": seconds, "end": see _ends}. "gone" is below
+## In the air: {"shape", "color", "from", "to", "near": the near range, INF for what does not fall, "gone", "time": seconds, "end": see _ends,
+## "element": of fx/, "" for none, "radius": metres it bursts over where it ends, 0.0 for no burst, "thing": of weapons/}. "gone" is below
 ## zero while it waits.
 var flying: Array[Dictionary] = []
-## Where one has just ended: {"end", "shape", "color", "at": in the picture, "way", "left": seconds}.
+## Where one has just ended: {"end", "shape", "color", "at": in the picture, "way", "left": seconds, "thing", "shown": whether effects2d.gd shows it}.
 var ends: Array[Dictionary] = []
 
 var _floor := Node2D.new()
@@ -99,6 +103,8 @@ func tell(event: Dictionary) -> void:
 	var target: Node3D = view.figures.get(data.get("target", 0)) if data.get("target", 0) is int else null
 	var near := INF
 	var wait := 0.0
+	var element: String = data.get("element", ELEMENTS.get(kind, ""))
+	var radius := 0.0
 	match kind:
 		"shot":
 			near = _near(Arms.left(thrower.kind, "bow") if thrower != null and C.HEROES.has(thrower.kind) else "")
@@ -111,23 +117,27 @@ func tell(event: Dictionary) -> void:
 		"burst", "orb", "dart", "fireball":
 			look[2] = Surge.tone(data.get("element", "fire"))
 			wait = LEAP * int(data.get("leap", 0))
+			radius = C.FIREBALL_RADIUS if kind == "fireball" else 0.0
 		"ray":
 			if data["kind"] != "rays":
 				look = ["beam", 0.0, Abyss.tone(thrower.look if thrower != null else "bell")]
 		"flask":
-			look[2] = Surge.tone(Items.ALL[data["kind"]]["harm"])
+			element = Items.ALL[data["kind"]]["harm"]
+			look[2] = Surge.tone(element)
 		"grimoire", "grim_again":
 			var id: String = data["spell"]
 			if kind == "grimoire" and (Grimoire.ALL[id]["shape"] != "bolt" or Grimoire.ALL[id].get("touch", false)) or kind == "grim_again" and id != "produce_flame":
 				return # the others: docs/2d/TASKS_2D.md, П7
 			look[2] = Spellwork.light(id, data.get("pick", ""))
+			element = HARMS.get(id, Grimoire.ALL[id].get("harm", ""))
+			radius = Grimoire.ALL[id].get("radius", 0.0) if kind == "grimoire" else 0.0
 			if Spellwork.SHOWS[id][5].any(func(step: Array) -> bool: return step[0] == "ray"):
 				look = ["ray", 0.0, look[2]]
 		"missiles":
 			if target == null:
 				return
 			for i in data["faces"].size():
-				_send(look, from + Vector3(0.35 * (i - 1), 0, 0.2 * (i % 2)), target.position + Vector3(0, CHEST, 0), INF, 0.05 * i)
+				_send(look, from + Vector3(0.35 * (i - 1), 0, 0.2 * (i % 2)), target.position + Vector3(0, CHEST, 0), INF, 0.05 * i, element)
 			return
 		"give_back":
 			if not data["ranged"] or thrower == null or target == null:
@@ -135,7 +145,7 @@ func tell(event: Dictionary) -> void:
 			from = thrower.position + Vector3(0, CHEST, 0)
 			to = target.position + Vector3(0, CHEST, 0)
 	if from.is_finite() and to.is_finite():
-		_send(look, from, to, near, wait)
+		_send(look, from, to, near, wait, element, radius)
 
 
 ## Only where the hand decides does anything fall.
@@ -143,9 +153,9 @@ func _near(arm: String) -> float:
 	return Arms.ALL[arm].get("near", INF) if arm != "" and view._aiming.new_way() else INF
 
 
-func _send(look: Array, from: Vector3, to: Vector3, near: float, wait: float) -> void:
+func _send(look: Array, from: Vector3, to: Vector3, near: float, wait: float, element := "", radius := 0.0) -> void:
 	var time := RAY if look[1] == 0.0 else clampf(from.distance_to(to) / float(look[1]), TIME.x, TIME.y)
-	flying.append({"shape": look[0], "color": look[2], "from": from, "to": to, "near": near, "gone": -wait, "time": time, "end": _ends(from, to)})
+	flying.append({"shape": look[0], "color": look[2], "from": from, "to": to, "near": near, "gone": -wait, "time": time, "end": _ends(from, to), "element": element, "radius": radius, "thing": look[3] if look.size() > 3 else ""})
 	if look[1] == 0.0:
 		_finish(flying[-1]) # a ray is there at once
 
@@ -165,7 +175,7 @@ func _ends(from: Vector3, to: Vector3) -> String:
 func _finish(one: Dictionary) -> void:
 	var at := seen(one["from"], one["to"], one["near"], 1.0)
 	var way := at - seen(one["from"], one["to"], one["near"], 0.95)
-	ends.append({"end": one["end"], "shape": one["shape"], "color": one["color"], "at": at, "way": way.normalized(), "left": END})
+	ends.append({"end": one["end"], "shape": one["shape"], "color": one["color"], "at": at, "way": way.normalized(), "left": END, "thing": one["thing"], "shown": view.effects.lands(one, at)})
 
 
 func _process(delta: float) -> void:
@@ -221,6 +231,13 @@ func _draw_one(one: Dictionary) -> void:
 			draw_line(behind, at, Color(color, 0.35), 1.0)
 			draw_arrow(self, at, way, color, WOOD)
 		"blade": # it turns over and over
+			var blade := Art.picture("weapons/" + one["thing"])
+			if blade != null:
+				draw_line(behind, at, Color(color, 0.35), 1.0)
+				draw_set_transform(at.round(), way.angle() + one["gone"] * 30.0)
+				draw_texture(blade, -blade.get_size() / 2.0)
+				draw_set_transform(Vector2.ZERO)
+				return
 			var turn := Vector2.from_angle(way.angle() + one["gone"] * 30.0) * 4.0
 			draw_line(behind, at, Color(color, 0.35), 1.0)
 			draw_line(at - turn * 1.3, at + turn * 1.3, Token.INK, 4.0)
@@ -230,6 +247,13 @@ func _draw_one(one: Dictionary) -> void:
 			draw_circle(at, 3.5, Token.INK)
 			draw_circle(at, 2.5, color)
 		_:
+			var strip := Art.strip("fx/%s_bolt" % one["element"])
+			if not strip.is_empty():
+				var frame: Vector2 = strip["frame"]
+				draw_set_transform(at.round(), way.angle())
+				draw_texture_rect_region(strip["picture"], Rect2(-frame / 2.0, frame), Rect2(Vector2(frame.x * Art.frame_at(strip, fmod(one["gone"], strip["begins"][-1])), 0), frame))
+				draw_set_transform(Vector2.ZERO)
+				return
 			var size := 4.0 if one["shape"] == "orb" else 2.5
 			draw_line(behind, at, Color(color, 0.4), size * 1.6)
 			draw_line(behind.lerp(at, 0.5), at, Color(color, 0.7), size)
@@ -251,12 +275,30 @@ func _draw_chain(from: Vector2, to: Vector2, color: Color, left: float) -> void:
 
 ## An arrow with its point there.
 static func draw_arrow(on: Node2D, at: Vector2, way: Vector2, head: Color, shaft: Color) -> void:
+	var sheet := Art.picture("weapons/arrow")
+	if sheet != null:
+		var part := Rect2(Art.used(sheet))
+		on.draw_set_transform(at, way.angle())
+		on.draw_texture_rect_region(sheet, Rect2(Vector2(-part.size.x, -part.size.y / 2.0), part.size), part, Color(1, 1, 1, shaft.a))
+		on.draw_set_transform(Vector2.ZERO)
+		return
 	var tail := at - way * LENGTH
 	on.draw_line(tail, at, Token.INK, 3.0)
 	on.draw_line(tail, at - way * 3.0, shaft, 1.0)
 	on.draw_line(at - way * 3.0, at, head, 2.0)
 	for side: float in [-1.0, 1.0]:
 		on.draw_line(tail, tail - way * 2.0 + way.orthogonal() * 2.0 * side, STEEL, 1.0)
+
+
+## What has come to a stop, with its point there.
+func _draw_stuck(one: Dictionary, shaft: Color) -> void:
+	var blade := Art.picture("weapons/" + one["thing"]) if one["thing"] != "" else null
+	if blade == null:
+		draw_arrow(self, one["at"], one["way"], one["color"], shaft)
+		return
+	draw_set_transform(one["at"], one["way"].angle())
+	draw_texture(blade, -blade.get_size() * Vector2(1.0, 0.5), Color(1, 1, 1, shaft.a))
+	draw_set_transform(Vector2.ZERO)
 
 
 func _draw_end(one: Dictionary) -> void:
@@ -266,18 +308,20 @@ func _draw_end(one: Dictionary) -> void:
 	var gone: float = 1.0 - one["left"] / END
 	var left := 1.0 - gone
 	var glows: bool = one["shape"] not in ["arrow", "blade", "chain"]
-	if one["shape"] == "vial" or glows and one["end"] != "air": # it bursts
+	if one["shown"]: # by the strip
+		glows = false
+	if one["shape"] == "vial" and not one["shown"] or glows and one["end"] != "air": # it bursts
 		draw_arc(at, (12.0 if one["shape"] in ["vial", "orb"] else 6.0) * ease(gone, 0.4) + 1.0, 0.0, TAU, 20, Color(color, left), 2.0)
 	match one["end"]:
 		"wall": # it is thrown back in pieces
 			if one["shape"] in ["arrow", "blade"]:
-				draw_arrow(self, at, way, color, Color(WOOD, left))
+				_draw_stuck(one, Color(WOOD, left))
 			for i in 5:
 				var chip := (-way).rotated((i - 2) * 0.45) * (3.0 + (6.0 + 2.0 * (i % 2)) * ease(gone, 0.4))
 				draw_rect(Rect2((at + chip).floor(), Vector2.ONE * 2.0), Color(Token.PALE if i % 2 == 0 else Token.DEAD, left))
 		"floor": # it stays there, and the dust goes round
 			if one["shape"] in ["arrow", "blade"]:
-				draw_arrow(self, at, way, color, WOOD)
+				_draw_stuck(one, WOOD)
 			draw_set_transform(at, 0.0, Vector2(1.0, 0.6))
 			draw_arc(Vector2.ZERO, 3.0 + 7.0 * ease(gone, 0.4), 0.0, TAU, 20, Color(Token.PALE, 0.6 * left), 1.0)
 			draw_set_transform(Vector2.ZERO)

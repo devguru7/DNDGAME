@@ -32,7 +32,8 @@ const SUITES := [
 	"test_practice_more,test_view_deeds,test_threats",
 	"test_view_hand,test_view_roll",
 	"test_shot2d,test_panels2d,test_pets",
-	"test_deed_bar",
+	"test_deed_bar,test_windows,test_die,test_die:bare",
+	"test_effects2d,test_effects2d:bare",
 	"test_practice,test_gifts,test_hand,test_at_hand2d",
 	"test_pointer2d,test_view_flight",
 	"test_blow2d,test_view_more,test_abilities",
@@ -60,7 +61,7 @@ var checks := 0
 var failures := 0
 # A script error silently aborts a test group, so every group has to report its end.
 var groups_done := 0
-const GROUPS := 985
+const GROUPS := 1001
 
 
 func check(condition: bool, label: String) -> void:

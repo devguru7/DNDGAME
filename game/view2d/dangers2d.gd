@@ -4,11 +4,14 @@ extends Node2D
 ## fills from its source, and is full when the blow comes: on a slow line a little sooner, as the strip of the block is (view/block_bar.gd). The
 ## edge is in dashes while it still follows somebody, and whole once it stays. Nothing here is decided: the snapshot says what is on its
 ## way, and what is no longer in it is gone at once.
-## What heroes have spread over the floor, ice, roots, thorns, has its edge here and nothing else yet: docs/2d/TASKS_2D.md, П7.
+## What spells have spread over the floor, ice, roots, a web, a fog, has its edge here and is filled with the strip of fx/ that belongs to it.
 
 const C := preload("res://core/config.gd")
 const Forms := preload("res://core/forms.gd")
+const Grimoire := preload("res://core/grimoire.gd")
 const HarpoonView := preload("res://view/harpoon_view.gd")
+const Settings := preload("res://view/settings.gd")
+const Art := preload("res://view2d/art2d.gd")
 const Shape := preload("res://view2d/danger_shape2d.gd")
 const Token := preload("res://view2d/token2d.gd")
 const World := preload("res://view2d/world2d.gd")
@@ -19,9 +22,17 @@ const LOOKS := {
 	"swing": ["fan", RED, "Удар"], "sector": ["fan", RED, "Якорь"], "leap": ["ring", RED, "Прыжок"], "aim": ["flight", Color("ff3c32"), "Стрела"],
 	"harpoon": ["flight", HarpoonView.STRIP, "Гарпун"], "wave": ["strip", Color("33bfff"), "Волна"], "beam": ["strip", Color("ffeb73"), "Луч"], "cargo": ["ring", RED, "Груз"],
 }
-const SPREAD := {"ice": ["strip", Color("b3ebff")], "roots": ["strip", Color("5ac878")], "thorns": ["ring", Color("5ac878")], "cloud": ["ring", Color("99bfff")], "gloom": ["ring", Color("8a6ad0")]}
+const SPREAD := {"ice": ["strip", Color("b3ebff")], "roots": ["strip", Color("5ac878")], "thorns": ["ring", Color("5ac878")], "cloud": ["ring", Color("99bfff")], "gloom": ["ring", Color("8a6ad0")],
+	"fog_cloud": ["ring", Color("c3c7cf")], "stinking_cloud": ["ring", Color("b8c84a")], "sleet_storm": ["ring", Color("b3ebff")], "silence": ["ring", Color("b08ad8")],
+	"web": ["strip", Color("e8e6dc")], "grease": ["strip", Color("b98a54")], "wind_wall": ["strip", Color("cce6ff")], "gust_of_wind": ["strip", Color("cce6ff")],
+	"spirit_guardians": ["ring", Color("f0c850")], "moonbeam": ["ring", Color("cce6ff")], "flaming_sphere": ["ring", Color("ff9030")], "conjure_animals": ["ring", Color("9ad07a")]}
+## The strip of fx/ that covers it, and how much of it is seen; the rest have their edge alone.
+const COVERS := {"ice": ["ice", 0.8], "roots": ["roots", 0.8], "thorns": ["thorns", 0.8], "gloom": ["silence", 0.8], "fog_cloud": ["fog", 1.0], "stinking_cloud": ["fog", 1.0],
+	"sleet_storm": ["ice", 0.7], "silence": ["silence", 0.8], "web": ["web", 0.8], "grease": ["grease", 0.8], "flaming_sphere": ["fire", 1.0]}
+const WALL := 0.8 # metres from one side of a wall of wind to the other, as Grimoire.covers has it
 const BEAM_SPARE := 0.5 # metres the light reaches past both its ends, as Threats.in_light has it
 const LEAP_EYE := 1.0 # what a leap comes down on is seen from here over the floor, as Leap.found has it
+const SLOW := 2.0 # what lies on the floor stirs so many times slower than its strip says
 const DASH := 4.0 # pixels
 const AWAY := 0.35 # how much is seen of a blow that is for somebody else
 
@@ -37,6 +48,7 @@ var called: Dictionary = {}
 func _init(game_view: Node) -> void:
 	view = game_view
 	process_priority = 3 # after the bodies
+	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED # for what covers the floor
 	view.world2d.ground.add_child(self)
 	view.world2d.ground.move_child(view.world2d.bodies, -1)
 
@@ -90,6 +102,9 @@ func _coming(snap: Dictionary) -> Dictionary:
 			busy[hazard["owner"]] = true
 		out["%s %d" % [kind, hazard["id"]]] = {"kind": kind, "owner": 0 if lies else hazard["owner"], "for": 0 if lies else hazard["target"], "until": INF if lies else float(hazard["until"]),
 			"locked": hazard["locked"], "elsewhere": false, "zone": _zone(kind, hazard)}
+	for charm: Dictionary in view._tome.charms():
+		if SPREAD.has(charm["id"]) and charm["at"].is_finite():
+			out["%s %d" % [charm["id"], charm["n"]]] = {"kind": charm["id"], "owner": 0, "for": 0, "until": INF, "locked": true, "elsewhere": false, "zone": _zone(charm["id"], _spread(charm))}
 	for id: int in view.figures:
 		var foe: Node3D = view.figures[id]
 		var data: Dictionary = foe.data
@@ -106,6 +121,22 @@ func _coming(snap: Dictionary) -> Dictionary:
 	if snap.get("cargo", "") in ["released", "falling"]:
 		out["cargo"] = {"kind": "cargo", "owner": 0, "for": 0, "until": float(snap["cargo_hit_at"]), "locked": true, "elsewhere": false,
 			"zone": _zone("cargo", {"from": C.CARGO_CENTER, "dir": Vector3.RIGHT, "length": C.CARGO_RADIUS, "width": C.CARGO_RADIUS, "owner": 0})}
+	return out
+
+
+## Where a spell of the book lies, as sim/grimoire.gd has it: covers().
+func _spread(charm: Dictionary) -> Dictionary:
+	var spell: Dictionary = Grimoire.ALL[charm["id"]]
+	var out := {"from": charm["at"], "dir": charm["dir"], "length": charm["radius"], "width": charm["radius"]}
+	if spell["shape"] == "aura" and view.figures.has(charm["by"]):
+		out["from"] = view.figures[charm["by"]].position
+	if spell.has("square") or spell.has("wall"):
+		out["length"] = float(spell.get("square", spell.get("wall")))
+		out["width"] = float(spell.get("square", WALL))
+		out["from"] -= charm["dir"] * out["length"] / 2.0
+	elif spell.has("length"):
+		out["length"] = float(spell["length"])
+		out["width"] = float(spell["width"])
 	return out
 
 
@@ -150,6 +181,8 @@ func _draw_area(one: Dictionary) -> void:
 	var seen := AWAY if one["elsewhere"] and not view.master else 1.0
 	for part: PackedVector2Array in one["area"]:
 		_paint(part, Color(color, (0.2 if LOOKS.has(one["kind"]) else 0.1) * seen))
+		if COVERS.has(one["kind"]):
+			_cover(part, COVERS[one["kind"]])
 		if one["share"] <= 0.0:
 			continue
 		var gone := Shape.filled(one["zone"], one["made"][1], one["share"])
@@ -163,6 +196,19 @@ func _paint(part: PackedVector2Array, color: Color) -> void:
 	var corners := Geometry2D.triangulate_polygon(part)
 	if not corners.is_empty():
 		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), corners, _pixels(part), PackedColorArray([color]))
+
+
+## With the strip of its kind, again and again; a tile has the same place on the floor whatever lies there.
+func _cover(part: PackedVector2Array, cover: Array) -> void:
+	var tiles := Art.frames("fx/" + cover[0])
+	var corners := Geometry2D.triangulate_polygon(part)
+	if tiles.is_empty() or corners.is_empty():
+		return
+	var strip := Art.strip("fx/" + cover[0])
+	var now := 0 if Settings.read("fewer") else Art.frame_at(strip, fmod(Time.get_ticks_msec() * 0.001 / SLOW, strip["begins"][-1]))
+	var places := _pixels(part)
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), corners, places, PackedColorArray([Color(1, 1, 1, cover[1])]), Transform2D(0.0, Vector2.ONE / strip["frame"], 0.0, Vector2.ZERO) * places,
+		PackedInt32Array(), PackedFloat32Array(), tiles[now].get_rid())
 
 
 func _draw_edge(one: Dictionary) -> void:

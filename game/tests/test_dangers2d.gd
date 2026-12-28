@@ -6,6 +6,7 @@ extends "res://tests/test_pointer2d.gd"
 const Hand := preload("res://core/hand.gd")
 const Landing := preload("res://core/landing.gd")
 const Zone := preload("res://sim/zone.gd")
+const Grimoire := preload("res://core/grimoire.gd")
 const Dangers := preload("res://view2d/dangers2d.gd")
 const Flights := preload("res://view2d/flights2d.gd")
 const Nameplate := preload("res://view2d/nameplate2d.gd")
@@ -416,7 +417,8 @@ func _spread() -> void:
 		seen[zone.get("kind")] = true
 		caster.conc = {}
 		await _until(func() -> bool: return _view.dangers.zones.is_empty(), 12)
-	t.check(seen.size() == Dangers.SPREAD.size(), "every one of them: %s" % [seen.keys()])
+	for kind: String in Dangers.SPREAD:
+		t.check(seen.has(kind) != Grimoire.ALL.has(kind), "%s: either here or among the spells of test_effects2d.gd" % kind)
 	t.groups_done += 1
 
 

@@ -39,7 +39,7 @@
 | Числа над телами в 2D | `view2d/floats2d.gd`: место в окне; когда и какие слова — `view/floats.gd`, `say()` |
 | Клинок, блок и след удара в 2D | `view2d/gesture2d.gd` (`token.gesture`): `swing`, `rise`, `guard`, `met`; зовёт `actor2d.gd`; `met("hit"/"miss"/"armor"/"block", откуда)` объявлен в `view/body.gd` |
 | Имя над телом в 2D | `view2d/nameplate2d.gd`: буквы в точках окна, лежит в `world2d.words`; бледнеет вместе с полоской здоровья, пока лежит на чужом теле (`_hides`) |
-| Опасности на полу в 2D | `view2d/dangers2d.gd` (`view.dangers`): `LOOKS` «слово `warns` из `C.MONSTERS` → форма, цвет, имя» (новый удар врага — строка здесь), `SPREAD` — что расстелили герои (только контур, П7), `zones`, `finds()`, `called` — кто бьёт героя (для `far2d.gd`); проверка — `test_dangers2d` |
+| Опасности на полу в 2D | `view2d/dangers2d.gd` (`view.dangers`; чем залито — `COVERS`): `LOOKS` «слово `warns` из `C.MONSTERS` → форма, цвет, имя» (новый удар врага — строка здесь), `SPREAD` — что расстелили герои (только контур, П7), `zones`, `finds()`, `called` — кто бьёт героя (для `far2d.gd`); проверка — `test_dangers2d` |
 | E и колесо у цели вплотную | `view/at_hand.gd` (`view.at_hand`): `whom`, `deed`, `notch`, `words`; надпись в 2D — `view2d/offer2d.gd`; что первее — `former_deed()` в `game_view.gd`; помощь на сервере — `sim/help.gd` |
 | Круг всех действий (Tab) | `view/ring.gd` (`view.ring`): `entries()` — что на нём; новое умение класса появляется само; клавиша — `HOLDS["ring"]` в `view/settings.gd` |
 | Учебный двор | `view/practice.gd` — двор и ход уроков, `view/school.gd` — уроки нового боя, первые клавиши, обычная ошибка; совет — `Ease.ADVICE` |
@@ -50,6 +50,10 @@
 | Что удар делает с телом в 2D | `view2d/struck2d.gd` (`token.struck`): `aside` — сдвиг только картинки, `white`; зовут `met()`, `hold()` и `apply()` в `actor2d.gd`; `token.middle()` — всегда настоящее место; проверка — `test_feel2d` |
 | Тряска и пыль в 2D | `view2d/impacts2d.gd` (`view.impacts`): `tell()` — события, `shake()` — зовёт `_jolt()` из `game_view.gd`, `dust()`; двигает картинку `world2d.shake()`, прицел и имена на месте |
 | Свет ламп в 2D | `view2d/torches2d.gd`: пятно под каждой лампой из `lamps` в `view/decor.gd`, `flicker()` |
+| Эффекты лентами в 2D | `view2d/effects2d.gd` (`view.effects`): таблицы «что → какая лента» (`HITS`, `ON_BODY`, `STATES`, `HARMS`), `play()`, `over()` — на теле, `burst()` и `along()` — по площади, `lands()` — конец полёта; настройка `fewer`; `test_effects2d` |
+| Экран боя | `view/battle_screen.gd`: `hero_plate.gd` портрет, `deed_bar.gd` умения (`lines` — таблица кнопок), `side_plate.gd` переключатели; F1 — `key_list.gd`; курсор — `view2d/cursor2d.gd`; `test_deed_bar` |
+| Рамки и окна | `view/frames.gd` — рамка по краям, `view/windows.gd` — одеть окно (`dress`, `row`, `chip`, `theme`), `view/digits.gd` — цифры, `view/die.gd` — кубик; герой в меню — `view2d/doll2d.gd`; `test_windows`, `test_die` |
+| Края пола, тени, отметины | `view2d/shore2d.gd` |
 
 ## Что повторить в `view2d/actor2d.gd` (из `view/figure.gd`)
 

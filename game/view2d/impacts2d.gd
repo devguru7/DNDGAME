@@ -7,6 +7,7 @@ const C := preload("res://core/config.gd")
 const Map := preload("res://core/map.gd")
 const Feel := preload("res://view2d/feel2d.gd")
 const Settings := preload("res://view/settings.gd")
+const Art := preload("res://view2d/art2d.gd")
 const Token := preload("res://view2d/token2d.gd")
 const World := preload("res://view2d/world2d.gd")
 
@@ -41,6 +42,11 @@ func shake(strength: float) -> void:
 		_coming.append([_late, strength])
 	else:
 		shaken = clampf(strength, shaken, 1.0)
+
+
+## Seconds the blow that was told of last is seen to land after that.
+func late() -> float:
+	return _late
 
 
 func tell(event: Dictionary) -> void:
@@ -168,8 +174,16 @@ func _follow(delta: float) -> void:
 
 
 func _draw() -> void:
+	var strip := Art.strip("fx/dust")
 	for cloud in clouds:
 		var gone: float = 1.0 - cloud["left"] / Feel.DUST_LASTS
+		if not strip.is_empty():
+			var puffs: int = maxi(1, int(Feel.DUST[cloud["kind"]][0]) / 3)
+			var frame: Vector2 = strip["frame"]
+			for i in puffs:
+				var off := Vector2.from_angle(cloud["turn"] + TAU * i / puffs) * Vector2(1.0, 0.7) * float(Feel.DUST[cloud["kind"]][1]) * ease(gone, 0.4) * (0.0 if puffs == 1 else 1.0)
+				draw_texture_rect_region(strip["picture"], Rect2((cloud["at"] + off - frame / 2.0).round(), frame), Rect2(Vector2(frame.x * Art.frame_at(strip, gone * strip["begins"][-1]), 0), frame))
+			continue
 		var pieces: int = Feel.DUST[cloud["kind"]][0]
 		for i in pieces:
 			var way := Vector2.from_angle(cloud["turn"] + TAU * i / pieces) * Vector2(1.0, 0.7)

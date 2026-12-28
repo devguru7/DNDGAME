@@ -303,3 +303,88 @@ func _over(at: Vector2) -> void:
 		event.global_position = at
 		root.push_input(event, true)
 		await process_frame
+
+
+## What the spells and the blows look like: the fireball on its place, a wave of thunder, a web with a fog beside it, a hit and its element.
+func _scene_effects() -> void:
+	await _yard("wizard")
+	var me: int = main.client.seat
+	_put(me, Vector3(-7, 0, 4.6), Vector3(9, 0, 4.6))
+	_put(FOE, Vector3(0, 0, 3.6), Vector3(-9, 0, 4.6))
+	await _wait(1.0)
+	var at := Vector3(-0.6, 0, 3.6)
+	for row: Array in [["fireball_flies", 0.1], ["fireball_opens", 0.0], ["fireball", 0.25], ["fireball_ends", 0.5]]:
+		view.effects.playing.clear()
+		view.flights.flying.clear()
+		view._on_event({"kind": "fireball", "tick": server.sim.tick, "data": {"actor": me, "from": view.figures[me].position + Vector3(0, 1.4, 0), "at": at, "total": 28, "dc": 15, "element": "fire", "quiet": false}})
+		view.flights._process(row[1] if row[0] == "fireball_flies" else 1.0)
+		await _still(row[0], row[1])
+	for spell: String in ["thunderwave", "lightning_bolt", "burning_hands", "shatter"]:
+		view.effects.playing.clear()
+		view._on_event({"kind": "grimoire", "tick": server.sim.tick, "data": {"actor": me, "spell": spell, "circle": 3, "from": view.figures[me].position + Vector3(0, 1.4, 0), "at": view.figures[me].position + Vector3(0, 1.4, 0) if spell != "shatter" else at, "dir": Vector3(1, 0, 0), "dc": 15, "targets": [], "rows": []}})
+		await _still("fx_" + spell, 0.2)
+	var place := 0
+	for id: String in ["web", "fog_cloud", "grease", "silence", "sleet_storm"]:
+		server.sim.Grimoire._hold(server.sim, server.sim.actors[me], id, 2, [], {"at": Vector3(-9 + 5 * place, 0, 0.5 + 4 * (place % 2)), "dir": Vector3(1, 0, 0)})
+		server.sim.actors[me].conc = {}
+		place += 1
+	server.sim.Ailments.afflict(server.sim, server.sim.actors[FOE], "poisoned", me, 900)
+	server.sim.Ailments.afflict(server.sim, server.sim.actors[me], "stunned", me, 900)
+	await _wait(0.7)
+	view.effects.playing = view.effects.playing.filter(func(one: Dictionary) -> bool: return one["stays"])
+	view.effects.over(me, "shield")
+	view.effects.over(FOE, "steel_hit")
+	await _still("fx_floor", 0.12)
+
+
+## The picture so many seconds after what has just begun.
+func _still(shot: String, gone: float) -> void:
+	view.effects.set_process(false)
+	for one: Dictionary in view.effects.playing:
+		one["gone"] = gone
+	view.effects.queue_redraw()
+	view.effects._low.queue_redraw()
+	await process_frame
+	await RenderingServer.frame_post_draw
+	await _snap(shot)
+	view.effects.set_process(true)
+
+
+## Not a picture but a measure: what a frame costs with five heroes, every foe there is twice and everything bursting, with the effects, with "fewer" and without
+## them. Nothing else may run on the machine; without a card the picture is drawn by the processor, so only the difference says something.
+func _scene_speed() -> void:
+	await _yard("fighter")
+	var number := 200
+	for kind: String in ["wizard", "priest", "rogue"]:
+		server.sim.add_hero(number, kind, "Проба")
+		_put(number, Vector3(-6 + number % 5, 0, 5), Vector3(9, 0, 4.6))
+		number += 1
+	for kind: String in C.MONSTERS.keys() + C.MONSTERS.keys():
+		server.sim._spawn_monster(number, kind, Vector3(-7 + number % 9 * 1.5, 0, 1 + number % 4), Vector3.ZERO)
+		server.sim.actors[number].order = "hold"
+		number += 1
+	server.sim.brains.clear()
+	for id: int in server.sim.actors:
+		server.sim.Ailments.afflict(server.sim, server.sim.actors[id], "poisoned", 0, 9000)
+	await _wait(1.0)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+	var many := 150 if DisplayServer.get_name() == "headless" else 40 # drawn without a card one takes a whole second
+	for turn in 2 if many > 100 else 1:
+		for way: String in ["effects", "fewer", "none"]:
+			view.effects.playing.clear()
+			load("res://view/settings.gd").put("fewer", way == "fewer")
+			view.effects.set_process(way != "none")
+			view.effects.queue_redraw()
+			view.effects._low.queue_redraw()
+			await _wait(0.5)
+			var times := []
+			for i in many:
+				if way != "none" and i % 6 == 0:
+					view._on_event({"kind": "fireball", "tick": server.sim.tick, "data": {"actor": main.client.seat, "from": Vector3(-7, 1.4, 4), "at": Vector3(-1 + i % 5, 0, 3), "total": 28, "dc": 15, "element": ["fire", "cold", "acid"][i % 3], "quiet": false}})
+				var from := Time.get_ticks_usec()
+				await process_frame
+				times.append((Time.get_ticks_usec() - from) / 1000.0)
+			times.sort()
+			print("SPEED %s: middle %.1f ms, 95 of 100 under %.1f ms, %d strips, %d bodies" % [way, times[many / 2], times[many * 95 / 100], view.effects.playing.size(), view.figures.size()])
+	load("res://view/settings.gd").put("fewer", false)

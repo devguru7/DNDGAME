@@ -75,14 +75,16 @@ func _of(ground: Vector2) -> Vector2:
 
 ## The mouse goes to this pixel of the ground and stays with it until the camera has come to rest. where: () -> Vector2.
 func _follow(where: Callable) -> void:
-	for i in 40:
+	for i in 60:
 		_move(_of(where.call()))
 		await t.process_frame
 		var camera: Node = _view._follower
-		if camera._aside.distance_to(camera._goal) < 0.2 and _was.distance_to(_of(where.call())) < 0.01:
+		if camera._aside.distance_to(camera._goal) < 0.02 and _was.distance_to(_of(where.call())) < 0.01:
 			break
 		camera._aside = camera._aside.lerp(camera._goal, 0.55) # sooner than in the game
 	_move(_of(where.call()))
+	await t.process_frame
+	_view._follower._aside = _view._follower._goal # what is left of its way may still be a whole pixel, and whoever aims now would shoot past his own line
 	await t.process_frame
 
 
