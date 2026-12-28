@@ -18,7 +18,7 @@ LIME = "#8a8f9c"
 
 def wall(surface, variant, alt=False):
     upper = surface == "wall_top"
-    base = STONE if upper else CENTER
+    base = STONE if upper else LIME
     image = Image.new("RGBA",(16,16),base)
     pen = ImageDraw.Draw(image)
     if upper:
@@ -28,12 +28,28 @@ def wall(surface, variant, alt=False):
         pen.line((7,2,7,12),fill=CENTER)
         pen.line((8,2,8,10),fill=LIME)
     else:
-        for y,x in ((2,6),(9,12)):
-            pen.line((0,y,15,y),fill=INK)
-            pen.line((0,y+1,15,y+1),fill=STONE)
-            pen.line((x,y+2,x,min(14,y+6)),fill=INK)
-            pen.line((x+1,y+2,x+1,y+4),fill=STONE)
-        pen.line((0,14,15,14),fill=INK if alt else CENTER)
+        pen.line((0,0,15,0),fill=INK)
+        pen.line((0,7,15,7),fill=STONE)
+        pen.line((10,1,10,6),fill=STONE)
+        pen.line((5,8,5,12),fill=STONE)
+        for y, tone in ((13,STONE),(14,CENTER),(15,INK)):
+            pen.line((0,y,15,y),fill=tone)
+        salt = "#c3c7cf"
+        if variant == 0:
+            pen.line((2,1,7 if alt else 8,1),fill=salt)
+            pen.line((7,8,13,8),fill=salt)
+            pen.line((9,5,9,6),fill=STONE)
+        elif variant == 1:
+            pen.line((3,1,8,1),fill=salt)
+            pen.line((7,8,11,8),fill=salt)
+            pen.line(((11,4),(12,5),(13,5)),fill=STONE)
+        else:
+            pen.line((11,1,14,1),fill=salt)
+            pen.line((7,8,12,8),fill=salt)
+            pen.point(((3,5),(7,11),(8,11)),fill=STONE)
+        if alt:
+            pen.line((3,12,13,12),fill=STONE)
+        return image
     if variant == 0:
         pen.point([(3,5),(4,5),(11,11)],fill=LIME if upper else STONE)
         pen.point((2,10),fill=CENTER if upper else INK)
