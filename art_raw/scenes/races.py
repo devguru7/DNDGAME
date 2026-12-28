@@ -57,6 +57,13 @@ def sample_head(name, standing):
     return head, (eye_x - ax + HEAD_PIVOT[0], eye_y - ay + HEAD_PIVOT[1])
 
 
+def place_head(board, standing, overlay, origin, anchor):
+    """Composite the 24px head in scene space, above the original body if needed."""
+    board.alpha_composite(standing,origin)
+    point = tuple(start+joint-pivot for start,joint,pivot in zip(origin,anchor,HEAD_PIVOT))
+    board.alpha_composite(overlay,point)
+
+
 def race_head(class_name, race, base, eyes):
     x, y = eyes
     # Features drawn behind the existing hat, hair, hood, or helmet.
@@ -189,9 +196,7 @@ def main():
             lost = ImageChops.subtract(head.getchannel("A"), overlay.getchannel("A"))
             assert lost.getbbox() is None, (name, race)
             write_ready(f"heads/{name}_{race}.png", [overlay])
-            layered = stand.copy()
-            layered.alpha_composite(overlay, (anchor[0]-HEAD_PIVOT[0], anchor[1]-HEAD_PIVOT[1]))
-            board.alpha_composite(layered, (col*42+5, row*40+5))
+            place_head(board,stand,overlay,(col*42+5,row*40+5),anchor)
     (READY / "heads" / "anchors.json").write_text(json.dumps({
         "frame": [24, 24], "pivot": list(HEAD_PIVOT), "heroes": anchors,
     }, indent=2) + "\n")

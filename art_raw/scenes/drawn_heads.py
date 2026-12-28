@@ -10,7 +10,8 @@ from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tools.sprites import NEAREST, PREVIEW, RACES, ROOT, load_image, read_ready, reduce_colors, remove_background, study_bands
-from races import DETAILS, sample_head
+from races import DETAILS, place_head, sample_head
+from race_edges import finish_edges
 
 
 MASTER = ROOT / "art_raw" / "frames" / "race_heads"
@@ -171,6 +172,7 @@ def import_portraits(hero):
         overlay = base.copy()
         overlay.alpha_composite(region,(x,y))
         polish_portrait(overlay,hero,race)
+        finish_edges(overlay,hero,race)
         overlay.save(MASTER / f"{hero}_{race}.png")
 
 
@@ -184,9 +186,8 @@ def blind_sheet():
         stand = read_ready(f"heroes/{hero}.png")[0][0]
         _, (x,y), _ = DETAILS[hero]
         for col, race in enumerate(race_order):
-            art = stand.copy()
-            art.alpha_composite(load_image(MASTER / f"{hero}_{race}.png"),(x-12,y-12))
-            sheet.alpha_composite(art,(col*36+2,row*40+4))
+            place_head(sheet,stand,load_image(MASTER / f"{hero}_{race}.png"),
+                       (col*36+2,row*40+5),(x,y))
     sheet.save(PREVIEW / "heads_blind_size.png")
     sheet.resize((sheet.width*4,sheet.height*4),NEAREST).save(PREVIEW / "heads_blind.png")
     return orders
