@@ -54,7 +54,7 @@ def box(x,y,r,s=None):
 
 
 def segmented_ring(d,cx,cy,r,aspect,gaps,color,width=1,offset=0):
-    for i,(start,end) in enumerate(gaps):
+    for start,end in gaps:
         points=[point(cx,cy,r,offset+(start+(end-start)*k/12)*pi,aspect) for k in range(13)]
         d.line(points,fill=color,width=width)
 
@@ -217,13 +217,29 @@ def waves(d,cx,cy,r,step,tone,angular=False):
                         diamond(d,*u,2,bright)
         else:
             parts=((-0.7,.22),(.38,.72),(.85,1.18),(1.30,1.41))
-            segmented_ring(d,cx,cy,reach,.78,parts,mid,width=2 if step<3 else 1,offset=.07*i)
+            band=bright if i==0 and step<3 else mid
+            segmented_ring(d,cx,cy,reach,.78,parts,band,width=2 if step<3 else 1,offset=.07*i)
             if step<3:
                 segmented_ring(d,cx,cy,reach-1,.78,parts[:2],white if i==0 else bright,offset=.07*i)
 
 
 def wisps(d,cx,cy,r,step,tone,mode):
     dark,mid,bright,white=tone
+    if mode=="poison" and step<4:
+        cap=max(3,round(.52*r))
+        d.ellipse(box(cx-1,cy,cap,max(2,cap-1)),fill=dark,outline=bright,width=2)
+        d.arc(box(cx-1,cy,cap-1,max(1,cap-2)),192,292,fill=white,width=1)
+        d.point((cx+1,cy+1),fill=bright)
+    elif mode=="acid" and step<4:
+        reach=max(4,round(.7*r))
+        d.polygon([(cx-reach,cy+2),(cx-3,cy),(cx-3,cy-4),(cx,cy-2),
+                   (cx+3,cy-reach),(cx+5,cy-1),(cx+reach,cy+1),
+                   (cx+4,cy+3),(cx+1,cy+3),(cx-1,cy+5)],fill=mid)
+        d.line([(cx-reach+1,cy+1),(cx-2,cy),(cx+1,cy-1),(cx+3,cy-reach+1)],fill=white)
+        d.line((cx+2,cy,cx+reach-1,cy+1),fill=bright)
+    if mode=="necrotic" and step<3:
+        d.arc(box(cx,cy,max(3,r//2)),42,304,fill=bright,width=2)
+        d.arc(box(cx,cy,max(2,r//3)),168,278,fill=white)
     for i in range(max(3,7-step)):
         a=2*pi*i/7-step*.12
         x,y=point(cx,cy,r*(.24+((i*3+step)%6)*.11),a,.82)
@@ -416,6 +432,13 @@ def fireball(step,settings):
         star(d,c,c,r+5,tone[3],IVORY,5,pi/8)
         d.ellipse(box(c,c,r//2,max(3,r//3)),fill=IVORY)
     else:
+        if step<=6:
+            segments=((-0.78,-0.32),(-0.23,.11),(.19,.54),(.63,1.01),(1.11,1.20))
+            glow=tone[2] if step in (3,4) else tone[1]
+            segmented_ring(d,c,c,radius*.91,.84,segments,tone[0],width=5,offset=.04*step)
+            segmented_ring(d,c,c,radius*.91,.84,segments,glow,width=2,offset=.04*step)
+            if step<5:
+                segmented_ring(d,c,c,radius*.90,.84,segments[:3],tone[3],offset=.04*step)
         for i in range(18-step):
             a=2*pi*i/18+step*.08
             x,y=point(c,c,radius*rng.uniform(.57,1.03),a,.86)
