@@ -84,7 +84,7 @@
   - [x] Warlock. [Движения](preview/warlock_motions.md).
   - [x] Sorcerer. [Движения](preview/sorcerer_motions.md).
   - [x] Bard. [Движения](preview/bard_motions.md).
-  - [ ] Druid.
+  - [x] Druid. [Движения](preview/druid_motions.md).
   - [ ] Lookout.
   - [ ] Keeper.
 - [ ] Этап 7. Остальное.
@@ -123,4 +123,4 @@
 
 ## Продолжить
 
-Этап В: druid по списку. После оставшихся движений вернуться к этапу 7.
+Этап В: lookout по списку. После оставшихся движений вернуться к этапу 7.
