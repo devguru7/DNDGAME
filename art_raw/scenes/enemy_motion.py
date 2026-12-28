@@ -77,6 +77,17 @@ def assemble(actor,folder,profile):
                     returning,shift_upper(returning,-2,1,hips)],
          [45,75,40,130,95,85],3)
     raised,impact,ground = key("wave")
+    body,head,hand = ground
+    # Trim the brown remnant behind the planted pose before making its follow-through.
+    patch=Image.new("1",body.size)
+    ImageDraw.Draw(patch).polygon([(17,78),(28,78),(32,81),(33,86),(33,93),(17,93)],fill=1)
+    body.paste(EMPTY,(0,0,*body.size),patch)
+    for y in range(78,87):
+        for x in range(27,35):
+            if patch.getpixel((x-1,y)) and body.getpixel((x,y))[3]:
+                body.putpixel((x,y),(20,18,28,255))
+                break
+    ground=body,head,hand
     pack("wave",[relaxed,raised,shift_upper(impact,-2,-4,hips+1),impact,
                  ground,shift_upper(ground,1,2,hips)],
          [45,95,45,165,95,85],3)
