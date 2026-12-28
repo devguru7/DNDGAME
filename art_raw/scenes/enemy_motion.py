@@ -5,8 +5,10 @@ import json
 from pathlib import Path
 import sys
 
+from PIL import Image, ImageDraw
+
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
-from tools.sprites import EMPTY, MONSTER_MOVES, PREVIEW, load_image, read_ready, show, spec, write_ready
+from tools.sprites import EMPTY, MONSTER_MOVES, NEAREST, PREVIEW, ROOT, load_image, read_ready, show, spec, write_ready
 from fighter_motion import clamp_hand, in_canvas
 from guard_motion import raised_hand, shift_upper
 from hero_motion import extract
@@ -57,14 +59,65 @@ def assemble(actor,folder,profile):
     knee,low,lay = key("fall")
     pack("fall",[knee,shift_upper(knee,1,2,size[1]-11),low,
                  shift_upper(lay,dy=-1,line=size[1]-5),lay],[80,60,70,105,195],3)
-    draw,release,restore = key("shoot")
-    pack("shoot",[ready,draw,shift_upper(draw,-1,0,hips),
-                  release,restore,shift_upper(restore,dy=1,line=hips)],
-         [25,55,25,95,65,60],3)
+    if actor == "lookout":
+        draw,release,restore = key("shoot")
+        pack("shoot",[ready,draw,shift_upper(draw,-1,0,hips),
+                      release,restore,shift_upper(restore,dy=1,line=hips)],
+             [25,55,25,95,65,60],3)
+        return
+
+    for move in ("left","right"):
+        prep,blow,tail = key(move)
+        pack(move,[relaxed,prep,shift_upper(prep,1,1,hips),
+                   shift_upper(blow,-4,-1,hips+2),blow,tail,shift_upper(tail,0,1,hips)],
+             [35,80,35,45,150,85,100],4)
+    prep,throw,returning = key("harpoon")
+    pack("harpoon",[ready,prep,shift_upper(throw,-6,2,hips+1),throw,
+                    returning,shift_upper(returning,-2,1,hips)],
+         [45,75,40,130,95,85],3)
+    raised,impact,ground = key("wave")
+    pack("wave",[relaxed,raised,shift_upper(impact,-2,-4,hips+1),impact,
+                 ground,shift_upper(ground,1,2,hips)],
+         [45,95,45,165,95,85],3)
+
+
+def make_anchor():
+    # The keeper wields the same forged head as the loose anchor on the dock.
+    head = read_ready("decor/anchor.png")[0][0].copy()
+    head.putpixel((22,11),EMPTY)
+    head = head.rotate(135,NEAREST,expand=True)
+    head = head.crop(head.getbbox())
+    folder = ROOT/"art_raw"/"concepts"
+    drafts = []
+    for length in (8,11):
+        weapon = Image.new("RGBA",(32,24))
+        pen = ImageDraw.Draw(weapon)
+        pen.line((2,7,length+5,9),fill="#14121c",width=4)
+        for x in range(2,length+4,3):
+            y = 7+(x-2)//5
+            pen.line((x,y,x+2,y),fill="#5b6070")
+            pen.point((x,y-1),fill="#8a8f9c")
+            pen.point((x+1,y+1),fill="#855c38")
+        weapon.alpha_composite(head,(length,4))
+        weapon.save(folder/f"keeper_anchor_study_{len(drafts)+1}.png")
+        drafts.append(weapon)
+    write_ready("weapons/keeper_anchor.png",[drafts[1]])
 
 
 def previews(actor):
     gallery("monsters",actor,MONSTER_MOVES[actor])
+    if actor == "keeper":
+        for move in ("left","right"):
+            show(argparse.Namespace(body=f"monsters/keeper_{move}.png",
+                 weapon="weapons/keeper_anchor.png",effect="swings/keeper_anchor_left.png",
+                 reverse_sweep=move=="right",angles=ANGLES[move]))
+        (PREVIEW/"keeper_motions.md").write_text(
+            "# Хранитель\n\n[Кадры](keeper_motions.png) · [Якорь, обычная скорость](keeper_left_size.gif) · "
+            "[Гарпун](keeper_harpoon_body.gif) · [Волна](keeper_wave_body.gif)\n\n"
+            "Оранжевая линза сохраняет форму. Удар якорем тяжёлый, звенья цепи видны на дуге, "
+            "гарпун идёт по прямой, а для волны обе руки опускаются к полу.\n",
+            encoding="utf-8")
+        return
     show(argparse.Namespace(body=f"monsters/{actor}_shoot.png",
          weapon="weapons/shortbow.png",effect="swings/shortbow_shot.png",
          reverse_sweep=False,angles=ANGLES["shoot"]))
@@ -78,14 +131,17 @@ def previews(actor):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("actor",choices=("lookout",))
+    parser.add_argument("actor",choices=("lookout","keeper"))
     parser.add_argument("configuration",type=Path)
     parser.add_argument("--extract-only",action="store_true")
     args=parser.parse_args()
     profile=json.loads(args.configuration.read_text())
-    folder=extract(args.actor,profile["atlases"])
+    side=spec(f"monsters/{args.actor}_idle.png").size[0]
+    folder=extract(args.actor,profile["atlases"],side)
     if not args.extract_only:
         assemble(args.actor,folder,profile)
+        if args.actor == "keeper":
+            make_anchor()
         previews(args.actor)
 
 

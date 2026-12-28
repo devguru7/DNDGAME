@@ -108,6 +108,8 @@ def spec(relative):
                 )
     if folder == "weapons":
         base = name.removesuffix("_1")
+        if name == "keeper_anchor":
+            return SpriteSpec((32,24))
         if name in WEAPONS or (name.endswith("_1") and base in ENCHANTED_WEAPONS):
             if base in LONG_WEAPONS:
                 return SpriteSpec((24, 16))
@@ -595,7 +597,8 @@ def check_stance_scales(sprites, anchors):
             yield f"{path}: нет стойки для проверки роста"
             continue
         try:
-            validate_stance_scale(frames, metadata, stance[0], anchors.get(actor, ()), move)
+            joints = anchors.get(actor, ((35,16),(35,16)) if actor=="keeper" else ())
+            validate_stance_scale(frames, metadata, stance[0], joints, move)
         except ValueError as error:
             yield f"{path}: {error}"
 
@@ -1032,8 +1035,8 @@ def aim_at_weapon(effect, body_size, hand, length, blade_angle, aim, mirror, mov
 
 
 def render_pose(body, sword, effect, hand, sword_angle, aim, mirror, scale=(1, 1), trail_aim=None, grip=(2, 7), trail_offset=(0, 0)):
-    width, height = 76, 72
-    origin = (37, 32)
+    width, height = body.width+28, body.height+24
+    origin = (body.width//2+13, body.height//2+8)
     scene = stone((width, height))
     if mirror:
         body = body.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
