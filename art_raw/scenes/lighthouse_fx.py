@@ -397,6 +397,142 @@ def elemental():
         show(*result[f"{name}_burst"],f"i4_{name}_burst")
 
 
+def fireball(step,settings):
+    im=Image.new("RGBA",settings.size)
+    d=ImageDraw.Draw(im)
+    c=96
+    radius=(19,38,56,65,70,73,75,77,78,80)[step]
+    tone=PALETTE["fire"]
+    rng=Random(552+step)
+    if step<=2:
+        d.ellipse(box(c,c,radius,round(radius*.84)),fill=tone[0])
+        for i in range(19):
+            a=i*pi*2/19
+            x,y=point(c,c,radius*rng.uniform(.30,.79),a,.83)
+            r=round(radius*rng.uniform(.13,.32))
+            fire_shape(d,x,y,r,step,tone,77+i*7)
+        r=(11,24,19)[step]
+        d.ellipse(box(c,c,r,round(r*.82)),fill=tone[2])
+        star(d,c,c,r+5,tone[3],IVORY,5,pi/8)
+        d.ellipse(box(c,c,r//2,max(3,r//3)),fill=IVORY)
+    else:
+        for i in range(18-step):
+            a=2*pi*i/18+step*.08
+            x,y=point(c,c,radius*rng.uniform(.57,1.03),a,.86)
+            r=max(3,round(radius*(.23-step*.016)*rng.uniform(.6,1.2)))
+            shade=SMOKE if i%3==0 else SLATE
+            d.arc(box(x,y,r,max(2,r-3)),165,398,fill=shade,width=3 if step<7 else 1)
+            if step<6:
+                for j in range(2):
+                    u,v=point(x,y,r//2,j*pi*.61+a)
+                    d.arc(box(u,v,max(2,r-5)),184,322,fill=tone[j],width=2)
+                d.point((x-r//3,y+r//2),fill=tone[2])
+        d.rectangle((c-22,c-20,c+22,c+20),fill=(0,0,0,0))
+    grains(d,c,c,radius,step,tone,965,33-step*2,.84)
+    if step>=3:
+        d.rectangle((c-22,c-20,c+22,c+20),fill=(0,0,0,0))
+    return im
+
+
+def aura(name,step,settings):
+    im=Image.new("RGBA",settings.size)
+    d=ImageDraw.Draw(im)
+    data={
+        "heal":"radiant","shield":"force","bless":"radiant","curse":"necrotic",
+        "haste":"cold","poison":"poison","stun":"radiant","sleep":"psychic",
+        "burning":"fire","concentration":"lightning","concentration_break":"lightning",
+    }
+    tone=PALETTE[data[name]]
+    dark,mid,bright,white=tone
+    c=24
+    intensity=(.75,1,1,.75,.51,.28)[step]
+    if name=="shield":
+        r=(12,18,19,18,19,20)[step]
+        if step<5:
+            waves(d,c,c,r,step,tone,angular=True)
+        for i in range(5):
+            x,y=point(c,c,r,i*pi*.42,.8)
+            d.point((x,y),fill=bright)
+    elif name in ("curse","poison","burning"):
+        for i in range(6-max(0,step-2)):
+            a=2*pi*i/6+.1*step
+            x,y=point(c,c, (15+step%2),a,.83)
+            if name=="burning":
+                y+=3
+                fire_shape(d,x,y,(4,6,6,5,4,2)[step],step,tone,35+i*21)
+            elif name=="poison":
+                y-=step
+                r=(2,4,4,3,2,1)[step]
+                d.ellipse(box(x,y,r),outline=bright if step<4 else mid,
+                          fill=dark if step<3 else None)
+                d.point((x-1,y-1),fill=white if step<=2 else bright)
+            elif step<4:
+                path=[point(x,y,k*1.4,a+k*.42) for k in range(5)]
+                d.line(path,fill=mid,width=3)
+                d.line(path[1:-1],fill=bright)
+            else:
+                d.point((x,y),fill=bright)
+    elif name in ("haste","concentration","concentration_break"):
+        if name=="haste":
+            for i in range(5-max(0,step-2)):
+                y=12+6*i-step
+                x=7+((i+step)%3)*3
+                length=max(3,round((6+2*i)*intensity))
+                d.line((x,y,x+length,y-2),fill=bright)
+                d.point((x+length,y-2),fill=white)
+        else:
+            for side in (1,-1):
+                path=[]
+                for i in range(11):
+                    reach=18 if name=="concentration" else 13+step
+                    angle=.18+side*(.25+i*.12+step*.12)
+                    path.append(point(c,c,reach,angle,.9))
+                if name=="concentration_break":
+                    start=step//2
+                    path=path[start:len(path)-start]
+                d.line(path,fill=mid,width=3 if step in (1,2) else 1)
+                d.line(path,fill=white if step<3 else bright)
+                if name=="concentration_break" and step<4:
+                    star(d,*path[-1],3,bright,white)
+    elif name in ("stun","sleep"):
+        for i in range(4-max(0,step-3)):
+            x=10+i*8+(step%3)
+            y=9+((i+step)%3)*2
+            if name=="stun":
+                star(d,x,y,round(4*intensity)+1,bright,white)
+            else:
+                d.arc(box(x,y,max(2,round(4*intensity))),80,300,fill=bright,width=2)
+                d.point((x+1,y-2),fill=white)
+    else:
+        for i in range(6-max(0,step-2)):
+            a=2*pi*i/6+.13*step
+            x,y=point(c,c,16,a,.68)
+            y-=step//2
+            if name=="heal":
+                cross(d,x,y,max(1,round(4*intensity)),bright)
+                d.point((x,y),fill=white)
+            else:
+                diamond(d,x,y,max(1,round(4*intensity)),bright)
+                d.point((x,y-1),fill=white)
+        if step<4:
+            segmented_ring(d,c,c+7,17,.32,((.12,.85),(1.14,1.5)),mid)
+    return im
+
+
+def body_set():
+    times=[40,49,62,63,75,89]
+    body=compile_set((name,lambda step,s,n=name:aura(n,step,s),times) for name in FX_BODY)
+    fire=compile_set([("fireball",fireball,[35,45,65,72,68,70,76,84,93,115])])
+    ball,ms=fire["fireball"]
+    assert sum(ms[:3])==145
+    assert all(frame.crop((74,76,119,117)).getbbox() is None for frame in ball[3:])
+    contact(body,"i4_body","Эффекты на герое",4,(115,123))
+    contact(fire,"i4_fireball","Огненный шар · 192×192",1,(218,218),doubled=False)
+    show(ball,ms,"i4_fireball",size=(220,206),center=(108,99),scale=2,hero_at=(92,83))
+    show(*body["concentration_break"],"i4_concentration_break",hero_at=(80,36))
+    show(*body["heal"],"i4_heal",hero_at=(80,36))
+
+
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("stage",choices=("strikes","elements","body","ground","world"))

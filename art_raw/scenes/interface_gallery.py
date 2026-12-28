@@ -20,10 +20,10 @@ def floor(size):
     return board
 
 
-def show(frames, ms, name, hero="wizard", size=(144,92), center=None, hold=340, scale=3):
+def show(frames, ms, name, hero="wizard", size=(144,92), center=None, hold=340, scale=3, hero_at=None):
     scene=floor(size)
     actor=read_ready(f"heroes/{hero}.png")[0][0]
-    scene.alpha_composite(actor,(13,size[1]//2+2))
+    scene.alpha_composite(actor,hero_at or (13,size[1]//2+2))
     center=center or (size[0]*2//3,size[1]//2+6)
     pictures=[]
     for frame in frames:
