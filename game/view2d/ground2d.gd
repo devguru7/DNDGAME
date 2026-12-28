@@ -7,6 +7,7 @@ const Map := preload("res://core/map.gd")
 const Blocks := preload("res://core/blocks.gd")
 const Art := preload("res://view2d/art2d.gd")
 const World := preload("res://view2d/world2d.gd")
+const Shore := preload("res://view2d/shore2d.gd")
 const SEA := preload("res://view2d/sea2d.gdshader")
 
 const INK := Color("14121c") # the outline of whatever stands in the way
@@ -38,6 +39,8 @@ var land: Image
 var _plain := false # as if there were no tiles
 var _corner := Vector2i(World.spot(Map.BOUNDS_MIN - Vector3.ONE * MARGIN)) # the pixel of the world in the corner of the picture
 var _image: Image
+var _kinds: Image # what every pixel of it is, in the words of shore2d.gd
+var _walls: Array[Rect2i] = []
 var _solids := {} # [kind, pixels of the face] -> its rows
 
 
@@ -45,6 +48,7 @@ func _init(plain := false) -> void:
 	_plain = plain
 	var size := Vector2i(World.spot(Map.BOUNDS_MAX + Vector3.ONE * MARGIN)) - _corner
 	_image = Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
+	_kinds = Image.create_empty(size.x, size.y, false, Image.FORMAT_L8)
 	_paint()
 	_solids.clear()
 	var sea := Sprite2D.new()
@@ -68,6 +72,9 @@ func _init(plain := false) -> void:
 	add_child(picture)
 	land = _image
 	_image = null
+	if not _plain and Art.picture("tiles/stone_edge") != null:
+		add_child(Shore.new(_kinds, _walls, _corner, func(color: Color) -> Color: return paler(color, Map.GALLERY.y), func(at: Vector2i) -> bool: return land.get_pixelv(at).is_equal_approx(INK)))
+	_kinds = null
 
 
 ## The pixel of the world in the corner of land.
@@ -106,6 +113,8 @@ func _paint() -> void:
 					treads.append([tread, height])
 			_:
 				_stand(b[6], b[5] - b[4], _box(b))
+				if b[6] == Blocks.WALL:
+					_walls += _box(b)
 	var broken: Array[Rect2i] = []
 	for i in Blocks.PIECES:
 		var deck := Blocks.deck(i)
@@ -123,15 +132,19 @@ func _paint() -> void:
 		_lay(_down(rows, DROP), side)
 	for one: Array in floors + treads:
 		_lay(_down(one[0], DROP + int(one[1] + WALL_THICK * World.METRE)), side)
+	_note(_image, Shore.SIDE)
 	for ring: Array in TOWER:
 		var rows := _rows(_circle(Map.GALLERY, ring[0]))
 		if ring[1] == SLOPE:
 			_lay(rows, _sides("tower", 0))
 		else:
 			_fill(rows, ring[1])
+		_mark(rows, Shore.OTHER)
 	for one: Array in floors:
 		_lay(one[0], one[2])
+		_mark(one[0], Shore.PLANKS if one[2] == boards else Shore.STONE if one[1] == 0.0 else Shore.HIGH)
 	for one: Array in treads:
+		_mark(one[0], Shore.STEPS)
 		var tread := _tiles("stairs", one[1], null)
 		if tread.is_empty():
 			_bars(one[0][0], step(one[1]), one[0][0].size.x)
@@ -139,9 +152,24 @@ func _paint() -> void:
 			tread[0].rotate_90(CLOCKWISE) # it climbs to the east
 			_lay(one[0], tread)
 	_fill(broken, WARNING)
+	_mark(broken, Shore.RAIL)
+	_mark(_box(Blocks.DOOR), Shore.OTHER)
 	_bars(_box(Blocks.DOOR)[0], PLANKS, 4) # the sill: the way through is there, open or not
 	for key: Array in _solids:
 		_raise(_solids[key], key[0], key[1])
+		_mark(_solids[key], {Blocks.WALL: Shore.WALL, Blocks.TIMBER: Shore.TIMBER}.get(key[0], Shore.RAIL))
+
+
+func _mark(rows: Array, kind: int) -> void:
+	for row: Rect2i in rows:
+		_kinds.fill_rect(row, Color8(kind, kind, kind))
+
+
+## Whatever is painted by now is of this kind.
+func _note(painted: Image, kind: int) -> void:
+	var one := Image.create_empty(_kinds.get_width(), _kinds.get_height(), false, Image.FORMAT_L8)
+	one.fill(Color8(kind, kind, kind))
+	_kinds.blit_rect_mask(one, painted, Rect2i(Vector2i.ZERO, one.get_size()), Vector2i.ZERO)
 
 
 ## What stands in the way is gathered first and raised together, or every joint of two walls would have an outline across it.

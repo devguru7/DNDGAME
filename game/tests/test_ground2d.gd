@@ -4,6 +4,7 @@ extends "res://tests/test_view2d.gd"
 ## of the place (view2d/props2d.gd) stand where the game has them.
 
 const Ground := preload("res://view2d/ground2d.gd")
+const Shore := preload("res://view2d/shore2d.gd")
 const Blocks := preload("res://core/blocks.gd")
 const Torches := preload("res://view2d/torches2d.gd")
 
@@ -44,6 +45,7 @@ func run(tree: SceneTree) -> void:
 	_shape()
 	_openings()
 	_tiles()
+	_edges()
 	await _things()
 	_main.queue_free()
 	await _frames(3)
@@ -82,7 +84,7 @@ func _colors() -> void:
 func _still() -> void:
 	var land := _land.texture
 	await _frames(5)
-	t.check(_ground.get_child_count() == 3 and _ground.get_child(2) is Props and not _ground.is_processing() and _ground.get_script().get_script_method_list().all(func(one: Dictionary) -> bool: return one["name"] not in ["_draw", "_process", "_physics_process"]), "two pictures and what lies on the water, and nobody draws them again")
+	t.check(_ground.get_child_count() == (3 if Art.picture("tiles/stone_edge") == null else 4) and _ground.get_child(-1) is Props and not _ground.is_processing() and _ground.get_script().get_script_method_list().all(func(one: Dictionary) -> bool: return one["name"] not in ["_draw", "_process", "_physics_process"]), "two pictures and what lies on the water, and nobody draws them again")
 	t.check(_land.texture == land and _view.world2d.ground.get_children() == [_ground, _view.world2d.ground.get_child(1) as Torches, _view.impacts, _view.dangers, _view.blow._floor, _view.aimed._floor, _view.places, _view.flights._floor, _view.world2d.bodies, _view.flights], "the same picture five frames later; above it only the light of the lamps, the dust, what is about to strike, the arc of a blow, the way of a shot, the place of a spell and what lies there, then the bodies and what flies")
 	var sea := _ground.get_child(0) as Sprite2D
 	var covers := Rect2(sea.position, sea.region_rect.size)
@@ -272,6 +274,39 @@ func _tiles() -> void:
 	t.groups_done += 1
 
 
+## What lies over the map: it hides nothing of what stops a body or warns of a fall, it is the same for everybody, and without its tiles there is none of it.
+func _edges() -> void:
+	var shore: Sprite2D = _ground.get_node_or_null("Shore")
+	if Art.picture("tiles/stone_edge") == null:
+		t.check(shore == null, "nothing over the map without the tiles")
+		t.groups_done += 1
+		return
+	var over: Image = shore.texture.get_image()
+	t.check(over.get_size() == _painted.get_size() and shore.position == _land.position and shore.get_index() == _land.get_index() + 1, "it lies right over the map")
+	var kept := [Ground.WARNING.to_html(), Ground.INK.to_html(), Ground.TOPS[Blocks.TIMBER].to_html(), Ground.FACES[Blocks.TIMBER].to_html(), Ground.TOPS[Ground.RAIL].to_html()]
+	var wrong: Array = []
+	var seen := {"water": 0, "side": 0, "wall": 0, "floor": 0}
+	var floors := 0
+	for x in over.get_width():
+		for y in over.get_height():
+			var plain := _painted.get_pixel(x, y)
+			var is_floor: bool = _floors.has(plain.to_html())
+			floors += int(is_floor)
+			if over.get_pixel(x, y).a == 0.0:
+				continue
+			seen["water" if plain.a == 0.0 else "side" if plain.to_html() == Ground.SLOPE.to_html() else "floor" if is_floor else "wall"] += 1
+			if plain.to_html() in kept:
+				wrong.append([x, y])
+	t.check(wrong.is_empty(), "no edge, fence or hole in the rail is covered: %s" % [wrong.slice(0, 5)])
+	t.check(seen["water"] > 1000 and seen["side"] > 1000 and seen["wall"] > 200, "foam, edges, corners: %s" % seen)
+	t.check(seen["floor"] > 1000 and seen["floor"] < floors * 0.12, "a little of the floor: %d of %d" % [seen["floor"], floors])
+	Shore._done.clear()
+	var again := Ground.new()
+	t.check(again.get_node("Shore").texture.get_image().get_data() == over.get_data(), "the same for another player")
+	again.free()
+	t.groups_done += 1
+
+
 static func _near(a: Color, b: Color) -> bool:
 	return absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b) < 0.02
 
@@ -289,7 +324,7 @@ func _covers(one: Sprite2D) -> Rect2:
 
 
 func _things() -> void:
-	var props: Props = _ground.get_child(2)
+	var props: Props = _ground.get_child(-1)
 	if Art.off:
 		t.check(props._wet.is_empty() == false and props.torches.is_empty() and _view.world2d.bodies.get_children().all(func(one: Node) -> bool: return one.get("body") != null), "without pictures nobody but the bodies stands there")
 		t.groups_done += 1
