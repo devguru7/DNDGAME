@@ -108,7 +108,9 @@ def raster(mesh,material,index=0,count=1):
     v=cross(front,u)
     progress=index/(count-1) if count>1 else 1
     wobble=1-progress
-    angles=(.38+wobble*4.9,.35+wobble*7.4,.17+wobble*5.4)
+    kind=len(faces)
+    rest_x,rest_y={4:(.55,.70),6:(.45,.54)}.get(kind,(.38,.35))
+    angles=(rest_x+wobble*4.9,rest_y+wobble*7.4,.17+wobble*5.4)
     bounce=(0,4,6,5,2,1,4,3,0,0)
     lift=bounce[round(progress*9)] if count>1 else 0
     x=24+round(-5*wobble)
@@ -135,7 +137,10 @@ def raster(mesh,material,index=0,count=1):
     for _,ids,normal in visible:
         face=[coords[i] for i in ids]
         lights=dot(normal,light)
-        tone=bright if lights>.64 else mid if lights>.16 else shadow
+        if kind in (4,6) and len(visible)>1 and normal[2]>.80:
+            tone=mid
+        else:
+            tone=bright if lights>.58 else mid if lights>.04 else shadow
         d.polygon(face,fill=tone,outline=INK)
         for m,(a,b) in enumerate(zip(face,face[1:]+face[:1])):
             if abs(a[0]-b[0])+abs(a[1]-b[1])<5:
@@ -144,9 +149,16 @@ def raster(mesh,material,index=0,count=1):
             if (a[1]+b[1])/2<y+8 and (lights>.03 or adjacent>.9):
                 cut=tuple(round(a[k]*.72+b[k]*.28) for k in range(2))
                 till=tuple(round(a[k]*.23+b[k]*.77) for k in range(2))
-                d.line((cut,till),fill=rim if lights>.42 else mid)
+                side_glint=rim if lights>.42 else bright if kind in (4,6) else mid
+                d.line((cut,till),fill=side_glint)
                 if m%2 and lights>.46:
                     d.point(till,fill=IVORY)
+        if kind in (4,6) and len(visible)>1:
+            c=mean(face)
+            top=min(face,key=lambda p:p[1])
+            for fraction in (.64,.72):
+                scuff=tuple(round(c[k]*fraction+top[k]*(1-fraction)) for k in range(2))
+                d.point(scuff,fill=rim if lights>.3 else mid)
         if lights>.23:
             c=mean(face)
             t=face[0]
@@ -230,7 +242,7 @@ def main():
         ms=[52,44,42,46,55,58,62,72,88,125] if count==10 else [52,45,46,59,76,120]
         timed(f"dice/{base}_roll{foe}.png",roll,ms,write_ready)
         table.extend(((f"{base}{foe}",face.resize((96,96),NEAREST)),
-                      (f"{base} roll{foe}",roll[2].resize((96,96),NEAREST))))
+                      (f"{base} roll{foe}",roll[1 if base in ("d4","d6") else 2].resize((96,96),NEAREST))))
         if base!="d20":
             small_rolls.append(roll+[face])
         else:
