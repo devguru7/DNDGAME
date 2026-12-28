@@ -64,7 +64,7 @@ sword fire flame_blade
 swords fire searing_smite
 orb fire flaming_sphere
 claw fire hellish_rebuke
-wing gold heroism
+banner gold heroism
 knot gold vow_faith
 sigil red hex
 ghost violet phantasmal_force

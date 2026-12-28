@@ -48,7 +48,11 @@ def glyph(shape,tone,variant=0):
         d.line((x-1,y,x+1,y),fill=fill)
         d.line((x,y-1,x,y+1),fill=fill)
 
-    if shape=="dart":
+    if shape=="banner":
+        wire([(4,2),(4,13)],light)
+        poly([(5,3),(12,3),(13,6),(11,10),(9,8),(5,9)],mid)
+        spark(9,6)
+    elif shape=="dart":
         poly([(2,12),(5,8),(10,5),(13,2),(14,4),(13,7),(8,10),(3,13)],shadow)
         d.line([(3,11),(7,9),(12,5),(13,3)],fill=mid,width=2)
         d.line((9,7,12,4),fill=light)
