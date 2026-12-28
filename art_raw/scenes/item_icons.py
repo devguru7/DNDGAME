@@ -213,6 +213,13 @@ def weapon(name,alt):
     crop.thumbnail((14,14),NEAREST)
     item = Image.new("RGBA",(16,16))
     item.alpha_composite(crop,((16-crop.width)//2,(16-crop.height)//2))
+    if name.startswith(("shortbow","longbow")):
+        rows = (5,6,8,9,11) if name.startswith("shortbow") else (3,5,6,8,9,11,12,13)
+        for y in rows:
+            edge = max((x for x in range(16) if item.getpixel((x,y))[3]),default=None)
+            if edge is not None:
+                x = edge-1 if edge>0 and item.getpixel((edge-1,y))[3] else edge
+                item.putpixel((x,y),tuple(bytes.fromhex((SKY if y%3==0 else ICE)[1:]))+(255,))
     return item
 
 
