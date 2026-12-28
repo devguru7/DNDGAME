@@ -227,6 +227,15 @@ static func struggle(m: Node, actor: Actor) -> String:
 	actor.escape_at = m.tick + C.ESCAPE_TICKS
 	Tempo.spend_main(m, actor, int(actor.stats.get("interval", C.SWORD_INTERVAL)))
 	actor.channel_until = 0
+	_tears(m, actor, spell, dc)
+	return ""
+
+
+static func _tears(m: Node, actor: Actor, spell: String, dc: int) -> void:
+	if bonds(actor) != spell: # it has let go meanwhile
+		return
+	if actor.is_hero() and m.Trials.asks(m, actor, "check.athletics", dc, m.Powers.tilt(m, actor, "athletics"), "Вырваться", func() -> void: _tears(m, actor, spell, dc)):
+		return
 	var roll := {}
 	if actor.is_hero():
 		roll = m.Powers.check(m, actor, "athletics", dc)
@@ -236,10 +245,9 @@ static func struggle(m: Node, actor: Actor) -> String:
 		if face + bonus >= dc:
 			bonus -= Bard.cut(m, actor, face + bonus - dc)
 		roll = {"face": face, "bonus": bonus, "success": face + bonus >= dc}
-	m.emit("struggle", {"actor": actor.id, "spell": spell, "face": roll["face"], "bonus": roll["bonus"], "dc": dc, "success": roll["success"]})
+	m.emit("struggle", {"actor": actor.id, "spell": spell, "face": roll["face"], "bonus": roll["bonus"], "dc": dc, "success": roll["success"]}.merged(roll.get("why", {})))
 	if roll["success"]:
 		Ailments.lift(m, actor, spell)
-	return ""
 
 
 ## Call Lightning: a cloud for ten minutes, the first bolt falls at once.

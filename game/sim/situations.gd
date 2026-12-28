@@ -202,19 +202,20 @@ static func ask(m: Node, actor: Actor, id: String) -> void:
 		resolve(m, actor, id, {})
 
 
-## ruling: what the master changed about the plan. Returns the roll.
-static func resolve(m: Node, actor: Actor, id: String, ruling: Dictionary) -> Dictionary:
+## ruling: what the master changed about the plan. A hidden one is always the die.
+static func resolve(m: Node, actor: Actor, id: String, ruling: Dictionary) -> void:
 	var entry: Dictionary = S.ALL[id]
 	var skill: String = ruling.get("skill", entry["skill"])
 	var dc: int = ruling.get("dc", entry["dc"])
 	var friend := helper(m, actor, id)
 	var mode: int = clampi(int(ruling.get("mode", 0)) + odds(m, actor, id), -1, 1)
-	var roll: Dictionary = m.Powers.check(m, actor, skill, dc, mode, listener(m, actor, id))
 	var hidden: bool = ruling.get("hidden", false)
+	if not hidden and m.Trials.asks(m, actor, "check." + skill, dc, m.Powers.tilt(m, actor, skill, mode, listener(m, actor, id)), entry["title"], func() -> void: resolve(m, actor, id, ruling)):
+		return
+	var roll: Dictionary = m.Powers.check(m, actor, skill, dc, mode, listener(m, actor, id))
 	m.emit("check", {"actor": actor.id, "skill": Skills.title(skill), "face": roll["face"], "bonus": roll["bonus"], "dc": dc, "success": roll["success"],
 		"mode": mode, "helper": friend.id if friend != null else 0, "situation": id}.merged(roll["why"]), [] if hidden else null)
 	settle(m, actor, id, roll["success"], str(ruling.get("note", "")), roll["face"] + roll["bonus"])
-	return roll
 
 
 # --- what comes of it ----------------------------------------------------------------------

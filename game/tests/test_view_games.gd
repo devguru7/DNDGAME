@@ -22,6 +22,7 @@ func run(tree: SceneTree) -> void:
 	await _by_dice()
 	await _by_key()
 	await _settings()
+	await _asked()
 	await _close()
 	Deck.on = false
 	t.root.size = size
@@ -213,4 +214,44 @@ func _settings() -> void:
 	Settings.put("ways", kept[0])
 	Settings.put("ways_told", kept[1])
 	Settings.store()
+	t.groups_done += 1
+
+
+## The server asks: the game opens by itself, twice where there is an advantage; nothing pressed or a right button throws the die.
+func _asked() -> void:
+	var sim: Node = _server.sim
+	var got := []
+	var ask := func(slot: String, better: bool) -> void:
+		sim.Trials.asks(sim, _hero(), slot, 12, {"bonus": 3, "better": better, "worse": false}, "Проба", func() -> void: got.append(sim.verdict["grade"]))
+	_hero().ways["check"] = "hands"
+	for row: Array in [["check.persuasion", false, ["perfect"]], ["check.persuasion", true, ["fumble", "perfect"]], ["check.persuasion", false, [""]], ["save.con", false, ["perfect"]]]:
+		got.clear()
+		ask.call(row[0], row[1])
+		t.check(await _until(func() -> bool: return _view._games.busy(), 60), "%s: it opens by itself" % row[0])
+		for want: String in row[2]:
+			var panel: Control = _view._games.panel
+			t.check("Проба" in panel.ctx["about"] and "60 из 100" in panel.ctx["about"], "what it is for, and the chance of the die: %s" % panel.ctx["about"])
+			if want == "":
+				_button(_was, MOUSE_BUTTON_RIGHT)
+				continue
+			var engine := Deck.engine(panel.game["engine"])
+			panel.clock = func() -> int: return _now
+			for record: Array in engine.sample(panel.game, want):
+				_now = panel._opened + record[2]
+				if record[0] == "press":
+					_button(_was)
+				else:
+					panel.at = record[1]
+					panel._moved = true
+					panel.follow()
+			_now = panel._opened + maxi(panel.game["ms"], 0) + 1
+			if not panel.ended:
+				panel.follow()
+			t.check(panel.over == want, "%s: played %s, wanted %s" % [row[0], panel.over, want])
+			for i in 45: # the server has its own clock for what can have been played
+				sim.step()
+		var last: String = row[2][-1]
+		t.check(await _until(func() -> bool: return got == [last], 90), "%s: the server says the same: %s" % [row, got])
+		t.check(await _until(func() -> bool: return _client.snap["trial"].is_empty() and _view._games._trial.is_empty(), 60), "and it is over")
+		_view._games.drop()
 	t.groups_done += 1

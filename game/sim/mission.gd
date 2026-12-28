@@ -234,9 +234,12 @@ func _persuade(match_node: Node, seat: int, skill: String, mode: int) -> String:
 	if skill not in TALK_SKILLS:
 		return "Выберите способ разговора"
 	var dc := maxi(15, C.MECHANIC_INT)
-	var roll: Dictionary = match_node.Powers.check(match_node, hero, skill, dc, clampi(mode + leaning("talk", seat), -1, 1))
+	var lean := clampi(mode + leaning("talk", seat), -1, 1)
+	if match_node.Trials.asks(match_node, hero, "check." + skill, dc, match_node.Powers.tilt(match_node, hero, skill, lean), "Разговор с механиком", func() -> void: _persuade(match_node, seat, skill, mode)):
+		return ""
+	var roll: Dictionary = match_node.Powers.check(match_node, hero, skill, dc, lean)
 	var success: bool = roll["success"]
-	match_node.emit("check", {"actor": seat, "skill": Skills.title(skill), "face": roll["face"], "bonus": roll["bonus"], "dc": dc, "success": success})
+	match_node.emit("check", {"actor": seat, "skill": Skills.title(skill), "face": roll["face"], "bonus": roll["bonus"], "dc": dc, "success": success}.merged(roll["why"]))
 	if success:
 		_tell(match_node)
 	else:
@@ -307,17 +310,27 @@ func finish_channel(match_node: Node, actor: Actor) -> void:
 	elif kind == "key" and lock_key and braces.get(id, 0) > 0 and match_node.can_handle(actor, Map.BRACES[id]["point"]):
 		break_brace(match_node, id, str(actor.stats["name"]))
 	elif kind == "pick" and braces.get(id, 0) > 0 and match_node.can_handle(actor, Map.BRACES[id]["point"]):
-		var roll: Dictionary = match_node.Powers.check(match_node, actor, "sleight", C.LOCK_DC, 1 if Skills.handy(actor.stats, "sleight") else 0) # thieves' tools
-		match_node.emit("check", {"actor": actor.id, "skill": Skills.title("sleight"), "face": roll["face"], "bonus": roll["bonus"], "dc": C.LOCK_DC, "success": roll["success"]})
-		if roll["success"]:
-			break_brace(match_node, id, str(actor.stats["name"]))
-		elif id == "wicket":
-			match_node.alert(Map.BRACES[id]["point"])
+		_pick(match_node, actor, id)
 	elif kind == "turn" and not turned.has(id) and braces.get(id, 0) <= 0 and match_node.can_handle(actor, Map.MIRRORS[id]["handle"] + Vector3(0, 1.0, 0)):
 		turned[id] = true
 		match_node.emit("mirror", {"actor": actor.id, "id": id, "count": turned.size()})
 	elif kind == "turn" and braces.get(id, 0) > 0:
 		match_node.emit("locked", {"actor": actor.id, "id": id})
+
+
+## A lock under somebody's fingers.
+func _pick(match_node: Node, actor: Actor, id: String) -> void:
+	if braces.get(id, 0) <= 0 or not match_node.can_handle(actor, Map.BRACES[id]["point"]): # broken by somebody else meanwhile, or he has gone
+		return
+	var handy := 1 if Skills.handy(actor.stats, "sleight") else 0 # thieves' tools
+	if match_node.Trials.asks(match_node, actor, "check.sleight", C.LOCK_DC, match_node.Powers.tilt(match_node, actor, "sleight", handy), "Замок", _pick.bind(match_node, actor, id)):
+		return
+	var roll: Dictionary = match_node.Powers.check(match_node, actor, "sleight", C.LOCK_DC, handy)
+	match_node.emit("check", {"actor": actor.id, "skill": Skills.title("sleight"), "face": roll["face"], "bonus": roll["bonus"], "dc": C.LOCK_DC, "success": roll["success"]}.merged(roll["why"]))
+	if roll["success"]:
+		break_brace(match_node, id, str(actor.stats["name"]))
+	elif id == "wicket":
+		match_node.alert(Map.BRACES[id]["point"])
 
 
 func damage_brace(match_node: Node, id: String, amount: int, by: String) -> void:

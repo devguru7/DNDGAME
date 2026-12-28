@@ -78,6 +78,9 @@ static func save(m: Node, actor: Actor, ability: String, dc: int, cover := 0, fa
 		return {"face": 0, "bonus": 0, "bless": 0, "saved": false}
 	var odds := leans(m, actor, ability, against)
 	var bonus: int = odds["bonus"] + cover
+	var played: Variant = m.Trials.word(m, actor, "save." + ability)
+	if played != null and played != "": # by hand
+		return {"face": 0, "bonus": bonus, "bless": 0, "saved": played in m.Trials.WON, "grade": played}
 	var face := Kindred.d20(m, actor, odds["better"] or favoured, odds["worse"] or hindered)
 	var extra := bless_die(m, actor)
 	var last := rescue(m, actor, face, bonus + extra, dc)
@@ -104,6 +107,9 @@ static func check(m: Node, actor: Actor, skill: String, dc: int, mode := 0, list
 	var odds := tilt(m, actor, skill, mode, listener)
 	var bonus: int = odds["bonus"]
 	var mail: String = odds["mail"]
+	var played: Variant = m.Trials.word(m, actor, "check." + skill)
+	if played != null and played != "": # by hand, see sim/trials.gd
+		return {"face": 0, "bonus": bonus, "success": played in m.Trials.WON, "why": {"grade": played}}
 	var face := Kindred.d20(m, actor, odds["better"], odds["worse"])
 	var last := rescue(m, actor, face, bonus, dc)
 	face = last["face"]
@@ -948,17 +954,25 @@ static func first_aid(m: Node, actor: Actor, ally: Actor) -> String:
 		return reason
 	Tempo.spend_main(m, actor, C.SWORD_INTERVAL)
 	actor.hidden = 0
-	var dressed := Gear.dress(m, actor)
+	_tends(m, actor, ally)
+	return ""
+
+
+static func _tends(m: Node, actor: Actor, ally: Actor) -> void:
+	if not ally.dying or m.Trials.word(m, actor, "check.medicine") != null and actor.flat_distance(ally.position) > C.REACH * 2.0: # they have been parted meanwhile
+		return
+	var dressed: bool = m.Trials.word(m, actor, "check.medicine") == null and Gear.dress(m, actor)
 	if not dressed:
+		if m.Trials.asks(m, actor, "check.medicine", C.AID_DC, tilt(m, actor, "medicine"), "Первая помощь", func() -> void: _tends(m, actor, ally)):
+			return
 		var roll := check(m, actor, "medicine", C.AID_DC)
-		m.emit("check", {"actor": actor.id, "skill": Skills.title("medicine"), "face": roll["face"], "bonus": roll["bonus"], "dc": C.AID_DC, "success": roll["success"]})
+		m.emit("check", {"actor": actor.id, "skill": Skills.title("medicine"), "face": roll["face"], "bonus": roll["bonus"], "dc": C.AID_DC, "success": roll["success"]}.merged(roll["why"]))
 		dressed = roll["success"]
 	if dressed:
 		ally.dying = false
 		ally.stable = true
 		ally.tally = {"successes": 0, "failures": 0}
 		m.emit("stabilised", {"actor": ally.id, "by": actor.id})
-	return ""
 
 
 static func _all(m: Node) -> Array:

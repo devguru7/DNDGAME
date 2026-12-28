@@ -147,11 +147,19 @@ static func upkeep(m: Node, actor: Actor) -> void:
 	for entry: Dictionary in actor.ailments.duplicate():
 		if entry.has("save") and m.tick >= int(entry["next"]):
 			entry["next"] = m.tick + C.ESCAPE_TICKS
-			if m.Powers.save(m, actor, entry["save"], int(entry["dc"]), 0, false, false, entry["kind"])["saved"]:
-				cure(m, actor, entry["kind"], entry["source"])
+			_shakes_off(m, actor, entry)
 	for entry: Dictionary in actor.ailments:
 		if entry["kind"] == "frightened":
 			actor.fears.append((m.actors[entry["source"]] as Actor).position)
+
+
+static func _shakes_off(m: Node, actor: Actor, entry: Dictionary) -> void:
+	if entry not in actor.ailments: # it has passed while the player was at it
+		return
+	if m.Trials.asks(m, actor, "save." + entry["save"], int(entry["dc"]), m.Powers.leans(m, actor, entry["save"], entry["kind"]), str(Conditions.ALL[entry["kind"]]["name"]), func() -> void: _shakes_off(m, actor, entry)):
+		return
+	if m.Powers.save(m, actor, entry["save"], int(entry["dc"]), 0, false, false, entry["kind"])["saved"]:
+		cure(m, actor, entry["kind"], entry["source"])
 
 
 ## An attack or a spell gives away whoever was unseen on that condition.

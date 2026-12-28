@@ -31,7 +31,7 @@ const FASTER := 20
 const LIMIT := 30 * 60 * 9 # nine minutes of play
 
 var sim: Match
-var options := {"party": "fighter,wizard", "seed": "1", "goal": "mirrors", "kin": "", "curious": "", "loot": "", "book": "", "odds": "party", "combat": "new", "level": "sure", "from": ""} # from=finale: the yard is already won and everybody is rested # goal: or keeper, alive, wait; kin: "any" or a list like elf-wood,dwarf; curious=1: they look into the situations on the way; loot=1: they gather things and use them; book=1: they prepare spells at random and cast them all; odds=before: the finale with its old numbers
+var options := {"party": "fighter,wizard", "seed": "1", "goal": "mirrors", "kin": "", "curious": "", "loot": "", "book": "", "odds": "party", "combat": "new", "level": "sure", "way": "hands", "from": ""} # from=finale: the yard is already won and everybody is rested # goal: or keeper, alive, wait; kin: "any" or a list like elf-wood,dwarf; curious=1: they look into the situations on the way; loot=1: they gather things and use them; book=1: they prepare spells at random and cast them all; odds=before: the finale with its old numbers
 var failures := 0
 var checks := 0
 var paths: Dictionary = {}
@@ -50,6 +50,7 @@ var deeds: Dictionary = {} # situation -> [successes, failures]
 var dice := RandomNumberGenerator.new()
 var hands: Hands
 var swings := [0, 0, 0] # of the heroes, those that met, the sum of their shares
+var dealt := 0 # and of the heroes'
 var taken := 0 # damage of the foes' blows
 var fewest: Dictionary = {} # archer -> how few arrows there were, in the new way
 
@@ -92,6 +93,9 @@ func _run() -> void:
 		if not _route(C.SPAWN_GUARD, C.SPAWN_FIGHTER).is_empty():
 			break
 	_check(sim.game_master("combat", {"value": options["combat"]}) == "", "the way of fighting")
+	for hero: Actor in _heroes():
+		sim.command(hero.id, "ways", {"sort": "all", "way": options["way"]})
+		sim.command(hero.id, "ways", {"sort": "check", "way": "dice"}) # nobody is there to play
 	_check(sim.game_master("start", {"scene": "mission"}) == "", "the mission starts from the room")
 	if options["from"] == "finale":
 		for body: Actor in sim.actors.values():
@@ -189,7 +193,7 @@ func _run() -> void:
 			print("  ", body.id, " ", body.kind, " hp ", body.hp, " at ", body.position, " path ", paths.get(body.id, {}))
 	print("SESSION party=%s goal=%s seed=%s odds=%s result=%s time=%d:%02d standing=%d/%d finale=%ds over=%.2fm/s attacks=%d deaths=%d saves=%d checks=%d failures=%d" % [options["party"], options["goal"], options["seed"], options["odds"], result,
 		tick / 1800, tick / 30 % 60, up, party.size(), (tick - marks.get("finale", tick)) / 30, fastest, seen.get("attack", 0), seen.get("death", 0), seen.get("death_save", 0), checks, failures])
-	print("HANDS level=%s combat=%s swings=%d hits=%d share=%d came=%d left=%d taken=%d" % [options["level"], options["combat"], swings[0], swings[1], swings[2] / maxi(1, swings[1]), hands.came, hands.left, taken])
+	print("HANDS way=%s level=%s combat=%s swings=%d hits=%d share=%d came=%d left=%d taken=%d dealt=%d" % [options["way"], options["level"], options["combat"], swings[0], swings[1], swings[2] / maxi(1, swings[1]), hands.came, hands.left, taken, dealt])
 	for id: int in fewest:
 		print("ARROWS %s fewest=%d" % [party[id - 1], fewest[id]])
 	if not given.is_empty():
@@ -343,8 +347,11 @@ func _origin(place: int) -> String:
 ## A command of this hero; what is pointed at a foe goes where the hand of this level puts it.
 func _order(hero: Actor, kind: String, data: Dictionary) -> String:
 	var foe: Actor = sim.actors.get(int(data.get("target", 0)))
-	if sim.combat == Combat.NEW and foe != null and foe.is_foe() and data.has("aim") and options["level"] != "sure":
-		data["aim"] = hands.point(sim, hero, foe, foe.position + Vector3(0, 0.9 if kind == "skill" else 1.0, 0))
+	if sim.combat == Combat.NEW and foe != null and foe.is_foe() and data.has("aim") and options["level"] != "sure" and options["way"] == "hands":
+		var at := foe.position + Vector3(0, 0.9 if kind == "skill" else 1.0, 0)
+		if not sim.line_clear(hero.eye(), at): # over a crate, not into it
+			at = foe.eye()
+		data["aim"] = hands.point(sim, hero, foe, at)
 	return sim.command(hero.id, kind, data)
 
 
@@ -357,6 +364,7 @@ func _count(event: Dictionary) -> void:
 		swings[0] += 1
 		swings[1] += int(event["data"]["hit"])
 		swings[2] += int(event["data"].get("share", 100)) if event["data"]["hit"] else 0
+		dealt += int(event["data"].get("damage", 0))
 	elif source != null and source.is_foe():
 		taken += int(event["data"].get("damage", 0))
 

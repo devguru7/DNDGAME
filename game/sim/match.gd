@@ -66,6 +66,7 @@ const Scrolls := preload("res://sim/scrolls.gd")
 const Way := preload("res://sim/way.gd")
 const Games := preload("res://sim/games.gd")
 const Throw := preload("res://sim/throw.gd")
+const Trials := preload("res://sim/trials.gd")
 const Guard := preload("res://sim/guard.gd")
 
 ## The moment before the finale, the point worth keeping whatever happens next.
@@ -109,6 +110,8 @@ var glooms: Array = [] # balls of magical darkness: [centre, radius]; the bodies
 var trails: Dictionary = {} # foe id -> where it has walked, for whoever reads tracks
 var burn_at := 0 # the next tick the burning rope takes fire damage
 var friendly_fire := true # chosen by the master before the fight
+var trials: Array = [] # checks and saving throws a player goes through by hand now, see sim/trials.gd
+var verdict := {} # how the one that goes on now went: {"hero", "slot", "grade"}
 var table := "each" # dice or hands for all, see core/ways.gd: the word of the master
 var combat := Combat.OLD # the way of fighting, chosen in the room; replays and the way back to it keep the choice
 var charms: Array = [] # the spells of the book that last, see sim/grimoire.gd
@@ -829,6 +832,8 @@ func _obey(actor_id: int, kind: String, data: Dictionary) -> String:
 	var actor: Actor = actors.get(actor_id)
 	if actor == null:
 		return "Герой не может действовать" if actor_id != 0 else "Вы никем не управляете"
+	if kind == "trial" and actor.is_hero(): # whoever is held or dying is asked as well
+		return Trials.answer(self, actor, data) if phase == "running" and not paused else "Сцена не идёт"
 	if not actor.can_act():
 		return Ailments.reason(actor)
 	if kind == "propose": # talking to the master is fine on pause
@@ -1242,11 +1247,17 @@ func _break_by_force(actor: Actor) -> String:
 	if not Tempo.main_ready(self, actor):
 		return "Подождите"
 	Tempo.spend_main(self, actor, C.SWORD_INTERVAL)
+	_tears(actor)
+	return ""
+
+
+func _tears(actor: Actor) -> void:
+	if cargo != "intact" or Trials.asks(self, actor, "check.athletics", mission.rope_dc(), Powers.tilt(self, actor, "athletics"), "Порвать верёвку", _tears.bind(actor)):
+		return
 	var roll := Powers.check(self, actor, "athletics", mission.rope_dc())
-	emit("check", {"actor": actor.id, "skill": "Сила (Атлетика)", "face": roll["face"], "bonus": roll["bonus"], "dc": mission.rope_dc(), "success": roll["success"]})
+	emit("check", {"actor": actor.id, "skill": "Сила (Атлетика)", "face": roll["face"], "bonus": roll["bonus"], "dc": mission.rope_dc(), "success": roll["success"]}.merged(roll["why"]))
 	if roll["success"]:
 		break_rope(str(actor.stats["name"]))
-	return ""
 
 
 ## by_hand, flown: see Blows.hit_thing.
@@ -1570,9 +1581,10 @@ func step() -> void:
 					Pets.climbed(self, actor)
 				else:
 					mission.finish_channel(self, actor)
-		if actor.dying and tick >= actor.next_death_save:
+		if actor.dying and tick >= actor.next_death_save and Trials.of(self, actor, "death") == null:
 			_death_save(actor)
 
+	Trials.step(self)
 	Gear.step(self)
 	Quiver.step(self)
 	Pets.step(self)
@@ -1593,6 +1605,12 @@ func step() -> void:
 
 
 func _death_save(actor: Actor) -> void:
+	if Trials.asks(self, actor, "death", 10, {"bonus": Paladin.aura(self, actor) - Ailments.burden(actor), "better": not Grimoire.on(self, actor.id, "beacon_of_hope").is_empty(), "worse": false}, "Спасбросок от смерти", _death_save.bind(actor)):
+		return
+	var played: Variant = Trials.word(self, actor, "death")
+	if played != null and played != "":
+		_dies_or_not(actor, 10 if played in Trials.WON else 9, {"grade": played})
+		return
 	var face := Kindred.d20(self, actor, not Grimoire.on(self, actor.id, "beacon_of_hope").is_empty(), false)
 	var bless := Powers.bless_die(self, actor)
 	bless += Paladin.aura(self, actor) - Ailments.burden(actor) # it is a saving throw as well
@@ -1603,9 +1621,14 @@ func _death_save(actor: Actor) -> void:
 		face = last["face"]
 		bless += last["extra"]
 	# A blessing adds to the save but turns neither a 1 nor a 20 into something else.
-	var outcome := Rules.death_save(actor.tally, face if face == 1 or face == 20 else clampi(face + bless, 2, 19))
+	_dies_or_not(actor, face if face == 1 or face == 20 else clampi(face + bless, 2, 19), {"face": face})
+
+
+## total: as if thrown; told: how it came about, for the event.
+func _dies_or_not(actor: Actor, total: int, told: Dictionary) -> void:
+	var outcome := Rules.death_save(actor.tally, total)
 	actor.next_death_save = tick + C.DEATH_SAVE_TICKS
-	emit("death_save", {"actor": actor.id, "face": face, "outcome": outcome, "successes": actor.tally["successes"], "failures": actor.tally["failures"]})
+	emit("death_save", {"actor": actor.id, "outcome": outcome, "successes": actor.tally["successes"], "failures": actor.tally["failures"]}.merged(told))
 	match outcome:
 		"revived":
 			actor.hp = 1
@@ -1779,6 +1802,7 @@ func snapshot(for_master: bool, seat: int = -1, list: Array[Dictionary] = bodies
 				snap["roll"] = Roll.foretells(self, actors[seat])
 				snap["ask"] = Answers.foretells(self, actors[seat])
 				snap["faces"] = Throw.foretells(self, actors[seat])
+				snap["trial"] = Trials.foretells(self, actors[seat])
 				snap["next"] = Games.offers(self, actors[seat])
 				snap["wrest"] = Wrest.needs(self, actors[seat])
 				snap["mail"] = Mail.rattles(self, actors[seat])

@@ -82,12 +82,17 @@ static func takes(m: Node, actor: Actor, data: Dictionary) -> String:
 			actor.grade = ""
 			return CHEAT
 	# The blow is that of the click, before the game: a foe that was open then is open to it.
-	var last: float = inputs.reduce(func(most: float, record: Variant) -> float: return maxf(most, record[2]) if record is Array and record.size() == 3 and (record[2] is int or record[2] is float) else most, 0.0)
+	var last := lasted(inputs)
 	var clock: float = m.looking.get("clock", m.tick) - minf((last + WORD) * C.TPS / 1000.0, m.tick - one["since"])
 	m.looking = {"hero": actor.id, "at": m.looking.get("at", m.tick), "clock": clock}
 	data["graded"] = actor.grade
 	data.erase("game")
 	return ""
+
+
+## The ms of the last record.
+static func lasted(inputs: Array) -> float:
+	return inputs.reduce(func(most: float, record: Variant) -> float: return maxf(most, record[2]) if record is Array and record.size() == 3 and (record[2] is int or record[2] is float) else most, 0.0)
 
 
 ## How well it went. told: the ease the screen has played with, good only when it was really told a moment ago.

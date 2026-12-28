@@ -188,6 +188,8 @@ func judge(match_node: Node, kind: String, data: Dictionary) -> String:
 		"check":
 			if item["state"] != "open":
 				return "Бросок уже сделан" if item["state"] == "rolled" else "Это предложение уже обработано"
+			if item.get("asked", false) and match_node.trials.any(func(one: Dictionary) -> bool: return one["hero"] == item["seat"]):
+				return "Игрок сейчас проходит эту проверку"
 			return _roll(match_node, item, data, note)
 		"apply":
 			if item["state"] != "rolled":
@@ -238,13 +240,36 @@ func _roll(match_node: Node, item: Dictionary, data: Dictionary, note: String) -
 		roll["bonus"] = roll["bonus"] + roll["bless"]
 		item["target"] = target.id
 	else:
-		roll = match_node.Powers.check(match_node, actor, skill, dc, mode, target)
+		var again := func() -> void:
+			if item["state"] == "open":
+				_checked(match_node, item, data, note)
+		if not data.get("hidden", false) and match_node.Trials.asks(match_node, actor, "check." + skill, dc, match_node.Powers.tilt(match_node, actor, skill, mode, target), Skills.title(skill), again):
+			item["asked"] = true
+			return ""
+		_checked(match_node, item, data, note)
+		return ""
+	_rolled(match_node, item, data, note, roll)
+	return ""
+
+
+## The check itself, by the die or as the player has just played it.
+func _checked(match_node: Node, item: Dictionary, data: Dictionary, note: String) -> void:
+	item.erase("asked")
+	_rolled(match_node, item, data, note, match_node.Powers.check(match_node, match_node.actors.get(item["seat"]), data["skill"], int(data["dc"]), int(data.get("mode", 0)), target_of(match_node, item)))
+
+
+## What the table and the master are told of it.
+func _rolled(match_node: Node, item: Dictionary, data: Dictionary, note: String, roll: Dictionary) -> void:
+	var skill := str(data["skill"])
+	var dc := Wonders.dc(match_node, match_node.actors.get(item["seat"])) if skill == "save" else int(data["dc"])
+	var mode := int(data.get("mode", 0))
+	var win := str(data.get("win", "none"))
+	var lose := str(data.get("lose", "none"))
 	item.merge({"state": "rolled", "skill": skill, "dc": dc, "mode": mode, "hidden": bool(data.get("hidden", false)),
 		"win": win, "lose": lose, "note": note, "face": roll["face"], "bonus": roll["bonus"], "success": roll["success"]}, true)
 	var audience: Variant = [] if item["hidden"] else null
 	match_node.emit("proposal_roll", {"pid": item["id"], "actor": item["seat"], "skill": skill, "face": roll["face"],
 		"bonus": roll["bonus"], "dc": dc, "success": item["success"], "hidden": item["hidden"], "target": item.get("target", 0) if skill == "save" else 0}.merged(roll.get("why", {})), audience)
-	return ""
 
 
 ## The foe the proposal is about: the one that was pointed at, else the nearest.

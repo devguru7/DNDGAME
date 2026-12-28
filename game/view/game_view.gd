@@ -603,6 +603,11 @@ func _typing() -> bool:
 	return focus is LineEdit or focus is TextEdit
 
 
+## How a check came about, for the journal: the die, or how the small game went.
+static func _thrown(data: Dictionary) -> String:
+	return "руками: %s" % Hand.WORDS.get(data["grade"], "") if data.has("grade") else "%d %+d против СЛ %d" % [data["face"], data["bonus"], data["dc"]]
+
+
 func _who(id: int) -> String:
 	return str(figures[id].data["name"]) if figures.has(id) else "?"
 
@@ -846,7 +851,7 @@ func _on_event(event: Dictionary) -> void:
 			_float_text(data["target"], outcome, Color(1.0, 0.85, 0.5))
 			_sfx.play("block" if data["saved"] else "hit")
 		"check":
-			_hud.add_log("%s · %s %d %s против СЛ %d · %s%s" % [_who(actor), data["skill"], data["face"], "%+d" % data["bonus"], data["dc"], "успех" if data["success"] else "провал", _deeds.manner(data)])
+			_hud.add_log("%s · %s %s · %s%s" % [_who(actor), data["skill"], _thrown(data), "успех" if data["success"] else "провал", _deeds.manner(data)])
 		"cutting":
 			_hud.add_log("%s режет верёвку…" % _who(actor))
 		"rope_cut":
@@ -866,7 +871,7 @@ func _on_event(event: Dictionary) -> void:
 		"death":
 			_hud.add_log("%s выбывает" % _who(actor))
 		"death_save":
-			_hud.add_log("%s · спасбросок от смерти: %d · успехи %d, провалы %d" % [_who(actor), data["face"], data["successes"], data["failures"]])
+			_hud.add_log("%s · спасбросок от смерти: %s · успехи %d, провалы %d" % [_who(actor), str(data["face"]) if data.has("face") else Hand.WORDS.get(data.get("grade", ""), ""), data["successes"], data["failures"]])
 		"gm_take":
 			if master:
 				_hud.add_log("Вы управляете: %s" % _who(actor))
@@ -1189,7 +1194,7 @@ func _on_event(event: Dictionary) -> void:
 				_hud.add_log("  Корни никого не схватили, но идти по ним трудно")
 			_sfx.play("roots")
 		"struggle":
-			_hud.add_log("%s рвёт " % _who(actor) + ("лозы" if data.get("spell", "") == "ensnare" else "корни") + ": %d + %d против СЛ %d · %s" % [data["face"], data["bonus"], data["dc"], "свободен" if data["success"] else "держат"])
+			_hud.add_log("%s рвёт " % _who(actor) + ("лозы" if data.get("spell", "") == "ensnare" else "корни") + ": %s · %s" % [_thrown(data), "свободен" if data["success"] else "держат"])
 			_float_text(actor, "свободен" if data["success"] else "держат", Color(0.8, 0.95, 0.5))
 			_sfx.play("snap" if data["success"] else "roots")
 		"wrested":
@@ -1266,7 +1271,7 @@ func _on_event(event: Dictionary) -> void:
 					_hud.toast("Свежих следов рядом нет")
 				_sfx.play("deny")
 			else:
-				_hud.add_log("%s читает следы · Выживание %d + %d против СЛ %d · %s" % [_who(actor), data["face"], data["bonus"], data["dc"], "успех" if data["success"] else "следы путаются"])
+				_hud.add_log("%s читает следы · Выживание %s · %s" % [_who(actor), _thrown(data), "успех" if data["success"] else "следы путаются"])
 				for found: Dictionary in data["found"]:
 					_hud.add_log("  " + str(found["what"]))
 					add_child(Trail.prints(found["points"], figures[found["id"]].kind if figures.has(found["id"]) else ""))
@@ -1443,7 +1448,7 @@ func _on_event(event: Dictionary) -> void:
 			_hud.add_log("%s творит «%s» (%s)" % [_who(actor), spell["name"], how])
 			_sfx.play("heal")
 		"proposal_roll":
-			_hud.add_log("%s · %s %d + %d против СЛ %d · %s%s" % [_who(data["target"]) if data.get("target", 0) != 0 else _who(actor), "спасбросок" if data["skill"] == "save" else Skills.title(data["skill"]), data["face"], data["bonus"], data["dc"],
+			_hud.add_log("%s · %s %s · %s%s" % [_who(data["target"]) if data.get("target", 0) != 0 else _who(actor), "спасбросок" if data["skill"] == "save" else Skills.title(data["skill"]), _thrown(data),
 				"успех" if data["success"] else "провал", " (скрыто)" if data["hidden"] else ""] + Skills.rattle(data.get("mail", "")))
 		"proposal_done":
 			var verdict: String = {"allowed": "мастер разрешает", "success": "получилось", "failure": "не получилось",

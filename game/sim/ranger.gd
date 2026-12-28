@@ -428,9 +428,15 @@ static func read_tracks(m: Node, actor: Actor) -> String:
 	if found.is_empty():
 		m.emit("tracks", {"actor": actor.id, "found": [], "success": false, "face": 0, "bonus": 0, "dc": 0})
 		return ""
-	var roll: Dictionary = m.Powers.check(m, actor, "survival", C.TRACK_DC, 1 if hunted else 0)
-	m.emit("tracks", {"actor": actor.id, "face": roll["face"], "bonus": roll["bonus"], "dc": C.TRACK_DC, "success": roll["success"], "found": found if roll["success"] else []})
+	_reads(m, actor, found, 1 if hunted else 0)
 	return ""
+
+
+static func _reads(m: Node, actor: Actor, found: Array, mode: int) -> void:
+	if m.Trials.asks(m, actor, "check.survival", C.TRACK_DC, m.Powers.tilt(m, actor, "survival", mode), "Следы", func() -> void: _reads(m, actor, found, mode)):
+		return
+	var roll: Dictionary = m.Powers.check(m, actor, "survival", C.TRACK_DC, mode)
+	m.emit("tracks", {"actor": actor.id, "face": roll["face"], "bonus": roll["bonus"], "dc": C.TRACK_DC, "success": roll["success"], "found": found if roll["success"] else []}.merged(roll["why"]))
 
 
 # --- the hound -------------------------------------------------------------------

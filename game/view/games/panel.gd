@@ -16,7 +16,7 @@ const LIGHT := Color(1.0, 0.95, 0.8)
 const TINTS := {"perfect": Color(1.0, 0.8, 0.25), "clean": Color(0.75, 0.95, 0.7), "poor": Color(0.85, 0.65, 0.5), "fumble": Color(0.7, 0.35, 0.35)}
 
 var game: Dictionary = {}
-var ctx: Dictionary = {} # "at": the middle on the screen, "name", "verb", "hint": what to press
+var ctx: Dictionary = {} # "at": the middle on the screen, "name", "verb", "hint": what to press, "about": what it is for, over the frame
 var inputs: Array = []
 var ended := false
 var over := "" # the grade, once it is played; "" for a game called off
@@ -109,6 +109,10 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), TINTS.get(over, RIM), false, 2.0)
 	var font := get_theme_default_font()
 	draw_string(font, Vector2(PAD, 18), str(ctx.get("name", "")), HORIZONTAL_ALIGNMENT_CENTER, size.x - PAD * 2, 13, RIM)
+	if str(ctx.get("about", "")) != "":
+		var wide := font.get_string_size(ctx["about"], HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + PAD * 2
+		draw_rect(Rect2((size.x - wide) / 2, -26, wide, 22), DARK)
+		draw_string(font, Vector2((size.x - wide) / 2 + PAD, -10), ctx["about"], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, LIGHT)
 	var place := Rect2(Vector2(PAD, 24), Vector2(size.x - PAD * 2, box().y))
 	if now() < 0:
 		draw_string(font, place.get_center() + Vector2(-place.size.x / 2, 12), str(ctx.get("verb", "")), HORIZONTAL_ALIGNMENT_CENTER, place.size.x, 32, LIGHT)
