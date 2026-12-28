@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 from tools.sprites import (BEAST_MOVES, FORMS, PETS, PREVIEW, NEAREST, READY, ROOT, fit, read_ready,
-                           spec, stone, write_ready)
+                           remove_background, spec, stone, write_ready)
 from fighter_motion import clamp_hand, in_canvas, lean
 from motion_gallery import gallery
 
@@ -27,6 +27,26 @@ def travel(frame,dx=0,dy=0):
     return moved
 
 
+def animal_key(part):
+    """Ignore isolated gutter marks so they cannot set the size of the pose."""
+    part = remove_background(part)
+    pending = part.getchannel("A")
+    largest,area = None,0
+    while (bounds := pending.getbbox()) is not None:
+        left,top,right,_ = bounds
+        start = next((x,top) for x in range(left,right) if pending.getpixel((x,top)))
+        ImageDraw.floodfill(pending,start,127)
+        component = pending.point(lambda a: 255 if a==127 else 0)
+        pending.paste(0,(0,0,*pending.size),component)
+        pixels = component.histogram()[255]
+        if pixels > area:
+            largest,area = component,pixels
+    if largest is None:
+        raise ValueError("пустая поза в атласе")
+    part.putalpha(largest)
+    return part
+
+
 def motions(folder,actor,source,row,count):
     name = f"{folder}/{actor}"
     size = spec(name+".png").size
@@ -37,8 +57,8 @@ def motions(folder,actor,source,row,count):
     # Leave the gutter outside each key. Some drawn atlases have a pale border
     # between cells even though their art uses a flat chroma-key background.
     pad_x,pad_y = max(2,source.width//200),max(2,source.height//(40*count))
-    parts = [source.crop((col*source.width//5+pad_x,row*source.height//count+pad_y,
-                          (col+1)*source.width//5-pad_x,(row+1)*source.height//count-pad_y))
+    parts = [animal_key(source.crop((col*source.width//5+pad_x,row*source.height//count+pad_y,
+                          (col+1)*source.width//5-pad_x,(row+1)*source.height//count-pad_y)))
              for col in range(5)]
     standing = fit(parts[0],size,(width,height),"feet")
     reach = standing.getbbox()[3]-standing.getbbox()[1]
@@ -78,7 +98,8 @@ def motions(folder,actor,source,row,count):
                  breath,lean(walk,dx=-1,line=middle),walk],[75,80,60,75,80,60],0)
     pack("attack",[neutral,loading,lean(strike,dx=-2,dy=1,line=middle),
                    strike,lean(strike,dx=1,dy=-1,line=middle),breath],[45,75,45,120,65,65],3)
-    pack("fall",[neutral,loading,travel(down,-1,-2),down,down],[65,100,70,150,190],3)
+    falling = down.rotate(-13,NEAREST,center=(down.width//2,down.height-8))
+    pack("fall",[neutral,loading,travel(falling,-1,-2),down,down],[65,100,70,150,190],3)
     gallery(folder,actor,BEAST_MOVES)
 
 
