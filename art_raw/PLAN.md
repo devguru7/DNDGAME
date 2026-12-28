@@ -102,7 +102,7 @@
     - [x] pets/skeleton. [Движения](preview/pets_skeleton_motions.png).
     - [x] forms/wolf. [Движения](preview/forms_wolf_motions.png).
     - [x] forms/bear. [Движения](preview/forms_bear_motions.png).
-    - [ ] forms/cat.
+    - [x] forms/cat. [Движения](preview/forms_cat_motions.png).
   - [ ] Значки предметов по id из игры.
   - [ ] Рамки окон.
   - [ ] Низкие и высокие стойки рас.
@@ -145,4 +145,4 @@
 
 ## Продолжить
 
-Этап 7: следующий облик — cat. Затем значки предметов, рамки окон и рост рас.
+Этап 7: спутники и облики готовы. Затем значки предметов, рамки окон и рост рас.
