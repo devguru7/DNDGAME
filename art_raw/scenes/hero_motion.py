@@ -155,12 +155,16 @@ def build(hero, atlas_folder, key_points, contacts):
             clean_islands(frame)
             images.append(frame)
         hands = [clamp_hand(frame, hand) for frame, _, hand in poses]
+        other = contacts.get("cast",OTHER_PALMS.get(hero,(None,None))) if move=="cast" else (None,None)
         if hero in EXPOSED_REGIONS:
             masks = []
             gray = {tuple(bytes.fromhex(rgb.removeprefix("#"))): color for rgb,color in SKINTONES.items()}
-            for image, (x,y), (_,head,_) in zip(images, hands, poses):
+            for index,(image, (x,y), (_,head,_)) in enumerate(zip(images, hands, poses)):
                 mask = Image.new("RGBA", (48,48))
                 regions = [(x-2,y-2,x+3,y+3)]
+                if move == "cast" and index in (hit,hit+1) and other[index-hit] is not None:
+                    u,v = other[index-hit]
+                    regions.append((u-2,v-2,u+3,v+3))
                 if hero in ("barbarian","monk") and head is not None:
                     cx, cy = head
                     regions.append((cx-14,cy+3,cx+(3 if hero=="monk" else 1),cy+10))
@@ -176,7 +180,6 @@ def build(hero, atlas_folder, key_points, contacts):
             if any(mask.getbbox() for mask in masks):
                 write_ready(f"heroes/{hero}_{move}_skin.png", masks)
         if move == "cast" and hero in CAST_COLORS:
-            other = contacts.get("cast",OTHER_PALMS.get(hero,(None,None)))
             images = add_cast_lights(hero,images,hit,hands,other)
         for i,frame in enumerate(images,1):
             frame.save(atlas_folder / f"{move}_{i}.png")

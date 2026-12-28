@@ -83,7 +83,7 @@
   - [x] Monk. [Движения](preview/monk_motions.md).
   - [x] Warlock. [Движения](preview/warlock_motions.md).
   - [x] Sorcerer. [Движения](preview/sorcerer_motions.md).
-  - [ ] Bard.
+  - [x] Bard. [Движения](preview/bard_motions.md).
   - [ ] Druid.
   - [ ] Lookout.
   - [ ] Keeper.
@@ -121,4 +121,4 @@
 
 ## Продолжить
 
-Этап В: bard по списку. После оставшихся движений вернуться к этапу 7.
+Этап В: druid по списку. После оставшихся движений вернуться к этапу 7.
