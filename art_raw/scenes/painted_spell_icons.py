@@ -5,10 +5,11 @@ import argparse
 from PIL import Image, ImageDraw
 
 from interface_mockups import label
-from painted_fx import SOURCES, cel, compose, original
+from painted_fx import CLEAR, SOURCES, cel, compose, original
 from tools.sprites import NEAREST, PREVIEW, ROOT, write_ready
 
 MANIFEST=ROOT/"art_raw/specs/i6_spell_atlases.txt"
+WONDER_REFINEMENTS={"animal_friendship":1, "zone_of_truth":2, "charm_person":3}
 NATURAL_GREEN={
     "acid_arrow","acid_splash","barkskin","ensnare","entangle","expeditious_retreat","goodberry",
     "hunters_mark","lands_aid","protection_from_poison","ranger_healing","shillelagh","spike_growth",
@@ -31,8 +32,13 @@ def layout(group):
     return 4,(len(names)+3)//4
 
 
-def icon_cell(atlas,columns,rows,cell,name):
+def icon_cell(atlas,columns,rows,cell,name,backing=False):
     art=cel(atlas,columns,rows,cell,6,key="green",keep_green=name in NATURAL_GREEN)
+    if backing:
+        # The refinements came on a separate burgundy swatch inside the green gutter.
+        channels=iter(art.tobytes())
+        art.putdata([CLEAR if r<163 and g<74 and r>g+15 and b>g+14 and b>r*.42
+                     else (r,g,b,a) for r,g,b,a in zip(channels,channels,channels,channels)])
     art=art.crop(art.getbbox())
     ratio=min(14/art.width,14/art.height)
     footprint=(max(1,round(art.width*ratio)),max(1,round(art.height*ratio)))
@@ -43,13 +49,18 @@ def make_group(group):
     atlas=Image.open(SOURCES/f"{group}.png")
     columns,rows=layout(group)
     names=groups()[group]
+    refinements=Image.open(SOURCES/"wonders_refinements.png") if (
+        set(names)&WONDER_REFINEMENTS.keys()) else None
     board=Image.new("RGBA",(columns*154,38+rows*70),"#14121c")
     d=ImageDraw.Draw(board)
     caption="Заклинания · старый / новый · справа в 1×" if group.startswith("spells_") else (
         "Чудеса · было пусто · справа в 1×")
     label(d,(15,18),caption,14,"#f0ece0","title")
     for index,name in enumerate(names):
-        icon=icon_cell(atlas,columns,rows,index,name)
+        if name in WONDER_REFINEMENTS:
+            icon=icon_cell(refinements,2,2,WONDER_REFINEMENTS[name],name,backing=True)
+        else:
+            icon=icon_cell(atlas,columns,rows,index,name)
         path=f"interface/spells/{name}.png"
         write_ready(path,[icon])
         x,y=index%columns*154+7,index//columns*70+39
