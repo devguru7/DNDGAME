@@ -81,6 +81,13 @@ attack defense roll dash withdraw reaction action bag book chat voice settings d
 poison stun fear prone grapple restrained blind invisible bless curse haste slow concentration
 burning exhaustion
 """.split()
+FX_STRIKES = "steel_hit heavy_hit crit block parry miss arrow_hit wood_hit".split()
+FX_ELEMENTS = "fire cold lightning thunder radiant necrotic poison acid force psychic".split()
+FX_BODY = "heal shield bless curse haste poison stun sleep burning concentration concentration_break".split()
+FX_GROUND = "fog web grease ice thorns roots fire silence".split()
+FX_WORLD = "dust step water_splash torch_sparks embers sea_foam death summon teleport".split()
+
+
 BASIC = dict(idle=4, walk=6, guard=3, hit=2, fall=5, roll=5)
 SWORD = dict(left=7, right=7, over=7, thrust=6)
 HEIGHT_MOVES = frozenset("idle walk guard hit left right over thrust punch palm kick cast shoot".split())
@@ -147,6 +154,21 @@ def spec(relative):
             return SpriteSpec(INTERFACE_SIZES[name], allow_edge=True)
         if name == "slot_spend":
             return SpriteSpec((16, 16), 5, animated=True, timing_only=True)
+    if folder == "fx":
+        if name in FX_STRIKES:
+            return SpriteSpec((32, 32), 6, animated=True, timing_only=True)
+        if subject in FX_ELEMENTS and move in ("bolt", "hit", "burst"):
+            size, count = {"bolt": ((32, 16), 4), "hit": ((32, 32), 6), "burst": ((96, 96), 8)}[move]
+            return SpriteSpec(size, count, animated=True, timing_only=True)
+        if name == "fireball":
+            return SpriteSpec((192, 192), 10, animated=True, timing_only=True)
+        if name in FX_BODY:
+            return SpriteSpec((48, 48), 6, animated=True, timing_only=True)
+        if name in FX_GROUND:
+            return SpriteSpec((32, 32), 4, animated=True, timing_only=True, allow_edge=True)
+        if name in FX_WORLD:
+            side, count = (48, 8) if name in ("death", "summon", "teleport") else (32, 6)
+            return SpriteSpec((side, side), count, animated=True, timing_only=True)
     if folder == "dice":
         if name == "digits":
             return SpriteSpec((8, 12), 12)
