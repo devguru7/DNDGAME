@@ -135,7 +135,10 @@
     - [x] Покрытия пола 32×32 (по 4, без швов): fog, web, grease, ice, thorns, roots, fire, silence. [Повторы 3×3](preview/i4_ground_repeat.png), [огонь на полу](preview/i4_floor_fire.gif).
     - [x] Мир: dust, step, water_splash, torch_sparks, embers, sea_foam, death, summon, teleport. [Лист эффектов мира](preview/i4_world.png), [призыв](preview/i4_summon.gif).
     - [x] Ранний яркий кадр, пик на 2–3, распад отдельными пикселями. Показы эффектов и кубиков в GIF рядом с героем на камне. [Все показы И4](preview/i4.md).
-  - [ ] И5. Спокойнее planks; wall_corner, planks_edge, stone_edge, water_edge; shade_top и shade_side; лужа, трещина, водоросли, следы, кости без швов и коллизий.
+  - [ ] И5. Текстуры причала и двора.
+    - [x] `planks`, `planks_2`, `planks_3`: более спокойные доски. [До и после](preview/i5_planks.png).
+    - [ ] `wall_corner`, `planks_edge`, `stone_edge`, `water_edge`, `shade_top`, `shade_side`.
+    - [ ] Лужа, трещина, водоросли, следы и кости бесшовными накладками без коллизий.
   - [x] Сопутствующие правки к И1.
     - [x] Прижатая поза bear/cat/wolf в атаке сохраняет размер тела. [Стойки и прижатые позы](preview/forms_crouch_size.png).
     - [x] Носы гномов монаха и плута укорочены вдвое. [До и после](preview/gnome_noses_size.png).
@@ -189,4 +192,4 @@
 
 ## Продолжить
 
-И5: приглушённые доски, переходы стен и берега, тени и небольшие накладки пола.
+И5: переходы стен и берега с тенями, затем небольшие накладки пола.

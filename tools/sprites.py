@@ -51,6 +51,8 @@ ARCHITECTURE_TILES = [
     "wall_top", "wall_top_2", "wall_top_3", "wall_side", "wall_side_2", "wall_side_3",
     "shutter", "crate_top", "crate_side",
 ]
+TOPOGRAPHY_TILES = "wall_corner planks_edge stone_edge water_edge shade_top shade_side".split()
+FLOOR_MARKS = "puddle crack seaweed footprints bones".split()
 DECOR_SIZES = {
     "torch": (16, 24), "crate": (16, 16), "barrel": (16, 16),
     "chest": (24, 16), "chest_open": (24, 16), "rope": (16, 16),
@@ -219,6 +221,8 @@ def spec(relative):
             return SpriteSpec((16, 16))
     if folder == "tiles" and name in TILES + ARCHITECTURE_TILES:
         return SpriteSpec((16, 16), count=2 if name == "water" else 1, tile=True)
+    if folder == "tiles" and name in TOPOGRAPHY_TILES + FLOOR_MARKS:
+        return SpriteSpec((16, 16), allow_edge=name in TOPOGRAPHY_TILES)
     if folder == "npc":
         if name == "mechanic":
             return SpriteSpec((32, 32), count=2, grounded=True)
@@ -1068,15 +1072,18 @@ def floor_tile(name, variant):
         pen.rectangle((0, 0, 15, 15), fill="#4a2c22")
         for y in (1, 9):
             pen.line((0, y, 15, y), fill="#26242e")
-            for x in range(16):
-                pen.point((x, y + 1), fill="#855c38" if y == 1 else "#5b6070")
-            joint = 4 if y == 1 else 11
-            pen.line((joint, y + 2, joint, y + 6), fill="#26242e")
-            pen.point((joint - 1, y + 5), fill="#855c38")
-            pen.point((joint + 1, y + 5), fill="#855c38")
-        x = 2 + (variant * 3) % 7
-        pen.line((x, 5, min(x + 4, 13), 5), fill="#855c38")
-        pen.line((max(2, 13 - x), 13, 13 - x + 3, 13), fill="#26242e")
+        # Keep joins at least a pixel from the boundary across all variants.
+        joints = ((5, 10), (10, 4), (7, 12))[variant % 3]
+        for row, joint in enumerate(joints):
+            y = 1 + row * 8
+            pen.line((joint, y + 1, joint, min(15, y + 5)), fill="#26242e")
+            pen.point((joint - 2, y + 3), fill="#26242e")
+            pen.point((joint + 2, y + 3), fill="#26242e")
+        if variant % 3 == 0:
+            pen.line((2, 6, 5, 6), fill="#855c38")
+        else:
+            x = 3 + variant % 3 * 3
+            pen.line((x, 12, x + 2, 12), fill="#855c38")
     elif base in ("stone", "stone_high", "tower"):
         for row in (0, 8):
             pen.line((0, row, 15, row), fill="#26242e")
