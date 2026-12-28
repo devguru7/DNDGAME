@@ -166,7 +166,7 @@ def spec(relative):
             return SpriteSpec((192, 192), 10, animated=True, timing_only=True, allow_edge=True)
         if name in FX_BODY:
             return SpriteSpec((48, 48), 6, animated=True, timing_only=True)
-        if name in FX_GROUND:
+        if name in FX_GROUND or (move in ("2", "3") and subject in FX_GROUND):
             return SpriteSpec((32, 32), 4, animated=True, timing_only=True, allow_edge=True)
         if name in FX_WORLD:
             side, count = (48, 8) if name in ("death", "summon", "teleport") else (32, 6)

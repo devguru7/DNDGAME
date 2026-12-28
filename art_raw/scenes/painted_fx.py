@@ -2,9 +2,10 @@
 
 import argparse
 from io import BytesIO
+from random import Random
 import subprocess
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 
 from interface_gallery import floor
 from interface_mockups import label
@@ -22,7 +23,8 @@ def original(path):
     return split_frames(Image.open(BytesIO(raw)).convert("RGBA"), spec(path))
 
 
-def cel(atlas, columns, rows, index, inset=0, key="magenta", keep_green=False):
+def cel(atlas, columns, rows, index, inset=0, key="magenta", keep_green=False,
+        despill_magenta=False):
     """Pull one cell out of an even grid and remove the keyed backing."""
     x, y = index % columns, index // columns
     area = (x*atlas.width//columns+inset, y*atlas.height//rows+inset,
@@ -39,6 +41,12 @@ def cel(atlas, columns, rows, index, inset=0, key="magenta", keep_green=False):
                 green -= max(0, dominant-3)
         else:
             keyed = red > 165 and blue > 125 and blue > green+42 and red > green+57
+            if despill_magenta:
+                mixed=min(red,blue)-green
+                keyed |= mixed>29 and mixed>green*.36 and red+blue>170
+                if mixed>4:
+                    red-=mixed-4
+                    blue-=mixed-4
         pixels.append(CLEAR if keyed else (red, green, blue, alpha))
     crop.putdata(pixels)
     return crop
@@ -271,9 +279,144 @@ def body(group):
         comparison(name,frames,intervals)
 
 
+GROUND = ("fog", "silence", "grease", "ice", "web", "thorns", "roots", "fire")
+
+
+def soft_floor_colors(name,color):
+    """Keep texture highlights below the values used on faces and armour."""
+    red,green,blue,alpha=color
+    if not alpha:
+        return CLEAR
+    if name in ("ice","fog","web"):
+        if name in ("fog","web"):
+            intensity=round((red*.3+green*.5+blue*.2)*(.88 if name=="fog" else .80))
+            red,green,blue=max(0,intensity-3),intensity,min(255,intensity+8)
+        else:
+            red,green,blue=round(red*.78),round(green*.79),round(blue*.84)
+    return palette_color((red,green,blue))
+
+
+def wrap_edges(image):
+    """Blend the original over the opposite edges on a torus before pixel cleanup."""
+    premul=image.convert("RGBa")
+    side=image.width
+    for axis in (0,1):
+        src=premul.copy()
+        for distance in range(4):
+            blend=(.5,.34,.20,.09)[distance]
+            for lane in range(side):
+                a=(distance,lane) if axis==0 else (lane,distance)
+                b=(side-1-distance,lane) if axis==0 else (lane,side-1-distance)
+                pa,pb=src.getpixel(a),src.getpixel(b)
+                premul.putpixel(a,tuple(round(u*(1-blend)+v*blend) for u,v in zip(pa,pb)))
+                premul.putpixel(b,tuple(round(v*(1-blend)+u*blend) for u,v in zip(pa,pb)))
+    return premul.convert("RGBA")
+
+
+def match_perimeter(image, reference):
+    for edge in ((0,0,32,2),(0,30,32,32),(0,0,2,32),(30,0,32,32)):
+        image.paste(reference.crop(edge), edge[:2])
+
+
+def ground_variants(atlas,name,index):
+    cell=cel(atlas,3,3,index,8,despill_magenta=name!="silence")
+    art=cell.crop(cell.getbbox())
+    alternate=cel(atlas,3,3,8,8,despill_magenta=True) if name=="fog" else None
+    if alternate:
+        alternate=alternate.crop(alternate.getbbox())
+    variants=[[],[],[]]
+    for phase in range(4):
+        for variant in range(3):
+            source=alternate if alternate and variant==1 else art
+            if name=="fog":
+                x=source.width//9
+                y=source.height//9
+                source=source.crop((x,y,source.width-x,source.height-y))
+            if name=="silence":
+                source=source.resize((27,27),Image.Resampling.BOX)
+                dst=Image.new("RGBA",(32,32))
+                if variant==0:
+                    dst.paste(source,(2,2))
+                else:
+                    # The quieter tiles use pieces of the same rune etching.
+                    region=(2,2,15,25) if variant==1 else (10,18,25,26)
+                    detail=source.crop(region)
+                    if variant==2:
+                        detail=detail.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+                    dst.paste(detail,(9,5 if variant==1 else 13))
+            else:
+                move=(0,1,2,1)[phase] if name in ("fog","fire","grease") else 0
+                source=source.resize((32,32),Image.Resampling.BOX)
+                if variant==1 and name!="fog":
+                    source=source.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+                if variant==2:
+                    source=source.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+                dst=ImageChops.offset(source, (variant*5+move)%32, (variant*7+move)%32)
+                dst=wrap_edges(dst)
+            channels=iter(dst.tobytes())
+            threshold=36 if name=="web" else 100
+            values=[]
+            for r,g,b,a in zip(channels,channels,channels,channels):
+                pixel=soft_floor_colors(name,(r,g,b,a)) if a>=threshold else CLEAR
+                if pixel[3] and name=="silence" and variant:
+                    pixel=palette_color((round(r*.63),round(g*.67),round(b*.73)))
+                if pixel[3] and name not in ("fog","fire","grease") and phase==2 and not (name=="silence" and variant):
+                    # A light pass on the illustrated texture, with edges kept identical.
+                    pixel=soft_floor_colors(name,(min(255,r+9),min(255,g+9),min(255,b+9),a))
+                values.append(pixel)
+            dst.putdata(values)
+            if variant:
+                match_perimeter(dst,variants[0][phase])
+            variants[variant].append(dst)
+    return variants
+
+
+def floor_comparison(name, variants, intervals):
+    old=original(f"fx/{name}.png")
+    boards=[]
+    actors=[read_ready(f"heroes/{actor}.png")[0][0] for actor in ("fighter","wizard")]
+    rng=Random(427137)
+    pattern_map=[[rng.randrange(3) for x in range(6)] for y in range(6)]
+    for i in range(4):
+        canvas=Image.new("RGBA",(390,218),"#14121c")
+        pen=ImageDraw.Draw(canvas)
+        for side,title in enumerate(("Было","Новые рисунки, три варианта")):
+            backdrop=floor((192,192))
+            for y in range(6):
+                for x in range(6):
+                    pattern=pattern_map[y][x]
+                    if name=="silence" and side:
+                        pattern=0 if (x,y) in ((2,2),(4,3)) else 1+pattern%2
+                    texture=old[i] if side==0 else variants[pattern][i]
+                    backdrop.alpha_composite(texture,(x*32,y*32))
+            backdrop.alpha_composite(actors[0],(62,54))
+            backdrop.alpha_composite(actors[1],(116,115))
+            canvas.alpha_composite(backdrop,(side*198,26))
+            label(pen,(side*198+96,14),title,11,"#f0ece0","bold","mm")
+        boards.append(canvas.convert("RGB"))
+    base=PREVIEW/f"i6_floor_{name}"
+    boards[2].save(base.with_suffix(".png"))
+    boards[0].save(base.with_suffix(".gif"),save_all=True,append_images=boards[1:],
+                   duration=intervals,loop=0,disposal=2)
+
+
+def ground():
+    atlas=Image.open(SOURCES/"ground.png")
+    intervals=[92,103,109,115]
+    for index,name in enumerate(GROUND):
+        variants=ground_variants(atlas,name,index)
+        for variant,frames in enumerate(variants):
+            suffix=f"_{variant+1}" if variant else ""
+            write_ready(f"fx/{name}{suffix}.png",frames,{"frame":[32,32],"ms":intervals})
+        for i in range(4):
+            for edge in ((0,0,32,1),(0,31,32,32),(0,0,1,32),(31,0,32,32)):
+                assert len({v[i].crop(edge).tobytes() for v in variants})==1
+        floor_comparison(name,variants,intervals)
+
+
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument("stage",nargs="?",default="fireball",choices=("fireball",*ELEMENTS,*STRIKES,*BODY))
+    parser.add_argument("stage",nargs="?",default="fireball",choices=("fireball",*ELEMENTS,*STRIKES,*BODY,"ground"))
     stage=parser.parse_args().stage
     if stage=="fireball":
         fireball()
@@ -281,8 +424,10 @@ def main():
         elemental_group(stage)
     elif stage in STRIKES:
         strikes(stage)
-    else:
+    elif stage in BODY:
         body(stage)
+    else:
+        ground()
 
 
 if __name__ == "__main__":
