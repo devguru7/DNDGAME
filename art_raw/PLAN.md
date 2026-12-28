@@ -103,7 +103,7 @@
     - [x] forms/wolf. [Движения](preview/forms_wolf_motions.png).
     - [x] forms/bear. [Движения](preview/forms_bear_motions.png).
     - [x] forms/cat. [Движения](preview/forms_cat_motions.png).
-  - [ ] Значки предметов по id из игры.
+  - [x] Все 44 значка 16×16 по id из игры. [Лист в 1×](preview/items_size.png).
   - [ ] Рамки окон.
   - [ ] Низкие и высокие стойки рас.
 
@@ -145,4 +145,4 @@
 
 ## Продолжить
 
-Этап 7: значки предметов из game/core/items.gd, затем рамки окон и рост рас.
+Этап 7: рамки окон по макетам, затем рост рас.

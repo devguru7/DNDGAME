@@ -30,6 +30,15 @@ MONSTERS = "guard lookout keeper".split()
 PETS = "hound owl raven hawk cat rat steed_celestial steed_fey steed_fiend zombie skeleton".split()
 FORMS = "wolf bear cat".split()
 BEAST_MOVES = {"walk":6,"attack":6,"fall":5}
+ITEM_IDS = """
+cloak_protection ring_protection cloak_elvenkind boots_elvenkind gauntlets_ogre
+headband_intellect amulet_health luckstone periapt_closure bracers_defense bracers_archery
+war_wand shield_1 longsword_1 greataxe_1 mace_1 shortsword_1 dagger_1 shortbow_1 longbow_1
+ring_evasion pearl_power wand_missiles potion_healing arrows potion_greater potion_heroism
+potion_giant potion_invisibility potion_resistance antitoxin acid alchemist_fire caltrops
+potion_speed boots_speed scroll_missiles scroll_cure scroll_bless scroll_misty scroll_fireball
+scroll_haste scroll_revivify healer_kit
+""".split()
 MELEE_WEAPONS = "longsword greataxe handaxe shortsword scimitar mace staff shillelagh dagger pact".split()
 WEAPONS = MELEE_WEAPONS + ["shortbow", "longbow", "shield", "arrow"]
 ENCHANTED_WEAPONS = {"longsword", "greataxe", "mace", "shortsword", "dagger", "shortbow", "longbow", "shield"}
@@ -135,6 +144,8 @@ def spec(relative):
             return SpriteSpec((side,side),2,grounded=True)
         if subject in allowed and move in BEAST_MOVES:
             return SpriteSpec((side+16,side+16),BEAST_MOVES[move],animated=True,grounded=move=="walk")
+    if folder == "items" and name in ITEM_IDS:
+        return SpriteSpec((16,16))
     if folder == "decor" and name in DECOR_SIZES:
         return SpriteSpec(DECOR_SIZES[name], count=4 if name == "torch" else 1,
                           animated=name == "torch")
