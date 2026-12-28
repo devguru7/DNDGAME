@@ -27,10 +27,20 @@ def travel(frame,dx=0,dy=0):
     return moved
 
 
-def attack(actor,rest,step,load,strike):
+def attack(actor,rest,step,load,strike,form=False):
     """Draw the drive, the contact silhouette and the recoil as separate keys."""
     bird = actor in ("owl","raven","hawk")
     heavy = actor.startswith("steed_") or actor in ("bear","zombie","skeleton")
+    if form:
+        # Match the shoulder-to-hip span of the standing form. The folded
+        # legs still bring the silhouette lower without shrinking the animal.
+        target_width = {"bear":40,"cat":24,"wolf":29}[actor]
+        source = keep_body(load)
+        body = source.crop(source.getbbox())
+        height = round(body.height*target_width/body.width)
+        resized = body.resize((target_width,height),NEAREST)
+        load = Image.new("RGBA",load.size)
+        load.alpha_composite(resized,((load.width-target_width)//2-1,load.height-height-1))
     if actor=="raven":
         strike=strike.copy()
         for point,color in (((18,31),"#8a8f9c"),((19,31),"#c3c7cf"),
@@ -127,7 +137,7 @@ def motions(folder,actor,source,row,count):
 
     pack(name,"walk",[neutral,walk,lean(walk,dx=1,dy=1,line=middle),
                  breath,lean(walk,dx=-1,line=middle),walk],[75,80,60,75,80,60],0)
-    blows,timing=attack(actor,neutral,walk,loading,strike)
+    blows,timing=attack(actor,neutral,walk,loading,strike,form=folder=="forms")
     pack(name,"attack",blows,timing,3)
     falling = down.rotate(-13,NEAREST,center=(down.width//2,down.height-8))
     pack(name,"fall",[neutral,loading,travel(falling,-1,-2),down,down],[65,100,70,150,190],3)

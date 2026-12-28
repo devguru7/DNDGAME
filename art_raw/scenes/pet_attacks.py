@@ -19,7 +19,7 @@ def main():
             keys = attack_keys(actor) if actor in CROWNS else [
                 load_image(source/f"key_{label}.png") for label in ("stand","walk","load","strike")]
             rest,step,loading,strike=keys
-            blows,timing=attack(actor,rest,step,loading,strike)
+            blows,timing=attack(actor,rest,step,loading,strike,form=folder=="forms")
             blows=pack(f"{folder}/{actor}","attack",blows,timing,3)
             gallery(folder,actor,BEAST_MOVES)
             x,y = (index//7)*6*64,(index%7)*64
