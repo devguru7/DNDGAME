@@ -205,25 +205,50 @@ def prop(name,alt):
     return item
 
 
+def shield_or_bow(name,alt):
+    """Draw directly at sixteen pixels so a thin limb or bevel stays visible."""
+    item=Image.new("RGBA",(16,16))
+    pen=ImageDraw.Draw(item)
+    gleam=PALE if alt else SKY
+    if name=="shield_1":
+        pen.polygon([(3,4),(7,2),(9,2),(13,4),(13,9),(11,12),
+                     (8,14),(5,12),(3,9)],fill=NAVY,outline=INK)
+        pen.line([(4,5),(7,3),(9,3),(12,5),(12,8),(10,11),(8,13)],fill=SILVER)
+        pen.line([(4,6),(4,9),(6,11),(8,13)],fill=STEEL)
+        pen.line([(8,5),(10,7),(9,9),(8,10),(6,8),(7,6),(8,5)],fill=ICE)
+        pen.point([(8,7),(9,8),(5,5),(10,5)],fill=gleam)
+        return item
+    if name=="longbow_1":
+        limbs=[(5,2),(8,3),(10,5),(11,8),(10,11),(8,13),(5,14)]
+        pen.line((5,2,5,14),fill=STEEL)
+        pen.line((5,4,5,11),fill=SILVER)
+        pen.line(limbs,fill=INK,width=2)
+        pen.line(limbs,fill=BRASS)
+        pen.line([(8,3),(10,5),(11,8),(10,11),(8,13)],fill=ICE)
+        pen.point([(5,2),(11,8),(5,14)],fill=gleam)
+    else:
+        limbs=[(5,3),(7,4),(7,5),(10,6),(11,8),(10,10),(7,11),(7,12),(5,13)]
+        pen.line((5,3,5,13),fill=SILVER)
+        pen.line(limbs,fill=INK,width=3)
+        pen.line(limbs,fill=BRASS)
+        pen.line([(7,5),(10,6),(11,8),(10,10),(7,11)],fill=ICE)
+        pen.point([(5,3),(11,8),(5,13)],fill=gleam)
+    return item
+
+
 def weapon(name,alt):
     art = read_ready(f"weapons/{name}.png")[0][0]
-    angle = -25 if name.startswith(("longbow","shortbow")) else 39
-    rotated = art.rotate(angle+(14 if alt else 0),NEAREST,expand=True)
+    rotated = art.rotate(39+(14 if alt else 0),NEAREST,expand=True)
     crop = rotated.crop(rotated.getbbox())
     crop.thumbnail((14,14),NEAREST)
     item = Image.new("RGBA",(16,16))
     item.alpha_composite(crop,((16-crop.width)//2,(16-crop.height)//2))
-    if name.startswith(("shortbow","longbow")):
-        rows = (5,6,8,9,11) if name.startswith("shortbow") else (3,5,6,8,9,11,12,13)
-        for y in rows:
-            edge = max((x for x in range(16) if item.getpixel((x,y))[3]),default=None)
-            if edge is not None:
-                x = edge-1 if edge>0 and item.getpixel((edge-1,y))[3] else edge
-                item.putpixel((x,y),tuple(bytes.fromhex((SKY if y%3==0 else ICE)[1:]))+(255,))
     return item
 
 
 def design(name,alt):
+    if name in ("shield_1","shortbow_1","longbow_1"):
+        return shield_or_bow(name,alt)
     if name.removesuffix("_1") in ENCHANTED_WEAPONS:
         return weapon(name,alt)
     if name in BOTTLES:

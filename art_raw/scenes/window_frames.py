@@ -22,14 +22,14 @@ SKINS = {
     "book": (LEATHER,BRASS,"#e8c08a","diamond"),
     "ring": ("#16324f",IRON,"#aadceb","ring"),
     "hold": ("#2f5d3a",BRASS,"#5ac878","clamp"),
-    "notes": ("#16324f",IRON,"#50a0e6","fan"),
+    "notes": (LEATHER,BRASS,"#e8c08a","strings"),
     "trace": ("#5a2f7a",IRON,"#d278dc","diamond"),
     "memory": ("#3a3a4a",IRON,"#d278dc","pair"),
     "beat": ("#7a1f2b",BRASS,"#e8823a","pair"),
     "spot": ("#2f5d3a",IRON,"#5ac878","ring"),
     "balance": (LEATHER,BRASS,"#f0c850","clamp"),
     "mash": ("#7a1f2b",IRON,"#c4463e","clamp"),
-    "dodge": ("#16324f",IRON,"#50a0e6","fan"),
+    "dodge": ("#16324f","#8a8f9c","#aadceb","chevron"),
     "choose": ("#2f5d3a",BRASS,"#e8c08a","pair"),
     "sweet": (LEATHER,BRASS,"#f0c850","diamond"),
     "voice": ("#3a3a4a",IRON,"#f0ece0","fan"),
@@ -55,6 +55,12 @@ def build(name,alternate):
     pen.line((44,9,44,38),fill=SHADOW)
     pen.line((9,5,38,5),fill=BRASS if name=="book" else INK)
     pen.line((5,9,5,38),fill=INK)
+    if name=="notes":
+        pen.line((9,4,38,4),fill="#855c38")
+        pen.line((9,42,38,42),fill=BRASS)
+    elif name=="dodge":
+        pen.line((9,5,38,5),fill="#2c5f8a")
+        pen.line((42,9,42,38),fill="#2c5f8a")
     corner=Image.new("RGBA",(RIM,RIM))
     p=ImageDraw.Draw(corner)
     p.polygon([(1,5),(5,1),(9,1),(9,4),(6,6),(4,9),(1,9)],fill=metal,outline=INK)
@@ -73,6 +79,14 @@ def build(name,alternate):
     elif mount=="fan":
         p.line([(3,7),(7,3)],fill=INK,width=2)
         p.line((4,6,6,4),fill=bright)
+    elif mount=="strings":
+        p.line((3,7,8,3),fill=INK,width=2)
+        p.line((4,6,4,4),fill=bright)
+        p.line((6,5,6,3),fill=bright)
+        p.point((8,3),fill=bright)
+    elif mount=="chevron":
+        p.line([(3,7),(4,4),(7,3)],fill="#16324f",width=2)
+        p.line([(4,8),(5,5),(8,4)],fill=bright)
     else:
         p.point([(4,6),(6,4)],fill=bright)
     if alternate:
