@@ -60,6 +60,7 @@ DECOR_SIZES = {
 }
 BASIC = dict(idle=4, walk=6, guard=3, hit=2, fall=5, roll=5)
 SWORD = dict(left=7, right=7, over=7, thrust=6)
+HEIGHT_MOVES = frozenset("idle walk guard hit left right over thrust punch palm kick cast shoot".split())
 MONSTER_MOVES = {
     "guard": dict(idle=4, walk=6, windup=4, left=7, right=7, leap=5, hit=2, fall=5),
     "lookout": dict(idle=4, walk=6, windup=4, shoot=6, hit=2, fall=5),
@@ -105,9 +106,15 @@ def spec(relative):
     if folder == "heroes" and move == "skin":
         base = spec(relative.with_name(f"{subject}.png"))
         return SpriteSpec(base.size, base.count, skin=True)
-    if folder == "heroes" and subject in HEROES and move in ("low","tall"):
-        side = 32 if move=="low" else 36
-        return SpriteSpec((side,side),2,grounded=True)
+    if folder == "heroes" and move in ("low","tall"):
+        if subject in HEROES:
+            side = 32 if move=="low" else 36
+            return SpriteSpec((side,side),2,grounded=True)
+        hero, _, action = subject.rpartition("_")
+        if hero in HEROES and action in HEIGHT_MOVES and action in hero_moves(hero):
+            side = 48 if move=="low" else 52
+            return SpriteSpec((side,side),hero_moves(hero)[action],animated=True,
+                              grounded=True,hero_attack=action not in BASIC)
     if folder in ("heroes", "monsters"):
         names = HEROES if folder == "heroes" else MONSTERS
         if name in names:
@@ -540,7 +547,8 @@ def check_anchors(path):
     heights = data.get("heights",{})
     if not isinstance(heights,dict):
         raise ValueError("heights: ожидается словарь стоек")
-    variants = {path.stem for kind in ("low","tall") for path in (READY/"heroes").glob(f"*_{kind}.png")}
+    variants = {path.stem for kind in ("low","tall") for path in (READY/"heroes").glob(f"*_{kind}.png")
+                if path.stem.removesuffix(f"_{kind}") in HEROES}
     if set(heights) != variants:
         raise ValueError("heights: нужна точка головы для каждой низкой и высокой стойки")
     for actor,points in heights.items():
@@ -630,15 +638,42 @@ def check_stance_scales(sprites, anchors):
         if path.parent.name not in ("heroes", "monsters", "npc", "pets", "forms") or metadata is None:
             continue
         actor, _, move = path.stem.rpartition("_")
-        stance = sprites.get(path.with_name(f"{actor}.png"))
+        stance_name = actor
+        if path.parent.name=="heroes" and move in ("low","tall"):
+            tag=move
+            actor, _, move = actor.rpartition("_")
+            stance_name=f"{actor}_{tag}"
+        stance = sprites.get(path.with_name(f"{stance_name}.png"))
         if stance is None:
             yield f"{path}: нет стойки для проверки роста"
             continue
         try:
-            joints = anchors.get(actor, ((35,16),(35,16)) if actor=="keeper" else ())
+            joints = anchors.get(stance_name, ((35,16),(35,16)) if actor=="keeper" else ())
             validate_stance_scale(frames, metadata, stance[0], joints, move)
         except ValueError as error:
             yield f"{path}: {error}"
+
+
+def check_height_strips(sprites):
+    for actor in HEROES:
+        for move in hero_moves(actor):
+            if move not in HEIGHT_MOVES:
+                continue
+            base = Path("heroes")/f"{actor}_{move}.png"
+            if base not in sprites:
+                continue
+            _, metadata = sprites[base]
+            mask = base.with_name(f"{base.stem}_skin.png") in sprites
+            for label in ("low","tall"):
+                variant = base.with_name(f"{base.stem}_{label}.png")
+                if variant not in sprites:
+                    yield f"{variant}: отсутствует лента роста"
+                    continue
+                _, notes = sprites[variant]
+                if notes["hit"]!=metadata["hit"] or notes["ms"]!=metadata["ms"]:
+                    yield f"{variant}: темп отличается от основной ленты"
+                if mask and variant.with_name(f"{variant.stem}_skin.png") not in sprites:
+                    yield f"{variant}: отсутствует маска кожи"
 
 
 def check(_args):
@@ -656,7 +691,8 @@ def check(_args):
         if path.relative_to(READY).as_posix() == "heads/anchors.json":
             try:
                 check_anchors(path)
-                anchors = json.loads(path.read_text())["heroes"]
+                document=json.loads(path.read_text())
+                anchors={**document["heroes"],**document.get("heights",{})}
             except (OSError, ValueError, TypeError) as error:
                 errors.append(str(error))
         elif not path.with_suffix(".png").is_file():
@@ -665,6 +701,7 @@ def check(_args):
         errors.append("в art_ready нет PNG")
     if not errors:
         errors.extend(check_stance_scales(sprites, anchors))
+        errors.extend(check_height_strips(sprites))
         try:
             errors.extend(check_head_sizes())
         except (KeyError, OSError, ValueError, TypeError) as error:

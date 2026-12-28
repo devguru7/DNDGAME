@@ -50,6 +50,8 @@ def overview():
         sections.append(make("Рамки окон", "window_frames_size.png", width))
     if (PREVIEW/"race_height_size.png").exists():
         sections.append(make("Рост рас", "race_height_size.png", width))
+    if (PREVIEW/"motion_height_size.png").exists():
+        sections.append(make("Рост в движении", "motion_height_size.png", width))
     section_height = sum(image.height+48 for _,image in sections)
     panels_height = max(image.height for _,image in panels)+52
     animation_height = sum(max(image.height for _,image in body_sections[i:i+3])+48
