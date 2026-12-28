@@ -186,6 +186,8 @@ func _mouse(event: InputEvent) -> void:
 			precise = event.pressed and captured and view.pointer == null
 	elif event is InputEventMouseButton and event.pressed:
 		match event.button_index:
+			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN when view.at_hand.notch(event.button_index == MOUSE_BUTTON_WHEEL_DOWN):
+				pass
 			MOUSE_BUTTON_WHEEL_UP:
 				view._distance = maxf(2.0, view._distance - 0.4)
 				view._gm_height = maxf(7.0, view._gm_height - 1.0)
@@ -599,7 +601,7 @@ func hand(other: bool) -> void:
 		view._sfx.play("ping")
 	elif view._deeds.chosen() != "":
 		view.client.send_command("try", {"id": view._deeds.chosen()})
-	else:
+	elif not view.at_hand.takes(other):
 		view.client.send_command("use")
 
 

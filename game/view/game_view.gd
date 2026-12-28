@@ -1,6 +1,8 @@
 extends Node3D
 ## One participant's window: camera, input and presentation of server state.
 
+const Offer2d := preload("res://view2d/offer2d.gd")
+const AtHand := preload("res://view/at_hand.gd")
 const C := preload("res://core/config.gd")
 const Turns := preload("res://core/turns.gd")
 const Clock := preload("res://core/clock.gd")
@@ -186,6 +188,7 @@ var aimed: Shot2d
 var places: Places2d
 var flights: Flights
 var dangers: Dangers
+var at_hand := AtHand.new(self)
 var stances: Stances
 var impacts: Impacts
 var _follower: FlatCamera
@@ -219,6 +222,7 @@ func setup(main_node: Node, client_node: Node, host_info: Dictionary) -> void:
 		world2d.add_child(aimed)
 		stances = Stances.new(self)
 		world2d.add_child(stances)
+		world2d.add_child(Offer2d.new(self))
 		flights = Flights.new(self)
 		impacts = Impacts.new(self)
 	_floats = Floats2d.new(self) if in_2d else Floats.new()
@@ -863,6 +867,12 @@ func _on_event(event: Dictionary) -> void:
 			_hud.add_log("%s отходит: %s вслед не ударят" % [_who(actor), Clock.HALF_ROUND])
 			if not (figures.has(actor) and C.MONSTERS.has(figures[actor].kind)): # a foe has it over its name, see sense_mark.gd
 				_float_text(actor, "отход", Wind.AIR)
+		"aid":
+			var foe: bool = figures.has(data["target"]) and C.MONSTERS.has(figures[data["target"]].kind)
+			if figures.has(actor) and foe:
+				figures[actor].shove()
+			_hud.add_log(("%s отвлекает · %s: следующий удар товарища с преимуществом" if foe else "%s помогает · %s: следующий удар с преимуществом") % [_who(actor), _who(data["target"])])
+			_float_text(data["target"], "отвлечён" if foe else "помощь", Color(1.0, 0.85, 0.5))
 		"elude":
 			_hud.add_log("%s уклоняется: %s по нему бьют с помехой" % [_who(actor), Clock.ROUND])
 			_float_text(actor, "уклонение", Wind.AIR)
@@ -2536,6 +2546,8 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 		elif figures.has(_aim["ally"]) and state["kind"] in MENDERS and state["form"] == "":
 			var ally: Dictionary = figures[_aim["ally"]].data
 			prompt = "Союзник: %s %d/%d%s" % [ally["name"], ally["hp"], ally["max_hp"], " · кость барда уже есть" if ally["bardic"] > 0 and state["kind"] == "bard" else ""]
+		if world2d == null and not at_hand.words().is_empty(): # in the flat picture it is written over him
+			prompt += ("" if prompt == "" else "\n") + "\n".join(at_hand.words())
 		if prompt == "" and phase == "running" and state["hp"] > 0:
 			prompt = _gear.dry(state)
 		if state["kind"] == "sorcerer" and phase == "running" and _controls.held == 0 and _shown.is_empty() and _magic.ready_line(state) != "":
@@ -2682,6 +2694,8 @@ func _condition(state: Dictionary, tick: float) -> String:
 		words.append("ваш сглаз" if curser == client.seat else "сглаз: " + _who(curser))
 	for hunter: int in state.get("marked", []):
 		words.append("ваша метка" if hunter == client.seat else "метка: " + _who(hunter))
+	if state.get("aided", 0) > tick:
+		words.append(("вы отвлекли: преимущество товарищу" if state["aider"] == client.seat else "отвлечён: ваш удар с преимуществом") if C.MONSTERS.has(state["kind"]) else "помогли: следующий удар с преимуществом")
 	if state.get("shaken", 0) > tick:
 		words.append("следующий удар по нему с преимуществом")
 	if state.get("shone", false):
@@ -2693,6 +2707,14 @@ func _condition(state: Dictionary, tick: float) -> String:
 			words.append(UNHOLY[found[1]])
 	words.append_array(_tome.words(state["id"]))
 	return "" if words.is_empty() else " · " + ", ".join(words)
+
+
+## Whether the key of deeds has something to do here that comes before anybody under the pointer: the same the prompts tell of.
+func former_deed() -> bool:
+	var state := _my_state()
+	var snap: Dictionary = client.snap
+	return state["ablaze"] or state["prone"] or state["channel"] > snap["tick"] or _abyss.fading(state) != "" or _dying_near(state) or _dreamer_near(state) != "" or _hurt_hound(state) != "" \
+		or _place_prompt(snap, state, snap.get("mission", {})) != "" or _pets.prompt(state) != "" or state.get("breath", "") != "" and state["kind"] != "sorcerer" or _blood.prompt(state) != ""
 
 
 func _dying_near(me: Dictionary) -> bool:
@@ -2798,6 +2820,8 @@ func _resources(state: Dictionary, tick: float) -> String:
 		states.append("Щит +5")
 	if state["patient"] > tick:
 		states.append("Терпеливая защита: %d с" % ceili((state["patient"] - tick) / C.TPS))
+	if state.get("aided", 0) > tick:
+		states.append("Вам помогли: следующий удар с преимуществом")
 	if state.get("eluding", 0) > tick:
 		states.append("Уклонение, пока не бьёте сами: %d с" % ceili((state["eluding"] - tick) / C.TPS))
 	if state.has("shelter"):

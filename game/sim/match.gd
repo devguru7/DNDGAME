@@ -22,6 +22,7 @@ const Block := preload("res://sim/block.gd")
 const Roll := preload("res://sim/roll.gd")
 const Breath := preload("res://sim/breath.gd")
 const Stance := preload("res://sim/stance.gd")
+const Help := preload("res://sim/help.gd")
 const Leap := preload("res://sim/leap.gd")
 const Harpoon := preload("res://sim/harpoon.gd")
 const Answers := preload("res://sim/answers.gd")
@@ -1003,6 +1004,8 @@ func _obey_deed(actor: Actor, kind: String, data: Dictionary) -> String:
 			return Roll.dash(self, actor)
 		"withdraw":
 			return Stance.withdraw(self, actor)
+		"help":
+			return Help.lend(self, actor, int(data.get("target", 0)))
 		"elude":
 			return Stance.elude(self, actor)
 		"cut":

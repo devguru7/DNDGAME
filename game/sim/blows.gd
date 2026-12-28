@@ -30,6 +30,7 @@ const Ranger := preload("res://sim/ranger.gd")
 const Reactions := preload("res://sim/reactions.gd")
 const Sorcerer := preload("res://sim/sorcerer.gd")
 const Stance := preload("res://sim/stance.gd")
+const Help := preload("res://sim/help.gd")
 const Unaimed := preload("res://sim/unaimed.gd")
 const Warlock := preload("res://sim/warlock.gd")
 
@@ -136,6 +137,8 @@ static func odds(m: Node, blow: Blow) -> void:
 		disadvantage = true
 	if Paladin.shone(m, target):
 		advantage = true
+	if Help.given(m, source, target):
+		advantage = true
 	if Pets.helper(m, source, target) != null:
 		advantage = true
 	if Pets.wary(target):
@@ -172,6 +175,7 @@ static func circumstances(m: Node, blow: Blow) -> void:
 	var friend := Pets.helper(m, source, target)
 	if friend != null:
 		friend.helping_until = 0
+	Help.spend(m, source, target)
 	if target.shaken_until > m.tick:
 		target.shaken_until = 0
 	if source.sapped_until > m.tick:

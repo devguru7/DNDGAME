@@ -125,6 +125,8 @@ var hide_serial := 0
 var conc: Dictionary = {} # {"kind", "until", "targets", "zone"}
 var dash_until := 0
 var disengage_until := 0
+var aided_by := 0 # who has helped: sim/help.gd
+var aided_until := 0 # a hero: the next blow has advantage; a foe: the next blow of anybody but that one at it has
 var eluding_until := 0 # keeps out of the way and does nothing else: sim/stance.gd
 var slow_until := 0
 var slowed := false # recomputed by the server every tick
@@ -677,6 +679,9 @@ func state() -> Dictionary:
 		out["risen"] = true
 	if windup_until > 0 and windup_target != 0: # whom the raised arm is for
 		out["aims"] = windup_target
+	if aided_until > 0:
+		out["aided"] = aided_until
+		out["aider"] = aided_by
 	if eluding_until > 0:
 		out["eluding"] = eluding_until
 	if open_until > 0:
