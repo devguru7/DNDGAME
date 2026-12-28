@@ -1,0 +1,104 @@
+"""Reduce drawn animal poses into two resting frames and three movement strips."""
+
+import argparse
+from pathlib import Path
+import sys
+
+from PIL import Image
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
+from tools.sprites import (BEAST_MOVES, FORMS, PETS, PREVIEW, NEAREST, READY, ROOT, fit, read_ready,
+                           spec, stone, write_ready)
+from fighter_motion import clamp_hand, in_canvas, lean
+from motion_gallery import gallery
+
+
+SCALE = {
+    "hound":(28,21), "owl":(19,21), "raven":(20,18), "hawk":(21,20),
+    "cat":(24,17), "rat":(17,12), "wolf":(29,23), "bear":(40,34),
+    "steed_celestial":(40,39), "steed_fey":(40,39), "steed_fiend":(40,39),
+    "zombie":(24,29), "skeleton":(23,29),
+}
+
+
+def travel(frame,dx=0,dy=0):
+    moved = Image.new("RGBA",frame.size)
+    moved.alpha_composite(frame,(dx,dy))
+    return moved
+
+
+def motions(folder,actor,source,row,count):
+    name = f"{folder}/{actor}"
+    size = spec(name+".png").size
+    moving = spec(name+"_attack.png").size
+    width,height = SCALE[actor]
+    if actor=="cat" and folder=="forms":
+        width,height = 28,23
+    parts = [source.crop((col*source.width//5,row*source.height//count,
+                          (col+1)*source.width//5,(row+1)*source.height//count))
+             for col in range(5)]
+    standing = fit(parts[0],size,(width,height),"feet")
+    reach = standing.getbbox()[3]-standing.getbbox()[1]
+    hip = size[1]-max(5,reach//4)
+    companion = lean(standing,dy=-1,line=hip)
+    write_ready(name+".png",[standing,companion])
+    neutral,breath = [in_canvas(p,moving) for p in (standing,companion)]
+    walk,loading,strike,down = [fit(part,moving,dimensions,"feet") for part,dimensions
+                                in zip(parts[1:],((width+1,reach+1),(width+1,reach-2),
+                                                 (width+7,reach+1),(width+4,max(5,reach//2+1))))]
+    middle = moving[1]-max(6,reach//3)
+    frames = ROOT/"art_raw"/"frames"/f"{folder}_{actor}_motion"
+    frames.mkdir(parents=True,exist_ok=True)
+    for label,pose in zip(("stand","walk","load","strike","down"),(neutral,walk,loading,strike,down)):
+        pose.save(frames/f"key_{label}.png")
+
+    def pack(move,poses,times,hit):
+        points = []
+        for pose in poses:
+            l,t,r,b = pose.getbbox()
+            center = clamp_hand(pose,(r-3,(t+b)//2))
+            if not pose.getpixel(tuple(center))[3]:
+                center = list(next((x,y) for y in range(t,b) for x in range(l,r)
+                                   if pose.getpixel((x,y))[3]))
+            points.append(center)
+        write_ready(f"{name}_{move}.png", poses,
+                    {"frame":list(moving),"ms":times,"hit":hit,"hand":points})
+
+    pack("walk",[neutral,walk,lean(walk,dx=1,dy=1,line=middle),
+                 breath,lean(walk,dx=-1,line=middle),walk],[75,80,60,75,80,60],0)
+    pack("attack",[neutral,loading,lean(strike,dx=-2,dy=1,line=middle),
+                   strike,lean(strike,dx=1,dy=-1,line=middle),breath],[45,75,45,120,65,65],3)
+    pack("fall",[neutral,loading,travel(down,-1,-2),down,down],[65,100,70,150,190],3)
+    gallery(folder,actor,BEAST_MOVES)
+
+
+def roster():
+    paths=[f"{folder}/{actor}" for folder,names in (("pets",PETS),("forms",FORMS)) for actor in names
+           if (READY/f"{folder}/{actor}.png").is_file()]
+    sheet = stone((7*56, (1+(len(paths)-1)//7)*3*56))
+    for index,path in enumerate(paths):
+        stand = read_ready(path+".png")[0][0]
+        blows,script = read_ready(path+"_attack.png")
+        fall = read_ready(path+"_fall.png")[0][-1]
+        for row,image in enumerate((stand,blows[script["hit"]],fall)):
+            x = (index%7)*56+(56-image.width)//2
+            y = (index//7*3+row)*56+52-image.height
+            sheet.alpha_composite(image,(x,y))
+    sheet.save(PREVIEW/"companions_size.png")
+    sheet.resize((sheet.width*2,sheet.height*2),NEAREST).save(PREVIEW/"companions.png")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder",choices=("pets","forms"))
+    parser.add_argument("actor")
+    parser.add_argument("atlas",type=Path)
+    parser.add_argument("row",type=int)
+    parser.add_argument("count",type=int)
+    args=parser.parse_args()
+    motions(args.folder,args.actor,Image.open(args.atlas).convert("RGBA"),args.row,args.count)
+    roster()
+
+
+if __name__=="__main__":
+    main()

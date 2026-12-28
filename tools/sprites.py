@@ -27,6 +27,9 @@ HEAD_PIVOT = (12, 12)
 SKIN_SHADES = {(91, 96, 112), (138, 143, 156), (195, 199, 207)}
 HEROES = "fighter wizard rogue priest barbarian bard druid monk paladin ranger sorcerer warlock".split()
 MONSTERS = "guard lookout keeper".split()
+PETS = "hound owl raven hawk cat rat steed_celestial steed_fey steed_fiend zombie skeleton".split()
+FORMS = "wolf bear cat".split()
+BEAST_MOVES = {"walk":6,"attack":6,"fall":5}
 MELEE_WEAPONS = "longsword greataxe handaxe shortsword scimitar mace staff shillelagh dagger pact".split()
 WEAPONS = MELEE_WEAPONS + ["shortbow", "longbow", "shield", "arrow"]
 ENCHANTED_WEAPONS = {"longsword", "greataxe", "mace", "shortsword", "dagger", "shortbow", "longbow", "shield"}
@@ -124,6 +127,14 @@ def spec(relative):
         civilian = {"idle": 4, "walk": 6, "hit": 2, "fall": 5}
         if subject == "mechanic" and move in civilian:
             return SpriteSpec((48, 48), civilian[move], animated=True, grounded=move != "fall")
+    if folder in ("pets","forms"):
+        allowed = PETS if folder=="pets" else FORMS
+        actor = name if name in allowed else subject
+        side = 48 if actor.startswith("steed_") or actor=="bear" else 32
+        if name in allowed:
+            return SpriteSpec((side,side),2,grounded=True)
+        if subject in allowed and move in BEAST_MOVES:
+            return SpriteSpec((side+16,side+16),BEAST_MOVES[move],animated=True,grounded=move=="walk")
     if folder == "decor" and name in DECOR_SIZES:
         return SpriteSpec(DECOR_SIZES[name], count=4 if name == "torch" else 1,
                           animated=name == "torch")
