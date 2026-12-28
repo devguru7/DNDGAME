@@ -43,6 +43,21 @@ def overview():
                 text.text((x,y+2),label,font=font,fill="#f0ece0")
                 summary.alpha_composite(artwork,(x,y+28))
         sections.insert(0,("Интерфейс, кубики, эффекты и берег",summary))
+    if (PREVIEW/"i6_portraits.png").exists():
+        latest = Image.new("RGBA",(width,691),"#14121c")
+        newer = (
+            ("i6_fireball.png", 0, 0, 516,
+             lambda im: (0,0,im.width,im.height//2)),
+            ("i6_portraits.png", 529, 0, 527, None),
+            ("i6_floor_web.png", 0, 230, 390, None),
+            ("i6_floor_ice.png", 0, 458, 390, None),
+            ("i6_wonders_01.png", 403, 347, 653, None),
+        )
+        for path,x,y,target,crop in newer:
+            if (PREVIEW/path).exists():
+                _, artwork=make("",path,target,crop)
+                latest.alpha_composite(artwork,(x,y))
+        sections.insert(0,("Новые эффекты, портреты и заклинания",latest))
     body_sections = []
     for actor, label in (("fighter","Воин"),("guard","Страж"),("wizard","Маг"),
                          ("rogue","Плут"),("barbarian","Варвар"),("priest","Жрец"),
