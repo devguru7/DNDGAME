@@ -15,6 +15,8 @@ func run(tree: SceneTree) -> void:
 	await _choosing()
 	await _blows()
 	await _once()
+	await _next_one()
+	await _rule()
 	await _lasts()
 
 
@@ -115,9 +117,62 @@ func _lasts() -> void:
 	t.check(sim.actors[HERO].ways["spell"] == "dice", "over a loading")
 	sim.command(HERO, "ways", {"sort": "check", "way": "dice"})
 	for cls: String in ["fighter", "bard"]:
-		sim.remove_child(sim.actors[HERO])
+		(sim.actors[HERO] as Actor).free()
 		sim.actors.erase(HERO)
 		var hero: Actor = sim.add_hero(HERO, cls, "Имя")
 		t.check(hero.ways["check"] == "dice" and hero.ways["attack"] == "hands", "over a new scene, %s" % cls)
+	_done(sim)
+	t.groups_done += 1
+
+
+## The word for one deed: it is spent by a deed that has begun and not by a refused one, and the next goes as ever.
+func _next_one() -> void:
+	var sim := await _with("fighter", [], 1.4)
+	var hero: Actor = sim.actors[HERO]
+	t.check(sim.command(HERO, "once", {"value": true}) != "" and not hero.once, "not in the old way of the world")
+	sim.combat = Combat.NEW
+	sim.brains.clear()
+	for own: String in Ways.NAMES:
+		sim.command(HERO, "ways", {"sort": "attack", "way": own})
+		t.check(sim.command(HERO, "once", {"value": true}) == "" and sim.snapshot(false, HERO)["faces"].is_empty() == (own == "dice"), "%s: the screen is told of the other one" % own)
+		hero.prone = true
+		sim.command(HERO, "attack", {"target": 0, "aim": Vector3.INF})
+		hero.prone = false
+		hero.once = true
+		for other: bool in [true, false]:
+			t.rest(hero)
+			sim.take_events()
+			var foe: Actor = sim.actors[GUARD]
+			foe.hp = foe.max_hp
+			t.check(sim.command(HERO, "attack", {"target": GUARD, "aim": foe.eye(), "stroke": "thrust"}) == "", "struck")
+			t.check(_of(sim.events, "attack")[0]["data"].has("face") == ((own == "dice") != other) and not hero.once and hero.ways["attack"] == own, "%s, the other way: %s" % [own, other])
+	sim.command(HERO, "once", {"value": true})
+	sim.command(HERO, "once", {"value": false})
+	t.check(not hero.once, "and taken back")
+	t.check(Ways.now(hero.ways, "each", true, "guard") == hero.ways["guard"], "a foe's blow is not turned so")
+	_done(sim)
+	t.groups_done += 1
+
+
+## The rule of the master goes before everything, and what the player likes is kept under it.
+func _rule() -> void:
+	var sim := await _with("fighter", [], 1.4)
+	sim.combat = Combat.NEW
+	sim.brains.clear()
+	var hero: Actor = sim.actors[HERO]
+	t.check(sim.game_master("table", {"value": "feet"}) != "" and sim.table == "each", "a rule nobody knows")
+	for rule: String in ["dice", "hands"]:
+		t.check(sim.game_master("table", {"value": rule}) == "" and sim.snapshot(false, HERO)["table"] == rule, "told to all")
+		for own: String in Ways.NAMES:
+			sim.command(HERO, "ways", {"sort": "all", "way": own})
+			for sort: String in Ways.SORTS:
+				t.check(sim.Way.chosen(sim, hero, sort) == (rule == "hands") and sim.Way.dices(sim, hero, sort) == (rule == "dice"), "%s for %s, who likes %s" % [rule, sort, own])
+			t.check(sim.command(HERO, "once", {"value": true}) != "", "nor once")
+			t.rest(hero)
+			sim.take_events()
+			sim.command(HERO, "attack", {"target": GUARD, "aim": sim.actors[GUARD].eye(), "stroke": "thrust", "way": own})
+			t.check(_of(sim.events, "attack")[0]["data"].has("face") == (rule == "dice"), "%s, though the command says %s" % [rule, own])
+	sim.game_master("table", {"value": "each"})
+	t.check(hero.ways == {"attack": "hands", "guard": "hands", "spell": "hands", "check": "hands"} and sim.Way.chosen(sim, hero, "attack"), "everybody as he likes again")
 	_done(sim)
 	t.groups_done += 1

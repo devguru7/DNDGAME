@@ -109,6 +109,7 @@ var glooms: Array = [] # balls of magical darkness: [centre, radius]; the bodies
 var trails: Dictionary = {} # foe id -> where it has walked, for whoever reads tracks
 var burn_at := 0 # the next tick the burning rope takes fire damage
 var friendly_fire := true # chosen by the master before the fight
+var table := "each" # dice or hands for all, see core/ways.gd: the word of the master
 var combat := Combat.OLD # the way of fighting, chosen in the room; replays and the way back to it keep the choice
 var charms: Array = [] # the spells of the book that last, see sim/grimoire.gd
 var next_charm := 1
@@ -720,6 +721,12 @@ func game_master(kind: String, data: Dictionary) -> String:
 			if phase != "lobby":
 				return "Это решают до боя"
 			friendly_fire = bool(data.get("value", true))
+		"table": # at any time: a deed begun and an arm raised keep the way they have begun in
+			var rule := str(data.get("value", ""))
+			if not Way.Ways.TABLES.has(rule):
+				return "Такого правила нет"
+			table = rule
+			emit("table", {"value": rule})
 		"combat":
 			var mode := str(data.get("value", ""))
 			if phase != "lobby":
@@ -860,6 +867,8 @@ func _obey(actor_id: int, kind: String, data: Dictionary) -> String:
 		if chosen == "" and _seats.has(actor_id):
 			_seats[actor_id]["ways"] = actor.ways.duplicate()
 		return chosen
+	if kind == "once" and actor.is_hero():
+		return Way.flip(self, actor, bool(data.get("value", true)))
 	if kind == "setup" and actor.is_hero():
 		return Games.choose(actor, str(data.get("slot", "")), str(data.get("card", "")))
 	if kind == "insp" and actor.is_hero():
@@ -879,7 +888,7 @@ func _obey(actor_id: int, kind: String, data: Dictionary) -> String:
 		return "Ему внушили уйти: он ни на кого не нападает"
 	if kind in ["attack", "skill"] and actor.is_hero() and Grimoire.hushed(self, actor) and _speaks(actor, kind, data):
 		return Grimoire.HUSHED
-	Way.begins(actor, kind, data)
+	data = Way.begins(self, actor, kind, data)
 	if data.has("game"):
 		var slot := str(data["game"].get("slot", "")) if data["game"] is Dictionary else ""
 		var stopped := Games.takes(self, actor, data)
@@ -887,8 +896,12 @@ func _obey(actor_id: int, kind: String, data: Dictionary) -> String:
 			stopped = _obey_deed(actor, kind, data)
 			if stopped == "":
 				Games.played(self, actor, slot)
+				Way.done(actor, kind)
 		return stopped
-	return _obey_deed(actor, kind, data)
+	var refused := _obey_deed(actor, kind, data)
+	if refused == "":
+		Way.done(actor, kind)
+	return refused
 
 
 ## A deed of a body that may act, once it is known how it is done.
@@ -1529,7 +1542,7 @@ func step() -> void:
 			var pending := actor.buffered
 			actor.buffered = {}
 			looking = Past.waited(self, pending.get("looking", {}))
-			Way.begins(actor, "attack", pending)
+			Way.begins(self, actor, "attack", pending)
 			Strikes.swing(self, actor, pending)
 			looking = {}
 		if not actor.flurry.is_empty():
@@ -1732,7 +1745,7 @@ func snapshot(for_master: bool, seat: int = -1, list: Array[Dictionary] = bodies
 				"width": C.STORM_RADIUS, "until": caster.conc["until"], "rise": 0.0, "locked": true})
 	var snap := {
 		"epoch": epoch, "ctl": ctl_for(for_master), "tick": tick, "phase": phase, "paused": paused, "result": result,
-		"cargo": cargo, "cargo_hit_at": cargo_hit_at, "actors": list, "friendly": friendly_fire, "combat": combat,
+		"cargo": cargo, "cargo_hit_at": cargo_hit_at, "actors": list, "friendly": friendly_fire, "table": table, "combat": combat,
 		"burning": burn_at > 0, "toys": toys, "bones": bones, "ground": Gear.ground(self),
 		"charms": charms.map(func(charm: Dictionary) -> Array: return [charm["n"], charm["id"], charm["by"], charm["until"], charm["targets"], charm["at"], charm["dir"], charm["radius"], charm["pick"], charm["left"]]),
 		"mission": {"scene": mission.scene, "stage": mission.stage, "time_left": mission.time_left(tick),

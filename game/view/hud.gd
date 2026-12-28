@@ -24,6 +24,7 @@ const ShotZone := preload("res://view/shot_zone.gd")
 const BlockBar := preload("res://view/block_bar.gd")
 const BreathBar := preload("res://view/breath_bar.gd")
 const WrestBar := preload("res://view/wrest_bar.gd")
+const WaysBar := preload("res://view/ways_bar.gd")
 const TurnBar := preload("res://view/turn_bar.gd")
 const AnswerBar := preload("res://view/answer_bar.gd")
 const RestBar := preload("res://view/rest_bar.gd")
@@ -66,6 +67,7 @@ var shot_zone := ShotZone.new() # of a shot, around whom it is for; the same
 var block_bar := BlockBar.new() # when to press against a blow; the same
 var wrest_bar := WrestBar.new() # how long to hold the key to get free; the same
 var breath_bar := BreathBar.new() # what is left for rolls and dashes; the same
+var ways_bar := WaysBar.new() # dice or hands for each sort of deed; the same
 var turn_bar := TurnBar.new() # the action, the bonus action and the reaction; the same
 var answer_bar := AnswerBar.new() # what R would answer right now; the same
 var rest_bar := RestBar.new() # the short rest that goes on; the same
@@ -108,6 +110,7 @@ var _saves := Saves.new()
 var _closet: Creator # built when first opened
 var _wardrobe: Wardrobe
 var _settings := SettingsPanel.new()
+var ways: Control = _settings.ways # the page about dice and hands
 var _page := SpellPage.new()
 var _chat := Label.new()
 var _chat_lines: Array = [] # [text, seconds left]
@@ -195,6 +198,9 @@ func _arrange() -> void:
 	if turn_bar.visible:
 		turn_bar.position = Vector2((room.x - turn_bar.size.x) / 2, floor_at - turn_bar.size.y)
 		floor_at -= turn_bar.size.y + Fit.GAP
+	if ways_bar.visible:
+		ways_bar.position = Vector2((room.x - ways_bar.size.x) / 2, floor_at - ways_bar.size.y)
+		floor_at -= ways_bar.size.y + Fit.GAP
 	var kept := 0.0 if _speech == "" else 32.0 # at least a row for whoever speaks: the journal has all of it
 	var prompt := Fit.write(_prompt, _hint, middle, floor_at - low - kept, [18, 16, 14])
 	if flat: # at the bottom, over the clocks of the turn
@@ -322,6 +328,7 @@ func setup(master: bool) -> void:
 	_root.add_child(breath_bar)
 	breath_bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(turn_bar)
+	_root.add_child(ways_bar)
 	_root.add_child(rest_bar)
 	_root.add_child(answer_bar)
 	answer_bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -493,7 +500,8 @@ func _turn_page(step: int) -> void:
 	_ask.set_deferred("size", Vector2.ZERO) # shrink back to a shorter note
 
 
-func open_settings() -> void:
+func open_settings(table := "each") -> void:
+	_settings.table = table
 	_settings.open()
 
 

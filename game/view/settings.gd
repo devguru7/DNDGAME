@@ -8,7 +8,7 @@ static var path := "user://settings.cfg"
 
 const DEFAULTS := {"fov": 70.0, "mouse": 1.0, "invert": false, "volume": 0.8, "text": 1.0, "flashes": true, "shake": true,
 	"shadows": true, "quality": 1, "fullscreen": false,
-	"mic": false, "mic_device": "Default", "mic_gain": 1.0, "mic_auto": false}
+	"ways": {}, "ways_told": false, "mic": false, "mic_device": "Default", "mic_gain": 1.0, "mic_auto": false}
 const LIMITS := {"fov": [55.0, 100.0, 1.0], "mouse": [0.2, 3.0, 0.05], "volume": [0.0, 1.0, 0.05], "text": [0.8, 1.3, 0.05], "mic_gain": [0.5, 4.0, 0.1]}
 
 ## Physical keys, so they stay in place with a Russian layout. Esc, Enter, F3 and the
@@ -40,6 +40,7 @@ const NEW_ONLY := ["withdraw", "quick"] # and all of HOLDS
 ## keys of a hero do not share theirs.
 const MASTERS := ["release", "director", "tools", "fall_back"]
 const HEROS := ["withdraw", "elude"]
+const FLAT := {"eyes": "Один раз иначе: кубиком или руками"} # what the key of one of those does there instead
 const ONLY_3D := ["eyes", "shoulder", "swap"] # the flat picture has no camera behind the hero: there they do nothing
 const SPARE := [KEY_U, KEY_Y, KEY_J, KEY_L, KEY_P, KEY_K, KEY_7, KEY_8, KEY_9, KEY_0, KEY_F6, KEY_F7, KEY_F8, KEY_F9, KEY_F10]
 const FIXED := [KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_F3]

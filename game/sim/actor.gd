@@ -98,6 +98,7 @@ var bags: Dictionary = {} # and what is still in the bag of every slot
 var deals := 0
 var met: Dictionary = {} # the cards this player knows
 var favourites: Dictionary = {} # slot -> the favourite card
+var once := false # the next deed goes the other way, see sim/way.gd
 var grade := "" # how well the small game of the last deed went, "" without one
 var guards := {} # of a foe that has raised its arm: number of a hero -> whether he meets this blow by the dice, see sim/guard.gd
 var asks := true # in the new way of fighting the player answers by hand, and the mode above is only for what cannot be asked
@@ -647,7 +648,7 @@ func state() -> Dictionary:
 		"dodge_ready": dodge_ready_at, "channel": channel_until, "title": stats.get("title", stats["name"]),
 		"dodge_until": dodge_until, "dodge_dir": dodge_dir, "rolls": rolls, "fresh": fresh_at, "stands_at": stands_at,
 		"captured": captured, "channel_kind": channel_kind if channel_until > 0 else "", "mercy": mercy, "focus": focus,
-		"react": react, "asks": asks, "ways": ways.duplicate(), "slots": slots.duplicate(), "winds": winds, "surges": surges, "surge_swings": surge_swings,
+		"react": react, "asks": asks, "ways": ways.duplicate(), "once": once, "slots": slots.duplicate(), "winds": winds, "surges": surges, "surge_swings": surge_swings,
 		"arrows": arrows, "weapon": weapon,
 		"slot_lock": slot_lock_until, "shield": shield_until, "hidden": hidden > 0, "conc": conc.get("kind", ""),
 		"dash": dash_until, "disengage": disengage_until, "slowed": slowed, "falling": falling_until > 0, "away": away_until, "flying": flying, "springy": springy, "leaping": leaping,

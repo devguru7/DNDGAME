@@ -6,6 +6,8 @@ signal ruling(kind: String, data: Dictionary)
 signal preview(point: Vector3)
 
 const C := preload("res://core/config.gd")
+const Combat := preload("res://core/combat.gd")
+const Ways := preload("res://core/ways.gd")
 const Clock := preload("res://core/clock.gd")
 const Map := preload("res://core/map.gd")
 const Conditions := preload("res://core/conditions.gd")
@@ -25,6 +27,7 @@ var _reason := LineEdit.new()
 var _kind := OptionButton.new()
 var _place := OptionButton.new()
 var _friendly := CheckButton.new()
+var _table := OptionButton.new() # dice or hands for all of them
 var _hero_buttons: Array[Button] = []
 var _hp_buttons: Array[Button] = []
 var _order_buttons: Array[Button] = []
@@ -143,6 +146,12 @@ func _init() -> void:
 	_friendly.focus_mode = Control.FOCUS_NONE
 	_friendly.toggled.connect(func(on: bool) -> void: ruling.emit("friendly", {"value": on}))
 	box.add_child(_friendly)
+	for rule: String in Ways.TABLES:
+		_table.add_item("Бой и проверки: " + str(Ways.TABLES[rule]).to_lower())
+		_table.set_item_metadata(-1, rule)
+	_table.focus_mode = Control.FOCUS_NONE
+	_table.item_selected.connect(func(index: int) -> void: ruling.emit("table", {"value": _table.get_item_metadata(index)}))
+	box.add_child(_table)
 	for option: OptionButton in [_hero, _thing, _anyone, _kind, _place, _condition, _span, _source]:
 		option.focus_mode = Control.FOCUS_NONE
 	visible = false
@@ -193,3 +202,5 @@ func refresh(snap: Dictionary, heroes: Array, monsters: Array) -> void:
 	_clear.disabled = snap.get("phase", "") != "lobby"
 	_friendly.disabled = snap.get("phase", "") != "lobby"
 	_friendly.set_pressed_no_signal(snap.get("friendly", true))
+	_table.select(maxi(0, Ways.TABLES.keys().find(snap.get("table", "each"))))
+	_table.disabled = snap.get("combat", "") != Combat.NEW

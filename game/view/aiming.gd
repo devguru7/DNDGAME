@@ -337,7 +337,10 @@ func new_way() -> bool:
 ## Whether the hero of this window strikes by hand and not by the dice, see core/ways.gd. sort: of the deed. A body the master has taken
 ## strikes as every foe of the new way.
 func by_hand(sort := "attack") -> bool:
-	return new_way() and view._my_state().get("ways", {}).get(sort, Ways.HANDS) == Ways.HANDS
+	if not new_way():
+		return false
+	var state: Dictionary = view._my_state()
+	return not state.has("ways") or Ways.now(state["ways"], view.client.snap["table"], state["once"], sort) == Ways.HANDS
 
 
 ## Whether the left button would now be a blow at arm's length at this foe: the server chooses the same way.

@@ -29,6 +29,8 @@ const Reach := preload("res://core/reach.gd")
 const Abilities := preload("res://core/abilities.gd")
 const Aiming := preload("res://view/aiming.gd")
 const Controls := preload("res://view/controls.gd")
+const Ways := preload("res://core/ways.gd")
+const WaysView := preload("res://view/ways_view.gd")
 const Die := preload("res://view/die.gd")
 const GamesHost := preload("res://view/games/host.gd")
 const Spoken := preload("res://view/spoken.gd")
@@ -118,6 +120,7 @@ var _aiming := Aiming.new()
 var _shots := KeyedShots.new()
 var _controls := Controls.new()
 var _die := Die.new()
+var _ways: WaysView # dice or hands, as the player likes
 var _games := GamesHost.new() # the small games, see docs/2d/GAMES.md
 var _magic := SorcererView.new()
 var _abyss := WarlockView.new()
@@ -220,6 +223,7 @@ func setup(main_node: Node, client_node: Node, host_info: Dictionary) -> void:
 	_controls.setup(self)
 	_games.view = self
 	_hud.add_child(_games)
+	_ways = WaysView.new(self)
 	_hud.add_child(_die)
 	add_child(_spoken)
 	_spoken.setup(self)
@@ -463,6 +467,7 @@ func _on_snapshot(snap: Dictionary) -> void:
 		_capture(body != 0)
 	_told_at = snap["tick"]
 	_reconcile(snap)
+	_ways.meet()
 	if master:
 		_hud.show_proposals(snap.get("proposals", []), float(snap["tick"]))
 		_show_master(snap)
@@ -940,6 +945,9 @@ func _on_event(event: Dictionary) -> void:
 			if data["slot"] == "manual":
 				_hud.toast("Сохранено")
 				_sfx.play("chain")
+		"table":
+			_hud.add_log("Правило стола: %s" % str(Ways.TABLES.get(data["value"], "")).to_lower())
+			_hud.toast("Правило мастера: %s" % str(Ways.TABLES.get(data["value"], "")).to_lower())
 		"combat":
 			_hud.add_log("Мастер выбрал. " + Settings.spelled(Combat.title(data["value"])))
 		"link":
@@ -2084,7 +2092,7 @@ func _on_action(name: String) -> void:
 		"dressed": # the editor has closed itself
 			_capture(true)
 		"settings":
-			_hud.open_settings()
+			_hud.open_settings(client.snap.get("table", "each"))
 		"resume":
 			_hud.set_menu(false)
 			_capture(_controls_body())
@@ -2505,6 +2513,7 @@ func _update_hud(snap: Dictionary, tick: float) -> void:
 	var fights: bool = sights and _aiming.new_way() and phase == "running" and not state.is_empty() and state["hp"] > 0
 	_hud.breath_bar.follow(_blow_tick(), _controls.fresh(), _controls.breath_tick(), _controls.run_left(), fights)
 	_hud.turn_bar.follow(state, tick, fights)
+	_hud.ways_bar.follow(state, client.snap["table"], fights)
 	_hud.rest_bar.follow(mission.get("rest", []), tick, phase == "running")
 	_hud.block_bar.follow(self, sights)
 	_hud.wrest_bar.follow(int(client.snap.get("wrest", 0)), state["channel"] if state.get("channel_kind", "") == "wrest" else 0.0, tick)

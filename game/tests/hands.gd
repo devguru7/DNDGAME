@@ -4,15 +4,17 @@ extends RefCounted
 
 const C := preload("res://core/config.gd")
 const Hand := preload("res://core/hand.gd")
+const Deck := preload("res://core/games/deck.gd")
 const Actor := preload("res://sim/actor.gd")
 
 ## hits: the part of the blows that meet; grades: how those are shared between perfect, clean and poor, so that a hit is worth 0.9, 1.0
 ## and 1.1 of the plain damage; leaves: the part of the foes' blows they get out of the way of. From docs/redesign/REDESIGN_TASKS.md, 2.10.
+## error: by how many ms a press of a small game goes wrong, lapse: how often it goes wrong altogether, from docs/2d/DIFFICULTY.md.
 const LEVELS := {
-	"novice": {"hits": 0.65, "grades": [0.15, 0.37, 0.48], "leaves": 0.25},
-	"middle": {"hits": 0.78, "grades": [0.30, 0.40, 0.30], "leaves": 0.40},
-	"skilled": {"hits": 0.90, "grades": [0.50, 0.33, 0.17], "leaves": 0.60},
-	"sure": {"hits": 1.0, "grades": [1.0, 0.0, 0.0], "leaves": 0.0}, # the bots as they were before
+	"novice": {"hits": 0.65, "grades": [0.15, 0.37, 0.48], "leaves": 0.25, "error": 110.0, "lapse": 0.04},
+	"middle": {"hits": 0.78, "grades": [0.30, 0.40, 0.30], "leaves": 0.40, "error": 70.0, "lapse": 0.02},
+	"skilled": {"hits": 0.90, "grades": [0.50, 0.33, 0.17], "leaves": 0.60, "error": 45.0, "lapse": 0.01},
+	"sure": {"hits": 1.0, "grades": [1.0, 0.0, 0.0], "leaves": 0.0, "error": 0.0, "lapse": 0.0}, # the bots as they were before
 }
 const PLAIN_ODDS := [7.0, false, false] # of a shot the server tells nothing of
 const PRESS := 3 # ticks before the blow the key goes down
@@ -55,9 +57,10 @@ func _off(borders: Array[float], beyond: float) -> float:
 	return (borders[0] + borders[1]) / 2 if luck < level["grades"][0] + level["grades"][1] else (borders[1] + borders[2]) / 2
 
 
+## Whoever meets blows by the dice gets out of the marked places only.
 ## Once for each blow on its way: whether the hero does something about it, and then the block at its time, or a roll where no block helps.
 func guard(m: Node, hero: Actor) -> void:
-	var blows: Array = m.Block.foretells(m, hero).get("blows", []) + m.Roll.foretells(m, hero)
+	var blows: Array = ([] if m.Way.dices(m, hero, "guard") else m.Block.foretells(m, hero).get("blows", [])) + m.Roll.foretells(m, hero)
 	for blow: Array in blows:
 		if blow[1] - m.tick > PRESS:
 			continue
@@ -76,3 +79,19 @@ func guard(m: Node, hero: Actor) -> void:
 		var source: Actor = m.actors.get(blow[0])
 		var way := Vector2(0, 1) if source == null else Vector2(hero.position.z - source.position.z, source.position.x - hero.position.x).normalized()
 		m.command(hero.id, "dodge", {"dir": way * (1.0 if dice.randf() < 0.5 else -1.0)})
+
+
+## The small game of this slot, played as this hand can: the field "game" of the command, {} where no card is dealt.
+func play(m: Node, hero: Actor, slot: String) -> Dictionary:
+	var offer: Dictionary = m.Games.offers(m, hero).get(slot, {})
+	if offer.is_empty():
+		return {}
+	var game := Deck.challenge(offer["card"], {}, offer["deal"], offer["ease"])
+	return {"slot": slot, "deal": offer["deal"], "ease": offer["ease"], "inputs": presses(game)}
+
+
+## The presses of this hand: every one off by its error, and now and then nowhere near.
+func presses(game: Dictionary) -> Array:
+	return Deck.engine(game["engine"]).sample(game, "perfect").map(func(record: Array) -> Array:
+		var off := dice.randfn(0.0, level["error"]) if dice.randf() >= level["lapse"] else 400.0
+		return [record[0], record[1], maxi(0, roundi(record[2] + off))])

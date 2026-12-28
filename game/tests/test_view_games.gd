@@ -20,6 +20,8 @@ func run(tree: SceneTree) -> void:
 	await _called_off()
 	await _goes_on()
 	await _by_dice()
+	await _by_key()
+	await _settings()
 	await _close()
 	Deck.on = false
 	t.root.size = size
@@ -155,4 +157,60 @@ func _by_dice() -> void:
 	t.check(blow.has("face") and _view._die.visible and _view._die.face == blow["face"] and _view._die.good == blow["hit"], "and the die is thrown: %s" % blow)
 	_view._die._process(_view._die.LASTS + 0.01)
 	t.check(not _view._die.visible and _view._die.LASTS <= 0.6, "it stays no longer than 0.6 s")
+	t.groups_done += 1
+
+
+func _way_now() -> String:
+	return _view._hud.ways_bar.cells[0][1]
+
+
+## V turns the next blow the other way: the mark by the word is golden, and the blow after it is as ever.
+func _by_key() -> void:
+	t.check(_way_now() == "dice" and not _view._hud.ways_bar.cells[0][2] and _view._hud.ways_bar.visible, "the mark says dice")
+	_keys([KEY_V], true)
+	_keys([KEY_V], false)
+	t.check(await _until(func() -> bool: return _view._hud.ways_bar.cells[0] == ["attack", "hands", true] and not _client.snap["next"].is_empty(), 60), "V: the next one by hand")
+	t.check(_view._aiming.by_hand() and _view._hud.ways_bar.cells[1][1] == "hands" and not _view._hud.ways_bar.cells[1][2], "the defence is not touched")
+	await _on_body(FOE)
+	await _frames(1)
+	await _ready_to()
+	_button(_was)
+	t.check(_view._games.busy(), "a click opens the game now")
+	_view._games.drop()
+	_keys([KEY_V], true)
+	_keys([KEY_V], false)
+	t.check(await _until(func() -> bool: return _way_now() == "dice", 60), "V again: as ever")
+	_keys([KEY_V], true)
+	_keys([KEY_V], false)
+	await _until(func() -> bool: return _way_now() == "hands", 60)
+	t.rest(_hero())
+	_client.send_command("attack", {"target": FOE, "aim": _server.sim.actors[FOE].eye(), "stroke": "thrust"})
+	t.check(await _until(func() -> bool: return _way_now() == "dice", 60), "one blow, and it is spent")
+	t.groups_done += 1
+
+
+## The page of the settings: a button for each sort, two for all, kept on this computer and told to the server; the rule of the master.
+func _settings() -> void:
+	var kept: Dictionary = [Settings.read("ways"), Settings.read("ways_told")].reduce(func(out: Dictionary, one: Variant) -> Dictionary: return out.merged({out.size(): one}), {})
+	Settings.put("ways_told", false)
+	var page: Control = _view._hud.ways
+	page.pick("all", "hands")
+	t.check(await _until(func() -> bool: return _hero().ways == {"attack": "hands", "guard": "hands", "spell": "hands", "check": "hands"}, 60) and Settings.read("ways_told") and "V" in _view._hud._toast_text, "all by hand, and told the first time: %s" % _view._hud._toast_text)
+	page.buttons["guard"].pressed.emit()
+	t.check(await _until(func() -> bool: return _hero().ways["guard"] == "dice", 60) and "кубик" in page.buttons["guard"].text and Settings.read("ways")["guard"] == "dice", page.buttons["guard"].text)
+	_server.sim.table = "dice"
+	await _until(func() -> bool: return _way_now() == "dice", 60)
+	_view._hud.open_settings(_client.snap["table"])
+	t.check("всё кубиком" in page._rule.text and not _view._aiming.by_hand(), "the rule of the master is told: %s" % page._rule.text)
+	_view._hud._settings.close()
+	_server.sim.table = "each"
+	# Whoever comes in with a choice kept on his computer has it at once.
+	page.pick("all", "hands")
+	await _until(func() -> bool: return _hero().ways["guard"] == "hands", 60)
+	Settings.put("ways", {"attack": "dice"})
+	_view._ways._met = false
+	t.check(await _until(func() -> bool: return _hero().ways["attack"] == "dice", 60) and _hero().ways["spell"] == "hands", "it comes with him")
+	Settings.put("ways", kept[0])
+	Settings.put("ways_told", kept[1])
+	Settings.store()
 	t.groups_done += 1

@@ -1,6 +1,6 @@
 extends RefCounted
 ## The defence of a hero who throws dice, in the new way of fighting (sim/way.gd): the blow of a foe that has got to him is a d20 with
-## its bonus against his armor and Ways.DICE_GUARD, with advantage and disadvantage, and by hand it is a part of the damage (sim/unaimed.gd). A block and
+## its bonus against his armor and the few points of Ways.DICE_GUARD, with advantage and disadvantage, and by hand it is a part of the damage (sim/unaimed.gd). A block and
 ## a roll still save him, before anything is thrown; out of a marked place he walks himself.
 ## Every function takes the match.
 
@@ -23,4 +23,4 @@ static func dices(m: Node, source: Actor, target: Actor) -> bool:
 
 ## The armor on top of his own.
 static func armor(m: Node, source: Actor, target: Actor) -> int:
-	return Ways.DICE_GUARD if dices(m, source, target) else 0
+	return Ways.guard(int(target.stats["ac"])) if dices(m, source, target) else 0

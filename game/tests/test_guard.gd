@@ -7,6 +7,7 @@ const Guard := preload("res://sim/guard.gd")
 const Ways := preload("res://core/ways.gd")
 const HandView := preload("res://view/hand_view.gd")
 
+const MORE := 5 # for the armor of 13
 const PLUS := {"": 5, "arrow": 5, "chase": 5}
 
 
@@ -38,13 +39,18 @@ func _blow(events: Array[Dictionary]) -> Dictionary:
 func _faces() -> void:
 	var sim := await _ready_for("fighter")
 	for blow: String in PLUS:
-		var needs: int = 13 + Ways.DICE_GUARD - PLUS[blow]
+		var needs: int = 13 + MORE - PLUS[blow]
 		for face: int in [1, needs - 1, needs, 19, 20]:
 			var begun := _begin(sim, blow)
 			var told := _blow(_comes(sim, begun, blow, [face, 4, 4, 4, 4]))
 			var hits := face >= needs
-			t.check(told.get("face", 0) == face and told["ac"] == 13 + Ways.DICE_GUARD and told["guard"] == Ways.DICE_GUARD and told["hit"] == hits and told["crit"] == (face == 20) and not told.has("chance"), "'%s', %d: %s" % [blow, face, told])
+			t.check(told.get("face", 0) == face and told["ac"] == 13 + MORE and told["guard"] == MORE and told["hit"] == hits and told["crit"] == (face == 20) and not told.has("chance"), "'%s', %d: %s" % [blow, face, told])
 			t.check((sim.actors[1].hp < 200) == hits and (not hits or told["damage"] == 200 - sim.actors[1].hp), "'%s', %d: the wound is whole: %d" % [blow, face, sim.actors[1].hp])
+	for ac: int in {13: 5, 14: 5, 15: 4, 16: 4, 18: 4, 21: 4}:
+		sim.actors[1].stats["ac"] = ac
+		var other_armor := _blow(_comes(sim, _begin(sim, ""), "", [2, 4, 4, 4]))
+		t.check(other_armor["guard"] == {13: 5, 14: 5, 15: 4, 16: 4, 18: 4, 21: 4}[ac] and other_armor["ac"] == ac + other_armor["guard"], "%d: %s" % [ac, other_armor])
+	sim.actors[1].stats["ac"] = 13
 	# Both dice of a disadvantage.
 	var hard := _begin(sim, "")
 	sim.actors[GUARD].sapped_until = sim.tick + 500
@@ -102,16 +108,16 @@ func _asked_too() -> void:
 	sim.actors[1].asks = true
 	sim.actors[1].react = "save"
 	var begun := _begin(sim, "")
-	var events := _comes(sim, begun, "", [12, 4, 4, 4])
+	var events := _comes(sim, begun, "", [14, 4, 4, 4])
 	t.check(_blow(events).is_empty() and sim.held.size() == 1, "the blow waits for the answer")
 	var ask: Dictionary = sim.Answers.foretells(sim, sim.actors[1])
-	var chance := roundi((21 + PLUS[""] - 13 - Ways.DICE_GUARD) * 5.0)
+	var chance := roundi((21 + PLUS[""] - 13 - MORE) * 5.0)
 	t.check(ask.get("what", "") == "shield" and ask["dice"] and ask["now"] == chance and ask["then"] == maxi(5, chance - 25), "promised: %s" % ask)
 	t.check("попадёт с шансом" in HandView._instead(ask), HandView._instead(ask))
 	sim.command(1, "answer", {"id": ask["id"]})
 	events = _tick(sim, 12)
 	var told := _blow(events)
-	t.check(told.get("face", 0) == 12 and not told["hit"] and told["ac"] == 13 + Ways.DICE_GUARD + C.SHIELD_AC, "with the Shield it does not get through: %s" % told)
+	t.check(told.get("face", 0) == 14 and not told["hit"] and told["ac"] == 13 + MORE + C.SHIELD_AC, "with the Shield it does not get through: %s" % told)
 	_done(sim)
 	t.groups_done += 1
 

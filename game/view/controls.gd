@@ -101,7 +101,10 @@ func _press(event: InputEventKey) -> void:
 	if view._gear.panel.key(code) or view._tome.panel.key(code):
 		view.get_viewport().set_input_as_handled()
 		return
-	if FIXED.has(code):
+	if view.world2d != null and new_way and Settings.FLAT.has(action):
+		if _may("fight"):
+			view._ways.flip()
+	elif FIXED.has(code):
 		call(FIXED[code])
 	elif hold_too == "":
 		_act(action, event.shift_pressed)
