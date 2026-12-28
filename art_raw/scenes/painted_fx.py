@@ -1,5 +1,6 @@
 """Prepare authored chroma-key effects and compare them against the releases."""
 
+import argparse
 from io import BytesIO
 import subprocess
 
@@ -21,7 +22,7 @@ def original(path):
     return split_frames(Image.open(BytesIO(raw)).convert("RGBA"), spec(path))
 
 
-def cel(atlas, columns, rows, index, inset=0):
+def cel(atlas, columns, rows, index, inset=0, key="magenta", keep_green=False):
     """Pull one cell out of an even grid and remove the keyed backing."""
     x, y = index % columns, index // columns
     area = (x*atlas.width//columns+inset, y*atlas.height//rows+inset,
@@ -30,7 +31,14 @@ def cel(atlas, columns, rows, index, inset=0):
     pixels = []
     channels = iter(crop.tobytes())
     for red, green, blue, alpha in zip(channels, channels, channels, channels):
-        keyed = red > 165 and blue > 125 and blue > green+42 and red > green+57
+        if key == "green":
+            dominant = green - max(red, blue)
+            keyed = green > 175 and green > 1.7*red and green > 1.65*blue
+            if not keep_green:
+                keyed |= green > 92 and dominant > 35 and dominant > green*.36
+                green -= max(0, dominant-3)
+        else:
+            keyed = red > 165 and blue > 125 and blue > green+42 and red > green+57
         pixels.append(CLEAR if keyed else (red, green, blue, alpha))
     crop.putdata(pixels)
     return crop
@@ -112,5 +120,99 @@ def fireball():
     comparison("fireball",frames,timings,scale=1)
 
 
+ELEMENTS = {
+    "elements_a": ("fire", "cold", "lightning"),
+    "elements_b": ("thunder", "radiant", "necrotic"),
+    "elements_c": ("poison", "acid", "force"),
+    "elements_d": ("psychic",),
+}
+
+
+def elemental_group(group):
+    atlas = Image.open(SOURCES / f"{group}.png")
+    rows = ELEMENTS[group]
+    for row, element in enumerate(rows):
+        sources = []
+        for phase in range(3):
+            art=cel(atlas,3,len(rows),row*3+phase,4,key="green",
+                    keep_green=element in ("acid","poison"))
+            art=art.crop(art.getbbox())
+            fit=min(128/art.width,128/art.height)
+            sources.append(reduce_colors(art,(round(art.width*fit),round(art.height*fit))))
+        for mode,size,recipe,intervals in (
+            ("hit",32,((0,17),(1,25),(1,30),(2,28),(2,29),(2,27)),(36,44,56,55,66,76)),
+            ("burst",96,((0,42),(0,62),(1,96),(1,92),(2,91),(2,94),(2,95),(2,93)),
+             (38,47,57,59,62,70,78,91)),
+        ):
+            frames=[]
+            for index,(key,diameter) in enumerate(recipe):
+                art=sources[key]
+                height=round(diameter*art.height/max(art.size))
+                width=round(diameter*art.width/max(art.size))
+                if mode=="burst" and key==1 and index==2 and min(width,height)>65:
+                    width,height=96,96
+                if element=="cold" and mode=="hit":
+                    width=round(width*.70)
+                frame=compose(art,(size,size),(width,height),trim=False)
+                if index>=len(recipe)-2:
+                    alpha=frame.getchannel("A")
+                    cutoff=2 if index==len(recipe)-2 else 5
+                    for y in range(size):
+                        for x in range(size):
+                            if alpha.getpixel((x,y)) and ((x*3 + y*5 + key) % 9) < cutoff:
+                                frame.putpixel((x,y),CLEAR)
+                frames.append(frame)
+            name=f"{element}_{mode}"
+            write_ready(f"fx/{name}.png",frames,{"frame":[size,size],"ms":list(intervals)})
+            comparison(name,frames,intervals,actors=("wizard",),scale=2)
+
+
+STRIKES = {
+    "strikes_a": ("steel_hit", "heavy_hit", "crit", "block"),
+    "strikes_b": ("parry", "miss", "arrow_hit", "wood_hit"),
+}
+
+
+def strikes(group):
+    atlas = Image.open(SOURCES / f"{group}.png")
+    intervals=[34,45,57,65,67,75]
+    for row,name in enumerate(STRIKES[group]):
+        keys=[cel(atlas,3,4,row*3+phase,5) for phase in range(3)]
+        recipe=((0,17),(1,24),(1,29),(2,29),(2,28),(2,26))
+        frames=[]
+        for step,(key,extent) in enumerate(recipe):
+            art=keys[key].crop(keys[key].getbbox())
+            if name=="miss":
+                extent-=3
+            width=round(extent*art.width/max(art.size))
+            height=round(extent*art.height/max(art.size))
+            offset=(0,0)
+            if name=="miss":
+                offset=(-3+step,-2)
+            frame=compose(art,(32,32),(width,height),offset,trim=False)
+            if step==5:
+                alpha=frame.getchannel("A").load()
+                for y in range(1,31):
+                    for x in range(1,31):
+                        if alpha[x,y] and (x*3+y*5)%7<2:
+                            frame.putpixel((x,y),CLEAR)
+            frames.append(frame)
+        assert frames[4].getchannel("A").histogram()[255]>=15
+        write_ready(f"fx/{name}.png",frames,{"frame":[32,32],"ms":intervals})
+        comparison(name,frames,intervals,actors=("fighter",),scale=2)
+
+
+def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument("stage",nargs="?",default="fireball",choices=("fireball",*ELEMENTS,*STRIKES))
+    stage=parser.parse_args().stage
+    if stage=="fireball":
+        fireball()
+    elif stage in ELEMENTS:
+        elemental_group(stage)
+    else:
+        strikes(stage)
+
+
 if __name__ == "__main__":
-    fireball()
+    main()

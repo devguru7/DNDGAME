@@ -161,7 +161,7 @@ def spec(relative):
             return SpriteSpec((32, 32), 6, animated=True, timing_only=True)
         if subject in FX_ELEMENTS and move in ("bolt", "hit", "burst"):
             size, count = {"bolt": ((32, 16), 4), "hit": ((32, 32), 6), "burst": ((96, 96), 8)}[move]
-            return SpriteSpec(size, count, animated=True, timing_only=True)
+            return SpriteSpec(size, count, animated=True, timing_only=True, allow_edge=move == "burst")
         if name == "fireball":
             return SpriteSpec((192, 192), 10, animated=True, timing_only=True, allow_edge=True)
         if name in FX_BODY:
