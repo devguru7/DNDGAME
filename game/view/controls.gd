@@ -5,6 +5,7 @@ extends RefCounted
 ## Where the look goes is aiming.gd's, how the places are drawn is game_view.gd's.
 
 const Abilities := preload("res://core/abilities.gd")
+const Gestures := preload("res://core/games/gestures.gd")
 const Turns := preload("res://core/turns.gd")
 const C := preload("res://core/config.gd")
 const Proposals := preload("res://sim/proposals.gd")
@@ -325,17 +326,17 @@ func strike() -> void:
 
 ## The left button and the spell of the same name: one command for both. In the new way of
 ## fighting a blow at arm's length also says where it comes from.
-func attack(aim: Dictionary) -> void:
+func attack(aim: Dictionary, said := false) -> void:
 	var data: Dictionary = view._aiming.wish(aim)
 	var stroke: String = view._aiming.stroke(aim)
 	if stroke != "":
 		data["stroke"] = stroke
-	if not _plays(aim, data):
+	if not _plays(aim, data, said):
 		_strike(aim, data)
 
 
 ## A blow at a foe by hand is played first, when there is a card for it. True: the game is open and the command waits for it.
-func _plays(aim: Dictionary, data: Dictionary) -> bool:
+func _plays(aim: Dictionary, data: Dictionary, said := false) -> bool:
 	var id := int(data["target"])
 	if id == 0 or not view.figures.has(id) or not view.figures.has(view._my_id()) or not _hand_free() or aim.get("clean", aim.get("shot", {}).get("clean", "")) == "" \
 			or view._my_state().get("pact", {}).get("beams", 0) != 0:
@@ -343,6 +344,8 @@ func _plays(aim: Dictionary, data: Dictionary) -> bool:
 	var slot := "strike.melee"
 	if aim.has("shot"):
 		slot = "strike.ranged" if view.client.snap.get("next", {}).has("strike.ranged") else "strike.spell"
+	if said and Gestures.is_one(view._games.offer(slot).get("card", "")): # nobody holds the button
+		return false
 	var me: Node3D = view.figures[view._my_id()]
 	var foe: Node3D = view.figures[id]
 	var was := foe.position - me.position

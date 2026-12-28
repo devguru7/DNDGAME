@@ -40,16 +40,21 @@ static func challenge(card: Dictionary, hero: Dictionary, deal: int, ease: float
 			room = apart[i - 1] / 2.0 - 5.0
 		if i < apart.size():
 			room = minf(room, apart[i] / 2.0 - 5.0)
-		var step := {"at": at}
-		for k in 3:
-			var strict: float = circle[2] if k == 2 and i == zones - 1 else 1.0
-			step[["core", "good", "edge"][k]] = minf(minf(WIDTHS[k] * ease * strict, room * [0.4, 0.7, 1.0][k]), at - 60.0)
-		steps.append(step)
+		steps.append(step(at, ease, room, circle[2] if i == zones - 1 else 1.0))
 	var paces := [] # of the runner up to each zone, and past the last one
 	for i in steps.size() + 1:
 		paces.append(float(params["speed"]) * (luck.randf_range(0.6, 1.5) if params.get("jumps", false) else 1.0) * (-1.0 if params.get("turns", false) and i % 2 == 1 else 1.0))
 	return {"engine": "ring", "card": card["id"], "look": params.get("look", "dial"), "steps": steps, "paces": paces, "from": luck.randf(),
 		"ms": ceili(steps[-1]["at"] + steps[-1]["edge"] + TAIL)}
+
+
+## One zone: its middle and how far to either side of it a press is perfect, clean and poor. room: ms there are to either side at the
+## most. strict: how much narrower it is outside.
+static func step(at: float, ease: float, room: float, strict: float) -> Dictionary:
+	var out := {"at": at}
+	for k in 3:
+		out[["core", "good", "edge"][k]] = minf(minf(WIDTHS[k] * ease * (strict if k == 2 else 1.0), room * [0.4, 0.7, 1.0][k]), at - 60.0)
+	return out
 
 
 ## Where the runner is at this time, in laps from the top; the panel draws it and the zones with the same.
@@ -112,13 +117,16 @@ static func offs(game: Dictionary, inputs: Array) -> Array[float]:
 
 ## In words, how it was missed: of the press that was the furthest off. "" when there is nothing to say.
 static func after(game: Dictionary, inputs: Array) -> String:
-	var presses := _presses(inputs)
+	return told(offs(game, inputs))
+
+
+static func told(all: Array[float]) -> String:
 	var worst := 0.0
-	for off: float in offs(game, inputs):
+	for off: float in all:
 		if absf(off) > absf(worst):
 			worst = off
-	if presses.is_empty() or absf(worst) < 10.0:
-		return "" if presses.is_empty() else "точно в середину"
+	if all.is_empty() or absf(worst) < 10.0:
+		return "" if all.is_empty() else "точно в середину"
 	return "%s на %d мс" % ["рано" if worst < 0 else "поздно", roundi(absf(worst))]
 
 
@@ -155,4 +163,20 @@ static func faults(cards: Array) -> PackedStringArray:
 		for key: String in params:
 			if key not in ["zones", "speed", "look", "turns", "jumps", "key"]:
 				out.append("%s: nobody knows %s" % [card.get("id"), key])
+	return out
+
+
+## The same for the engines of the gestures, which borrow the zones: "first" and "apart" are [from, to] in ms, "most" is what it all may take.
+static func timed(cards: Array, keys: Array) -> PackedStringArray:
+	var out := PackedStringArray()
+	for card: Dictionary in cards:
+		var params: Dictionary = card.get("params", {})
+		for key: String in params:
+			if key not in keys:
+				out.append("%s: nobody knows %s" % [card.get("id"), key])
+		for key: String in keys:
+			if not params.has(key):
+				out.append("%s: %s is missing" % [card.get("id"), key])
+			elif key in ["first", "apart"] and (params[key].size() != 2 or params[key][0] < 200 or params[key][1] < params[key][0]):
+				out.append("%s: %s is [from, to], from 200 ms on" % [card.get("id"), key])
 	return out

@@ -11,6 +11,7 @@ const BookPanel := preload("res://view/games/book_panel.gd")
 const LeavesPanel := preload("res://view/games/leaves_panel.gd")
 const Page := preload("res://view/spell_page.gd")
 const Host := preload("res://view/games/host.gd")
+const Gestures := preload("res://core/games/gestures.gd")
 const Settings := preload("res://view/settings.gd")
 
 const TURNS := 250 # ms a leaf takes to turn
@@ -274,7 +275,7 @@ func choose(id: String) -> void:
 		return
 	_forget()
 	chosen = id
-	if facts()["hands"]:
+	if facts()["hands"] and not by_gesture(id):
 		stage = "runes"
 		_since = _msec()
 	else:
@@ -342,11 +343,51 @@ func cast() -> void:
 		return
 	if view._controls._lets_go_of(number(chosen), higher):
 		return
+	if grade == "" and not _game.has("inputs") and by_gesture(chosen):
+		_gesture()
+		return
 	sends = {"game": _game}
 	view.perform(chosen, higher, view._aim, view._yaw)
 	sends = {}
 	close()
 	thrown.emit()
+
+
+## Whether the hands cast it by its own gesture (core/games/gestures.gd) and not by the runes.
+func by_gesture(id: String) -> bool:
+	return facts()["hands"] and not view._games.offer(Gestures.SLOT + id).is_empty()
+
+
+## The button is down: the gesture begins, and the spell goes when it is done. Called off, it is still in the hand.
+func _gesture() -> void:
+	var id := chosen
+	var foe := func() -> int:
+		_looks()
+		return view._aiming.meant(id, view._aim)
+	var place := func() -> Dictionary:
+		_looks()
+		return view._place(number(id), higher, view._aim, view._yaw)
+	var goes := func(game: Dictionary) -> void:
+		var why: String = place.call()["reason"] if Table.entry(id)["aim"] == "place" else ""
+		if why != "":
+			view.tell(why)
+			view._sfx.play("deny")
+			return
+		_game = {"leaf": leaf}.merged(game)
+		cast()
+	view._games.begin(Gestures.SLOT + id, view._place_of_game(view.figures[view._my_id()]), goes, func() -> bool: return stage == "aim" and chosen == id, 0, {"circle": circle(id)}, {
+		"foe": foe, "over": func() -> Vector2: return view.pointer.at if view.pointer != null else Vector2.INF,
+		"spot": func() -> Array:
+			var at: Vector3 = place.call()["aim"]
+			return [at.x, at.z]})
+
+
+## At what is under the pointer now, not a frame ago.
+func _looks() -> void:
+	if view.pointer != null:
+		view.pointer.handed() # the press has come here before the panels have let it through
+		view.pointer.look()
+		view._aim = view._aiming.look()
 
 
 ## The number of controls.gd it goes by.
@@ -398,9 +439,7 @@ func _key(event: InputEventKey) -> bool:
 func _click(event: InputEventMouseButton) -> bool:
 	if stage == "aim":
 		if event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-			if view.pointer != null: # at what is under it now, not a frame ago
-				view.pointer.look()
-				view._aim = view._aiming.look()
+			_looks()
 			cast()
 		elif event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
 			close()
@@ -443,7 +482,7 @@ func _process(_delta: float) -> void:
 			halt.follow()
 		else:
 			rests(false)
-	panel.visible = shown()
+	panel.visible = shown() and not (stage == "aim" and view._games.busy()) # the gesture has the place to itself
 	if panel.visible:
 		panel.follow()
 

@@ -5,11 +5,13 @@ extends Control
 
 const Deck := preload("res://core/games/deck.gd")
 const Ease := preload("res://core/games/ease.gd")
+const Gestures := preload("res://core/games/gestures.gd")
 const Hand := preload("res://core/hand.gd")
 const Settings := preload("res://view/settings.gd")
 
 const PANEL := "res://view/games/%s_panel.gd"
-const HINTS := {"ring": "ЛКМ в зоне", "balance": "мышью держи метку в зоне"}
+const HINTS := {"ring": "ЛКМ в зоне", "balance": "мышью держи метку в зоне", "sling": "держи ЛКМ, отпусти в круге", "assign": "ЛКМ по врагам на вспышках"}
+const PULL := 1.5 # the place goes so many times further than the mouse is pulled back
 const OFF := " · отмена: ПКМ"
 const DIE := " · кубик: ПКМ" # a check that is called off is thrown
 
@@ -22,6 +24,8 @@ var _still := Callable() # false: what it was about is gone, and the game goes t
 var _slot := ""
 var _offer: Dictionary = {}
 var _foe := 0 # whom it is about
+var _by: Dictionary = {} # what the engine asks of the hero: "circle"
+var _more: Dictionary = {} # what a gesture asks of the screen, see the panels of sling and assign
 var _row: Array = [1.0, 1, []] # how wide, how many tries and why, as the server has told it
 var _trial: Dictionary = {} # the check that is being played
 var _met := 0 # the last one that has been taken up
@@ -41,7 +45,7 @@ func busy() -> bool:
 ## What the server has dealt for this slot, {} for nothing.
 func offer(slot: String) -> Dictionary:
 	var one: Dictionary = view.client.snap.get("next", {}).get(slot, {})
-	return one if not Deck.card(one.get("card", "")).is_empty() and ResourceLoader.exists(PANEL % Deck.card(one["card"])["engine"]) else {}
+	return one if not Deck.card(one.get("card", "")).is_empty() and (Settings.read("gestures") or not Gestures.is_one(one["card"])) and ResourceLoader.exists(PANEL % Deck.card(one["card"])["engine"]) else {}
 
 
 ## How wide the zones are against this foe, how many tries there are and the words why.
@@ -67,7 +71,7 @@ func _open(foe: int) -> bool:
 
 
 ## True: the game is open, and `send` is called with the field "game" when it is played. at: its middle on the screen. foe: whom it is about.
-func begin(slot: String, at: Vector2, send: Callable, still := Callable(), foe := 0) -> bool:
+func begin(slot: String, at: Vector2, send: Callable, still := Callable(), foe := 0, by := {}, more := {}) -> bool:
 	if busy():
 		return true
 	var one := offer(slot)
@@ -79,6 +83,8 @@ func begin(slot: String, at: Vector2, send: Callable, still := Callable(), foe :
 	_send = send
 	_still = still
 	_foe = foe
+	_by = by
+	_more = more
 	_row = row(one, foe)
 	_plays = []
 	_at = at
@@ -95,8 +101,12 @@ func _again() -> void:
 	add_child(panel)
 	panel.done.connect(_done)
 	panel.cancelled.connect(_done.bind([]))
-	panel.open(Deck.challenge(card["id"], {}, _offer["deal"] + _plays.size(), _row[0]), {"at": _at, "name": card["name"], "verb": card["verb"] if _plays.is_empty() else "ЕЩЁ РАЗ", "hint": HINTS.get(card["engine"], "") + OFF, "words": Hand.WORDS, "late": late(),
-		"about": "преимущество · попытка %d из 2" % (_plays.size() + 1) if _row[1] > 1 else ""})
+	var game := Deck.challenge(card["id"], _by, _offer["deal"] + _plays.size(), _row[0])
+	if game.get("aims", false) and view.pointer != null: # pulled back like a sling: the place goes the other way
+		var from: Vector2 = view.pointer.at
+		view.pointer.bent = func(mouse: Vector2) -> Vector2: return from + (from - mouse) * PULL
+	panel.open(game, {"at": _at, "name": card["name"], "verb": card["verb"] if _plays.is_empty() else "ЕЩЁ РАЗ", "hint": HINTS.get(card["engine"], "") + OFF, "words": Hand.WORDS, "late": late(),
+		"about": "преимущество · попытка %d из 2" % (_plays.size() + 1) if _row[1] > 1 else ""}.merged(_more))
 
 
 ## Milliseconds this player's presses come later than he makes them, by the check in the settings (view/tap_check.gd).
@@ -124,6 +134,13 @@ func drop() -> void:
 	if panel != null:
 		panel.queue_free()
 		panel = null
+	_straight()
+
+
+## The place is again where the mouse is.
+func _straight() -> void:
+	if view.pointer != null:
+		view.pointer.bent = Callable()
 
 
 func _done(inputs: Array) -> void:
@@ -137,6 +154,11 @@ func _done(inputs: Array) -> void:
 		if _plays.size() > 1 and not inputs.is_empty():
 			game["second"] = _plays[1]
 		_send.call(game)
+		_straight()
+	else:
+		_straight()
+		if panel.game["engine"] == "sling":
+			view.tell("Держите ЛКМ и отпустите, когда круг сойдётся")
 
 
 ## Something has made it harder in the middle of the game, a blow or a fall: the zones shrink at once. Nothing makes them wider.
@@ -147,7 +169,7 @@ func _shrinks() -> void:
 	var harder := row(now, _foe)
 	if harder[0] < _row[0]:
 		_row = [harder[0], _row[1], harder[2]]
-		panel.game = Deck.challenge(_offer["card"], {}, _offer["deal"] + _plays.size(), _row[0])
+		panel.game = Deck.challenge(_offer["card"], _by, _offer["deal"] + _plays.size(), _row[0])
 
 
 ## A check of the server's: it opens in the middle, over the hero's head; with an advantage it is played twice.

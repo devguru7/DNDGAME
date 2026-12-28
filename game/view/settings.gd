@@ -8,7 +8,7 @@ static var path := "user://settings.cfg"
 
 const DEFAULTS := {"fov": 70.0, "mouse": 1.0, "invert": false, "volume": 0.8, "text": 1.0, "flashes": true, "shake": true,
 	"shadows": true, "quality": 1, "fullscreen": false,
-	"ways": {}, "ways_told": false, "schooled": false, "feel": "plain", "tap_late": 0, "mic": false, "mic_device": "Default", "mic_gain": 1.0, "mic_auto": false}
+	"ways": {}, "ways_told": false, "schooled": false, "feel": "plain", "gestures": true, "tap_late": 0, "mic": false, "mic_device": "Default", "mic_gain": 1.0, "mic_auto": false}
 const LIMITS := {"fov": [55.0, 100.0, 1.0], "mouse": [0.2, 3.0, 0.05], "volume": [0.0, 1.0, 0.05], "text": [0.8, 1.3, 0.05], "mic_gain": [0.5, 4.0, 0.1]}
 
 ## Physical keys, so they stay in place with a Russian layout. Esc, Enter, F3 and the

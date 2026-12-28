@@ -593,25 +593,42 @@ static func _missiles(m: Node, actor: Actor, target: Actor, highest: bool) -> St
 	var reason := Tempo.spell_refusal(m, actor)
 	if reason != "":
 		return reason
-	if target == null or not target.is_foe() or not target.in_fight():
-		return "Наведите на врага"
-	if Ailments.charmed_by(actor, target):
-		return CHARMED
-	if not Ailments.sees(actor, target):
-		return UNSEEN
-	if actor.eye().distance_to(target.eye()) > C.MISSILE_RANGE:
-		return "Слишком далеко"
-	if not m.line_clear(actor.eye(), target.eye()):
-		return "Преграда на пути"
+	var given: Array = m.craft.get("targets", []) # by the gesture each dart has its own
+	var whom: Array[Actor] = []
+	for id: int in given:
+		if m.actors.get(id) not in whom:
+			whom.append(m.actors.get(id))
+	if whom.is_empty():
+		whom.append(target)
+	for foe: Actor in whom:
+		if foe == null or not foe.is_foe() or not foe.in_fight():
+			return "Наведите на врага"
+		if Ailments.charmed_by(actor, foe):
+			return CHARMED
+		if not Ailments.sees(actor, foe):
+			return UNSEEN
+		if actor.eye().distance_to(foe.eye()) > C.MISSILE_RANGE:
+			return "Слишком далеко"
+		if not m.line_clear(actor.eye(), foe.eye()):
+			return "Преграда на пути"
 	var slot := _slot(m, actor, 1, highest)
 	if slot["reason"] != "":
 		return slot["reason"]
+	if m.Book.fizzles(m, actor, "magic_missile", slot["circle"]):
+		return ""
 	_spend(m, actor, slot["circle"])
 	Tempo.spend_main(m, actor, C.FIREBOLT_INTERVAL)
-	var faces: Array[int] = m.dice.rolls(2 + int(slot["circle"]), 4)
-	var total := soak(m, target, m.Book.weighed(m, Rules.total(faces) + faces.size()), "force")
-	m.emit("missiles", {"actor": actor.id, "target": target.id, "from": actor.eye(), "faces": faces, "damage": total})
-	m.hurt(target, total, false, actor)
+	var faces: Array[int] = m.dice.rolls(2 + m.Book.power(m, "magic_missile", slot["circle"]), 4)
+	for foe: Actor in whom:
+		var own: Array[int] = []
+		for i in faces.size():
+			if given.is_empty() or given[mini(i, given.size() - 1)] == foe.id:
+				own.append(faces[i])
+		if own.is_empty():
+			continue
+		var total := soak(m, foe, m.Book.weighed(m, Rules.total(own) + own.size()), "force")
+		m.emit("missiles", {"actor": actor.id, "target": foe.id, "from": actor.eye(), "faces": own, "damage": total})
+		m.hurt(foe, total, false, actor)
 	return ""
 
 
@@ -736,6 +753,8 @@ static func _fireball(m: Node, actor: Actor, aim: Vector3) -> String:
 		return slot["reason"]
 	if actor.eye().distance_to(aim) > C.FIREBALL_RANGE:
 		return "Слишком далеко"
+	if m.Book.fizzles(m, actor, "fireball", slot["circle"]):
+		return ""
 	_spend(m, actor, slot["circle"])
 	Tempo.spend_main(m, actor, C.FIREBOLT_INTERVAL)
 	explode(m, actor, aim, m.Book.weighed(m, Rules.total(m.dice.rolls(8, 6))), C.SPELL_DC)

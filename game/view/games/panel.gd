@@ -36,11 +36,16 @@ func _init() -> void:
 func open(challenge: Dictionary, more: Dictionary) -> void:
 	game = challenge
 	ctx = more
-	_opened = _msec() + WORD
+	_opened = _msec() + word()
 	size = box() + Vector2(PAD, PAD) * 2 + Vector2(0, 40)
 	var window := get_viewport_rect().size
 	position = (Vector2(more.get("at", window / 2)) - size / 2).clamp(Vector2(4, 4), (window - size - Vector2(4, 4)).max(Vector2(4, 4))).round()
 	queue_redraw()
+
+
+## How long the word of command stands before this game, in ms.
+func word() -> int:
+	return WORD
 
 
 ## Milliseconds from the opening; before nought the word still stands.

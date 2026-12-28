@@ -43,6 +43,7 @@
 | E и колесо у цели вплотную | `view/at_hand.gd` (`view.at_hand`): `whom`, `deed`, `notch`, `words`; надпись в 2D — `view2d/offer2d.gd`; что первее — `former_deed()` в `game_view.gd`; помощь на сервере — `sim/help.gd` |
 | Круг всех действий (Tab) | `view/ring.gd` (`view.ring`): `entries()` — что на нём; новое умение класса появляется само; клавиша — `HOLDS["ring"]` в `view/settings.gd` |
 | Учебный двор | `view/practice.gd` — двор и ход уроков, `view/school.gd` — уроки нового боя, первые клавиши, обычная ошибка; совет — `Ease.ADVICE` |
+| Жесты заклинаний | `core/games/gestures.gd` (таблица), `sling.gd`, `assign.gd`, `sim/book.gd` (`_gesture`, `fizzles`), `view/games/sling_panel.gd`, `assign_panel.gd`, `view/living_book.gd` (`by_gesture`) |
 | Стойки воина и сторона замаха в 2D | `view2d/stances2d.gd` (`view.stances`); стороны — `SIDES`, `COUNTERS` в `core/hand.gd`, решает `sim/block.gd` |
 | Форма опасности | `view2d/danger_shape2d.gd`: `of()` — многоугольники пола с вырезанными стенами и этажами, `filled()` — заполнение |
 | Сила удара в 2D, все числа | `view2d/feel2d.gd`: тряска, стоп-кадр, вспышка, отлёт, пыль, свет ламп; выключатели — `shake` и `flashes` в `view/settings.gd` |

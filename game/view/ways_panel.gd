@@ -19,6 +19,7 @@ signal picked(sort: String, way: String)
 signal felt(value: String)
 
 var buttons: Dictionary = {} # sort -> its button
+var gestures: Dictionary = {} # whether spells go by their gestures -> its button
 var feels: Dictionary = {} # how strict the small games are -> its button
 var _rule := Label.new()
 
@@ -61,6 +62,20 @@ func _init() -> void:
 		one.pressed.connect(func() -> void: feel(value))
 		strict.add_child(one)
 		feels[value] = one
+	var spells := HBoxContainer.new()
+	add_child(spells)
+	var about := Label.new()
+	about.text = "Заклинания руками:"
+	spells.add_child(about)
+	for entry: Array in [["жестом", true], ["рунами", false]]:
+		var one := Button.new()
+		one.text = entry[0]
+		one.toggle_mode = true
+		one.focus_mode = Control.FOCUS_NONE
+		one.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		one.pressed.connect(func() -> void: gesture(entry[1]))
+		spells.add_child(one)
+		gestures[entry[1]] = one
 	add_child(TapCheck.new())
 	for label: Label in [Label.new(), _rule]:
 		label.add_theme_font_size_override("font_size", 13)
@@ -89,6 +104,13 @@ func feel(value: String) -> void:
 	felt.emit(value)
 
 
+## Where a spell has no gesture yet, it goes by the runes anyway.
+func gesture(on: bool) -> void:
+	Settings.put("gestures", on)
+	Settings.store()
+	refresh()
+
+
 ## table: the rule of the master, a word of Ways.TABLES.
 func refresh(table := "each") -> void:
 	var now := chosen()
@@ -96,4 +118,6 @@ func refresh(table := "each") -> void:
 		buttons[sort].text = "%s — %s" % [Ways.SORTS[sort], Ways.NAMES[now[sort]]]
 	for value: String in feels:
 		feels[value].set_pressed_no_signal(value == Settings.read("feel"))
+	for on: bool in gestures:
+		gestures[on].set_pressed_no_signal(on == Settings.read("gestures"))
 	_rule.text = "" if table == "each" else "Сейчас правило мастера: %s." % str(Ways.TABLES[table]).to_lower()

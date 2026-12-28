@@ -2,6 +2,7 @@ extends Control
 ## The window of the living book: tabs of the leaves, up to four cards, the chosen spell with its runes, the slots left and the turn. When the spell
 ## is ready it shrinks to a ribbon at the top. Draws only; what a press on it does is view/living_book.gd's.
 
+const Gestures := preload("res://core/games/gestures.gd")
 const Table := preload("res://core/games/book.gd")
 const Abilities := preload("res://core/abilities.gd")
 const C := preload("res://core/config.gd")
@@ -239,6 +240,8 @@ func _ribbon() -> void:
 		head += " · %s, %d%%" % [Hand.WORDS[book.grade], Hand.SHARES[book.grade]]
 	var friends: Array = Array(book.view._shown.get("friends", PackedStringArray()))
 	var under := "ЛКМ — бросить, ПКМ — отмена"
+	if book.grade == "" and book.by_gesture(book.chosen):
+		under = "ЛКМ по врагу — раздать огоньки" if Gestures.ALL[book.chosen]["engine"] == "assign" else "Зажмите ЛКМ, оттяните, отпустите"
 	if str(book.view._shown.get("reason", "")) != "":
 		under = str(book.view._shown["reason"]).replace("\n", ": ") + " · ПКМ — отмена"
 	elif not friends.is_empty():

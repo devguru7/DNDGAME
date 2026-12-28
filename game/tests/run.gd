@@ -18,7 +18,7 @@ const SUITES := [
 	"test_heroes,test_flight,test_rest,test_save,test_zone,test_own_fire,test_wrest,test_way,test_games,test_trials,test_ease,test_throw,test_guard,test_past,test_backing,test_will,test_targets,test_warlock,test_unaimed,test_round,test_controls,test_quick,test_block,test_senses,test_arms,test_ranger,test_sorcerer",
 	"test_view,test_everybody2d,test_view_grimoire",
 	"test_view_lists,test_mission",
-	"test_shelter,test_reach,test_grimoire,test_book,test_guise,test_view_answers,test_bard,test_view2d,test_finale",
+	"test_shelter,test_reach,test_grimoire,test_book,test_gestures,test_guise,test_view_answers,test_bard,test_view2d,test_finale",
 	"test_view_chase,test_feel2d,test_window,test_view_shelter,test_mail",
 	"test_view_lag,test_view_keyed,test_shots,test_view_games",
 	"test_processes,test_view_gear",
@@ -28,7 +28,7 @@ const SUITES := [
 	"test_blow2d:bare,test_shot2d:bare,test_art2d,test_ground2d:bare",
 	"test_regressions,test_camera2d,test_lag,test_tempo",
 	"test_view_charms,test_turns,test_roll",
-	"test_view_book,test_view_beast,test_druid,test_stocks,test_foes",
+	"test_view_book,test_view_gestures,test_view_beast,test_druid,test_stocks,test_foes",
 	"test_practice_more,test_view_deeds,test_threats",
 	"test_view_hand,test_view_roll",
 	"test_shot2d,test_panels2d,test_pets",
@@ -59,7 +59,7 @@ var checks := 0
 var failures := 0
 # A script error silently aborts a test group, so every group has to report its end.
 var groups_done := 0
-const GROUPS := 959
+const GROUPS := 968
 
 
 func check(condition: bool, label: String) -> void:

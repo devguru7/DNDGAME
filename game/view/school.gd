@@ -4,7 +4,7 @@ extends RefCounted
 
 const Abilities := preload("res://core/abilities.gd")
 const Ease := preload("res://core/games/ease.gd")
-const Ring := preload("res://core/games/ring.gd")
+const Deck := preload("res://core/games/deck.gd")
 const Settings := preload("res://view/settings.gd")
 
 const GAMES := 3 # so many tell the usual error
@@ -29,8 +29,8 @@ const OF_CLASS := {
 	],
 	"wizard": [
 		["Живая книга: %1 открывает первый лист", "", "leaf", ""],
-		["Щёлкните карту заклинания и наберите руны цифрами по порядку", "", "laid", ""],
-		["Наведите, куда бросить, и ЛКМ. Жёлтое кольцо — заденет своего", "", "thrown", ""],
+		["Щёлкните карту заклинания; если под ней руны — наберите их цифрами по порядку", "", "laid", ""],
+		["Наведите и держите ЛКМ; отпустите, когда круг сойдётся. Жёлтое кольцо — заденет своего", "", "thrown", ""],
 		["%k — разворот книги: что подготовлено и на каком листе лежит", "", "halt", ""],
 	],
 }
@@ -62,8 +62,8 @@ static func keys(kind: String) -> String:
 ## A game has been played by hand.
 func saw(engine: String, game: Dictionary, inputs: Array) -> void:
 	played += 1
-	if engine == "ring":
-		offs.append_array(Ring.offs(game, inputs))
+	if engine in ["ring", "sling", "assign"]:
+		offs.append_array(Deck.engine(engine).offs(game, inputs))
 		offs = offs.slice(-KEEPS)
 
 

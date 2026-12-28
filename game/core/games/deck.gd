@@ -3,6 +3,8 @@ extends RefCounted
 ## comes in only when its engine is there: core/games/<engine>.gd. A slot without cards has no game, and the deed goes as it would.
 ## The agreement is docs/2d/GAMES.md.
 
+const Gestures := preload("res://core/games/gestures.gd")
+
 const RULES := "res://core/games/%s.gd"
 const CARDS := "res://core/games/cards"
 
@@ -79,3 +81,6 @@ static func _read() -> void:
 		_engines[name] = load(RULES % name)
 		for one: Dictionary in load(CARDS.path_join(file)).CARDS:
 			_cards.append(one.merged({"engine": name}))
+	for one: Dictionary in Gestures.cards():
+		_engines[one["engine"]] = load(RULES % one["engine"])
+		_cards.append(one)

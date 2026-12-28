@@ -927,6 +927,8 @@ func _obey(actor_id: int, kind: String, data: Dictionary) -> String:
 		var shut := Book.opens(self, actor, kind, data)
 		if shut == "":
 			shut = _obey_deed(actor, kind, data)
+			if shut == "":
+				Book.done(self, actor)
 		Book.closes(self)
 		if shut == "":
 			Way.done(actor, kind)

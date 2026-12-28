@@ -877,6 +877,12 @@ func _on_event(event: Dictionary) -> void:
 				figures[actor].shove()
 			_hud.add_log(("%s отвлекает · %s: следующий удар товарища с преимуществом" if foe else "%s помогает · %s: следующий удар с преимуществом") % [_who(actor), _who(data["target"])])
 			_float_text(data["target"], "отвлечён" if foe else "помощь", Color(1.0, 0.85, 0.5))
+		"fizzle":
+			if figures.has(actor):
+				figures[actor].cast()
+			_hud.add_log("%s · %s: жест сорвался, ход потрачен, ячейка цела" % [_who(actor), Abilities.ALL[data["spell"]]["name"]])
+			_float_text(actor, "СРЫВ", Color(0.85, 0.55, 0.5))
+			_sfx.play("deny")
 		"elude":
 			_hud.add_log("%s уклоняется: %s по нему бьют с помехой" % [_who(actor), Clock.ROUND])
 			_float_text(actor, "уклонение", Wind.AIR)
@@ -1774,13 +1780,13 @@ func perform(id: String, alt: bool, aim: Dictionary, yaw: float) -> void:
 	elif Abilities.ALL[id].has("way"): # the blade comes; the book opens and strikes at once
 		client.send_command("way", {"id": Abilities.ALL[id]["way"]})
 		if Abilities.ALL[id]["aim"] == "foe":
-			_controls.attack(aim)
+			_controls.attack(aim, true)
 	elif id == "hellish_rebuke":
 		client.send_command("react", {"mode": "first"})
 	elif Abilities.ALL[id].has("with"): # said aloud, it is chosen and held at once
 		client.send_command("smite", {"kind": id.trim_suffix("_smite")})
 	elif number == 0:
-		_controls.attack(aim)
+		_controls.attack(aim, true)
 	elif _placed_ability(Abilities.ALL[id]["class"], number, alt):
 		_controls.use_place(number, alt, aim, _place(number, alt, aim, yaw))
 	else:

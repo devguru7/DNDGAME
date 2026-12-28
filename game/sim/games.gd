@@ -8,6 +8,7 @@ extends RefCounted
 const C := preload("res://core/config.gd")
 const Arms := preload("res://core/arms.gd")
 const Deck := preload("res://core/games/deck.gd")
+const Gestures := preload("res://core/games/gestures.gd")
 const Ease := preload("res://core/games/ease.gd")
 const Forms := preload("res://core/forms.gd")
 const Hand := preload("res://core/hand.gd")
@@ -45,7 +46,12 @@ static func offers(m: Node, actor: Actor) -> Dictionary:
 ## The slots of what this hero does by hand now.
 static func _slots(m: Node, actor: Actor) -> Array[String]:
 	var out: Array[String] = []
-	if not actor.is_hero() or not actor.can_act() or not Way.chosen(m, actor, "attack"):
+	if not actor.is_hero() or not actor.can_act():
+		return out
+	if m.Book.reads(m, actor) and Way.chosen(m, actor, "spell"):
+		for id: String in m.Book.GESTURES:
+			out.append(Gestures.SLOT + id)
+	if not Way.chosen(m, actor, "attack"):
 		return out
 	if not m.Strikes.at_hand(m, actor).is_empty():
 		out.append("strike.melee")
@@ -57,6 +63,10 @@ static func _slots(m: Node, actor: Actor) -> Array[String]:
 
 ## How wide the zones are for this hero and this blow: [the ease, the tries, the words why]. foe: null for nobody yet.
 static func width(m: Node, actor: Actor, slot: String, card: String, foe: Actor) -> Array:
+	if slot.begins_with(Gestures.SLOT): # a spell has no armor to beat: only its circle and the hand
+		var circle: int = m.Book.circle(slot.trim_prefix(Gestures.SLOT))
+		var known: bool = actor.met.has(card)
+		return [Ease.whole(Ease.CIRCLES[circle][1], false, known, _hand(m, actor)), 1, PackedStringArray() if known else PackedStringArray(["в первый раз"])]
 	var shot: RefCounted = null if slot == "strike.melee" else m.Strikes.from_afar(m, actor)
 	var options: Dictionary = shot.options.merged({"dis": false}, true) if shot != null else m.Strikes.at_hand(m, actor)
 	var arm: String = shot.arm if shot != null else options.get("arm", "")
@@ -75,16 +85,19 @@ static func width(m: Node, actor: Actor, slot: String, card: String, foe: Actor)
 		why.append("преимущество" if good else "помеха")
 	if weight == "heavy":
 		why.append("тяжёлое")
-	var more: float = felt(m, actor)
+	var more := _hand(m, actor)
 	if m.shaky and actor.jolted_until > m.tick:
-		more *= Ease.SHAKEN
 		why.append("рука дрогнула")
 	if actor.slips >= Ease.SLIPS:
-		more *= Ease.GATHERED
 		why.append("собрался")
 	if not actor.met.has(card):
 		why.append("в первый раз")
 	return [Ease.whole(Ease.of_blow(bonus, weight, strong), bad and not good, actor.met.has(card), more), 2 if good and not bad else 1, why]
+
+
+## What the hand itself makes of it: the choice of the player, a shake a moment ago, and a run of failures.
+static func _hand(m: Node, actor: Actor) -> float:
+	return felt(m, actor) * (Ease.SHAKEN if m.shaky and actor.jolted_until > m.tick else 1.0) * (Ease.GATHERED if actor.slips >= Ease.SLIPS else 1.0)
 
 
 ## How strict the games are for this hero: the word of the master goes first.
@@ -102,7 +115,11 @@ static func _dealt(m: Node, actor: Actor, slot: String) -> Dictionary:
 	var luck := RandomNumberGenerator.new() # its own: the dice of the match know nothing of the cards
 	actor.deals += 1
 	luck.seed = hash([actor.id, slot, actor.deals, m.epoch])
-	var card := Deck.draw(actor.bags, slot, luck, actor.favourites.get(slot, ""))
+	var from := slot
+	if slot == "strike.spell" and m.Strikes.from_afar(m, actor) != null: # a cantrip with a gesture of its own has no other game
+		var own: String = Gestures.SLOT + m.Strikes.from_afar(m, actor).arm
+		from = own if not Deck.of(own).is_empty() else slot
+	var card := Deck.draw(actor.bags, from, luck, actor.favourites.get(slot, ""))
 	if card == "":
 		return {}
 	actor.dealt[slot] = {"card": card, "deal": luck.randi_range(1, 1 << 30), "since": m.tick, "told": {}}
@@ -114,25 +131,29 @@ static func takes(m: Node, actor: Actor, data: Dictionary) -> String:
 	actor.grade = ""
 	if not data.get("game") is Dictionary or not Way.by_hand(m, actor):
 		return ""
-	var game: Dictionary = data["game"]
-	var slot: Variant = game.get("slot")
-	if not slot is String or not actor.dealt.has(slot) or not game.get("deal") is int or game["deal"] != actor.dealt[slot]["deal"]:
-		return STALE
-	var one: Dictionary = actor.dealt[slot]
-	var plays: Array = [game.get("inputs"), game.get("second")].map(func(inputs: Variant) -> Array: return inputs if inputs is Array else [])
-	actor.grade = grade(m, actor, slot, plays, game.get("ease"), int(data.get("target", 0)))
-	if actor.grade == "":
-		return DROPPED
-	var last := lasted(plays[0]) + lasted(plays[1])
-	if last > (m.tick - one["since"] + SLACK) * 1000.0 / C.TPS:
-		actor.grade = ""
-		return CHEAT
+	var judged := judge(m, actor, data["game"].get("slot"), data["game"], int(data.get("target", 0)))
+	if judged["why"] != "":
+		return judged["why"]
+	actor.grade = judged["grade"]
+	var one: Dictionary = actor.dealt[data["game"]["slot"]]
+	var last: float = judged["last"]
 	# The blow is that of the click, before the game: a foe that was open then is open to it.
 	var clock: float = m.looking.get("clock", m.tick) - minf((last + WORD) * C.TPS / 1000.0, m.tick - one["since"])
 	m.looking = {"hero": actor.id, "at": m.looking.get("at", m.tick), "clock": clock}
 	data["graded"] = actor.grade
 	data.erase("game")
 	return ""
+
+
+## What was played against what was dealt: {"why" it does not count, "grade", "last": ms it has taken}. hero: what the engine asks of him.
+static func judge(m: Node, actor: Actor, slot: Variant, game: Dictionary, target := 0, hero := {}) -> Dictionary:
+	if not slot is String or not actor.dealt.has(slot) or not game.get("deal") is int or game["deal"] != actor.dealt[slot]["deal"]:
+		return {"why": STALE}
+	var plays: Array = [game.get("inputs"), game.get("second")].map(func(inputs: Variant) -> Array: return inputs if inputs is Array else [])
+	var got := grade(m, actor, slot, plays, game.get("ease"), target, hero)
+	var last := lasted(plays[0]) + lasted(plays[1])
+	var why := DROPPED if got == "" else CHEAT if last > (m.tick - actor.dealt[slot]["since"] + SLACK) * 1000.0 / C.TPS else ""
+	return {"why": why, "grade": got, "last": last}
 
 
 ## The ms of the last record.
@@ -142,7 +163,7 @@ static func lasted(inputs: Array) -> float:
 
 ## How well it went, the better of the tries there are. told: the ease the screen has played with, good only when it was really told a
 ## moment ago.
-static func grade(m: Node, actor: Actor, slot: String, plays: Array, told: Variant, target := 0) -> String:
+static func grade(m: Node, actor: Actor, slot: String, plays: Array, told: Variant, target := 0, hero := {}) -> String:
 	var one: Dictionary = actor.dealt[slot]
 	var tries := 2 if not plays[1].is_empty() else 1
 	var easy := 0.0
@@ -155,7 +176,7 @@ static func grade(m: Node, actor: Actor, slot: String, plays: Array, told: Varia
 		tries = mini(tries, now[1])
 	var best := ""
 	for i in tries:
-		var game := Deck.challenge(one["card"], {}, one["deal"] + i, easy)
+		var game := Deck.challenge(one["card"], hero, one["deal"] + i, easy)
 		best = Ease.better(best, Deck.engine(game["engine"]).grade(game, plays[i]))
 	return best
 
