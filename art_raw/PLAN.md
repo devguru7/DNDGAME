@@ -88,7 +88,7 @@
   - [x] Lookout. [Шесть движений](preview/lookout_motions.md).
   - [x] Keeper. [Девять движений и якорь](preview/keeper_motions.md).
 - [ ] Этап 7. Остальное.
-  - [ ] Спутники и облики со стойками и движениями. Механик сделан на этапе Б. [Стойка, удар и падение](preview/companions_size.png).
+  - [x] Спутники и облики со стойками и движениями. Механик сделан на этапе Б. [Стойка, удар и падение](preview/companions_size.png).
     - [x] pets/hound.
     - [x] pets/owl. [Движения](preview/pets_owl_motions.png).
     - [x] pets/raven. [Движения](preview/pets_raven_motions.png).
@@ -145,4 +145,4 @@
 
 ## Продолжить
 
-Этап 7: спутники и облики готовы. Затем значки предметов, рамки окон и рост рас.
+Этап 7: значки предметов из game/core/items.gd, затем рамки окон и рост рас.
