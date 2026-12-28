@@ -22,6 +22,7 @@ func run(tree: SceneTree) -> void:
 	await _saves()
 	await _never()
 	await _thread()
+	await _pushes()
 	Deck.on = false
 
 
@@ -68,6 +69,7 @@ func _played(one: Dictionary, wants: Array) -> Dictionary:
 func _outcomes() -> void:
 	for want: String in ["perfect", "clean", "poor", "fumble"]:
 		var sim := await _doubt()
+		sim.actors[FIGHTER].winds = 0 # nothing to press on with, see _pushes
 		sim.dice.script_faces([1])
 		t.check(sim.game_master("persuade", {"seat": FIGHTER, "skill": "persuasion", "mode": 0}) == "" and sim.mission.talk == "" and sim.dice.queued() == 1, "nothing is thrown yet")
 		var one := _asked(sim)
@@ -250,4 +252,35 @@ func _thread() -> void:
 	sim.hurt(mage, 999, false)
 	t.check(sim.trials.is_empty() and mage.conc.is_empty(), "nought hit points end it without a game")
 	_done(sim)
+	t.groups_done += 1
+
+
+## A fighter presses on with a check that has failed: one more game, and the breath goes only where it has helped.
+func _pushes() -> void:
+	for want: String in ["perfect", "poor", "nothing", "silence", "kept back"]:
+		var sim := await _doubt()
+		var hero: Actor = sim.actors[FIGHTER]
+		var winds := hero.winds
+		hero.use_inspiration = want != "kept back"
+		sim.dice.script_faces([20])
+		sim.game_master("persuade", {"seat": FIGHTER, "skill": "persuasion", "mode": 0})
+		var one := _asked(sim)
+		_steps(sim, 80)
+		t.check(sim.command(FIGHTER, "trial", _played(one, ["poor"])) == "", "played badly")
+		var more := _asked(sim)
+		if want == "kept back":
+			t.check(more.is_empty() and hero.winds == winds, "the breath is kept back")
+			_done(sim)
+			continue
+		t.check(more.get("push", "") == "poor" and more["id"] != one["id"] and more["deal"] != one["deal"] and more["tries"] == 1 and hero.winds == winds, "one more: %s" % [more])
+		sim.take_events()
+		if want == "silence":
+			_steps(sim, 10 + Trials.PUSH + Lag.hold(sim, hero))
+		else:
+			_steps(sim, 80)
+			t.check(sim.command(FIGHTER, "trial", {"id": more["id"], "game": {}} if want == "nothing" else _played(more, [want])) == "", want)
+		var told := _of(sim.take_events(), "presses_on")
+		t.check(_asked(sim).is_empty() and hero.winds == winds - int(want == "perfect") and sim.dice.queued() == 1, "%s: %d breaths, and no die" % [want, hero.winds])
+		t.check(told.is_empty() if want == "silence" else told[0]["data"]["success"] == (want == "perfect"), "%s: told" % want)
+		_done(sim)
 	t.groups_done += 1

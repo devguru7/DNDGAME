@@ -34,6 +34,7 @@ func run(tree: SceneTree) -> void:
 	await _for_another()
 	await _past_the_edge()
 	await _spread()
+	await _sides()
 	await _names_apart()
 	await _close()
 	t.root.size = size
@@ -455,4 +456,23 @@ func _names_apart() -> void:
 		t.check(turns == 0, "%s: a pixel to and fro on the very edge does not turn it on and off: %d turns" % [below.kind, turns])
 		_put(case[0], SEA, HERE)
 		await _until(func() -> bool: return _still(case[0]))
+	t.groups_done += 1
+
+
+## The arrow beside a raised arm points where the mouse has to go for the block to meet the side the blow comes from, whichever way the two stand.
+func _sides() -> void:
+	for turn: float in [0.0, 1.2, PI, -2.0]:
+		await _raise("guard", "attack", HERE, HERE + Vector3(0, 0, 1.8).rotated(Vector3.UP, turn))
+		for side: String in Hand.SIDES:
+			_server.sim.actors[_foes["guard"]].stroke = side
+			t.check(await _until(func() -> bool: return _view.stances.arrows.any(func(arrow: Array) -> bool: return arrow[0] == _foes["guard"] and arrow[2] == side), 30), "%s, %.1f: an arrow" % [side, turn])
+			var way: Vector2 = _view.stances.way(side, _view.figures[_foes["guard"]].data["yaw"])
+			_view._yaw = _server.sim.actors[_foes["guard"]].yaw + PI # he looks at it
+			t.check(Hand.side(_view.pointer.sweep(way * 60.0) * rad_to_deg(1.0)) == side, "%s, %.1f: the mouse goes there" % [side, turn])
+			_server.sim.actors[_foes["guard"]].windup_until = _server.sim.tick + 60
+	var stances: Node2D = _view.stances
+	t.check(stances.stance != "", "and his own stance is lit")
+	t.check((stances.get_global_transform() * stances.feet()).distance_to(_view.world2d.to_screen(_hero().position)) < 40.0, "under his feet: %s" % [stances.get_global_transform() * stances.feet()])
+	await _calm()
+	t.check(await _until(func() -> bool: return _view.stances.arrows.is_empty(), 20), "and no arm is raised")
 	t.groups_done += 1

@@ -323,11 +323,20 @@ func stroke(aim: Dictionary) -> String:
 
 ## The side the mouse has just gone to.
 func swept() -> String:
+	return Hand.stroke(_swayed())
+
+
+## The side a block raised now goes to, a key of Hand.SIDES or "".
+func side() -> String:
+	return Hand.side(_swayed())
+
+
+func _swayed() -> Vector2:
 	var sum := Vector2.ZERO
 	for step: Array in _sway:
 		if Time.get_ticks_msec() - step[0] <= Hand.SWAY_MSEC:
 			sum += step[1]
-	return Hand.stroke(sum)
+	return sum
 
 
 func new_way() -> bool:

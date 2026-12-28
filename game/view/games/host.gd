@@ -49,6 +49,8 @@ static func row(one: Dictionary, foe: int) -> Array:
 
 ## The name of the card that is next for what the left button does, how hard it is and why, for the line under the foe; "" for none. shot: from afar.
 func coming(shot: bool, foe := 0) -> String:
+	if _open(foe):
+		return "враг открыт: бейте, удар будет идеальным"
 	for slot: String in ["strike.ranged", "strike.spell"] if shot else ["strike.melee"]:
 		var one := offer(slot)
 		if not one.is_empty():
@@ -57,12 +59,17 @@ func coming(shot: bool, foe := 0) -> String:
 	return ""
 
 
+## Whether a counter block has opened this foe: the blow is perfect without any game, and waits for none.
+func _open(foe: int) -> bool:
+	return foe != 0 and view._my_state().get("riposte", 0) == foe
+
+
 ## True: the game is open, and `send` is called with the field "game" when it is played. at: its middle on the screen. foe: whom it is about.
 func begin(slot: String, at: Vector2, send: Callable, still := Callable(), foe := 0) -> bool:
 	if busy():
 		return true
 	var one := offer(slot)
-	if one.is_empty():
+	if one.is_empty() or _open(foe):
 		return false
 	drop()
 	_slot = slot
@@ -160,10 +167,12 @@ func _play() -> void:
 	panel.done.connect(_tried)
 	panel.cancelled.connect(_tried.bind([])) # nothing was pressed
 	var about: String = "%s · %d из 100 кубиком" % [_trial["title"], _trial["chance"]]
+	if _trial.has("push"):
+		about = "Дожать: %s · дыхание уйдёт, только если выйдет" % _trial["title"]
 	if _trial["tries"] > 1:
 		about += " · попытка %d из %d" % [_plays.size() + 1, _trial["tries"]]
 	panel.open(Deck.challenge(card["id"], {}, _trial["deal"] + _plays.size(), _trial["ease"]), {"at": get_viewport_rect().size * Vector2(0.5, 0.3), "name": card["name"], "verb": card["verb"],
-		"hint": HINTS.get(card["engine"], "") + DIE, "words": Hand.WORDS, "about": about, "late": late()})
+		"hint": HINTS.get(card["engine"], "") + (OFF if _trial.has("push") else DIE), "words": Hand.WORDS, "about": about, "late": late()})
 
 
 func _tried(inputs: Array) -> void:

@@ -77,6 +77,7 @@ const Ground := preload("res://view2d/ground2d.gd")
 const Actor2d := preload("res://view2d/actor2d.gd")
 const Pointer := preload("res://view2d/pointer2d.gd")
 const Far := preload("res://view2d/far2d.gd")
+const Stances := preload("res://view2d/stances2d.gd")
 const Pings := preload("res://view2d/pings2d.gd")
 const Blow := preload("res://view2d/blow2d.gd")
 const Dangers := preload("res://view2d/dangers2d.gd")
@@ -181,6 +182,7 @@ var blow: Blow
 var aimed: Shot2d
 var flights: Flights
 var dangers: Dangers
+var stances: Stances
 var impacts: Impacts
 var _follower: FlatCamera
 var _steers := false # see _has_mouse()
@@ -210,6 +212,8 @@ func setup(main_node: Node, client_node: Node, host_info: Dictionary) -> void:
 		world2d.add_child(blow)
 		aimed = Shot2d.new(self)
 		world2d.add_child(aimed)
+		stances = Stances.new(self)
+		world2d.add_child(stances)
 		flights = Flights.new(self)
 		impacts = Impacts.new(self)
 	_floats = Floats2d.new(self) if in_2d else Floats.new()
@@ -810,7 +814,7 @@ func _on_event(event: Dictionary) -> void:
 		"blocked":
 			if data["kept"]:
 				_hud.add_log("%s » %s · %s" % [_who(data["source"]), _who(actor), HandView.blocked(data)])
-				_float_text(actor, "БЛОК", Color(0.45, 0.95, 0.6), Vector3.ZERO, 84)
+				_float_text(actor, "ВСТРЕЧНЫЙ БЛОК" if data.get("counter", false) else "БЛОК", Color(0.45, 0.95, 0.6), Vector3.ZERO, 84)
 				if figures.has(actor):
 					figures[actor].block()
 					figures[actor].met("block", figures[data["source"] if figures.has(data["source"]) else actor].position)
@@ -1094,6 +1098,10 @@ func _on_event(event: Dictionary) -> void:
 			_hud.add_log("%s » %s · Волшебная стрела · %dd4 выпало %s + %d = %d" % [_who(actor), _who(data["target"]), data["faces"].size(), "+".join(darts), data["faces"].size(), data["damage"]])
 			_float_text(data["target"], "-%d" % data["damage"], Color(0.7, 0.8, 1.0))
 			_sfx.play("fire")
+		"presses_on":
+			_hud.add_log("%s: Тактический ум · %s" % [_who(actor), "дожал, дыхание потрачено" if data["success"] else "не помогло, дыхание цело"])
+			if data["success"]:
+				_float_text(actor, "ДОЖАЛ", Color(1.0, 0.8, 0.3))
 		"tactical":
 			_hud.add_log("%s: Тактический ум +%d = %d против СЛ %d · %s" % [_who(actor), data["extra"], data["total"], data["dc"], "успех, дыхание потрачено" if data["success"] else "не помогло, дыхание цело"])
 			_float_text(actor, "+%d" % data["extra"], Color(1.0, 0.8, 0.3))

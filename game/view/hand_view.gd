@@ -123,7 +123,7 @@ static func weighed(data: Dictionary) -> String:
 ## What has become of a block. data: the event "blocked".
 static func blocked(data: Dictionary) -> String:
 	if data["kept"]:
-		return "удар отбит"
+		return "встречный блок, враг открыт" if data.get("counter", false) else "удар отбит"
 	return "Блок не помог: " + (Hand.BLOCK_NOT[data["why"]] if data["why"] != "" else "рано на %s с" % ("%.2f" % maxf(data["early"], 0.01)).replace(".", ","))
 
 

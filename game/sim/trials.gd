@@ -17,6 +17,8 @@ const Way := preload("res://sim/way.gd")
 
 const WAITS := {"check": 6 * C.TPS, "save": 5 * C.TPS / 2, "death": 5 * C.TPS / 2, "conc": 4 * C.TPS} # ticks, by the first word of the slot
 const ROW := "conc" # the shakes of a concentration are answered one after another, however many come at once
+const PUSH := 4 * C.TPS # a fighter may press on with a check that has failed: one more game, for a use of the Second Wind
+const PUSHED := 1000 # so far from the deals of the first tries is that of this one
 const WON := ["perfect", "clean"]
 
 
@@ -85,6 +87,17 @@ static func answer(m: Node, hero: Actor, data: Dictionary) -> String:
 			return Games.CHEAT
 		if best != "":
 			hero.met[one["card"]] = true
+		if one.has("push"): # Tactical Mind: the breath goes only where it has helped
+			var turned := best in WON
+			if turned:
+				hero.winds -= 1
+			else:
+				best = one["push"]
+			m.emit("presses_on", {"actor": hero.id, "success": turned})
+		elif best != "" and best not in WON and one["slot"].begins_with("check") and m.Powers.has_tactics(hero):
+			one.merge({"id": m.next_ask, "push": best, "deal": one["deal"] + PUSHED, "tries": 1, "since": m.tick, "until": m.tick + PUSH + Lag.hold(m, hero)}, true)
+			m.next_ask += 1
+			return ""
 		_goes_on(m, hero, one, best)
 		return ""
 	return "Проверка уже прошла"
@@ -105,7 +118,7 @@ static func step(m: Node) -> void:
 		if hero == null or hero.dead or one["slot"].begins_with("check") and not hero.can_act() or one["slot"] == "death" and not hero.dying:
 			m.trials.erase(one)
 		elif m.tick >= one["until"] or not _there(m, hero):
-			_goes_on(m, hero, one, "")
+			_goes_on(m, hero, one, one.get("push", ""))
 
 
 ## What these were about is over: there is nothing to answer.

@@ -52,6 +52,9 @@ var focus := false # a weapon or a book is raised; nothing depends on it
 var order := "" # the game master's standing order to a monster
 var prone := false
 var stands_at := 0
+var block_side := "" # where that block went, a key of SIDES in core/hand.gd
+var riposte := 0 # the foe a counter block has opened to this hero, and until when the next blow at it is perfect
+var riposte_until := 0
 var block_at := 0.0 # a block was raised, in ticks as the player saw them, and when the next one may be: sim/block.gd
 var block_ready_at := 0
 var rolled_at := 0.0 # the moment the last roll was asked for, see sim/roll.gd
@@ -675,6 +678,10 @@ func state() -> Dictionary:
 		out["eluding"] = eluding_until
 	if open_until > 0:
 		out["open"] = open_until
+	if windup_until > 0 and kind in C.MONSTERS and stroke != "thrust": # the side the raised arm will come from
+		out["side"] = stroke
+	if riposte != 0:
+		out["riposte"] = riposte
 	if gait != Breath.EVER:
 		out["gait"] = gait
 		if winded:

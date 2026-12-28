@@ -19,6 +19,7 @@ func run(tree: SceneTree) -> void:
 	await _every_bonus()
 	await _every_class()
 	await _needs()
+	await _sides()
 	await _arrows()
 	await _many()
 	await _two_foes()
@@ -200,6 +201,46 @@ func _needs() -> void:
 	t.groups_done += 1
 
 
+## A fighter's block to the side the blow comes from opens the foe and makes the next blow perfect; to another side, a still one, and by the
+## hands of anybody else it is a block like any other.
+func _sides() -> void:
+	var seen := {}
+	for kind: String in ["fighter", "paladin"]:
+		var sim: Match = await _duel(kind)
+		var hero: Actor = sim.actors[1]
+		var guard: Actor = sim.actors[GUARD]
+		for side: String in ["left", "right", "over", "", "wrong"]:
+			var comes := _raised(sim)
+			seen[guard.stroke] = true
+			var at: String = Hand.SIDES.keys()[(Hand.SIDES.keys().find(guard.stroke) + 1) % 3] if side == "wrong" else side
+			if side in Hand.SIDES:
+				guard.stroke = side
+			t.check(guard.state()["side"] == guard.stroke, "the arm says where it comes from")
+			sim.tick = comes - 3
+			hero.riposte = 0
+			guard.open_until = 0
+			t.check(sim.command(1, "block", {"moment": comes - 3.0, "side": at}) == "", "it goes up")
+			var events := _comes(sim, comes)
+			var right: bool = side in Hand.SIDES and kind == "fighter"
+			t.check(_kept(events) and _of(events, "blocked")[0]["data"].has("counter") == right and (hero.riposte == GUARD) == right, "%s, %s: %s" % [kind, side, events])
+			t.check(guard.open_until == comes + (Hand.COUNTERED if right else Hand.OPEN_TICKS), "%s, %s: open for %d" % [kind, side, guard.open_until - comes])
+		t.check(sim.command(1, "block", {"side": "below"}) == "Такой стороны нет", "there is no such side")
+		if kind == "fighter":
+			for late: bool in [false, true]:
+				hero.riposte = GUARD
+				hero.riposte_until = sim.tick + Hand.RIPOSTE
+				if late:
+					sim.tick += Hand.RIPOSTE
+				t.check(sim.Hand.ripostes(sim, hero, guard) != late and not sim.Hand.ripostes(sim, hero, hero), "only this foe, and not for ever")
+				sim.Powers.upkeep(sim, hero)
+				t.check((hero.riposte == 0) == late and hero.state().has("riposte") != late, "and it is told")
+		_done(sim)
+	t.check(seen.size() == 3, "a guard strikes from all the three sides: %s" % [seen.keys()])
+	for case: Array in [[Vector2(20, 5), "left"], [Vector2(-20, 5), "right"], [Vector2(5, -20), "over"], [Vector2(5, 20), ""], [Vector2(2, 0), ""], [Vector2(INF, 0), ""]]:
+		t.check(Hand.side(case[0]) == case[1], "the mouse goes %s: %s" % [case[0], Hand.side(case[0])])
+	t.groups_done += 1
+
+
 ## An arrow is held by a shield and by nothing else.
 func _arrows() -> void:
 	var sim := await _post()
@@ -327,7 +368,7 @@ func _wild_clients() -> void:
 	for case: Array in [[{}, 1000.0], [{"moment": 997.25}, 997.25], [{"moment": 1000.9}, 1000.9], [{"moment": 0.0}, 994.0], [{"moment": 9999.0}, 1001.0], [{"moment": NAN}, 1000.0], [{"moment": INF}, 1000.0], [{"moment": "now"}, 1000.0]]:
 		hero.block_ready_at = 0
 		t.check(sim.command(1, "block", case[0]) == "" and is_equal_approx(hero.block_at, case[1]), "%s: %s" % [case[0], hero.block_at])
-	t.check(Server.SCHEMA["block"] == {"moment": TYPE_FLOAT}, "the server lets nothing else through")
+	t.check(Server.SCHEMA["block"] == {"moment": TYPE_FLOAT, "side": TYPE_STRING}, "the server lets nothing else through")
 	_done(sim)
 	t.groups_done += 1
 

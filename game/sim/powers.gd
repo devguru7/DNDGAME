@@ -133,10 +133,14 @@ static func tilt(m: Node, actor: Actor, skill: String, mode := 0, listener: Acto
 		"worse": mode < 0 or charmed[2] or mail != "" or Ailments.weak(m, actor, Skills.LIST[skill][0])}
 
 
+static func has_tactics(actor: Actor) -> bool:
+	return actor.kind == "fighter" and actor.winds > 0 and actor.use_inspiration
+
+
 ## Tactical Mind: a fighter adds 1d10 to a failed ability check. The use of Second Wind
 ## is spent only when that turns the failure around. H keeps it back, like inspiration.
 static func tactical(m: Node, actor: Actor, total: int, dc: int) -> int:
-	if actor.kind != "fighter" or total >= dc or total + 10 < dc or actor.winds <= 0 or not actor.use_inspiration:
+	if not has_tactics(actor) or total >= dc or total + 10 < dc:
 		return 0
 	var extra: int = m.dice.roll(10)
 	var turned := total + extra >= dc
@@ -382,6 +386,8 @@ static func rough_ground(m: Node, actor: Actor) -> bool:
 
 
 static func upkeep(m: Node, actor: Actor) -> void:
+	if actor.riposte != 0 and m.tick >= actor.riposte_until:
+		actor.riposte = 0
 	if not actor.conc.is_empty() and m.tick >= int(actor.conc["until"]):
 		end_concentration(m, actor, "time")
 	elif actor.conc.get("kind", "") == "hypnotic" and not _all(m).any(func(other: Actor) -> bool: return Ailments.spellbound(other, "hypnotic", actor.id)):

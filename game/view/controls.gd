@@ -357,7 +357,7 @@ func block() -> void:
 	var tick: float = view._blow_tick()
 	if state["prone"] or view.client.snap.get("block", {}).get("ready", 0) > tick: # the strip says why; a closer look needs no refusal
 		return
-	view.client.send_command("block", {"moment": tick})
+	view.client.send_command("block", {"moment": tick, "side": view._aiming.side()})
 	if view._hud.block_bar.press(tick):
 		view._hud.toast("Блок не помог: поздно")
 	if view._predictor.active():

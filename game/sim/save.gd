@@ -20,7 +20,7 @@ const MATCH_SKIPPED := ["trials", "verdict", "dice", "_legs", "actors", "brains"
 	"ctrl_ver", "guard_ver", "phase", "paused", "gm_body", "attended", "_offered", "_chased", "landing", "away", "writing", "sheltered", "lags", "kept", "looking", "sharing", "guard_spawn", "guard_attacks", "_next_event", "_seats", "glooms"]
 
 const ACTOR_FIELDS := ["seat", "hp", "max_hp", "yaw", "attack_ready_at", "dodge_ready_at", "dodge_until", "dodge_dir",
-	"windup_until", "windup_target", "channel_until", "channel_kind", "captured", "mercy", "order", "prone", "stands_at", "steady_until", "block_at", "block_ready_at", "rolled_at", "fresh_at", "winded", "open_until", "hand_at", "stroke",
+	"windup_until", "windup_target", "channel_until", "channel_kind", "captured", "mercy", "order", "prone", "stands_at", "steady_until", "block_side", "riposte", "riposte_until", "block_at", "block_ready_at", "rolled_at", "fresh_at", "winded", "open_until", "hand_at", "stroke",
 	"sapped_until", "sap_at", "will_used", "daze_at", "dying", "stable", "dead", "next_death_save", "tally", "bonus_ready_at", "reaction_ready_at", "hands_at", "blows", "blows_until", "shoved", "extra_until",
 	"slot_lock_until", "react", "asks", "ways", "deed", "favourites", "met", "feel", "slots", "winds", "surges", "surge_swings", "surge_until", "arrows", "splinters", "weapon",
 	"shield_until", "sneak_ready_at", "vex_target", "vex_until", "hidden", "hide_serial", "conc", "dash_until", "dash_short",

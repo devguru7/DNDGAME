@@ -18,17 +18,20 @@ const Lag := preload("res://sim/lag.gd")
 const MEETS := ["swing", "aim", "leap", "harpoon"] # nobody turns a wave or a light aside
 
 
-## The key goes down. data: "moment", the tick the player saw then, with its fraction.
+## The key goes down. data: "moment", the tick the player saw then, with its fraction; "side": where the mouse went with it, see SIDES in core/hand.gd.
 static func raise(m: Node, hero: Actor, data: Dictionary) -> String:
 	if m.combat != Combat.NEW:
 		return "Блок есть только в новом бою"
 	if not hero.is_hero():
 		return "Это могут герои"
+	if data.get("side", "") not in HandRules.SIDES and data.get("side", "") != "":
+		return "Такой стороны нет"
 	if hero.prone:
 		return "Лёжа не закрыться"
 	if m.tick < hero.block_ready_at:
 		return "Рука ещё не вернулась"
 	hero.block_at = HandRules.believed(data.get("moment"), m.tick, Lag.of(m, hero))
+	hero.block_side = data.get("side", "")
 	hero.block_ready_at = m.tick + HandRules.BLOCK_PAUSE
 	m.emit("block", {"actor": hero.id})
 	return ""
@@ -48,7 +51,10 @@ static func met(m: Node, body: Actor, threat: Dictionary, victims: Array[Actor],
 		if stands(m, hero, body, threat, came):
 			hero.block_ready_at = m.tick
 			out.append(hero)
-			m.emit("blocked", {"actor": hero.id, "source": body.id, "kept": true})
+			var counter: bool = hero.kind in HandRules.COUNTERS and hero.form == "" and threat["kind"] == "swing" and hero.block_side == body.stroke
+			if counter:
+				Hand.countered(m, hero, body)
+			m.emit("blocked", {"actor": hero.id, "source": body.id, "kept": true}.merged({"counter": true} if counter else {}))
 		else:
 			m.emit("blocked", {"actor": hero.id, "source": body.id, "kept": false, "why": _hinders(m, hero, body, threat), "early": maxf(early / C.TPS - window(m, hero), 0.0)}, [hero.seat])
 	return out

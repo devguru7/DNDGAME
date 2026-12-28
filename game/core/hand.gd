@@ -256,13 +256,20 @@ const RULE_AFTER := 0.5
 # --- where a blow comes from ---------------------------------------------------
 
 ## The blade goes where the mouse goes: to the right means a stroke from the left. It changes no
-## number yet: it is told and seen, for whoever learns to meet a blow by its side.
+## number of a hero's own blow; the side of a foe's is what a fighter meets, see COUNTERS.
 const STROKES := {"left": "слева", "right": "справа", "over": "сверху", "thrust": "прямо"}
 const THRUST := "thrust" # a still mouse, and whoever says nothing of it
 ## Only so long before the press the mouse is looked at, and it has to go at least so many degrees
 ## of the look (at the player's own mouse speed): less is a hand that trembles.
 const SWAY_MSEC := 200
 const SWAY_LEAST := 3.0
+## A foe's blow comes from one of these sides, by the hands of whoever strikes. Facing each other, its left is on the hero's right: there the
+## mouse goes with the block, up is towards the foe.
+const SIDES := {"left": "вправо", "right": "влево", "over": "к врагу"}
+## Those whose block to the side of the blow opens the foe for so long, and makes their next blow at it within RIPOSTE a perfect one.
+const COUNTERS := ["fighter"]
+const COUNTERED := 2 * C.TPS
+const RIPOSTE := 8 * C.TPS
 
 # --- an arrow, a bolt, a ray ---------------------------------------------------
 # The path itself is core/flight.gd. A shot is counted in metres aside from the middle line of the
@@ -323,6 +330,15 @@ static func stroke(sway: Vector2) -> String:
 	if absf(sway.x) >= absf(sway.y):
 		return "left" if sway.x > 0.0 else "right"
 	return "over" if sway.y > 0.0 else THRUST
+
+
+## Which side a block goes to with this movement of the mouse, a key of SIDES; "" for a still one and for one towards the hero himself.
+static func side(sway: Vector2) -> String:
+	if not sway.is_finite() or sway.length() < SWAY_LEAST:
+		return ""
+	if absf(sway.x) >= absf(sway.y):
+		return "left" if sway.x > 0.0 else "right"
+	return "over" if sway.y < 0.0 else ""
 
 
 ## How far from the middle of this body the line of the blow passes.

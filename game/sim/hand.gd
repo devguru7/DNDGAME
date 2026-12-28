@@ -69,6 +69,9 @@ static func decide(m: Node, blow: RefCounted, bonus: int) -> void:
 	var armor := Powers.armor(m, target)
 	if clean != "" and source.grade != "": # the small game says how well, the aim has only said whether
 		clean = source.grade
+	if clean != "" and ripostes(m, source, target):
+		clean = "perfect"
+		source.riposte = 0
 	blow.options["clean"] = clean
 	blow.hit = clean != ""
 	blow.critical = blow.hit and (clean == "perfect" and target.open_until > Past.clock(m, source) or blow.near and target.under("felled"))
@@ -146,4 +149,16 @@ static func _foretell_thing(m: Node, hero: Actor, what: String, out: Dictionary)
 ## Whoever has just struck has not raised the arm again yet.
 static func opens(m: Node, body: Actor) -> void:
 	if m.combat == Combat.NEW:
-		body.open_until = m.tick + Hand.OPEN_TICKS
+		body.open_until = maxi(body.open_until, m.tick + Hand.OPEN_TICKS)
+
+
+## A block has gone to the very side the blow came from: the foe stands open, and the next blow of this hero at it is perfect.
+static func countered(m: Node, hero: Actor, body: Actor) -> void:
+	body.open_until = m.tick + Hand.COUNTERED
+	hero.riposte = body.id
+	hero.riposte_until = m.tick + Hand.RIPOSTE
+
+
+## Whether this blow is that one.
+static func ripostes(m: Node, hero: Actor, foe: Actor) -> bool:
+	return hero.riposte == foe.id and m.tick < hero.riposte_until

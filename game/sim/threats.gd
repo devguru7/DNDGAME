@@ -105,6 +105,8 @@ static func start_swing(m: Node, body: Actor, target: Actor) -> void:
 	body.windup_until = m.tick + windup(m, move)
 	m.Guard.notes(m, body)
 	body.windup_target = target.id if target != null else 0
+	if m.combat == Combat.NEW: # not by the dice: they are what the rules throw
+		body.stroke = HandRules.SIDES.keys()[hash([m.tick, body.id, m.epoch]) % HandRules.SIDES.size()]
 	if move.has("warns"):
 		_warn(m, {"kind": move["warns"], "owner": body.id, "from": body.position, "dir": body.forward(), "length": move["length"], "width": move["angle"], "until": body.windup_until})
 	m.emit("windup", {"actor": body.id, "until": body.windup_until})

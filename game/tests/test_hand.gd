@@ -90,7 +90,7 @@ func _from(sim: Match, more: Dictionary, faces: Array = [4, 4, 4, 4]) -> Array:
 	_dice(sim, faces)
 	sim.take_events()
 	var data := {"target": GUARD, "rope": false, "brace": "", "aim": sim.actors[GUARD].position}
-	data.merge(more)
+	data.merge(more, true)
 	return [sim.command(1, "attack", data), sim.take_events()]
 
 
@@ -124,6 +124,13 @@ func _strokes() -> void:
 	t.check(sim.command(1, "attack", {"target": GUARD, "aim": guard.position, "stroke": "right"}) == "" and hero.stroke == "over", "an early press waits")
 	var later := _of(_steps(sim, 5), "attack")
 	t.check(later.size() == 1 and later[0]["data"]["stroke"] == "right", "and comes from where it was led: %s" % [later])
+	# What a counter block has opened is struck perfectly, once.
+	for wants: String in ["clean", "perfect", "clean"]:
+		if wants == "perfect":
+			hero.riposte = GUARD
+			hero.riposte_until = sim.tick + Hand.RIPOSTE
+		var said := _from(sim, {"aim": hero.position + (guard.position - hero.position).rotated(Vector3.UP, 0.17)})
+		t.check(_of(said[1], "attack")[0]["data"].get("clean") == wants and hero.riposte == 0, "a blow a little aside is %s: %s" % [wants, said])
 	# The wire: one word more, and only a word.
 	var server: Node = Server.new()
 	t.check(server._valid("attack", {"target": GUARD, "rope": false, "brace": "", "aim": Vector3.ZERO, "stroke": "left"}) and server._valid("attack", {"target": GUARD}), "the wire knows the word")

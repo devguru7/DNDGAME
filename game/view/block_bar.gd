@@ -82,7 +82,7 @@ func follow(view: Node, on: bool) -> void:
 			word = "рано: рука ещё не вернулась"
 			color = VAIN
 		elif Hand.promised(tick, blow[1], wide):
-			word = "ПКМ!"
+			word = "ПКМ!" if view.pointer != null or view._my_state()["kind"] not in Hand.COUNTERS or not view.figures.has(blow[0]) else "ПКМ %s!" % Hand.SIDES.get(view.figures[blow[0]].data.get("side", ""), "")
 			color = PRESS
 		else:
 			word = "ПКМ в конце полосы"
