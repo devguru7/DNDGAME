@@ -67,7 +67,7 @@ def remove_dots(frame):
                     frame.putpixel((x,y), CLEAR)
 
 
-def comparison(name, new, intervals, actors=("fighter", "wizard"), scale=2):
+def comparison(name, new, intervals, actors=("fighter", "wizard"), scale=2, steps=None):
     old = original(f"fx/{name}.png")
     cell_w = max(96, new[0].width+22)
     cell_h = max(78, new[0].height+24)
@@ -90,7 +90,7 @@ def comparison(name, new, intervals, actors=("fighter", "wizard"), scale=2):
     frames=[frame.resize((frame.width*scale,frame.height*scale),NEAREST).convert("RGB") for frame in staged]
     frames[0].save(path.with_suffix(".gif"),save_all=True,append_images=frames[1:],loop=0,
                    duration=[*intervals[:-1],intervals[-1]+300],disposal=2)
-    order = (1,2,3) if len(staged)>4 else (0,1,2)
+    order = steps or ((1,2,3) if len(staged)>4 else (0,1,2))
     board=Image.new("RGBA",(staged[0].width*3+12,staged[0].height),"#14121c")
     for index,step in enumerate(order):
         board.alpha_composite(staged[step],(index*(staged[0].width+6),0))
@@ -183,12 +183,15 @@ def strikes(group):
         for step,(key,extent) in enumerate(recipe):
             art=keys[key].crop(keys[key].getbbox())
             if name=="miss":
-                extent-=3
+                extent=min(extent,24)
             width=round(extent*art.width/max(art.size))
             height=round(extent*art.height/max(art.size))
             offset=(0,0)
             if name=="miss":
-                offset=(-3+step,-2)
+                offset=(min(3,step),-3)
+            elif name=="heavy_hit":
+                height=min(25,height)
+                offset=(0,2)
             frame=compose(art,(32,32),(width,height),offset,trim=False)
             if step==5:
                 alpha=frame.getchannel("A").load()
@@ -199,7 +202,7 @@ def strikes(group):
             frames.append(frame)
         assert frames[4].getchannel("A").histogram()[255]>=15
         write_ready(f"fx/{name}.png",frames,{"frame":[32,32],"ms":intervals})
-        comparison(name,frames,intervals,actors=("fighter",),scale=2)
+        comparison(name,frames,intervals,actors=("fighter",),scale=2,steps=(2,3,4))
 
 
 def main():
