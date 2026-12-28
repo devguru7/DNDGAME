@@ -121,8 +121,23 @@ def hero_moves(name):
     return moves
 
 
+@lru_cache(maxsize=1)
+def spell_icon_ids():
+    rows = (ROOT / "art_raw/specs/spell_icons.txt").read_text().splitlines()
+    return {spell for row in rows if row.strip() and not row.startswith("#")
+            for spell in row.split()[2:]}
+
+
 def spec(relative):
     relative = Path(relative)
+    if len(relative.parts) == 3 and relative.parts[0] == "interface" and relative.suffix == ".png":
+        group, name = relative.parts[1], relative.stem
+        if group == "portraits" and name in HEROES:
+            return SpriteSpec((32, 32))
+        if group == "icons" and name in INTERFACE_ICONS:
+            return SpriteSpec((16, 16))
+        if group == "spells" and name in spell_icon_ids():
+            return SpriteSpec((16, 16))
     if len(relative.parts) != 2 or relative.suffix != ".png":
         raise ValueError(f"ожидается папка и имя PNG: {relative}")
     folder, name = relative.parts[0], relative.stem

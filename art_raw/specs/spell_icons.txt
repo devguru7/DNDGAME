@@ -1,0 +1,38 @@
+# Shape / palette / IDs. The exact ID follows the filename in art_ready.
+acid acid acid_splash acid_arrow
+star gold guiding_bolt guidance beacon_of_hope divine_spark starry_wisp
+flame fire produce_flame fire_bolt fireball burning_hands flaming_sphere sacred_flame tome_flame sorcerer_fireball scorching_ray hellish_rebuke
+crystal ice ray_of_frost ice_knife sleet_storm ice
+shield gold resistance heroism sanctuary aid protection_from_energy warding_bond shield_of_faith vow_faith bless
+shield ice mage_armor shield sorcerer_shield
+shield nature barkskin protection_from_poison
+branch nature shillelagh entangle spike_growth trackless ensnare
+lightning ice shocking_grasp lightning_bolt call_lightning
+lightning violet eldritch_blast sorcerous_burst
+heart gold spare_the_dying lesser_restoration prayer_of_healing mass_healing_word healing_word cure_wounds bard_healing lay_on_hands lands_aid ranger_healing
+sword gold true_strike divine_favor magic_weapon spiritual_weapon divine_smite shining_smite sacred_weapon
+sword fire flame_blade heat_metal searing_smite
+sword violet pact_blade
+eye violet bane hideous_laughter blindness mirror_image phantasmal_force bestow_curse hypnotic_pattern vicious_mockery tome_mock dread hex suggestion
+eye nature hunters_mark
+eye gold command
+orb violet color_spray blur blink chromatic_orb innate_sorcery
+orb ice moonbeam magic_missile
+skull violet inflict_wounds animate_dead vampiric_touch darkness
+cloud slate fog_cloud
+cloud acid stinking_cloud grease
+wing gold feather_fall fly
+wing nature expeditious_retreat jump longstrider
+paw nature find_familiar conjure_animals wild_shape
+steed gold find_steed
+berries nature goodberry
+wind ice gust_of_wind wind_wall misty_step
+wave violet thunderwave shatter dissonant_whispers
+bell gold bardic_inspiration
+moon violet sleep
+web ice web
+knot ice enhance_ability enlarge
+knot violet hold_person
+knot gold spirit_guardians
+clock violet slow silence mind_spike
+dragon fire dragon_breath
