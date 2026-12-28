@@ -99,7 +99,7 @@
     - [x] pets/steed_fey. [Движения](preview/pets_steed_fey_motions.png).
     - [x] pets/steed_fiend. [Движения](preview/pets_steed_fiend_motions.png).
     - [x] pets/zombie. [Движения](preview/pets_zombie_motions.png).
-    - [ ] pets/skeleton.
+    - [x] pets/skeleton. [Движения](preview/pets_skeleton_motions.png).
     - [ ] forms/wolf.
     - [ ] forms/bear.
     - [ ] forms/cat.
@@ -145,4 +145,4 @@
 
 ## Продолжить
 
-Этап 7: следующий спутник — skeleton. Затем значки предметов, рамки окон и рост рас.
+Этап 7: следующий облик — wolf. Затем значки предметов, рамки окон и рост рас.
