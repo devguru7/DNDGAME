@@ -8,6 +8,7 @@ from functools import lru_cache
 import json
 import math
 from pathlib import Path
+from statistics import median
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
@@ -554,11 +555,18 @@ def check_head_sizes():
     return errors
 
 
+def trunk_width(frame, joint):
+    band = frame.getchannel("A").crop((0,joint[1]+3,frame.width,joint[1]+12))
+    return median(sum(val > 0 for val in line) for line in
+                  (band.crop((0,y,band.width,y+1)).getdata() for y in range(band.height)))
+
+
 def validate_stance_scale(frames, metadata, stance, anchors, move):
     """Measure standing reach separately from the outline of an upraised arm."""
     boxes = [frame.getbbox() for frame in stance]
     standing_height = max(bottom - top for _, top, _, bottom in boxes)
     reach = max((box[3] - 1 - point[1] for box, point in zip(boxes, anchors)), default=None)
+    width = max((trunk_width(f,p) for f,p in zip(stance,anchors)),default=None)
     for index, (frame, head, hand) in enumerate(zip(frames, metadata["head"], metadata["hand"])):
         _, top, _, bottom = frame.getbbox()
         if head is not None and reach is not None:
@@ -567,6 +575,9 @@ def validate_stance_scale(frames, metadata, stance, anchors, move):
             extra = 1 if move == "over" else 2
             if bottom - 1 - head[1] > reach + extra:
                 raise ValueError(f"кадр {index}: корпус и ноги выше стойки")
+            if move == "over" and 0 < index < metadata["hit"]-1:
+                if trunk_width(frame,head) > width+2:
+                    raise ValueError(f"кадр {index}: корпус в замахе шире стойки")
             hand_raised = hand[1] <= head[1] - 2 or move == "over"
             if not hand_raised and bottom - top > standing_height + 2:
                 raise ValueError(f"кадр {index}: силуэт выше стойки без поднятой руки")
