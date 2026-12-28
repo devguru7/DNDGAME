@@ -58,6 +58,29 @@ DECOR_SIZES = {
     "mirror": (16, 24), "gate": (32, 32), "gate_open": (32, 32),
     "boat": (32, 24), "rock": (16, 16), "lantern": (16, 16),
 }
+BUTTONS = ("button", "button_action", "button_bonus", "button_reaction")
+BUTTON_STATES = ("normal", "hover", "pressed", "disabled", "selected")
+INTERFACE_SIZES = {
+    "menu_back": (480, 270), "panel": (48, 48), "panel_dark": (48, 48),
+    "panel_paper": (48, 48), "tooltip": (32, 24), "title": (56, 24),
+    "slot": (24, 24), "slot_selected": (24, 24), "key": (18, 14),
+    "tab": (24, 20), "tab_active": (24, 20), "bar_frame": (32, 10),
+    "bar_health": (24, 8), "bar_foe": (24, 8), "bar_turn": (24, 8),
+    "bar_focus": (24, 8), "slot_full": (16, 16), "slot_empty": (16, 16),
+    "seal": (16, 16), "checkbox": (16, 16), "checkbox_on": (16, 16),
+    "slider": (32, 16), "slider_thumb": (16, 16), "scroll": (12, 32),
+    "scroll_thumb": (12, 22), "close": (16, 16), "lock": (16, 16),
+    **{f"{button}_{state}": (24, 24) for button in BUTTONS for state in BUTTON_STATES},
+    **{f"arrow_{direction}": (16, 16) for direction in ("up", "down", "left", "right")},
+    **{f"switch_{mode}_{state}": (18, 18) for mode in ("die", "hand")
+       for state in ("on", "off")},
+    **{name: (16, 16) for name in ("cursor", "cursor_attack", "cursor_talk", "cursor_no")},
+}
+INTERFACE_ICONS = """
+attack defense roll dash withdraw reaction action bag book chat voice settings dice hand
+poison stun fear prone grapple restrained blind invisible bless curse haste slow concentration
+burning exhaustion
+""".split()
 BASIC = dict(idle=4, walk=6, guard=3, hit=2, fall=5, roll=5)
 SWORD = dict(left=7, right=7, over=7, thrust=6)
 HEIGHT_MOVES = frozenset("idle walk guard hit left right over thrust punch palm kick cast shoot".split())
@@ -104,8 +127,11 @@ def spec(relative):
         raise ValueError(f"ожидается папка и имя PNG: {relative}")
     folder, name = relative.parts[0], relative.stem
     subject, _, move = name.rpartition("_")
-    if folder == "interface" and name == "menu_back":
-        return SpriteSpec((480, 270), allow_edge=True)
+    if folder == "interface":
+        if name in INTERFACE_SIZES:
+            return SpriteSpec(INTERFACE_SIZES[name], allow_edge=True)
+        if name == "slot_spend":
+            return SpriteSpec((16, 16), 5, animated=True, timing_only=True)
     if folder == "heads" and subject in HEROES and move in RACES:
         return SpriteSpec((24, 24))
     if folder == "heroes" and move == "skin":
